@@ -762,14 +762,16 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_ne
 async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_children_are_tagged(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    picture = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/m.jpg", "https://media.example/71/l.jpg", "https://media.example/71.jpg", [CHILD.id, 99])
-    video = AulaMedia(72, True, "Sang", "Hele klassen", None, None, None, None, [])
-    aula.album_media = {7: AulaAlbumMedia(TRIP, [picture, video], 140)}
+    picture = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/m.jpg", "https://media.example/71/l.jpg", "https://media.example/71.jpg", [CHILD.id, 99], "Karen Lund", "employee")
+    video = AulaMedia(72, True, "Sang", "Hele klassen", None, None, None, None, [], "Mor til Bo", "guardian")
+    own = AulaMedia(73, False, None, None, None, None, None, None, [], PARENT.name, "guardian")
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [picture, video, own], 140)}
     aula.notifications = [_album_note(7, 71)]
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 60})
     assert (answer["album"]["title"], answer["album"]["new"], answer["total"], answer["index"]) == ("Udflugt", 1, 140, 60)
-    assert answer["media"] == [
+    assert answer["media"][2]["by"] == PARENT.name
+    assert answer["media"][:2] == [
         {
             "id": 71,
             "video": False,
@@ -781,6 +783,7 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
             "url": "https://media.example/71.jpg",
             "children": [CHILD.id],
             "new": True,
+            "by": "Karen Lund",
         },
         {
             "id": 72,
@@ -793,6 +796,7 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
             "url": None,
             "children": [],
             "new": False,
+            "by": None,
         },
     ]
     gone = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 9})
@@ -912,6 +916,33 @@ async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_re
         answer = await client.receive_json()
         assert (answer["success"], answer["error"]["code"]) == (False, code)
     assert aula.reads.count("get_messages") == 0
+
+
+async def test_a_reply_goes_to_everyone_in_a_thread_once_and_never_in_a_sensitive_or_closed_one(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [
+        _message_thread(2, regarding_children=[]),
+        _message_thread(3, sensitive=True),
+        _message_thread(4, is_thread_or_subscription_deleted=True),
+    ]
+    await set_up(hass, freezer)
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "text": "Tak for info"}
+    assert await _result(client, {**reply, "thread_id": 2}) == {}
+    assert aula.writes == [("reply", (2, "Tak for info"))]
+    for thread_id, code in ((3, "not_supported"), (4, "not_found"), (9, "not_found")):
+        assert (await _error(client, {**reply, "thread_id": thread_id}))["code"] == code
+    assert len(aula.writes) == 1
+
+
+async def test_a_reply_to_everyone_is_refused_where_the_options_do_not_allow_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [_message_thread(2)]
+    await set_up(hass, freezer, options={})
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Hej"}
+    assert (await _error(client, reply))["code"] == "not_allowed"
+    assert aula.writes == []
 
 
 async def test_messages_are_neither_read_nor_marked_where_the_options_do_not_allow_it(

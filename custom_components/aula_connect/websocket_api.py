@@ -90,6 +90,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_messages)
     _async_register_command(hass, ws_thread)
     _async_register_command(hass, ws_thread_read)
+    _async_register_command(hass, ws_thread_reply)
     _async_register_command(hass, ws_vacation_requests)
     _async_register_command(hass, ws_answer_vacation_request)
 
@@ -178,6 +179,12 @@ THREAD_READ_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/read",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
+}
+THREAD_REPLY_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread/reply",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
+    probatio.Required("text"): str,
 }
 VACATION_REQUESTS_SCHEMA = _child_schema("aula_connect/vacation_requests")
 DAY_SCHEMA: VolDictType = {
@@ -437,6 +444,19 @@ async def ws_thread_read(hass: HomeAssistant, connection: ActiveConnection, msg:
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         return await family_actions.mark_thread_read(hass, entry, msg["thread_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREAD_REPLY_SCHEMA)
+@_async_response
+async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Reply to everyone in a thread of the entry's messages."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
+        return {}
 
     await _respond(connection, msg, work)
 

@@ -684,7 +684,7 @@
           "allow_sick_reports": "Report a child sick today, and take it back where that can be done. At some institutions a sick report cannot be taken back.",
           "allow_vacations": "Register a vacation for the children, and delete one.",
           "allow_vacation_requests": "Answer an institution's vacation request, day by day.",
-          "allow_messages": "Reply in a thread about a child, to everyone in it. A new thread is never started.",
+          "allow_messages": "Reply in a thread, to everyone in it. A new thread is never started.",
           "allow_mark_seen": "Tell Aula that a post or a picture has been seen, as opening it in Aula does, so that it is no longer new there.",
           "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does. Other guardians are never named."
         }

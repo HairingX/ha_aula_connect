@@ -172,7 +172,8 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   as Aula counts a picture unseen. `aula_connect/album` takes an entry, an album's id and an
   `index`, and answers with the album, how many pictures and videos it has in all, and 60 of them
   from the `index`th, the newest first: each a picture or a `video`, a picture of it at two
-  sizes, its file, the entry's `children` tagged in it, and whether it is `new`. Both are read
+  sizes, its file, the entry's `children` tagged in it, whether it is `new`, and `by` whom it was
+  put there - an employee or the guardian, never another guardian. Both are read
   when they are asked for, not polled.
 - `aula_connect/album/seen` takes an entry and an album's id and, where the options allow
   marking seen, deletes Aula's notifications of the album's new pictures, read anew first, as
@@ -191,6 +192,9 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   employee and the guardian by name, another guardian or a child only by their role. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
   the newest is `not_found`. Reading leaves a thread as Aula has it.
+- `aula_connect/thread/reply` takes an entry, a thread's id and a text and, where the options allow
+  replying in threads, sends it to everyone in the thread, once, as Aula's portal does. A thread
+  marked sensitive is `not_supported`; one closed or not among the newest is `not_found`.
 - `aula_connect/thread/read` takes an entry and a thread's id and, where the options allow reading
   messages, tells Aula the thread has been read to its newest message, as Aula's portal does when
   it is opened, once. It answers whether there was a message to mark.

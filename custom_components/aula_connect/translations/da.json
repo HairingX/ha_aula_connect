@@ -684,7 +684,7 @@
           "allow_sick_reports": "Melde et barn sygt i dag, og tage det tilbage, hvor det kan lade sig gøre. Hos nogle institutioner kan en sygemelding ikke tages tilbage.",
           "allow_vacations": "Registrere ferie for børnene, og slette den.",
           "allow_vacation_requests": "Svare på en institutions ferieanmodning, dag for dag.",
-          "allow_messages": "Svare i en tråd om et barn, til alle i den. En ny tråd startes aldrig.",
+          "allow_messages": "Svare i en tråd, til alle i den. En ny tråd startes aldrig.",
           "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér.",
           "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula. Andre forældre nævnes aldrig ved navn."
         }

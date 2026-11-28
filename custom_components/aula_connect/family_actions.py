@@ -394,6 +394,22 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
     }
 
 
+async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str) -> None:
+    """Reply to everyone in a thread of the newest page, once, where the options allow replying.
+
+    Raises:
+        NotFoundError: The thread is not there, or cannot be replied in.
+        NotSupportedError: It is marked sensitive, to be read in Aula alone.
+    """
+    _require(entry, CONF_ALLOW_MESSAGES)
+    runtime = entry.runtime_data
+    thread = await _thread(hass, entry, thread_id)
+    if not _can_reply(thread):
+        raise NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
+    await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
+    runtime.data_coordinator.note_own_reply(thread_id)
+
+
 async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
     """Tell Aula the guardian has read the thread to its newest message, as opening it in Aula
     does, once, where the options allow reading messages; whether there was a message to read."""
@@ -517,6 +533,7 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
 
     page = await _aula(hass, entry, read, write=False)
     new = {note.media_id for note in _album_notifications(entry) if note.album_id == album_id}
+    family = _family(hass)
     return {
         "album": _album(page.album, len(new)) if page.album else None,
         "total": page.total,
@@ -533,6 +550,8 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
                 "url": media.url,
                 "children": [child for child in media.children if child in own],
                 "new": media.id in new,
+                # Another guardian's name is not the family's to read here.
+                "by": media.creator if media.creator_role == "employee" or media.creator in family else None,
             }
             for media in page.media
         ],

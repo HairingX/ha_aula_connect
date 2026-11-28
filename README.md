@@ -71,7 +71,7 @@ turn it on.
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Register and delete vacations | Registering a vacation for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
-| Reply in threads | Replying in a thread about a child, to everyone in it. A new thread is never started. |
+| Reply in threads | Replying in a thread, to everyone in it. A new thread is never started. |
 | Mark news and pictures seen | Telling Aula a post, or an album's new pictures, has been seen, as opening it in Aula does, so that it is no longer new there. |
 | Read messages and mark them read | Reading the threads and their messages, but those marked sensitive, and telling Aula a thread has been read, as opening it in Aula does. Other guardians are never named. |
 
