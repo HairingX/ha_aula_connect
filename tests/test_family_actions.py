@@ -775,7 +775,7 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_ne
 async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_children_are_tagged(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    picture = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/m.jpg", "https://media.example/71/l.jpg", "https://media.example/71.jpg", [CHILD.id, 99], "Karen Lund", "employee")
+    picture = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/m.jpg", "https://media.example/71/l.jpg", "https://media.example/71.jpg", [CHILD.id, 99], "Karen Lund", "employee", ["Alma Example", "Bo Sample"])
     video = AulaMedia(72, True, "Sang", "Hele klassen", None, None, None, None, [], "Mor til Bo", "guardian")
     own = AulaMedia(73, False, None, None, None, None, None, None, [], PARENT.name, "guardian")
     aula.album_media = {7: AulaAlbumMedia(TRIP, [picture, video, own], 140)}
@@ -797,6 +797,7 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
             "children": [CHILD.id],
             "new": True,
             "by": "Karen Lund",
+            "tagged": ["Alma Example", "Bo Sample"],
         },
         {
             "id": 72,
@@ -809,7 +810,8 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
             "url": None,
             "children": [],
             "new": False,
-            "by": None,
+            "by": "Mor til Bo",
+            "tagged": [],
         },
     ]
     gone = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 9})
@@ -882,13 +884,13 @@ async def test_the_threads_are_listed_newest_first_a_sensitive_one_without_its_t
     answer = await _result(client, {"type": "aula_connect/messages", "entry_id": _entry_id(hass)})
     assert answer["threads"] == [
         {"id": 3, "subject": "Tråd 3", "time": at(28, 8).isoformat(), "text": None, "read": False, "sensitive": True, "children": [CHILD.id], "from": "Karen Lund"},
-        {"id": 2, "subject": "Tråd 2", "time": at(27, 8).isoformat(), "text": "<p>Hej</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": None},
+        {"id": 2, "subject": "Tråd 2", "time": at(27, 8).isoformat(), "text": "<p>Hej</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": "Mor til Bo"},
         {"id": 1, "subject": "Tråd 1", "time": at(20, 8).isoformat(), "text": None, "read": True, "sensitive": False, "children": [], "from": "Karen Lund"},
     ]
     assert aula.writes == []
 
 
-async def test_a_thread_s_messages_name_employees_and_the_guardian_never_another_guardian(
+async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian_wrote(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [_message_thread(2)]
@@ -905,11 +907,10 @@ async def test_a_thread_s_messages_name_employees_and_the_guardian_never_another
     assert answer["thread"] == {"id": 2, "subject": "Tråd 2", "read": False}
     assert [(message["id"], message["html"], message["from"]) for message in answer["messages"]] == [
         ("m3", "<p>Tak</p>", {"name": "Pat Example", "role": "guardian", "own": True}),
-        ("m2", "<p>Også os</p>", {"name": None, "role": "guardian", "own": False}),
+        ("m2", "<p>Også os</p>", {"name": "Mor til Bo", "role": "guardian", "own": False}),
         ("m1", "", {"name": "Karen Lund", "role": "employee", "own": False}),
         ("m0", "", {"name": None, "role": "", "own": False}),
     ]
-    assert "Mor til Bo" not in str(answer)
     assert aula.writes == []
 
 

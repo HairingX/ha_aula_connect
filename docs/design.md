@@ -172,8 +172,8 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   as Aula counts a picture unseen. `aula_connect/album` takes an entry, an album's id and an
   `index`, and answers with the album, how many pictures and videos it has in all, and 60 of them
   from the `index`th, the newest first: each a picture or a `video`, a picture of it at two
-  sizes, its file, the entry's `children` tagged in it, whether it is `new`, and `by` whom it was
-  put there - an employee or the guardian, never another guardian. Both are read
+  sizes, its file, the entry's `children` tagged in it by id and every child `tagged` by name,
+  whether it is `new`, and `by` whom it was put there. Both are read
   when they are asked for, not polled.
 - `aula_connect/album/seen` takes an entry and an album's id and, where the options allow
   marking seen, deletes Aula's notifications of the album's new pictures, read anew first, as
@@ -186,10 +186,10 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
 - `aula_connect/messages` takes an entry and, where the options allow reading messages, answers
   with the newest page of its threads, the one with the newest message first: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the
-  entry's `children` it is about, and who started it where it was an employee. A thread marked
+  entry's `children` it is about, and who started it. A thread marked
   sensitive says so and holds no text. `aula_connect/thread` takes an entry and a thread's id and
-  answers with its newest page of messages: each one's kind, time, text, and who wrote it - an
-  employee and the guardian by name, another guardian or a child only by their role. A thread
+  answers with its newest page of messages: each one's kind, time, text, and who wrote it, by name
+  and role, and whether it was the guardian. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
   the newest is `not_found`. Reading leaves a thread as Aula has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, where the options allow

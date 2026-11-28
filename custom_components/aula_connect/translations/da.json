@@ -693,7 +693,7 @@
           "allow_vacation_requests": "Svare på en institutions ferieanmodning, dag for dag.",
           "allow_messages": "Svare i en tråd, til alle i den. En ny tråd startes aldrig.",
           "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér.",
-          "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula. Andre forældre nævnes aldrig ved navn.",
+          "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula.",
           "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises."
         }
       }

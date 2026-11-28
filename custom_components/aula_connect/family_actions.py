@@ -359,13 +359,11 @@ def _own(entry: AulaConfigEntry) -> tuple[set[int], dict[int, int]]:
 
 
 def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[str, Any]:
-    """Who wrote, as the cards show it: an employee and the guardian by name, other guardians and
-    children only by their role, as their names are not the family's to read here."""
+    """Who wrote, as the cards show it: their name and role, and whether it was the guardian."""
     if recipient is None:
         return {"name": None, "role": "", "own": False}
     own = recipient.institution_profile_id in guardian
-    named = own or recipient.role == "employee"
-    return {"name": recipient.full_name if named else None, "role": recipient.role, "own": own}
+    return {"name": recipient.full_name or None, "role": recipient.role, "own": own}
 
 
 async def _thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> AulaMessageThread:
@@ -574,7 +572,6 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
 
     page = await _aula(hass, entry, read, write=False)
     new = {note.media_id for note in _album_notifications(entry) if note.album_id == album_id}
-    family = _family(hass)
     return {
         "album": _album(page.album, len(new)) if page.album else None,
         "total": page.total,
@@ -591,8 +588,8 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
                 "url": media.url,
                 "children": [child for child in media.children if child in own],
                 "new": media.id in new,
-                # Another guardian's name is not the family's to read here.
-                "by": media.creator if media.creator_role == "employee" or media.creator in family else None,
+                "by": media.creator,
+                "tagged": media.tagged,
             }
             for media in page.media
         ],
