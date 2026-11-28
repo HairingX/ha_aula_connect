@@ -76,6 +76,15 @@ turn it on.
 | Read messages and mark them read | Reading the threads and their messages, but those marked sensitive, and telling Aula a thread has been read, as opening it in Aula does. |
 | Read the contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened, and kept no longer than it is shown; the household's own guardians are left out. |
 
+Three more options tell who is who. **The guardian's person** names the Home Assistant person
+this login's guardian is, so that their own devices show for them, with their picture.
+**Shared users** names the people whose users the family shares, such as a wall screen's, and
+**Kept from the shared users** what those users may not do or read through this login - by
+default reading a message's text and marking it read, replying, marking news and pictures seen,
+reporting sick, and registering vacations and answering requests; the contact lists stay open.
+A shared user still sees what waits, and for whom. The owner and administrators are never kept
+from anything, nor is a user not named, nor an automation.
+
 The login is reloaded when the options change.
 
 ### Coming from the Aula integration

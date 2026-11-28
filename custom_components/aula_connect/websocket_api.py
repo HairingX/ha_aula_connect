@@ -36,7 +36,7 @@ from homeassistant.util import dt as dt_util
 from . import family_actions
 from .aula_data import AulaConfigEntry
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
-from .const import DOMAIN
+from .const import CONF_PERSON, DOMAIN
 from .entity import child_unique_id
 from .family_actions import AulaError, FamilyActionError, InvalidError, NotAllowedError, NotFoundError, NotSupportedError
 from .redact import error_text
@@ -232,6 +232,8 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
                 "picture_entity": registry.async_get_entity_id("image", DOMAIN, child_unique_id(coordinator, "picture", child)),
                 "guardian": guardian,
                 "allowed": family_actions.allowed(entry),
+                "locked": family_actions.locked(hass, entry, connection.user),
+                "person": entry.options.get(CONF_PERSON),
             })
     connection.send_result(msg["id"], {"children": children})
 
@@ -266,6 +268,7 @@ async def ws_report_sick(hass: HomeAssistant, connection: ActiveConnection, msg:
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
+        family_actions.require_unlocked(hass, entry, connection.user, "sick_reports")
         return {"route": await family_actions.report_sick(hass, entry, child)}
 
     await _respond(connection, msg, work)
@@ -278,6 +281,7 @@ async def ws_check_sick(hass: HomeAssistant, connection: ActiveConnection, msg: 
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
+        family_actions.require_unlocked(hass, entry, connection.user, "sick_reports")
         return await family_actions.check_sick_report(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -290,6 +294,7 @@ async def ws_undo_sick(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
+        family_actions.require_unlocked(hass, entry, connection.user, "sick_reports")
         return {"route": await family_actions.undo_sick(hass, entry, child)}
 
     await _respond(connection, msg, work)
@@ -303,6 +308,7 @@ async def ws_threads(hass: HomeAssistant, connection: ActiveConnection, msg: dic
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
+        family_actions.require_unlocked(hass, entry, connection.user, "messages")
         return await family_actions.threads(hass, entry, child, msg["thread_ids"])
 
     await _respond(connection, msg, work)
@@ -315,6 +321,7 @@ async def ws_reply(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
+        family_actions.require_unlocked(hass, entry, connection.user, "messages")
         await family_actions.reply(hass, entry, child, msg["thread_id"], msg["text"])
         return {}
 
@@ -367,6 +374,7 @@ async def ws_add_vacation(hass: HomeAssistant, connection: ActiveConnection, msg
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "vacations")
         children = [family_actions.entry_child(entry, child_id) for child_id in msg["child_ids"]]
         await family_actions.add_vacation(hass, entry, children, msg["start"], msg["end"], msg["comment"])
         return {}
@@ -381,6 +389,7 @@ async def ws_post_seen(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "mark_seen")
         return await family_actions.mark_post_seen(hass, entry, msg["post_id"])
 
     await _respond(connection, msg, work)
@@ -416,6 +425,7 @@ async def ws_album_seen(hass: HomeAssistant, connection: ActiveConnection, msg: 
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "mark_seen")
         return await family_actions.mark_album_seen(hass, entry, msg["album_id"])
 
     await _respond(connection, msg, work)
@@ -439,6 +449,7 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "read_messages")
         return await family_actions.thread_messages(hass, entry, msg["thread_id"])
 
     await _respond(connection, msg, work)
@@ -451,6 +462,7 @@ async def ws_thread_read(hass: HomeAssistant, connection: ActiveConnection, msg:
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "read_messages")
         return await family_actions.mark_thread_read(hass, entry, msg["thread_id"])
 
     await _respond(connection, msg, work)
@@ -463,6 +475,7 @@ async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "messages")
         return await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
 
     await _respond(connection, msg, work)
@@ -475,6 +488,7 @@ async def ws_contact_groups(hass: HomeAssistant, connection: ActiveConnection, m
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "contacts")
         return await family_actions.contact_groups(hass, entry)
 
     await _respond(connection, msg, work)
@@ -487,6 +501,7 @@ async def ws_contacts(hass: HomeAssistant, connection: ActiveConnection, msg: di
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "contacts")
         return await family_actions.contacts(hass, entry, msg["group_id"])
 
     await _respond(connection, msg, work)
@@ -499,6 +514,7 @@ async def ws_delete_vacation(hass: HomeAssistant, connection: ActiveConnection, 
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        family_actions.require_unlocked(hass, entry, connection.user, "vacations")
         await family_actions.delete_vacation(hass, entry, msg["vacation_id"])
         return {}
 
@@ -524,6 +540,7 @@ async def ws_answer_vacation_request(hass: HomeAssistant, connection: ActiveConn
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
+        family_actions.require_unlocked(hass, entry, connection.user, "vacation_requests")
         await family_actions.answer_vacation_request(hass, entry, child, msg["request_id"], vacation_days(msg["days"]), msg["comment"])
         return {}
 

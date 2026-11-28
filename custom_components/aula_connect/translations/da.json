@@ -467,6 +467,9 @@
     },
     "thread_sensitive": {
       "message": "Tråden er markeret følsom. Læs den i Aula."
+    },
+    "locked_for_shared": {
+      "message": "Det er låst for de brugere, familien deler. Gør det fra din egen enhed."
     }
   },
   "issues": {
@@ -685,7 +688,10 @@
           "allow_messages": "Svare i tråde",
           "allow_mark_seen": "Markere nyheder og billeder som set",
           "allow_read_messages": "Læse beskeder og markere dem som læst",
-          "allow_contacts": "Læse kontaktlister"
+          "allow_contacts": "Læse kontaktlister",
+          "person": "Forælderens person",
+          "shared_persons": "Fælles brugere",
+          "locked_for_shared": "Låst for fælles brugere"
         },
         "data_description": {
           "allow_sick_reports": "Melde et barn sygt i dag, og tage det tilbage, hvor det kan lade sig gøre. Hos nogle institutioner kan en sygemelding ikke tages tilbage.",
@@ -694,8 +700,24 @@
           "allow_messages": "Svare i en tråd, til alle i den. En ny tråd startes aldrig.",
           "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér.",
           "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula.",
-          "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises."
+          "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises.",
+          "person": "Den person i Home Assistant, der er dette logins forælder: deres enheder viser for dem, med deres billede.",
+          "shared_persons": "Personer, hvis brugere familien deler, fx en vægskærms. Ejeren og administratorer begrænses aldrig, og brugere, der ikke er valgt her, heller ikke.",
+          "locked_for_shared": "Det, de fælles brugere ikke må gøre eller læse her. De ser stadig, hvad der venter, og hos hvem."
         }
+      }
+    }
+  },
+  "selector": {
+    "locked_for_shared": {
+      "options": {
+        "read_messages": "Læse en beskeds tekst og markere den læst",
+        "messages": "Svare i tråde",
+        "mark_seen": "Markere nyheder og billeder som set",
+        "sick_reports": "Sygemelde",
+        "vacations": "Registrere og slette ferie",
+        "vacation_requests": "Svare på ferieanmodninger",
+        "contacts": "Læse kontaktlister"
       }
     }
   }

@@ -39,6 +39,14 @@ ALLOWED_CHANGES = {
     CONF_ALLOW_CONTACTS: "contacts",
 }
 """The options that each allow a kind of change in Aula, off until a user turns it on, by the name the cards know it by."""
+CONF_PERSON = "person"
+"""The option naming the `person` the entry's guardian is in Home Assistant."""
+CONF_SHARED = "shared_persons"
+"""The option naming the `person`s of users shared by the family, such as a wall screen's."""
+CONF_LOCKED = "locked_for_shared"
+"""The option naming what the entry keeps from the users shared by the family, by the cards' names."""
+DEFAULT_LOCKED = ["read_messages", "messages", "mark_seen", "sick_reports", "vacations", "vacation_requests"]
+"""What is kept from the users shared by the family until the options say otherwise: all but the contact lists."""
 
 
 def account_id(mitid_username: str) -> str:

@@ -200,6 +200,15 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   writing in a thread in Aula leaves nothing in it unread; it answers `read`, whether it was
   marked. Where that fails, the reply is still told sent, so that it is never sent again. A
   reply about a child's illness does the same, but in a thread marked sensitive.
+- The users shared by the family. An entry's options name the `person` its guardian is, the
+  `shared_persons` whose users the family shares, such as a wall screen's, and what is
+  `locked_for_shared` for those users, by the cards' names. A websocket command or an action that
+  reads a thread's text, marks it read, replies, marks seen, reports sick, registers a vacation,
+  answers a request or reads a contact list refuses a locked one with `not_allowed` - but for the
+  owner, an administrator, a user who is no shared person's, and a call from Home Assistant
+  itself, as Home Assistant's own permissions never limit the owner. `aula_connect/children` tells
+  each entry's `person` and what is `locked` for the user asking. The list of threads is never
+  locked, so that a shared screen shows what waits, and for whom.
 - `aula_connect/contact_groups` takes an entry and, where the options allow the contact lists,
   answers with the groups its children are in - each once, with the children in it, and `default`
   for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id

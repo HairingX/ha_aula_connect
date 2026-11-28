@@ -34,6 +34,7 @@ from aula_connect.api.models.module import (
     AulaVacationDay,
 )
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.auth.models import User
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -46,6 +47,9 @@ from .const import (
     CONF_ALLOW_VACATION_REQUESTS,
     CONF_ALLOW_MARK_SEEN,
     CONF_ALLOW_CONTACTS,
+    CONF_LOCKED,
+    CONF_SHARED,
+    DEFAULT_LOCKED,
     CONF_ALLOW_READ_MESSAGES,
     CONF_ALLOW_VACATIONS,
     DOMAIN,
@@ -102,6 +106,30 @@ class AulaError(FamilyActionError):
 def allowed(entry: AulaConfigEntry) -> list[str]:
     """The kinds of change in Aula the entry's options allow, by the names the cards know them by."""
     return [name for option, name in ALLOWED_CHANGES.items() if entry.options.get(option) is True]
+
+
+def locked(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None) -> list[str]:
+    """What the entry keeps from `user`, by the cards' names: what its options lock for the users
+    shared by the family, where the user is one of theirs; nothing for the owner, an administrator,
+    or a call from Home Assistant itself."""
+    if user is None or user.is_owner or user.is_admin:
+        return []
+    shared = cast(list[str], entry.options.get(CONF_SHARED) or [])
+    users = {state.attributes.get("user_id") for person in shared if (state := hass.states.get(person)) is not None}
+    if user.id not in users:
+        return []
+    kept = cast(list[str], entry.options.get(CONF_LOCKED, DEFAULT_LOCKED))
+    return [name for name in ALLOWED_CHANGES.values() if name in kept]
+
+
+def require_unlocked(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None, change: str) -> None:
+    """Refuse what the entry keeps from `user`.
+
+    Raises:
+        NotAllowedError: The options lock it for the users shared by the family, and the user is one.
+    """
+    if change in locked(hass, entry, user):
+        raise NotAllowedError("locked_for_shared", f"The entry's options keep {change.replace('_', ' ')} from the users shared by the family")
 
 
 def _require(entry: AulaConfigEntry, option: str) -> None:

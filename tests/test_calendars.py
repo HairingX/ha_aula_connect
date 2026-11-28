@@ -68,7 +68,7 @@ ALL_ALLOWED = {option: True for option in ALLOWED_CHANGES}
 
 
 async def set_up(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, loads: bool = True, options: dict[str, bool] | None = None
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, loads: bool = True, options: dict[str, Any] | None = None
 ) -> None:
     """Set up an entry of the made-up account at a Monday morning in Copenhagen, every change allowed unless `options` say otherwise."""
     await hass.config.async_set_time_zone("Europe/Copenhagen")

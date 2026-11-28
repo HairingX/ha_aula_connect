@@ -467,6 +467,9 @@
     },
     "thread_sensitive": {
       "message": "The thread is marked sensitive. Read it in Aula."
+    },
+    "locked_for_shared": {
+      "message": "This is kept from the users the family shares. Do it on your own device."
     }
   },
   "issues": {
@@ -685,7 +688,10 @@
           "allow_messages": "Reply in threads",
           "allow_mark_seen": "Mark news and pictures seen",
           "allow_read_messages": "Read messages and mark them read",
-          "allow_contacts": "Read the contact lists"
+          "allow_contacts": "Read the contact lists",
+          "person": "The guardian's person",
+          "shared_persons": "Shared users",
+          "locked_for_shared": "Kept from the shared users"
         },
         "data_description": {
           "allow_sick_reports": "Report a child sick today, and take it back where that can be done. At some institutions a sick report cannot be taken back.",
@@ -694,8 +700,24 @@
           "allow_messages": "Reply in a thread, to everyone in it. A new thread is never started.",
           "allow_mark_seen": "Tell Aula that a post or a picture has been seen, as opening it in Aula does, so that it is no longer new there.",
           "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does.",
-          "allow_contacts": "Read the guardians of the children's groups, by name, with what they let Aula show of how to reach them: address, phone numbers and email. They are read when a contact list is opened, and kept no longer than it is shown."
+          "allow_contacts": "Read the guardians of the children's groups, by name, with what they let Aula show of how to reach them: address, phone numbers and email. They are read when a contact list is opened, and kept no longer than it is shown.",
+          "person": "The person in Home Assistant that is this login's guardian: their devices show for them, with their picture.",
+          "shared_persons": "People whose users the family shares, such as a wall screen's. The owner and administrators are never limited, and users not chosen here are not either.",
+          "locked_for_shared": "What the shared users may not do or read here. They still see what waits, and for whom."
         }
+      }
+    }
+  },
+  "selector": {
+    "locked_for_shared": {
+      "options": {
+        "read_messages": "Read a message's text and mark it read",
+        "messages": "Reply in threads",
+        "mark_seen": "Mark news and pictures seen",
+        "sick_reports": "Report sick",
+        "vacations": "Register and delete vacations",
+        "vacation_requests": "Answer vacation requests",
+        "contacts": "Read the contact lists"
       }
     }
   }

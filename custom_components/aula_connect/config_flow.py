@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from datetime import datetime
 import logging
@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.const import CONF_ID
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import UnknownFlow
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.event import async_call_later
@@ -30,9 +30,13 @@ from .const import (
     CONF_ACCESS_TOKEN,
     CONF_AUTH_METHOD,
     CONF_ENTITY_PREFIX,
+    CONF_LOCKED,
     CONF_MITID_USERNAME,
+    CONF_PERSON,
     CONF_REFRESH_TOKEN,
+    CONF_SHARED,
     CONF_TOKEN_EXPIRES_AT,
+    DEFAULT_LOCKED,
     DOMAIN,
     account_id,
 )
@@ -49,8 +53,27 @@ USER_SCHEMA = probatio.Schema(
 
 USERNAME_SCHEMA = probatio.Schema({probatio.Required(CONF_MITID_USERNAME): cv.string})
 
-OPTIONS_SCHEMA = probatio.Schema({probatio.Required(option, default=False): cv.boolean for option in ALLOWED_CHANGES})
-"""Whether each kind of change in Aula is allowed: none until a user turns it on."""
+# Home Assistant's selectors are registered through a decorator, which a strict check takes for
+# an unknown type; these are the types they have.
+_entity_selector: Callable[[selector.EntitySelectorConfig], object] = getattr(selector, "EntitySelector")
+_select_selector: Callable[[selector.SelectSelectorConfig], object] = getattr(selector, "SelectSelector")
+
+OPTIONS_SCHEMA = probatio.Schema(
+    {
+        **{probatio.Required(option, default=False): cv.boolean for option in ALLOWED_CHANGES},
+        probatio.Optional(CONF_PERSON): _entity_selector(selector.EntitySelectorConfig(domain="person")),
+        probatio.Optional(CONF_SHARED, default=list[str]()): _entity_selector(
+            selector.EntitySelectorConfig(domain="person", multiple=True)
+        ),
+        probatio.Optional(CONF_LOCKED, default=DEFAULT_LOCKED): _select_selector(
+            selector.SelectSelectorConfig(
+                options=list(ALLOWED_CHANGES.values()), multiple=True, translation_key=CONF_LOCKED
+            )
+        ),
+    }
+)
+"""Whether each kind of change in Aula is allowed - none until a user turns it on - the person the
+entry's guardian is, and what is kept from the users shared by the family."""
 
 IDENTITY_TIMEOUT = 300
 """Seconds the login waits for the user to choose between several MitID identities."""

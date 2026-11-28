@@ -48,7 +48,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.const import DEFAULT_LOCKED, DOMAIN
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
 from custom_components.aula_connect.family import FamilyMemory, previous_school_day, school_year_start
 
@@ -1127,3 +1127,62 @@ async def test_a_group_two_children_are_in_is_listed_once_with_both(
             {"id": 64, "name": "1.A", "default": True, "children": [12]},
         ]
     }
+
+
+async def test_what_the_options_lock_is_kept_from_a_shared_user_alone_and_never_from_an_administrator(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_user: MockUser,
+    hass_read_only_access_token: str,
+    hass_admin_user: MockUser,
+) -> None:
+    aula.message_threads = [_message_thread(2)]
+    aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True)]}
+    hass.states.async_set("person.wall", "home", {"user_id": hass_read_only_user.id})
+    hass.states.async_set("person.admin", "home", {"user_id": hass_admin_user.id})
+    options = {**ALL_ALLOWED, "person": "person.pat", "shared_persons": ["person.wall", "person.admin", "person.gone"]}
+    wall = await hass_ws_client(hass, hass_read_only_access_token)
+    await set_up(hass, freezer, options=options)
+    children = await _result(wall, {"type": "aula_connect/children"})
+    assert sorted(children["children"][0]["locked"]) == sorted(DEFAULT_LOCKED)
+    assert children["children"][0]["person"] == "person.pat"
+    for message, change in (
+        (_child(hass, "sick/report"), "sick reports"),
+        ({"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2}, "read messages"),
+        ({"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Hej"}, "messages"),
+    ):
+        error = await _error(wall, message)
+        assert (error["code"], change in error["message"]) == ("not_allowed", True)
+    threads = await _result(wall, {"type": "aula_connect/messages", "entry_id": _entry_id(hass)})
+    assert [thread["id"] for thread in threads["threads"]] == [2]
+    groups = await _result(wall, {"type": "aula_connect/contact_groups", "entry_id": _entry_id(hass)})
+    assert [group["id"] for group in groups["groups"]] == [61]
+    with pytest.raises(ServiceValidationError) as kept:
+        await _call(hass, "report_sick", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}, Context(user_id=hass_read_only_user.id))
+    assert kept.value.translation_key == "locked_for_shared"
+    assert aula.writes == []
+    await _call(hass, "report_sick", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}, Context(user_id=hass_admin_user.id))
+    await _call(hass, "undo_sick", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id})
+    assert [method for method, _ in aula.writes] == ["report_sick", "undo_sick"]
+
+
+async def test_a_shared_user_is_kept_only_from_what_the_options_lock(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_user: MockUser,
+    hass_read_only_access_token: str,
+) -> None:
+    hass.states.async_set("person.wall", "home", {"user_id": hass_read_only_user.id})
+    wall = await hass_ws_client(hass, hass_read_only_access_token)
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "shared_persons": ["person.wall"], "locked_for_shared": ["contacts", "unknown"]})
+    children = await _result(wall, {"type": "aula_connect/children"})
+    assert children["children"][0]["locked"] == ["contacts"]
+    error = await _error(wall, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61})
+    assert error["code"] == "not_allowed"
+    hass.states.async_set("person.wall", "home", {"user_id": "someone-else"})
+    children = await _result(wall, {"type": "aula_connect/children"})
+    assert children["children"][0]["locked"] == []
