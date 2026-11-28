@@ -11,7 +11,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
+from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
 from aula_connect.api.models.module import (
+    AulaMessage,
+    AulaMessageText,
+    AulaMessageThread,
+    AulaThreadRecipient,
+    AulaThreadRegardingChild,
     AulaAlbum,
     AulaAlbumMedia,
     AulaAlbumNotification,
@@ -799,6 +805,109 @@ async def test_marking_an_album_seen_is_refused_where_the_options_do_not_allow_i
     await client.send_json_auto_id({"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
+    assert aula.writes == []
+
+
+def _person(name: str, role: str, profile: int) -> AulaThreadRecipient:
+    return AulaThreadRecipient(name, name, "", role, profile)
+
+
+def _message_thread(thread_id: int, **fields: Any) -> AulaMessageThread:
+    values: dict[str, Any] = {
+        "extra_recipients_count": 0,
+        "id": thread_id,
+        "institution_code": "S1",
+        "is_archived": False,
+        "is_thread_or_subscription_deleted": False,
+        "marked": False,
+        "muted": False,
+        "read": False,
+        "recipients": [],
+        "regarding_children": [AulaThreadRegardingChild("Alma", CHILD.profile_id, "AE")],
+        "sensitive": False,
+        "started_datetime": at(20, 8),
+        "subject": f"Tråd {thread_id}",
+        "creator": _person("Karen Lund", "employee", 31),
+        "latest_message": AulaMessagePreview(f"m{thread_id}", at(27, 8), AulaMessageText("<p>Hej</p>")),
+    }
+    values.update(fields)
+    return AulaMessageThread(**values)
+
+
+async def test_the_threads_are_listed_newest_first_a_sensitive_one_without_its_text(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [
+        _message_thread(1, read=True, latest_message=None, regarding_children=[AulaThreadRegardingChild("Bo", 999, "BO")]),
+        _message_thread(2, creator=_person("Mor til Bo", "guardian", 77)),
+        _message_thread(3, sensitive=True, latest_message=AulaMessagePreview("m3", at(28, 8), AulaMessageText("<p>Fortroligt</p>"))),
+    ]
+    await set_up(hass, freezer)
+    answer = await _result(client, {"type": "aula_connect/messages", "entry_id": _entry_id(hass)})
+    assert answer["threads"] == [
+        {"id": 3, "subject": "Tråd 3", "time": at(28, 8).isoformat(), "text": None, "read": False, "sensitive": True, "children": [CHILD.id], "from": "Karen Lund"},
+        {"id": 2, "subject": "Tråd 2", "time": at(27, 8).isoformat(), "text": "<p>Hej</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": None},
+        {"id": 1, "subject": "Tråd 1", "time": at(20, 8).isoformat(), "text": None, "read": True, "sensitive": False, "children": [], "from": "Karen Lund"},
+    ]
+    assert aula.writes == []
+
+
+async def test_a_thread_s_messages_name_employees_and_the_guardian_never_another_guardian(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [_message_thread(2)]
+    aula.thread_messages = {
+        2: [
+            AulaMessage("m3", "Message", at(27, 9), sender=_person("Pat Example", "guardian", 21), text=AulaMessageText("<p>Tak</p>")),
+            AulaMessage("m2", "Message", at(27, 8), sender=_person("Mor til Bo", "guardian", 77), text=AulaMessageText("<p>Også os</p>")),
+            AulaMessage("m1", "Message", at(26, 8), sender=_person("Karen Lund", "employee", 31), text=None),
+            AulaMessage("m0", "RecipientsAdded", at(25, 8)),
+        ]
+    }
+    await set_up(hass, freezer)
+    answer = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2})
+    assert answer["thread"] == {"id": 2, "subject": "Tråd 2", "read": False}
+    assert [(message["id"], message["html"], message["from"]) for message in answer["messages"]] == [
+        ("m3", "<p>Tak</p>", {"name": "Pat Example", "role": "guardian", "own": True}),
+        ("m2", "<p>Også os</p>", {"name": None, "role": "guardian", "own": False}),
+        ("m1", "", {"name": "Karen Lund", "role": "employee", "own": False}),
+        ("m0", "", {"name": None, "role": "", "own": False}),
+    ]
+    assert "Mor til Bo" not in str(answer)
+    assert aula.writes == []
+
+
+async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_refused(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [_message_thread(2), _message_thread(4), _message_thread(3, sensitive=True)]
+    aula.thread_messages = {2: [AulaMessage("m2", "Message", at(27, 8))]}
+    await set_up(hass, freezer)
+    marked = await _result(client, {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2})
+    assert marked == {"marked": True}
+    nothing = await _result(client, {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 4})
+    assert nothing == {"marked": False}
+    assert aula.writes == [("mark_thread_read", (2,)), ("mark_thread_read", (4,))]
+    for thread_id, code in ((3, "not_supported"), (9, "not_found")):
+        await client.send_json_auto_id({"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        answer = await client.receive_json()
+        assert (answer["success"], answer["error"]["code"]) == (False, code)
+    assert aula.reads.count("get_messages") == 0
+
+
+async def test_messages_are_neither_read_nor_marked_where_the_options_do_not_allow_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [_message_thread(2)]
+    await set_up(hass, freezer, options={})
+    for message in (
+        {"type": "aula_connect/messages"},
+        {"type": "aula_connect/thread", "thread_id": 2},
+        {"type": "aula_connect/thread/read", "thread_id": 2},
+    ):
+        await client.send_json_auto_id({**message, "entry_id": _entry_id(hass)})
+        answer = await client.receive_json()
+        assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
     assert aula.writes == []
 
 

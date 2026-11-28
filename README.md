@@ -63,7 +63,8 @@ own login under different names.
 Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, each kind of change
 in Aula is turned on or off for the login. Each is off until you turn it on; what is off, neither
 the cards, the actions nor an AI assistant using Home Assistant can do, and the cards show no
-button for it. Reading Aula is always on.
+button for it. Reading Aula is always on, but for the messages, which are read only where you
+turn it on.
 
 | Option | What it allows |
 |--------|----------------|
@@ -72,6 +73,7 @@ button for it. Reading Aula is always on.
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
 | Reply in threads | Replying in a thread about a child, to everyone in it. A new thread is never started. |
 | Mark news and pictures seen | Telling Aula a post, or an album's new pictures, has been seen, as opening it in Aula does, so that it is no longer new there. |
+| Read messages and mark them read | Reading the threads and their messages, but those marked sensitive, and telling Aula a thread has been read, as opening it in Aula does. Other guardians are never named. |
 
 The login is reloaded when the options change.
 

@@ -23,6 +23,7 @@ from aula_connect.api.models.module import (
     AulaInstitutionGroup,
     AulaInstitutionProfile,
     AulaLoginData,
+    AulaMessage,
     AulaMessageThread,
     AulaOpeningDay,
     AulaPosts,
@@ -78,6 +79,7 @@ class FakeAula:
         self.newsletters: list[AulaWeeklyNewsletter] = []
         self.daily_overviews: list[AulaDailyOverview] = []
         self.message_threads: list[AulaMessageThread] = []
+        self.thread_messages: dict[int, list[AulaMessage]] = {}
         self.notifications: list[AULA_NOTIFICATION_TYPES] = []
         self.event_details: dict[int, AulaEventDetail] = {}
         self.event_error: Exception | None = None
@@ -225,7 +227,18 @@ class FakeAula:
         return list(self.daily_overviews)
 
     async def get_message_threads(self) -> list[AulaMessageThread]:
+        if self.error is not None:
+            raise self.error
         return list(self.message_threads)
+
+    async def get_messages(self, thread: AulaMessageThread) -> list[AulaMessage]:
+        self._call("get_messages", write=False)
+        return list(self.thread_messages.get(thread.id, []))
+
+    async def mark_thread_read(self, thread: AulaMessageThread) -> str | None:
+        messages = self.thread_messages.get(thread.id, [])
+        self._call("mark_thread_read", thread.id)
+        return messages[0].id if messages else None
 
     async def get_notifications(self, children: list[AulaChildProfile]) -> list[AULA_NOTIFICATION_TYPES]:
         self.asked.extend(child.id for child in children)

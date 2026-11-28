@@ -178,6 +178,18 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   marking seen, deletes Aula's notifications of the album's new pictures, read anew first, as
   Aula's portal does when they are shown. It answers with how many were marked, and sends
   nothing where there are none.
+- `aula_connect/messages` takes an entry and, where the options allow reading messages, answers
+  with the newest page of its threads, the one with the newest message first: each one's subject,
+  the time of its newest message, that message's text as Aula's HTML, whether it is read, the
+  entry's `children` it is about, and who started it where it was an employee. A thread marked
+  sensitive says so and holds no text. `aula_connect/thread` takes an entry and a thread's id and
+  answers with its newest page of messages: each one's kind, time, text, and who wrote it - an
+  employee and the guardian by name, another guardian or a child only by their role. A thread
+  marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
+  the newest is `not_found`. Reading leaves a thread as Aula has it.
+- `aula_connect/thread/read` takes an entry and a thread's id and, where the options allow reading
+  messages, tells Aula the thread has been read to its newest message, as Aula's portal does when
+  it is opened, once. It answers whether there was a message to mark.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.

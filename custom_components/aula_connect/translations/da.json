@@ -455,6 +455,12 @@
     },
     "mark_seen_not_allowed": {
       "message": "Markering af nyheder og billeder som set er slået fra i Aula Connects indstillinger."
+    },
+    "read_messages_not_allowed": {
+      "message": "Læsning af beskeder er slået fra i Aula Connects indstillinger."
+    },
+    "thread_sensitive": {
+      "message": "Tråden er markeret følsom. Læs den i Aula."
     }
   },
   "issues": {
@@ -665,20 +671,22 @@
     "step": {
       "init": {
         "title": "Hvad Aula Connect må ændre i Aula",
-        "description": "Hver slags ændring er slået fra, indtil du slår den til. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre; at læse Aula er altid tilladt.",
+        "description": "Hver slags ændring er slået fra, indtil du slår den til. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre. At læse Aula er altid tilladt, undtagen beskederne, som kun læses, hvor du slår det til.",
         "data": {
           "allow_sick_reports": "Sygemelde",
           "allow_vacations": "Registrere og slette ferie",
           "allow_vacation_requests": "Svare på ferieanmodninger",
           "allow_messages": "Svare i tråde",
-          "allow_mark_seen": "Markere nyheder og billeder som set"
+          "allow_mark_seen": "Markere nyheder og billeder som set",
+          "allow_read_messages": "Læse beskeder og markere dem som læst"
         },
         "data_description": {
           "allow_sick_reports": "Melde et barn sygt i dag, og tage det tilbage, hvor det kan lade sig gøre. Hos nogle institutioner kan en sygemelding ikke tages tilbage.",
           "allow_vacations": "Registrere ferie for børnene, og slette den.",
           "allow_vacation_requests": "Svare på en institutions ferieanmodning, dag for dag.",
           "allow_messages": "Svare i en tråd om et barn, til alle i den. En ny tråd startes aldrig.",
-          "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér."
+          "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér.",
+          "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula. Andre forældre nævnes aldrig ved navn."
         }
       }
     }

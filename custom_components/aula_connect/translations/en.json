@@ -455,6 +455,12 @@
     },
     "mark_seen_not_allowed": {
       "message": "Marking news and pictures seen is turned off in Aula Connect's options."
+    },
+    "read_messages_not_allowed": {
+      "message": "Reading messages is turned off in Aula Connect's options."
+    },
+    "thread_sensitive": {
+      "message": "The thread is marked sensitive. Read it in Aula."
     }
   },
   "issues": {
@@ -665,20 +671,22 @@
     "step": {
       "init": {
         "title": "What Aula Connect may change in Aula",
-        "description": "Each kind of change is off until you turn it on. What is off, neither the cards, the actions nor an AI assistant can do; reading Aula is always allowed.",
+        "description": "Each kind of change is off until you turn it on. What is off, neither the cards, the actions nor an AI assistant can do. Reading Aula is always allowed, but for the messages, which are read only where you turn it on.",
         "data": {
           "allow_sick_reports": "Report sick",
           "allow_vacations": "Register and delete vacations",
           "allow_vacation_requests": "Answer vacation requests",
           "allow_messages": "Reply in threads",
-          "allow_mark_seen": "Mark news and pictures seen"
+          "allow_mark_seen": "Mark news and pictures seen",
+          "allow_read_messages": "Read messages and mark them read"
         },
         "data_description": {
           "allow_sick_reports": "Report a child sick today, and take it back where that can be done. At some institutions a sick report cannot be taken back.",
           "allow_vacations": "Register a vacation for the children, and delete one.",
           "allow_vacation_requests": "Answer an institution's vacation request, day by day.",
           "allow_messages": "Reply in a thread about a child, to everyone in it. A new thread is never started.",
-          "allow_mark_seen": "Tell Aula that a post or a picture has been seen, as opening it in Aula does, so that it is no longer new there."
+          "allow_mark_seen": "Tell Aula that a post or a picture has been seen, as opening it in Aula does, so that it is no longer new there.",
+          "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does. Other guardians are never named."
         }
       }
     }

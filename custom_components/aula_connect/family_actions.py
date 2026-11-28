@@ -25,6 +25,7 @@ from aula_connect.api.models.module import (
     AulaAlbumNotification,
     AulaChildProfile,
     AulaMessageThread,
+    AulaThreadRecipient,
     AulaPostNotification,
     AulaPosts,
     AulaPresenceStatus,
@@ -43,6 +44,7 @@ from .const import (
     CONF_ALLOW_SICK_REPORTS,
     CONF_ALLOW_VACATION_REQUESTS,
     CONF_ALLOW_MARK_SEEN,
+    CONF_ALLOW_READ_MESSAGES,
     CONF_ALLOW_VACATIONS,
     DOMAIN,
 )
@@ -291,6 +293,98 @@ async def reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildPro
     await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
     runtime.memory.note_wrote(child.id, thread_id, dt_util.now())
     runtime.data_coordinator.note_own_reply(thread_id)
+
+
+def _own(entry: AulaConfigEntry) -> tuple[set[int], dict[int, int]]:
+    """The guardian's institution profile ids, and the children's ids by their profile ids."""
+    data = entry.runtime_data.data_coordinator.data
+    guardian = {own.id for profile in data.profiles for own in profile.institution_profiles}
+    return guardian, {child.profile_id: child.id for child in data.children}
+
+
+def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[str, Any]:
+    """Who wrote, as the cards show it: an employee and the guardian by name, other guardians and
+    children only by their role, as their names are not the family's to read here."""
+    if recipient is None:
+        return {"name": None, "role": "", "own": False}
+    own = recipient.institution_profile_id in guardian
+    named = own or recipient.role == "employee"
+    return {"name": recipient.full_name if named else None, "role": recipient.role, "own": own}
+
+
+async def _thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> AulaMessageThread:
+    """The thread `thread_id` among the newest page of the entry's threads.
+
+    Raises:
+        NotFoundError: It is not there.
+        NotSupportedError: It is marked sensitive, to be read in Aula alone.
+    """
+    client = entry.runtime_data.client
+    found = await _aula(hass, entry, client.get_message_threads, write=False)
+    thread = next((item for item in found if item.id == thread_id), None)
+    if thread is None:
+        raise NotFoundError("thread_not_found", "No such thread among the newest", {"thread_id": str(thread_id)})
+    if thread.sensitive:
+        raise NotSupportedError("thread_sensitive", "The thread is marked sensitive; read it in Aula")
+    return thread
+
+
+async def message_threads(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
+    """The newest page of the entry's message threads, the one with the newest message first,
+    where the options allow reading messages. A thread marked sensitive says so, and nothing of
+    what it holds."""
+    _require(entry, CONF_ALLOW_READ_MESSAGES)
+    client = entry.runtime_data.client
+    found = await _aula(hass, entry, client.get_message_threads, write=False)
+    guardian, children = _own(entry)
+    return {
+        "threads": [
+            {
+                "id": thread.id,
+                "subject": thread.subject,
+                "time": _last_activity(thread).isoformat(),
+                "text": None if thread.sensitive or thread.latest_message is None or thread.latest_message.text is None else thread.latest_message.text.html,
+                "read": thread.read,
+                "sensitive": thread.sensitive,
+                "children": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
+                "from": _sender(thread.creator, guardian)["name"],
+            }
+            for thread in sorted(found, key=_last_activity, reverse=True)
+        ],
+    }
+
+
+async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
+    """A thread's newest page of messages, the newest first, where the options allow reading
+    messages. Reading them leaves the thread as Aula has it, read or not."""
+    _require(entry, CONF_ALLOW_READ_MESSAGES)
+    client = entry.runtime_data.client
+    thread = await _thread(hass, entry, thread_id)
+    messages = await _aula(hass, entry, lambda: client.get_messages(thread), write=False)
+    guardian, _ = _own(entry)
+    return {
+        "thread": {"id": thread.id, "subject": thread.subject, "read": thread.read},
+        "messages": [
+            {
+                "id": message.id,
+                "kind": message.message_type,
+                "time": _aware(message.send_datetime).isoformat(),
+                "html": message.text.html if message.text else "",
+                "from": _sender(message.sender, guardian),
+            }
+            for message in messages
+        ],
+    }
+
+
+async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
+    """Tell Aula the guardian has read the thread to its newest message, as opening it in Aula
+    does, once, where the options allow reading messages; whether there was a message to read."""
+    _require(entry, CONF_ALLOW_READ_MESSAGES)
+    client = entry.runtime_data.client
+    thread = await _thread(hass, entry, thread_id)
+    marked = await _aula(hass, entry, lambda: client.mark_thread_read(thread), write=True)
+    return {"marked": marked is not None}
 
 
 def _post_notifications(entry: AulaConfigEntry) -> list[AulaPostNotification]:

@@ -21,10 +21,14 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   until a user turns it on - and only on a user's explicit action - an action called, or a websocket
   command the cards send after the user confirms: reporting a child sick and taking it back,
   registering and deleting a vacation, answering a vacation request, replying in a thread
-  about a child, and marking a post seen. Each is sent once, never from a coordinator's poll and never retried; where it
+  about a child, marking a post or an album's pictures seen, and marking a thread read. Each is
+  sent once, never from a coordinator's poll and never retried; where it
   fails, the error says Aula may or may not have done it. Nothing is sent without an explicit
   thread. Probing the services Aula's widgets log in to is an administrator's action, and only reads: it
   never reads an address whose name tells of a change.
+- The messages are read only where the entry's options allow reading them, and a thread marked
+  sensitive never: Aula asks for it to be read in Aula alone. Another guardian is never named, as
+  their name is not the family's to read here: a message tells only that a guardian wrote it.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked - is in a private Store per entry, kept 60 days and removed
   with the entry. A tick is never told to Aula.

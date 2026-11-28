@@ -87,6 +87,9 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_albums)
     _async_register_command(hass, ws_album)
     _async_register_command(hass, ws_album_seen)
+    _async_register_command(hass, ws_messages)
+    _async_register_command(hass, ws_thread)
+    _async_register_command(hass, ws_thread_read)
     _async_register_command(hass, ws_vacation_requests)
     _async_register_command(hass, ws_answer_vacation_request)
 
@@ -161,6 +164,17 @@ ALBUM_SEEN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/seen",
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): int,
+}
+MESSAGES_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/messages", probatio.Required("entry_id"): str}
+THREAD_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
+}
+THREAD_READ_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread/read",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
 }
 VACATION_REQUESTS_SCHEMA = _child_schema("aula_connect/vacation_requests")
 DAY_SCHEMA: VolDictType = {
@@ -384,6 +398,41 @@ async def ws_album_seen(hass: HomeAssistant, connection: ActiveConnection, msg: 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         return await family_actions.mark_album_seen(hass, entry, msg["album_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(MESSAGES_SCHEMA)
+@_async_response
+async def ws_messages(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the newest threads of the entry's messages."""
+
+    async def work() -> dict[str, Any]:
+        return await family_actions.message_threads(hass, family_actions.loaded_entry(hass, msg["entry_id"]))
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREAD_SCHEMA)
+@_async_response
+async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with a thread's newest messages."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        return await family_actions.thread_messages(hass, entry, msg["thread_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREAD_READ_SCHEMA)
+@_async_response
+async def ws_thread_read(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell Aula a thread has been read to its newest message."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        return await family_actions.mark_thread_read(hass, entry, msg["thread_id"])
 
     await _respond(connection, msg, work)
 
