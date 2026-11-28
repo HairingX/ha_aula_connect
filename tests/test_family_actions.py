@@ -303,6 +303,25 @@ async def test_a_remembered_thread_gone_from_before_the_school_year_or_closed_is
     assert (answer["remembered"], answer["remembered_stale"]) == (1, True)
 
 
+async def test_a_thread_remembered_or_asked_for_is_found_further_back_where_it_is_about_the_child(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    aula.older_threads = [
+        message_thread(7, "m7", started_datetime=at(1, 9)),
+        message_thread(8, "m8", regarding_children=[]),
+    ]
+    await set_up(hass, freezer)
+    assert await _result(client, _child(hass, "message/reply", thread_id=7, text="Hej")) == {}
+    assert aula.writes == [("reply", (7, "Hej"))]
+    aula.threads = []
+    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [8, 9, 1, 7]})
+    assert [thread["thread_id"] for thread in answer["threads"]] == [7]
+    assert (answer["remembered"], answer["remembered_stale"]) == (7, False)
+    assert (await _error(client, _child(hass, "message/reply", thread_id=8, text="Hej")))["code"] == "not_found"
+    assert len(aula.writes) == 1
+
+
 async def test_vacations_are_listed_added_and_deleted(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

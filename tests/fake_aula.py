@@ -80,6 +80,8 @@ class FakeAula:
         self.daily_overviews: list[AulaDailyOverview] = []
         self.message_threads: list[AulaMessageThread] = []
         self.thread_messages: dict[int, list[AulaMessage]] = {}
+        self.older_threads: list[AulaMessageThread] = []
+        """Threads further back than the newest page."""
         self.notifications: list[AULA_NOTIFICATION_TYPES] = []
         self.event_details: dict[int, AulaEventDetail] = {}
         self.event_error: Exception | None = None
@@ -189,6 +191,10 @@ class FakeAula:
     async def threads_about(self, child: AulaChildProfile) -> list[AulaMessageThread]:
         self._call("threads_about", write=False)
         return [thread for thread in self.threads if any(about.profile_id == child.profile_id for about in thread.regarding_children)]
+
+    async def find_thread(self, thread_id: int, pages: int = 10) -> AulaMessageThread | None:
+        self._call("find_thread", write=False)
+        return next((thread for thread in [*self.threads, *self.older_threads] if thread.id == thread_id), None)
 
     async def reply(self, thread_id: int, text: str) -> None:
         self._call("reply", thread_id, text)

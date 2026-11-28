@@ -129,7 +129,10 @@ TODAY_SCHEMA = _child_schema("aula_connect/today/subscribe")
 REPORT_SICK_SCHEMA = _child_schema("aula_connect/sick/report")
 UNDO_SICK_SCHEMA = _child_schema("aula_connect/sick/undo")
 CHECK_SICK_SCHEMA = _child_schema("aula_connect/sick/check")
-THREADS_SCHEMA = _child_schema("aula_connect/threads")
+THREADS_SCHEMA: VolDictType = {
+    **_child_schema("aula_connect/threads"),
+    probatio.Optional("thread_ids", default=[]): [int],
+}
 REPLY_SCHEMA = _child_schema("aula_connect/message/reply", thread_id=int, text=str)
 VACATIONS_SCHEMA = _child_schema("aula_connect/vacations")
 POSTS_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/posts", probatio.Required("entry_id"): str}
@@ -280,11 +283,12 @@ async def ws_undo_sick(hass: HomeAssistant, connection: ActiveConnection, msg: d
 @_websocket_command(THREADS_SCHEMA)
 @_async_response
 async def ws_threads(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with the threads about the child, and the one remembered for it."""
+    """Answer with the threads about the child, and the one remembered for it; the threads
+    `thread_ids` names are found further back than the newest page too."""
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        return await family_actions.threads(hass, entry, child)
+        return await family_actions.threads(hass, entry, child, msg["thread_ids"])
 
     await _respond(connection, msg, work)
 

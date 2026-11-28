@@ -178,6 +178,10 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   marking seen, deletes Aula's notifications of the album's new pictures, read anew first, as
   Aula's portal does when they are shown. It answers with how many were marked, and sends
   nothing where there are none.
+- `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
+  that can be written about it in: those of the newest page, and the one remembered for it and
+  those `thread_ids` names from further back, the list read a page at a time as Aula's portal does
+  when it is scrolled - where they are about the child. A reply is taken in such a thread too.
 - `aula_connect/messages` takes an entry and, where the options allow reading messages, answers
   with the newest page of its threads, the one with the newest message first: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the

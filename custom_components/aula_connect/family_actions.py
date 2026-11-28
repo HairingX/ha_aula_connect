@@ -253,13 +253,30 @@ def _can_reply(thread: AulaMessageThread) -> bool:
     return not thread.is_thread_or_subscription_deleted
 
 
-async def threads(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
-    """The threads about the child, newest first, with the one remembered for it and whether it is to be asked again."""
+async def _about(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, wanted: Sequence[int]) -> list[AulaMessageThread]:
+    """The threads of the newest page about the child, and those `wanted` about it from further back."""
+    client = entry.runtime_data.client
+    found = await _aula(hass, entry, lambda: client.threads_about(child), write=False)
+    for thread_id in dict.fromkeys(wanted):
+        if any(thread.id == thread_id for thread in found):
+            continue
+        further = await _aula(hass, entry, lambda: client.find_thread(thread_id), write=False)
+        if further is not None and any(about.profile_id == child.profile_id for about in further.regarding_children):
+            found.append(further)
+    return found
+
+
+async def threads(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, wanted: Sequence[int] = ()) -> dict[str, Any]:
+    """The threads about the child, newest first, with the one remembered for it and whether it is to be asked again.
+
+    The thread remembered for the child, and those `wanted`, are found further back than the
+    newest page too, where they are about the child.
+    """
     runtime = entry.runtime_data
-    found = await _aula(hass, entry, lambda: runtime.client.threads_about(child), write=False)
-    family = _family(hass)
     remembered = runtime.memory.thread(child.id)
     remembered_id = None if remembered is None else remembered["id"]
+    found = await _about(hass, entry, child, [*([] if remembered_id is None else [remembered_id]), *wanted])
+    family = _family(hass)
     thread = next((thread for thread in found if thread.id == remembered_id), None)
     year = dt_util.start_of_local_day(school_year_start(dt_util.now().date()))
     stale = remembered_id is not None and (thread is None or _aware(thread.started_datetime) < year or not _can_reply(thread))
@@ -287,7 +304,7 @@ async def reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildPro
     """
     _require(entry, CONF_ALLOW_MESSAGES)
     runtime = entry.runtime_data
-    found = await _aula(hass, entry, lambda: runtime.client.threads_about(child), write=False)
+    found = await _about(hass, entry, child, [thread_id])
     if not any(thread.id == thread_id and _can_reply(thread) for thread in found):
         raise NotFoundError("thread_not_found", "No thread about the child can be replied in with that id", {"thread_id": str(thread_id)})
     await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
