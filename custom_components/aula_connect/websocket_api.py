@@ -451,12 +451,11 @@ async def ws_thread_read(hass: HomeAssistant, connection: ActiveConnection, msg:
 @_websocket_command(THREAD_REPLY_SCHEMA)
 @_async_response
 async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Reply to everyone in a thread of the entry's messages."""
+    """Reply to everyone in a thread of the entry's messages, and mark it read to the reply."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
-        return {}
+        return await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
 
     await _respond(connection, msg, work)
 

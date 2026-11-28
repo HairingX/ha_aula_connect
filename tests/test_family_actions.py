@@ -27,6 +27,7 @@ from aula_connect.api.models.module import (
     AulaOpeningDay,
     AulaPost,
     AulaPostAttachment,
+    AulaMessageNotification,
     AulaPostNotification,
     AulaPosts,
     AulaSickReportRoute,
@@ -275,13 +276,22 @@ async def test_a_reply_is_sent_in_a_thread_about_the_child_only_and_remembered(
     assert aula.writes == []
 
     assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {}
-    assert aula.writes == [("reply", (1, "Mille er syg"))]
+    assert aula.writes == [("reply", (1, "Mille er syg")), ("mark_read_to", (1, "r1"))]
     answer = await _result(client, _child(hass, "threads"))
     assert (answer["remembered"], answer["remembered_stale"]) == (1, False)
 
     freezer.move_to(at(29, 8))
     _, today = await _today(client, hass)
     assert today["sick"]["wrote_yesterday"] is True
+
+
+async def test_a_reply_in_a_sensitive_thread_about_the_child_leaves_it_as_aula_has_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1", sensitive=True)]
+    await set_up(hass, freezer)
+    assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {}
+    assert aula.writes == [("reply", (1, "Mille er syg"))]
 
 
 @pytest.mark.parametrize(
@@ -313,13 +323,13 @@ async def test_a_thread_remembered_or_asked_for_is_found_further_back_where_it_i
     ]
     await set_up(hass, freezer)
     assert await _result(client, _child(hass, "message/reply", thread_id=7, text="Hej")) == {}
-    assert aula.writes == [("reply", (7, "Hej"))]
+    assert aula.writes == [("reply", (7, "Hej")), ("mark_read_to", (7, "r1"))]
     aula.threads = []
     answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [8, 9, 1, 7]})
     assert [thread["thread_id"] for thread in answer["threads"]] == [7]
     assert (answer["remembered"], answer["remembered_stale"]) == (7, False)
     assert (await _error(client, _child(hass, "message/reply", thread_id=8, text="Hej")))["code"] == "not_found"
-    assert len(aula.writes) == 1
+    assert len(aula.writes) == 2
 
 
 async def test_vacations_are_listed_added_and_deleted(
@@ -423,7 +433,7 @@ async def test_the_actions_do_what_the_cards_do(
     await _call(hass, "answer_vacation_request", {**child, "request_id": 1, "days": [{"date": "2027-02-15", "is_coming": False}]}, user)
     await _call(hass, "send_message", {**child, "thread_id": 1, "text": "Hej"}, user)
     assert [method for method, _ in aula.writes] == [
-        "report_sick", "undo_sick", "add_vacation", "delete_vacation", "answer_vacation_request", "reply"
+        "report_sick", "undo_sick", "add_vacation", "delete_vacation", "answer_vacation_request", "reply", "mark_read_to"
     ]
     assert aula.writes[2] == ("add_vacation", ([CHILD.id], date(2027, 7, 5), date(2027, 7, 6), ""))
 
@@ -928,11 +938,57 @@ async def test_a_reply_goes_to_everyone_in_a_thread_once_and_never_in_a_sensitiv
     ]
     await set_up(hass, freezer)
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "text": "Tak for info"}
-    assert await _result(client, {**reply, "thread_id": 2}) == {}
-    assert aula.writes == [("reply", (2, "Tak for info"))]
+    assert await _result(client, {**reply, "thread_id": 2}) == {"read": True}
+    assert aula.writes == [("reply", (2, "Tak for info")), ("mark_read_to", (2, "r1"))]
     for thread_id, code in ((3, "not_supported"), (4, "not_found"), (9, "not_found")):
         assert (await _error(client, {**reply, "thread_id": thread_id}))["code"] == code
-    assert len(aula.writes) == 1
+    assert len(aula.writes) == 2
+
+
+def _message_note(thread_id: int, notification_id: str) -> AulaMessageNotification:
+    return AulaMessageNotification(
+        notification_area="Messages",
+        notification_event_type="NewMessagePrivateInbox",
+        notification_id=notification_id,
+        notification_type="Badge",
+        expires=at(31, 8),
+        triggered=at(27, 8),
+        folder_id=None,
+        institution_code="S1",
+        institution_profile_id=21,
+        message_text="",
+        related_institution="",
+        sender_name="",
+        thread_id=thread_id,
+    )
+
+
+async def test_a_thread_replied_in_is_marked_read_to_the_reply_and_its_notifications_deleted(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [_message_thread(2)]
+    aula.notifications = [_message_note(2, "m:2"), _message_note(5, "m:5"), _post_note(2)]
+    await set_up(hass, freezer)
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Tak"}
+    assert await _result(client, reply) == {"read": True}
+    assert aula.writes == [("reply", (2, "Tak")), ("mark_read_to", (2, "r1")), ("delete_notifications", (["m:2"],))]
+    aula.writes.clear()
+    aula.reply_id = None
+    assert await _result(client, reply) == {"read": False}
+    assert aula.writes == [("reply", (2, "Tak"))]
+
+
+async def test_a_reply_that_has_gone_is_told_sent_where_marking_its_thread_read_fails(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, caplog: pytest.LogCaptureFixture
+) -> None:
+    aula.message_threads = [_message_thread(2)]
+    aula.read_error = ConnectionError("POST https://www.aula.dk/api/?method=messaging.setLastReadMessage&access_token=secret-token: refused")
+    await set_up(hass, freezer)
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Tak"}
+    assert await _result(client, reply) == {"read": False}
+    assert aula.writes == [("reply", (2, "Tak")), ("mark_read_to", (2, "r1"))]
+    assert "could not be marked read" in caplog.text
+    assert "secret-token" not in caplog.text
 
 
 async def test_a_reply_to_everyone_is_refused_where_the_options_do_not_allow_it(

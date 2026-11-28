@@ -83,6 +83,10 @@ class FakeAula:
         self.older_threads: list[AulaMessageThread] = []
         """Threads further back than the newest page."""
         self.notifications: list[AULA_NOTIFICATION_TYPES] = []
+        self.reply_id: str | None = "r1"
+        """The id Aula answers a reply with."""
+        self.read_error: Exception | None = None
+        """What marking a thread read to a message raises."""
         self.event_details: dict[int, AulaEventDetail] = {}
         self.event_error: Exception | None = None
         self.vacation_requests: list[AulaVacationRequest] = []
@@ -196,8 +200,14 @@ class FakeAula:
         self._call("find_thread", write=False)
         return next((thread for thread in [*self.threads, *self.older_threads] if thread.id == thread_id), None)
 
-    async def reply(self, thread_id: int, text: str) -> None:
+    async def reply(self, thread_id: int, text: str) -> str | None:
         self._call("reply", thread_id, text)
+        return self.reply_id
+
+    async def mark_read_to(self, thread_id: int, message_id: str) -> None:
+        self.writes.append(("mark_read_to", (thread_id, message_id)))
+        if self.read_error is not None:
+            raise self.read_error
 
     async def get_profile_picture(self, child: AulaChildProfile) -> AulaProfilePicture | None:
         self.asked.append(child.id)

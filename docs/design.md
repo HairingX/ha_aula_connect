@@ -194,7 +194,12 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   the newest is `not_found`. Reading leaves a thread as Aula has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, where the options allow
   replying in threads, sends it to everyone in the thread, once, as Aula's portal does. A thread
-  marked sensitive is `not_supported`; one closed or not among the newest is `not_found`.
+  marked sensitive is `not_supported`; one closed or not among the newest is `not_found`. Once
+  the reply has gone, the thread is marked read to it - by the id Aula answers the reply with,
+  so that no message is read for it - and Aula's notifications of its messages are deleted, as
+  writing in a thread in Aula leaves nothing in it unread; it answers `read`, whether it was
+  marked. Where that fails, the reply is still told sent, so that it is never sent again. A
+  reply about a child's illness does the same, but in a thread marked sensitive.
 - `aula_connect/thread/read` takes an entry and a thread's id and, where the options allow reading
   messages, tells Aula the thread has been read to its newest message, as Aula's portal does when
   it is opened, once. It answers whether there was a message to mark.

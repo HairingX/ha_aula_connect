@@ -24,6 +24,7 @@ from aula_connect.api.models.module import (
     AulaAlbumMedia,
     AulaAlbumNotification,
     AulaChildProfile,
+    AulaMessageNotification,
     AulaMessageThread,
     AulaThreadRecipient,
     AulaPostNotification,
@@ -305,11 +306,37 @@ async def reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildPro
     _require(entry, CONF_ALLOW_MESSAGES)
     runtime = entry.runtime_data
     found = await _about(hass, entry, child, [thread_id])
-    if not any(thread.id == thread_id and _can_reply(thread) for thread in found):
+    thread = next((thread for thread in found if thread.id == thread_id and _can_reply(thread)), None)
+    if thread is None:
         raise NotFoundError("thread_not_found", "No thread about the child can be replied in with that id", {"thread_id": str(thread_id)})
-    await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
+    sent = await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
     runtime.memory.note_wrote(child.id, thread_id, dt_util.now())
     runtime.data_coordinator.note_own_reply(thread_id)
+    await _read_after_reply(entry, thread, sent)
+
+
+async def _read_after_reply(entry: AulaConfigEntry, thread: AulaMessageThread, sent: str | None) -> bool:
+    """Mark a thread just replied in read to the reply, and delete Aula's notifications of its
+    messages, as writing in it in Aula's portal leaves nothing in it unread; whether it was marked.
+
+    The reply has gone: nothing here fails it, so that it is never sent again.
+    """
+    if thread.sensitive:
+        return False
+    client = entry.runtime_data.client
+    coordinator = entry.runtime_data.data_coordinator
+    try:
+        if sent is not None:
+            await client.mark_read_to(thread.id, sent)
+        children = coordinator.data.children if coordinator.data else []
+        notes = [note for note in await client.get_notifications(children) if isinstance(note, AulaMessageNotification) and note.thread_id == thread.id]
+        if notes:
+            await client.delete_notifications(list(notes))
+    except Exception as err:
+        _LOGGER.warning("A reply was sent, but its thread could not be marked read: %s", error_text(err))
+        return False
+    await coordinator.async_request_refresh()
+    return sent is not None
 
 
 def _own(entry: AulaConfigEntry) -> tuple[set[int], dict[int, int]]:
@@ -394,8 +421,9 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
     }
 
 
-async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str) -> None:
-    """Reply to everyone in a thread of the newest page, once, where the options allow replying.
+async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str) -> dict[str, Any]:
+    """Reply to everyone in a thread of the newest page, once, where the options allow replying,
+    and mark the thread read to the reply; whether it was marked.
 
     Raises:
         NotFoundError: The thread is not there, or cannot be replied in.
@@ -406,8 +434,9 @@ async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int,
     thread = await _thread(hass, entry, thread_id)
     if not _can_reply(thread):
         raise NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
-    await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
+    sent = await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
     runtime.data_coordinator.note_own_reply(thread_id)
+    return {"read": await _read_after_reply(entry, thread, sent)}
 
 
 async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
