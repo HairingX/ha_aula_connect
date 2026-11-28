@@ -20,6 +20,9 @@ from aula_connect.api.aula_errors import (
 )
 from aula_connect.tabulex import TabulexError
 from aula_connect.api.models.module import (
+    AulaAlbum,
+    AulaAlbumMedia,
+    AulaAlbumNotification,
     AulaChildProfile,
     AulaMessageThread,
     AulaPostNotification,
@@ -51,6 +54,12 @@ _LOGGER = logging.getLogger(__name__)
 
 POSTS = 20
 """How many of the news feed's newest posts are read."""
+
+ALBUMS = 20
+"""How many of the gallery's newest albums are read."""
+
+MEDIA = 60
+"""How many of an album's pictures and videos are read at a time."""
 
 class FamilyActionError(Exception):
     """An action that could not be done, with the translation that tells why.
@@ -341,6 +350,96 @@ async def mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: i
     children = coordinator.data.children if coordinator.data else []
     notes = await _aula(hass, entry, lambda: client.get_notifications(children), write=False)
     seen = [note for note in notes if isinstance(note, AulaPostNotification) and note.post_id == post_id]
+    if seen:
+        await _aula(hass, entry, lambda: client.delete_notifications(list(seen)), write=True)
+        await coordinator.async_request_refresh()
+    return {"marked": len(seen)}
+
+
+def _album_notifications(entry: AulaConfigEntry) -> list[AulaAlbumNotification]:
+    """The notifications of pictures new to the guardian, as the entry read them last."""
+    data = entry.runtime_data.data_coordinator.data
+    return [note for note in (data.notifications if data else []) if isinstance(note, AulaAlbumNotification)]
+
+
+def _album(album: AulaAlbum, new: int) -> dict[str, Any]:
+    return {
+        "id": album.id,
+        "title": album.title,
+        "description": album.description,
+        "time": album.created.isoformat() if album.created else None,
+        "creator": album.creator,
+        "thumbnails": album.thumbnails,
+        "new": new,
+    }
+
+
+async def albums(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
+    """The newest albums of the entry's gallery, each with how many of its pictures are new.
+
+    A picture is new while Aula has a notification of it, as Aula counts it unseen.
+    """
+    client = entry.runtime_data.client
+
+    async def read() -> list[AulaAlbum]:
+        return await client.get_albums((await client.login()).profiles, ALBUMS)
+
+    found = await _aula(hass, entry, read, write=False)
+    notes = _album_notifications(entry)
+    return {
+        "albums": [
+            _album(album, len({note.media_id for note in notes if note.album_id == album.id}))
+            for album in found
+        ],
+    }
+
+
+async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, index: int) -> dict[str, Any]:
+    """An album of the entry's gallery and its pictures and videos, the newest first, from the
+    `index`th; each says the entry's children tagged in it, and whether it is new."""
+    client = entry.runtime_data.client
+    coordinator = entry.runtime_data.data_coordinator
+    own = {child.id for child in (coordinator.data.children if coordinator.data else [])}
+
+    async def read() -> AulaAlbumMedia:
+        return await client.get_album_media((await client.login()).profiles, album_id, index, MEDIA)
+
+    page = await _aula(hass, entry, read, write=False)
+    new = {note.media_id for note in _album_notifications(entry) if note.album_id == album_id}
+    return {
+        "album": _album(page.album, len(new)) if page.album else None,
+        "total": page.total,
+        "index": index,
+        "media": [
+            {
+                "id": media.id,
+                "video": media.is_video,
+                "title": media.title,
+                "description": media.description,
+                "time": media.created.isoformat() if media.created else None,
+                "thumbnail": media.thumbnail_url,
+                "large": media.large_url,
+                "url": media.url,
+                "children": [child for child in media.children if child in own],
+                "new": media.id in new,
+            }
+            for media in page.media
+        ],
+    }
+
+
+async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> dict[str, Any]:
+    """Tell Aula the guardian has seen the album's new pictures, as showing them in Aula does, once.
+
+    Aula's notifications of the album are deleted, read anew first; where there are none, nothing
+    is sent. The entry reads its notifications again after.
+    """
+    _require(entry, CONF_ALLOW_MARK_SEEN)
+    client = entry.runtime_data.client
+    coordinator = entry.runtime_data.data_coordinator
+    children = coordinator.data.children if coordinator.data else []
+    notes = await _aula(hass, entry, lambda: client.get_notifications(children), write=False)
+    seen = [note for note in notes if isinstance(note, AulaAlbumNotification) and note.album_id == album_id]
     if seen:
         await _aula(hass, entry, lambda: client.delete_notifications(list(seen)), write=True)
         await coordinator.async_request_refresh()

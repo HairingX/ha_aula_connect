@@ -84,6 +84,9 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_add_vacation)
     _async_register_command(hass, ws_delete_vacation)
     _async_register_command(hass, ws_post_seen)
+    _async_register_command(hass, ws_albums)
+    _async_register_command(hass, ws_album)
+    _async_register_command(hass, ws_album_seen)
     _async_register_command(hass, ws_vacation_requests)
     _async_register_command(hass, ws_answer_vacation_request)
 
@@ -146,6 +149,18 @@ POST_SEEN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/post/seen",
     probatio.Required("entry_id"): str,
     probatio.Required("post_id"): int,
+}
+ALBUMS_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/albums", probatio.Required("entry_id"): str}
+ALBUM_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/album",
+    probatio.Required("entry_id"): str,
+    probatio.Required("album_id"): int,
+    probatio.Optional("index", default=0): probatio.All(int, probatio.Range(min=0)),
+}
+ALBUM_SEEN_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/album/seen",
+    probatio.Required("entry_id"): str,
+    probatio.Required("album_id"): int,
 }
 VACATION_REQUESTS_SCHEMA = _child_schema("aula_connect/vacation_requests")
 DAY_SCHEMA: VolDictType = {
@@ -334,6 +349,41 @@ async def ws_post_seen(hass: HomeAssistant, connection: ActiveConnection, msg: d
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         return await family_actions.mark_post_seen(hass, entry, msg["post_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(ALBUMS_SCHEMA)
+@_async_response
+async def ws_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the newest albums of the entry's gallery."""
+
+    async def work() -> dict[str, Any]:
+        return await family_actions.albums(hass, family_actions.loaded_entry(hass, msg["entry_id"]))
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(ALBUM_SCHEMA)
+@_async_response
+async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with an album of the entry's gallery and its pictures and videos from `index` on."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        return await family_actions.album(hass, entry, msg["album_id"], msg["index"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(ALBUM_SEEN_SCHEMA)
+@_async_response
+async def ws_album_seen(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell Aula the new pictures of an album of the entry's gallery have been seen."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        return await family_actions.mark_album_seen(hass, entry, msg["album_id"])
 
     await _respond(connection, msg, work)
 

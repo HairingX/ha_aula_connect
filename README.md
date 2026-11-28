@@ -71,7 +71,7 @@ button for it. Reading Aula is always on.
 | Register and delete vacations | Registering a vacation for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
 | Reply in threads | Replying in a thread about a child, to everyone in it. A new thread is never started. |
-| Mark news and pictures seen | Telling Aula a post has been seen, as opening it in Aula does, so that it is no longer new there. |
+| Mark news and pictures seen | Telling Aula a post, or an album's new pictures, has been seen, as opening it in Aula does, so that it is no longer new there. |
 
 The login is reloaded when the options change.
 

@@ -11,6 +11,8 @@ from aula_connect.api.aula_errors import NoSickReportRouteError, SickReportFinal
 from aula_connect.widget_probe import WidgetProbeReport
 from aula_connect.api.models.module import (
     AULA_NOTIFICATION_TYPES,
+    AulaAlbum,
+    AulaAlbumMedia,
     AulaBirthdayEvent,
     AulaCalendarEvent,
     AulaChildProfile,
@@ -83,6 +85,8 @@ class FakeAula:
         self.vacation_request_details: dict[int, AulaVacationRequestDetail] = {}
         self.vacations: list[AulaVacation] = []
         self.posts = AulaPosts([], None, False)
+        self.albums: list[AulaAlbum] = []
+        self.album_media: dict[int, AulaAlbumMedia] = {}
         self.closed_days: list[AulaClosedDay] = []
         self.opening_days: list[AulaOpeningDay] = []
         self.routes: dict[int, AulaSickReportRoute] = {}
@@ -149,6 +153,14 @@ class FakeAula:
     async def get_posts(self, profiles: list[AulaProfile], limit: int = 20) -> AulaPosts:
         self._call("get_posts", write=False)
         return self.posts
+
+    async def get_albums(self, profiles: list[AulaProfile], limit: int = 20) -> list[AulaAlbum]:
+        self._call("get_albums", write=False)
+        return list(self.albums)
+
+    async def get_album_media(self, profiles: list[AulaProfile], album_id: int, index: int = 0, limit: int = 60) -> AulaAlbumMedia:
+        self._call("get_album_media", album_id, index, write=False)
+        return self.album_media.get(album_id, AulaAlbumMedia(None, [], 0))
 
     async def get_closed_days(self, children: list[AulaChildProfile]) -> list[AulaClosedDay]:
         self._call("get_closed_days", write=False)

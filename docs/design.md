@@ -166,6 +166,18 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   seen, deletes Aula's notifications of the post, read anew first, as Aula's portal does when a
   post is shown: it is no longer new, in Aula as on the cards. It answers with how many were
   marked, and sends nothing where there are none.
+- `aula_connect/albums` takes an entry and answers with the newest 20 albums of its gallery:
+  each one's title, description, when and by whom it was made, small pictures of it with links
+  Aula lets expire, and how many of its pictures are `new`: how many Aula has a notification of,
+  as Aula counts a picture unseen. `aula_connect/album` takes an entry, an album's id and an
+  `index`, and answers with the album, how many pictures and videos it has in all, and 60 of them
+  from the `index`th, the newest first: each a picture or a `video`, a picture of it at two
+  sizes, its file, the entry's `children` tagged in it, and whether it is `new`. Both are read
+  when they are asked for, not polled.
+- `aula_connect/album/seen` takes an entry and an album's id and, where the options allow
+  marking seen, deletes Aula's notifications of the album's new pictures, read anew first, as
+  Aula's portal does when they are shown. It answers with how many were marked, and sends
+  nothing where there are none.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
