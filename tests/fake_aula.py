@@ -10,6 +10,8 @@ from aula_connect import Anomaly
 from aula_connect.api.aula_errors import NoSickReportRouteError, SickReportFinalError
 from aula_connect.widget_probe import WidgetProbeReport
 from aula_connect.api.models.module import (
+    AulaContact,
+    AulaGroup,
     AULA_NOTIFICATION_TYPES,
     AulaAlbum,
     AulaAlbumMedia,
@@ -83,6 +85,10 @@ class FakeAula:
         self.older_threads: list[AulaMessageThread] = []
         """Threads further back than the newest page."""
         self.notifications: list[AULA_NOTIFICATION_TYPES] = []
+        self.groups: dict[int, list[AulaGroup]] = {}
+        """The groups of each child, by the child's id."""
+        self.contacts: dict[int, list[AulaContact]] = {}
+        """The guardians of each group's contact list, by the group's id."""
         self.reply_id: str | None = "r1"
         """The id Aula answers a reply with."""
         self.read_error: Exception | None = None
@@ -199,6 +205,14 @@ class FakeAula:
     async def find_thread(self, thread_id: int, pages: int = 10) -> AulaMessageThread | None:
         self._call("find_thread", write=False)
         return next((thread for thread in [*self.threads, *self.older_threads] if thread.id == thread_id), None)
+
+    async def get_groups(self, children: list[AulaChildProfile]) -> dict[int, list[AulaGroup]]:
+        self._call("get_groups", write=False)
+        return {child.id: list(self.groups.get(child.id, [])) for child in children}
+
+    async def get_contacts(self, group_id: int, role: str = "guardian") -> list[AulaContact]:
+        self._call("get_contacts", write=False)
+        return list(self.contacts.get(group_id, []))
 
     async def reply(self, thread_id: int, text: str) -> str | None:
         self._call("reply", thread_id, text)

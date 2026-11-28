@@ -27,6 +27,9 @@ from aula_connect.api.models.module import (
     AulaOpeningDay,
     AulaPost,
     AulaPostAttachment,
+    AulaContact,
+    AulaContactChild,
+    AulaGroup,
     AulaMessageNotification,
     AulaPostNotification,
     AulaPosts,
@@ -1040,3 +1043,86 @@ async def test_the_closed_days_and_the_hours_of_the_child_s_institution_are_read
     }
     for start, end in (("2027-01-03", "2026-12-28"), ("2026-12-28", "2027-03-31")):
         assert (await _error(client, _child(hass, "opening_hours", start=start, end=end)))["code"] == "invalid_format"
+
+
+def _contact(contact_id: int, name: str) -> AulaContact:
+    return AulaContact(
+        id=contact_id,
+        name=name,
+        first_name=name.split()[0],
+        role="guardian",
+        address="Skolevej 1, 1234 Byen",
+        home_phone=None,
+        mobile_phone="12 34 56 78",
+        work_phone=None,
+        email=None,
+        children=[AulaContactChild(id=51, name="Bo Sample", first_name="Bo", relation="Far")],
+    )
+
+
+async def test_the_contact_lists_are_neither_listed_nor_read_where_the_options_do_not_allow_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "allow_contacts": False})
+    for message in ({"type": "aula_connect/contact_groups"}, {"type": "aula_connect/contacts", "group_id": 61}):
+        assert (await _error(client, {**message, "entry_id": _entry_id(hass)}))["code"] == "not_allowed"
+    assert "get_groups" not in aula.reads and "get_contacts" not in aula.reads
+
+
+async def test_a_group_s_guardians_are_read_on_asking_without_the_household_s_own(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True), AulaGroup(62, "SFO", "S1", False)]}
+    aula.contacts = {61: [_contact(41, "Sam Sample"), _contact(PARENT.institution_profiles[0].id, PARENT.name)]}
+    await set_up(hass, freezer)
+    groups = await _result(client, {"type": "aula_connect/contact_groups", "entry_id": _entry_id(hass)})
+    assert groups == {
+        "groups": [
+            {"id": 61, "name": "3.B", "default": True, "children": [CHILD.id]},
+            {"id": 62, "name": "SFO", "default": False, "children": [CHILD.id]},
+        ]
+    }
+    found = await _result(client, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61})
+    assert found == {
+        "contacts": [
+            {
+                "id": 41,
+                "name": "Sam Sample",
+                "first_name": "Sam",
+                "address": "Skolevej 1, 1234 Byen",
+                "home_phone": None,
+                "mobile_phone": "12 34 56 78",
+                "work_phone": None,
+                "email": None,
+                "children": [{"name": "Bo Sample", "first_name": "Bo", "relation": "Far"}],
+            }
+        ]
+    }
+    assert aula.writes == []
+
+
+async def test_the_contact_list_of_a_group_none_of_the_children_is_in_is_not_read(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True)], 99: [AulaGroup(63, "Other", "S1", True)]}
+    aula.contacts = {63: [_contact(41, "Sam Sample")]}
+    await set_up(hass, freezer)
+    error = await _error(client, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 63})
+    assert error["code"] == "not_found"
+    assert "get_contacts" not in aula.reads
+
+
+async def test_a_group_two_children_are_in_is_listed_once_with_both(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    sibling = replace(CHILD, id=12, profile_id=102, name="Bo Example", first_name="Bo")
+    aula.parent = replace(PARENT, children=[CHILD, sibling])
+    aula.groups = {CHILD.id: [AulaGroup(62, "SFO", "S1", False)], 12: [AulaGroup(62, "SFO", "S1", True), AulaGroup(64, "1.A", "S1", True)]}
+    await set_up(hass, freezer)
+    groups = await _result(client, {"type": "aula_connect/contact_groups", "entry_id": _entry_id(hass)})
+    assert groups == {
+        "groups": [
+            {"id": 62, "name": "SFO", "default": True, "children": [CHILD.id, 12]},
+            {"id": 64, "name": "1.A", "default": True, "children": [12]},
+        ]
+    }

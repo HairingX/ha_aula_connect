@@ -30,6 +30,9 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
 - The messages are read only where the entry's options allow reading them, and a thread marked
   sensitive never: Aula asks for it to be read in Aula alone. Another guardian is never named, as
   their name is not the family's to read here: a message tells only that a guardian wrote it.
+  The contact lists alone name them, where the entry's options allow them, as Aula's own contact
+  lists do: read when asked, with what each guardian lets Aula show, never kept, logged or in the
+  diagnostics.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked - is in a private Store per entry, kept 60 days and removed
   with the entry. A tick is never told to Aula.

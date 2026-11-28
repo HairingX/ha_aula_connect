@@ -459,6 +459,12 @@
     "read_messages_not_allowed": {
       "message": "Reading messages is turned off in Aula Connect's options."
     },
+    "contacts_not_allowed": {
+      "message": "The contact lists are turned off in Aula Connect's options."
+    },
+    "group_not_found": {
+      "message": "None of the children is in that group."
+    },
     "thread_sensitive": {
       "message": "The thread is marked sensitive. Read it in Aula."
     }
@@ -671,14 +677,15 @@
     "step": {
       "init": {
         "title": "What Aula Connect may change in Aula",
-        "description": "Each kind of change is off until you turn it on. What is off, neither the cards, the actions nor an AI assistant can do. Reading Aula is always allowed, but for the messages, which are read only where you turn it on.",
+        "description": "Each kind of change is off until you turn it on. What is off, neither the cards, the actions nor an AI assistant can do. Reading Aula is always allowed, but for the messages and the contact lists, which are read only where you turn it on.",
         "data": {
           "allow_sick_reports": "Report sick",
           "allow_vacations": "Register and delete vacations",
           "allow_vacation_requests": "Answer vacation requests",
           "allow_messages": "Reply in threads",
           "allow_mark_seen": "Mark news and pictures seen",
-          "allow_read_messages": "Read messages and mark them read"
+          "allow_read_messages": "Read messages and mark them read",
+          "allow_contacts": "Read the contact lists"
         },
         "data_description": {
           "allow_sick_reports": "Report a child sick today, and take it back where that can be done. At some institutions a sick report cannot be taken back.",
@@ -686,7 +693,8 @@
           "allow_vacation_requests": "Answer an institution's vacation request, day by day.",
           "allow_messages": "Reply in a thread, to everyone in it. A new thread is never started.",
           "allow_mark_seen": "Tell Aula that a post or a picture has been seen, as opening it in Aula does, so that it is no longer new there.",
-          "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does. Other guardians are never named."
+          "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does. Other guardians are never named.",
+          "allow_contacts": "Read the guardians of the children's groups, by name, with what they let Aula show of how to reach them: address, phone numbers and email. They are read when a contact list is opened, and kept no longer than it is shown."
         }
       }
     }

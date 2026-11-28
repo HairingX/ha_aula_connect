@@ -91,6 +91,8 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_thread)
     _async_register_command(hass, ws_thread_read)
     _async_register_command(hass, ws_thread_reply)
+    _async_register_command(hass, ws_contact_groups)
+    _async_register_command(hass, ws_contacts)
     _async_register_command(hass, ws_vacation_requests)
     _async_register_command(hass, ws_answer_vacation_request)
 
@@ -174,6 +176,12 @@ THREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
+}
+CONTACT_GROUPS_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/contact_groups", probatio.Required("entry_id"): str}
+CONTACTS_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/contacts",
+    probatio.Required("entry_id"): str,
+    probatio.Required("group_id"): int,
 }
 THREAD_READ_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/read",
@@ -456,6 +464,30 @@ async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         return await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(CONTACT_GROUPS_SCHEMA)
+@_async_response
+async def ws_contact_groups(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the groups an entry's children are in, for their contact lists."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        return await family_actions.contact_groups(hass, entry)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(CONTACTS_SCHEMA)
+@_async_response
+async def ws_contacts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the guardians of a group's contact list."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        return await family_actions.contacts(hass, entry, msg["group_id"])
 
     await _respond(connection, msg, work)
 

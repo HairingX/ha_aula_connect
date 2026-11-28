@@ -200,6 +200,13 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   writing in a thread in Aula leaves nothing in it unread; it answers `read`, whether it was
   marked. Where that fails, the reply is still told sent, so that it is never sent again. A
   reply about a child's illness does the same, but in a thread marked sensitive.
+- `aula_connect/contact_groups` takes an entry and, where the options allow the contact lists,
+  answers with the groups its children are in - each once, with the children in it, and `default`
+  for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id
+  and answers with the guardians of that group's contact list by name, each with their children
+  and their relation to them and what they let Aula show of how to reach them; the household's
+  own guardians are left out, and a group none of the children is in is `not_found`. They are
+  other families' personal data: read when asked, never kept, logged or in the diagnostics.
 - `aula_connect/thread/read` takes an entry and a thread's id and, where the options allow reading
   messages, tells Aula the thread has been read to its newest message, as Aula's portal does when
   it is opened, once. It answers whether there was a message to mark.

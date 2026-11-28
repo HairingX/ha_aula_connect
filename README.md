@@ -74,6 +74,7 @@ turn it on.
 | Reply in threads | Replying in a thread, to everyone in it. A new thread is never started. Once the reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
 | Mark news and pictures seen | Telling Aula a post, or an album's new pictures, has been seen, as opening it in Aula does, so that it is no longer new there. |
 | Read messages and mark them read | Reading the threads and their messages, but those marked sensitive, and telling Aula a thread has been read, as opening it in Aula does. Other guardians are never named. |
+| Read the contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened, and kept no longer than it is shown; the household's own guardians are left out. |
 
 The login is reloaded when the options change.
 

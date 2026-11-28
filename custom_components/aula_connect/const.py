@@ -28,6 +28,7 @@ CONF_ALLOW_VACATION_REQUESTS = "allow_vacation_requests"
 CONF_ALLOW_MESSAGES = "allow_messages"
 CONF_ALLOW_MARK_SEEN = "allow_mark_seen"
 CONF_ALLOW_READ_MESSAGES = "allow_read_messages"
+CONF_ALLOW_CONTACTS = "allow_contacts"
 ALLOWED_CHANGES = {
     CONF_ALLOW_SICK_REPORTS: "sick_reports",
     CONF_ALLOW_VACATIONS: "vacations",
@@ -35,6 +36,7 @@ ALLOWED_CHANGES = {
     CONF_ALLOW_MESSAGES: "messages",
     CONF_ALLOW_MARK_SEEN: "mark_seen",
     CONF_ALLOW_READ_MESSAGES: "read_messages",
+    CONF_ALLOW_CONTACTS: "contacts",
 }
 """The options that each allow a kind of change in Aula, off until a user turns it on, by the name the cards know it by."""
 

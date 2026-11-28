@@ -456,6 +456,12 @@
     "mark_seen_not_allowed": {
       "message": "Markering af nyheder og billeder som set er slået fra i Aula Connects indstillinger."
     },
+    "contacts_not_allowed": {
+      "message": "Kontaktlister er slået fra i Aula Connects indstillinger."
+    },
+    "group_not_found": {
+      "message": "Ingen af børnene er i den gruppe."
+    },
     "read_messages_not_allowed": {
       "message": "Læsning af beskeder er slået fra i Aula Connects indstillinger."
     },
@@ -671,14 +677,15 @@
     "step": {
       "init": {
         "title": "Hvad Aula Connect må ændre i Aula",
-        "description": "Hver slags ændring er slået fra, indtil du slår den til. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre. At læse Aula er altid tilladt, undtagen beskederne, som kun læses, hvor du slår det til.",
+        "description": "Hver slags ændring er slået fra, indtil du slår den til. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre. At læse Aula er altid tilladt, undtagen beskederne og kontaktlisterne, som kun læses, hvor du slår det til.",
         "data": {
           "allow_sick_reports": "Sygemelde",
           "allow_vacations": "Registrere og slette ferie",
           "allow_vacation_requests": "Svare på ferieanmodninger",
           "allow_messages": "Svare i tråde",
           "allow_mark_seen": "Markere nyheder og billeder som set",
-          "allow_read_messages": "Læse beskeder og markere dem som læst"
+          "allow_read_messages": "Læse beskeder og markere dem som læst",
+          "allow_contacts": "Læse kontaktlister"
         },
         "data_description": {
           "allow_sick_reports": "Melde et barn sygt i dag, og tage det tilbage, hvor det kan lade sig gøre. Hos nogle institutioner kan en sygemelding ikke tages tilbage.",
@@ -686,7 +693,8 @@
           "allow_vacation_requests": "Svare på en institutions ferieanmodning, dag for dag.",
           "allow_messages": "Svare i en tråd, til alle i den. En ny tråd startes aldrig.",
           "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér.",
-          "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula. Andre forældre nævnes aldrig ved navn."
+          "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula. Andre forældre nævnes aldrig ved navn.",
+          "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises."
         }
       }
     }

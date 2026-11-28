@@ -45,6 +45,7 @@ from .const import (
     CONF_ALLOW_SICK_REPORTS,
     CONF_ALLOW_VACATION_REQUESTS,
     CONF_ALLOW_MARK_SEEN,
+    CONF_ALLOW_CONTACTS,
     CONF_ALLOW_READ_MESSAGES,
     CONF_ALLOW_VACATIONS,
     DOMAIN,
@@ -234,6 +235,17 @@ async def undo_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChil
     runtime.memory.forget_sick(child.id, dt_util.now().date())
     await runtime.data_coordinator.async_request_refresh()
     return AulaSickReportRoute.AULA.value
+
+
+def _household(hass: HomeAssistant) -> set[int]:
+    """The institution profile ids of the guardians of every loaded entry."""
+    entries = cast(list[AulaConfigEntry], hass.config_entries.async_loaded_entries(DOMAIN))
+    return {
+        own.id
+        for entry in entries
+        for profile in entry.runtime_data.data_coordinator.data.profiles
+        for own in profile.institution_profiles
+    }
 
 
 def _family(hass: HomeAssistant) -> set[str]:
@@ -729,3 +741,55 @@ async def probe_widgets(hass: HomeAssistant, entry: AulaConfigEntry, reads: list
     # The library follows each chain on a session of its own, closed after it: a service's cookies are not Aula's.
     report = await _aula(hass, entry, lambda: entry.runtime_data.client.probe_widgets(reads=reads), write=False)
     return report.as_dict()
+
+
+async def contact_groups(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
+    """The groups the entry's children are in, each once with the children in it, the one Aula's
+    portal shows first marked default, where the options allow the contact lists."""
+    _require(entry, CONF_ALLOW_CONTACTS)
+    client = entry.runtime_data.client
+    children = entry.runtime_data.data_coordinator.data.children
+    found = await _aula(hass, entry, lambda: client.get_groups(children), write=False)
+    groups: dict[int, dict[str, Any]] = {}
+    for child in children:
+        for group in found.get(child.id, []):
+            item = groups.setdefault(group.id, {"id": group.id, "name": group.name, "default": False, "children": []})
+            item["children"].append(child.id)
+            item["default"] = item["default"] or group.default
+    return {"groups": list(groups.values())}
+
+
+async def contacts(hass: HomeAssistant, entry: AulaConfigEntry, group_id: int) -> dict[str, Any]:
+    """The guardians of a group of the entry's children, by name, with their children and what they
+    let Aula show of how to reach them, where the options allow the contact lists. The household's
+    own guardians are left out. Nothing of it is kept.
+
+    Raises:
+        NotFoundError: None of the entry's children is in the group.
+    """
+    groups = (await contact_groups(hass, entry))["groups"]
+    if not any(group["id"] == group_id for group in groups):
+        raise NotFoundError("group_not_found", "None of the children is in that group", {"group_id": str(group_id)})
+    client = entry.runtime_data.client
+    found = await _aula(hass, entry, lambda: client.get_contacts(group_id), write=False)
+    household = _household(hass)
+    return {
+        "contacts": [
+            {
+                "id": contact.id,
+                "name": contact.name,
+                "first_name": contact.first_name,
+                "address": contact.address,
+                "home_phone": contact.home_phone,
+                "mobile_phone": contact.mobile_phone,
+                "work_phone": contact.work_phone,
+                "email": contact.email,
+                "children": [
+                    {"name": child.name, "first_name": child.first_name, "relation": child.relation}
+                    for child in contact.children
+                ],
+            }
+            for contact in found
+            if contact.id not in household
+        ],
+    }
