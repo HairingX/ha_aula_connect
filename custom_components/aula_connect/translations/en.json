@@ -714,8 +714,7 @@
   "selector": {
     "shared_reads": {
       "options": {
-        "calendar": "Timetable, week plan and opening hours",
-        "presence": "Presence, sickness and vacations",
+        "day": "The children's days: timetable, week plan, opening hours, presence, sickness and vacations",
         "news": "News",
         "gallery": "Pictures",
         "messages": "Messages",

@@ -366,7 +366,7 @@ async def ws_opening_hours(hass: HomeAssistant, connection: ActiveConnection, ms
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_read(hass, entry, connection.user, "calendar", child.id)
+        access.require_read(hass, entry, connection.user, "day", child.id)
         start, end = msg["start"], msg["end"]
         if end < start or (end - start).days > MAX_HOURS_DAYS:
             reason = f"the period must run forward and be at most {MAX_HOURS_DAYS} days"
@@ -383,7 +383,7 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_read(hass, entry, connection.user, "presence", child.id)
+        access.require_read(hass, entry, connection.user, "day", child.id)
         return await family_actions.vacations(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -569,7 +569,7 @@ async def ws_vacation_requests(hass: HomeAssistant, connection: ActiveConnection
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_read(hass, entry, connection.user, "presence", child.id)
+        access.require_read(hass, entry, connection.user, "day", child.id)
         return await family_actions.vacation_requests(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -598,7 +598,7 @@ def ws_subscribe_today(hass: HomeAssistant, connection: ActiveConnection, msg: d
     except FamilyActionError:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "presence" not in access.reads(hass, entry, connection.user, child.id):
+    if "day" not in access.reads(hass, entry, connection.user, child.id):
         connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
         return
     subscription = _TodaySubscription(hass, connection, msg["id"], entry, child)
@@ -625,8 +625,8 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
     if entry is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "calendar" not in access.reads(hass, entry, connection.user, child.id):
-        connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's calendar")
+    if "day" not in access.reads(hass, entry, connection.user, child.id):
+        connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
         return
 
     subscription = _WeekSubscription(hass, connection, msg["id"], entry, child, (start, end))
@@ -648,8 +648,8 @@ async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     if entry is None or data is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "calendar" not in access.reads(hass, entry, connection.user, child.id):
-        connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's calendar")
+    if "day" not in access.reads(hass, entry, connection.user, child.id):
+        connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
         return
     try:
         detail = await entry.runtime_data.client.get_event(msg["event_id"])

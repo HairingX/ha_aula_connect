@@ -45,10 +45,10 @@ CONF_SHARED_READS = "shared_reads"
 """The option naming what of a login that belongs to someone the other users may read, without acting."""
 CONF_HIDDEN_CHILDREN = "hidden_children"
 """The option naming the children, by their ids, a login that belongs to someone shows the other users nothing of."""
-READS = ["calendar", "presence", "news", "gallery", "messages", "contacts"]
-"""What a login is read for, by the names the cards know it by: the children's calendars, week plans
-and opening hours; their presence, sickness and vacations; the news; the pictures; the messages; and
-the contact lists."""
+READS = ["day", "news", "gallery", "messages", "contacts"]
+"""What a login is read for, by the names the cards know it by: the children's days - their
+timetables, week plans, opening hours, presence, sickness and vacations; the news; the pictures; the
+messages; and the contact lists."""
 
 
 def account_id(mitid_username: str) -> str:

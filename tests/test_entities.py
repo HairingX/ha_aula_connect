@@ -267,13 +267,13 @@ async def test_the_unread_message_says_nothing_of_a_thread_where_its_login_belon
             AulaCalendarEventNotification, event_id=1, title="Meeting", is_all_day_event=True, start_datetime=at(30, 0), end_datetime=at(31, 0)
         ),
     ]
-    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["calendar"]})
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["day"]})
     assert _attributes(hass, "binary_sensor.aula_unread_message", "total", "subject", "text", "recipients") == (
         "on",
         {"total": 1, "subject": None, "text": None, "recipients": None},
     )
     assert _attributes(hass, "binary_sensor.aula_unread_post", "title")[1] == {"title": None}
-    assert _attributes(hass, "binary_sensor.aula_unread_presence", "title", "text")[1] == {"title": None, "text": None}
+    assert _attributes(hass, "binary_sensor.aula_unread_presence", "title")[1] == {"title": "Christmas"}
     assert _attributes(hass, "binary_sensor.aula_unread_calendar", "title")[1]["title"] is not None
 
 

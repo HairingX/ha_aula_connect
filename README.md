@@ -79,9 +79,9 @@ turn it on.
 Three more options tell whose login this is. **Belongs to** names the person it belongs to. Their
 user reads and does all that is turned on above; every other user - a wall screen's, the other
 guardian's, a guest's - reads only what is **Shared with the other users**, and changes nothing in
-Aula through it. What can be shared is the timetable, week plan and opening hours; presence,
-sickness and vacations; the news; the pictures; the messages; and the contact lists - nothing until
-you choose it. **Children not shared** names children the other users are shown nothing of through
+Aula through it. What can be shared is the children's days - their timetable, week plan, opening
+hours, presence, sickness and vacations; the news; the pictures; the messages; and the contact
+lists - nothing until you choose it. **Children not shared** names children the other users are shown nothing of through
 this login: not their days, presence or vacations, nor the posts and threads about them alone.
 What is new or unread is its guardian's alone, and is shown to no one else.
 

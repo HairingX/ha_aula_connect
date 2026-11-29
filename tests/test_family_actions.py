@@ -1129,7 +1129,7 @@ async def test_a_group_two_children_are_in_is_listed_once_with_both(
     }
 
 
-EVERY_READ = ["calendar", "presence", "news", "gallery", "messages", "contacts"]
+EVERY_READ = ["day", "news", "gallery", "messages", "contacts"]
 
 
 async def test_a_login_that_belongs_to_no_one_is_every_users_own(
@@ -1163,12 +1163,12 @@ async def test_a_login_is_its_persons_and_shows_the_other_users_only_what_it_sha
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     own = await hass_ws_client(hass)
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["calendar", "news"]})
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["day", "news"]})
 
     [mine] = (await _result(own, {"type": "aula_connect/children"}))["children"]
     assert (mine["own"], mine["reads"], mine["allowed"]) == (True, EVERY_READ, list(ALLOWED_CHANGES.values()))
     [shared] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
-    assert (shared["own"], shared["reads"], shared["allowed"]) == (False, ["calendar", "news"], [])
+    assert (shared["own"], shared["reads"], shared["allowed"]) == (False, ["day", "news"], [])
 
     posts = await _result(wall, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
     assert [(post["id"], post["new"]) for post in posts["posts"]] == [(2, False)]
@@ -1180,9 +1180,6 @@ async def test_a_login_is_its_persons_and_shows_the_other_users_only_what_it_sha
         {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 1},
         {"type": "aula_connect/contact_groups", "entry_id": _entry_id(hass)},
         {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61},
-        _child(hass, "vacations"),
-        _child(hass, "vacation_requests"),
-        _child(hass, "today/subscribe"),
         _child(hass, "sick/report"),
         _child(hass, "sick/check"),
         {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2},
@@ -1192,6 +1189,7 @@ async def test_a_login_is_its_persons_and_shows_the_other_users_only_what_it_sha
         assert (await _error(wall, message))["code"] == "not_allowed", message
     hours = await _result(wall, _child(hass, "opening_hours", start="2026-11-30", end="2026-12-04"))
     assert "days" in hours
+    assert "vacations" in await _result(wall, _child(hass, "vacations"))
     assert aula.writes == []
 
     with pytest.raises(ServiceValidationError) as refused:
@@ -1224,9 +1222,9 @@ async def test_pictures_a_login_shares_are_new_to_no_one_but_its_own(
 async def test_a_login_whose_person_is_gone_or_no_user_is_no_users_own(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.gone", "shared_reads": ["calendar"]})
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.gone", "shared_reads": ["day"]})
     [child] = (await _result(client, {"type": "aula_connect/children"}))["children"]
-    assert (child["own"], child["reads"], child["allowed"]) == (False, ["calendar"], [])
+    assert (child["own"], child["reads"], child["allowed"]) == (False, ["day"], [])
     hass.states.async_set("person.gone", "home", {"user_id": None})
     [child] = (await _result(client, {"type": "aula_connect/children"}))["children"]
     assert child["own"] is False
@@ -1276,7 +1274,7 @@ async def test_a_hidden_child_is_shown_nothing_of_to_the_other_users(
     assert (await _error(wall, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 3}))["code"] == "not_allowed"
     thread = await _result(wall, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2})
     assert thread["thread"]["children"] == [CHILD.id]
-    for command in ("vacations", "opening_hours"):
+    for command in ("vacations", "opening_hours", "today/subscribe"):
         fields = {"start": "2026-11-30", "end": "2026-12-04"} if command == "opening_hours" else {}
         error = await _error(wall, {**_child(hass, command, **fields), "child_id": 12})
         assert error["code"] == "not_allowed"
@@ -1296,7 +1294,7 @@ async def test_the_users_own_logins_come_first_in_the_children(
     hass_read_only_access_token: str,
 ) -> None:
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.other", "shared_reads": ["calendar"]})
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.other", "shared_reads": ["day"]})
     second = MockConfigEntry(
         domain=DOMAIN, unique_id="other", title="Aula 2", data={**DATA, "entity_prefix": "Aula 2"},
         options={"person": "person.mine"}, version=2, minor_version=2,

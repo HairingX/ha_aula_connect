@@ -134,7 +134,7 @@ class AulaNewCalendarEvent(_AulaNewEvent):
         return {
             notification.notification_id: {
                 "event_id": notification.event_id,
-                "title": notification.title if told(self.coordinator, "calendar") else None,
+                "title": notification.title if told(self.coordinator, "day") else None,
                 "start": notification.start_datetime.isoformat(),
                 "end": notification.end_datetime.isoformat(),
                 "all_day": notification.is_all_day_event,

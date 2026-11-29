@@ -201,9 +201,9 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   marked. Where that fails, the reply is still told sent, so that it is never sent again. A
   reply about a child's illness does the same, but in a thread marked sensitive.
 - Whose a login is. An entry's options name the `person` its login belongs to, what of it the
-  other users may read (`shared_reads`: `calendar`, `presence`, `news`, `gallery`, `messages`,
-  `contacts`) and the children they are shown nothing of (`hidden_children`). A login that belongs
-  to no one is every user's own; one whose person is gone, or is no user, is no user's own. Its
+  other users may read (`shared_reads`: `day`, `news`, `gallery`, `messages`, `contacts`) and
+  the children they are shown nothing of (`hidden_children`). A login that belongs to no one is
+  every user's own; one whose person is gone, or is no user, is no user's own. Its
   own user, and Home Assistant itself, reads and does what its options allow; every other user
   reads only what it shares, of the children it does not hide, and changes nothing - a websocket
   command or an action refuses the rest with `not_allowed`. For them, a post, album or picture is

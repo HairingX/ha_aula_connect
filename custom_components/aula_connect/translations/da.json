@@ -714,8 +714,7 @@
   "selector": {
     "shared_reads": {
       "options": {
-        "calendar": "Skema, ugeplan og åbningstider",
-        "presence": "Fremmøde, sygdom og ferie",
+        "day": "Børnenes dag: skema, ugeplan, åbningstider, fremmøde, sygdom og ferie",
         "news": "Nyheder",
         "gallery": "Billeder",
         "messages": "Beskeder",
