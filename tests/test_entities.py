@@ -29,7 +29,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from .fake_aula import SCHOOL, FakeAula
-from .test_calendars import at, event, set_up
+from .test_calendars import ALL_ALLOWED, at, event, set_up
 
 NOTIFICATION = TypeVar("NOTIFICATION")
 
@@ -242,6 +242,39 @@ async def test_the_unread_message_describes_the_first_thread_not_muted(
             "marked": True,
         },
     )
+
+
+async def test_the_unread_message_says_nothing_of_a_thread_where_its_login_belongs_to_someone_and_does_not_share_its_messages(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    latest = AulaMessagePreview(id="m1", send_datetime=at(27, 9, 30), text=AulaMessageText(html="<p>Bring boots</p>"))
+    aula.message_threads = [thread("Trip", recipients=[recipient("Jane")], latest_message=latest)]
+    aula.notifications = [
+        notification(AulaPostNotification, title="Juleklip"),
+        notification(
+            AulaPresenceNotification,
+            end_datetime=at(31, 0),
+            is_presence_times_required=False,
+            message_text="Will Alma be there?",
+            related_child_institution_profile_id=11,
+            related_child_name="Alma",
+            response_deadline=at(29, 12),
+            start_datetime=at(30, 0),
+            vacation_registration_response_id=1,
+            vacation_request_name="Christmas",
+        ),
+        notification(
+            AulaCalendarEventNotification, event_id=1, title="Meeting", is_all_day_event=True, start_datetime=at(30, 0), end_datetime=at(31, 0)
+        ),
+    ]
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["calendar"]})
+    assert _attributes(hass, "binary_sensor.aula_unread_message", "total", "subject", "text", "recipients") == (
+        "on",
+        {"total": 1, "subject": None, "text": None, "recipients": None},
+    )
+    assert _attributes(hass, "binary_sensor.aula_unread_post", "title")[1] == {"title": None}
+    assert _attributes(hass, "binary_sensor.aula_unread_presence", "title", "text")[1] == {"title": None, "text": None}
+    assert _attributes(hass, "binary_sensor.aula_unread_calendar", "title")[1]["title"] is not None
 
 
 async def test_only_muted_unread_messages_describe_the_first_of_them(

@@ -25,9 +25,11 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   has gone - marking a post or an album's pictures seen, and marking a thread read. Each is
   sent once, never from a coordinator's poll and never retried; where it
   fails, the error says Aula may or may not have done it. Nothing is sent without an explicit
-  thread. What the options lock for the users the family shares, such as a wall screen's, is
-  refused to those users alone - never to the owner, an administrator, a user not named, or
-  Home Assistant itself. Probing the services Aula's widgets log in to is an administrator's action, and only reads: it
+  thread. A login may belong to a person: then their user alone acts through it, and every
+  other user reads only what it shares, of the children it does not hide, with nothing new or
+  unread to them; a login that belongs to no one is every user's own, and Home Assistant itself
+  always acts as the login's own. Entities, which every user reads, tell only what is shared.
+  Probing the services Aula's widgets log in to is an administrator's action, and only reads: it
   never reads an address whose name tells of a change.
 - The messages are read only where the entry's options allow reading them, and a thread marked
   sensitive never: Aula asks for it to be read in Aula alone. Everything is shown as Aula's own app

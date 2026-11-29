@@ -468,8 +468,11 @@
     "thread_sensitive": {
       "message": "Tråden er markeret følsom. Læs den i Aula."
     },
-    "locked_for_shared": {
-      "message": "Det er låst for de brugere, familien deler. Gør det fra din egen enhed."
+    "not_shared": {
+      "message": "Dette login tilhører en anden og deles ikke med dig."
+    },
+    "not_own": {
+      "message": "Dette login tilhører en anden, som alene handler gennem det. Gør det fra dit eget login."
     }
   },
   "issues": {
@@ -679,7 +682,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Hvad Aula Connect må ændre i Aula",
+        "title": "Hvad Aula Connect må ændre i Aula, og hvem der bruger dette login",
         "description": "Hver slags ændring er slået fra, indtil du slår den til. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre. At læse Aula er altid tilladt, undtagen beskederne og kontaktlisterne, som kun læses, hvor du slår det til.",
         "data": {
           "allow_sick_reports": "Sygemelde",
@@ -689,9 +692,9 @@
           "allow_mark_seen": "Markere nyheder og billeder som set",
           "allow_read_messages": "Læse beskeder og markere dem som læst",
           "allow_contacts": "Læse kontaktlister",
-          "person": "Forælderens person",
-          "shared_persons": "Fælles brugere",
-          "locked_for_shared": "Låst for fælles brugere"
+          "person": "Tilhører",
+          "shared_reads": "Delt med de andre brugere",
+          "hidden_children": "Børn, der ikke deles"
         },
         "data_description": {
           "allow_sick_reports": "Melde et barn sygt i dag, og tage det tilbage, hvor det kan lade sig gøre. Hos nogle institutioner kan en sygemelding ikke tages tilbage.",
@@ -701,23 +704,22 @@
           "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér.",
           "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula.",
           "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises.",
-          "person": "Den person i Home Assistant, der er dette logins forælder: deres enheder viser for dem, med deres billede.",
-          "shared_persons": "Personer, hvis brugere familien deler, fx en vægskærms. Ejeren og administratorer begrænses aldrig, og brugere, der ikke er valgt her, heller ikke.",
-          "locked_for_shared": "Det, de fælles brugere ikke må gøre eller læse her. De ser stadig, hvad der venter, og hos hvem."
+          "person": "Den person, dette login tilhører. Deres bruger læser og gør alt, der er slået til her; alle andre brugere, en vægskærms eller den anden forælders, læser kun det, der er delt, og ændrer intet. Lad den stå tom for et login, alle bruger som deres eget.",
+          "shared_reads": "Hvad de andre brugere må læse af dette login, uden at handle: intet, før du vælger det. Kun hvor det tilhører nogen.",
+          "hidden_children": "Børn, de andre brugere intet får vist af gennem dette login: hverken deres dage, fremmøde eller ferie, eller opslag og tråde om dem alene. Kun hvor det tilhører nogen."
         }
       }
     }
   },
   "selector": {
-    "locked_for_shared": {
+    "shared_reads": {
       "options": {
-        "read_messages": "Læse en beskeds tekst og markere den læst",
-        "messages": "Svare i tråde",
-        "mark_seen": "Markere nyheder og billeder som set",
-        "sick_reports": "Sygemelde",
-        "vacations": "Registrere og slette ferie",
-        "vacation_requests": "Svare på ferieanmodninger",
-        "contacts": "Læse kontaktlister"
+        "calendar": "Skema, ugeplan og åbningstider",
+        "presence": "Fremmøde, sygdom og ferie",
+        "news": "Nyheder",
+        "gallery": "Billeder",
+        "messages": "Beskeder",
+        "contacts": "Kontaktlister"
       }
     }
   }

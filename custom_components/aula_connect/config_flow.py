@@ -10,7 +10,7 @@ import logging
 from typing import Any, cast
 
 from aula_connect.login.client import AulaLoginClient
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_ID
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import UnknownFlow
@@ -22,6 +22,7 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 import aiohttp
 import probatio
 
+from .aula_data import AulaConfigEntry
 from .auth_session import AuthSession, auth_sessions, mitid_status
 from .redact import error_text
 from .const import (
@@ -30,13 +31,13 @@ from .const import (
     CONF_ACCESS_TOKEN,
     CONF_AUTH_METHOD,
     CONF_ENTITY_PREFIX,
-    CONF_LOCKED,
     CONF_MITID_USERNAME,
     CONF_PERSON,
     CONF_REFRESH_TOKEN,
-    CONF_SHARED,
+    CONF_HIDDEN_CHILDREN,
+    CONF_SHARED_READS,
     CONF_TOKEN_EXPIRES_AT,
-    DEFAULT_LOCKED,
+    READS,
     DOMAIN,
     account_id,
 )
@@ -58,22 +59,32 @@ USERNAME_SCHEMA = probatio.Schema({probatio.Required(CONF_MITID_USERNAME): cv.st
 _entity_selector: Callable[[selector.EntitySelectorConfig], object] = getattr(selector, "EntitySelector")
 _select_selector: Callable[[selector.SelectSelectorConfig], object] = getattr(selector, "SelectSelector")
 
-OPTIONS_SCHEMA = probatio.Schema(
-    {
-        **{probatio.Required(option, default=False): cv.boolean for option in ALLOWED_CHANGES},
-        probatio.Optional(CONF_PERSON): _entity_selector(selector.EntitySelectorConfig(domain="person")),
-        probatio.Optional(CONF_SHARED, default=list[str]()): _entity_selector(
-            selector.EntitySelectorConfig(domain="person", multiple=True)
-        ),
-        probatio.Optional(CONF_LOCKED, default=DEFAULT_LOCKED): _select_selector(
-            selector.SelectSelectorConfig(
-                options=list(ALLOWED_CHANGES.values()), multiple=True, translation_key=CONF_LOCKED
+def options_schema(children: list[tuple[int, str]]) -> probatio.Schema:
+    """The options: each kind of change in Aula, none allowed until a user turns it on; the person
+    the login belongs to, none for a login everyone uses; and what of it the other users may read,
+    of which of `children`, the entry's children by id and name."""
+    hide = (
+        {
+            probatio.Optional(CONF_HIDDEN_CHILDREN, default=list[str]()): _select_selector(
+                selector.SelectSelectorConfig(
+                    options=[selector.SelectOptionDict(value=str(child), label=name) for child, name in children], multiple=True
+                )
             )
-        ),
-    }
-)
-"""Whether each kind of change in Aula is allowed - none until a user turns it on - the person the
-entry's guardian is, and what is kept from the users shared by the family."""
+        }
+        if children
+        else {}
+    )
+    return probatio.Schema(
+        {
+            **{probatio.Required(option, default=False): cv.boolean for option in ALLOWED_CHANGES},
+            probatio.Optional(CONF_PERSON): _entity_selector(selector.EntitySelectorConfig(domain="person")),
+            probatio.Optional(CONF_SHARED_READS, default=list[str]()): _select_selector(
+                selector.SelectSelectorConfig(options=READS, multiple=True, translation_key=CONF_SHARED_READS)
+            ),
+            **hide,
+        }
+    )
+
 
 IDENTITY_TIMEOUT = 300
 """Seconds the login waits for the user to choose between several MitID identities."""
@@ -83,13 +94,17 @@ LOGIN_KEPT_FOR = 60
 
 
 class AulaOptionsFlow(OptionsFlowWithReload):
-    """Choose which kinds of change in Aula the entry may make: reporting sick, vacations, answers to vacation requests, messages."""
+    """Choose which kinds of change in Aula the entry may make, whom its login belongs to, and what of
+    it the other users may read."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Show the options, and keep them once chosen; the entry is reloaded with them."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)
-        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, self.config_entry.options))
+        entry = cast(AulaConfigEntry, self.config_entry)
+        loaded = entry.state is ConfigEntryState.LOADED
+        children = [(child.id, child.name) for child in entry.runtime_data.data_coordinator.data.children] if loaded else []
+        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(options_schema(children), entry.options))
 
 
 class AulaCustomConfigFlow(ConfigFlow, domain=DOMAIN):

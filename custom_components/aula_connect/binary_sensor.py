@@ -138,7 +138,7 @@ class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEnti
         attributes["end_datetime"] = None
         attributes["start_datetime"] = None
         attributes["title"] = None
-        if first:
+        if first and self._shares("calendar"):
             attributes["alert"] = first.notification_type == NotificationType.ALERT
             attributes["all_day"] = first.is_all_day_event
             attributes["end_datetime"] = first.end_datetime
@@ -150,6 +150,7 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
     """Whether the login has unread message threads, with the first, an unmuted one before others."""
 
     _reads = MESSAGE_THREADS
+    _unrecorded_attributes = frozenset({"text"})
 
     def __init__(self, coordinator: AulaDataCoordinator):
         super().__init__(coordinator, name="unread_message", context=None)
@@ -177,7 +178,7 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["recipients"] = None
         attributes["timestamp"] = None
         attributes["text"] = None
-        if first is not None:
+        if first is not None and self._shares("messages"):
             attributes["subject"] = first.subject
             attributes["sensitive"] = first.sensitive
             attributes["muted"] = first.muted
@@ -228,7 +229,7 @@ class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["total"] = total
         attributes["alert"] = False
         attributes["title"] = None
-        if first:
+        if first and self._shares("news"):
             attributes["alert"] = first.notification_type == NotificationType.ALERT
             attributes["title"] = first.title
         self._attr_extra_state_attributes = attributes
@@ -265,7 +266,7 @@ class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["text"] = None
         attributes["start_datetime"] = None
         attributes["end_datetime"] = None
-        if first:
+        if first and self._shares("presence"):
             attributes["alert"] = first.notification_type == NotificationType.ALERT
             attributes["title"] = first.vacation_request_name
             attributes["text"] = first.message_text

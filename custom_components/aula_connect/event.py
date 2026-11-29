@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, AulaDataCoordinator, AulaDataCoordinatorData
-from .entity import device_info, unique_id
+from .entity import device_info, told, unique_id
 
 # The entities read what the coordinators fetched, so updating them never waits on Aula.
 PARALLEL_UPDATES = 0
@@ -96,8 +96,8 @@ class AulaNewMessageEvent(_AulaNewEvent):
                 continue
             found[f"{thread.id}:{latest.id}"] = {
                 "thread_id": thread.id,
-                # Aula gives a sensitive message no subject.
-                "subject": None if thread.sensitive else thread.subject,
+                # Aula gives a sensitive message no subject; every user reads an entity.
+                "subject": None if thread.sensitive or not told(self.coordinator, "messages") else thread.subject,
                 "sensitive": thread.sensitive,
                 "children": [child.display_name for child in thread.regarding_children],
             }
@@ -134,7 +134,7 @@ class AulaNewCalendarEvent(_AulaNewEvent):
         return {
             notification.notification_id: {
                 "event_id": notification.event_id,
-                "title": notification.title,
+                "title": notification.title if told(self.coordinator, "calendar") else None,
                 "start": notification.start_datetime.isoformat(),
                 "end": notification.end_datetime.isoformat(),
                 "all_day": notification.is_all_day_event,

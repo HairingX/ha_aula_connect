@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from aula_connect.api.models.module import AulaChildProfile
 
+from .access import shares
 from .aula_data import AulaConfigEntry
 from .aula_calendar_coordinator import EVENTS, AulaCalendarCoordinator, AulaCalendarCoordinatorData
 from .aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
@@ -76,6 +77,13 @@ def unique_id(coordinator: AulaDataCoordinator | AulaCalendarCoordinator, key: s
     return f"{entry.data[CONF_ENTITY_PREFIX]}_{key}"
 
 
+def told(coordinator: AulaDataCoordinator, read: str) -> bool:
+    """Whether an entity of the login may tell `read`, as every user reads an entity."""
+    entry: AulaConfigEntry | None = coordinator.config_entry
+    assert entry is not None
+    return shares(entry, read)
+
+
 class AulaEntityBase(Entity, Generic[CONTEXT_TYPE]):
     """An entity that shows what the data coordinator read, for one context such as a child."""
 
@@ -99,6 +107,10 @@ class AulaEntityBase(Entity, Generic[CONTEXT_TYPE]):
         self.async_on_remove(
             self.coordinator.async_add_listener(self._handle_coordinator_update, self.coordinator_context)
         )
+
+    def _shares(self, read: str) -> bool:
+        """Whether every user may be told `read` of the login, as every user reads an entity."""
+        return told(self.coordinator, read)
 
     async def async_update(self) -> None:
         """Ask the coordinator to read Aula again."""

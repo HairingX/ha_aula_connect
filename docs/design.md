@@ -200,15 +200,17 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   writing in a thread in Aula leaves nothing in it unread; it answers `read`, whether it was
   marked. Where that fails, the reply is still told sent, so that it is never sent again. A
   reply about a child's illness does the same, but in a thread marked sensitive.
-- The users shared by the family. An entry's options name the `person` its guardian is, the
-  `shared_persons` whose users the family shares, such as a wall screen's, and what is
-  `locked_for_shared` for those users, by the cards' names. A websocket command or an action that
-  reads a thread's text, marks it read, replies, marks seen, reports sick, registers a vacation,
-  answers a request or reads a contact list refuses a locked one with `not_allowed` - but for the
-  owner, an administrator, a user who is no shared person's, and a call from Home Assistant
-  itself, as Home Assistant's own permissions never limit the owner. `aula_connect/children` tells
-  each entry's `person` and what is `locked` for the user asking. The list of threads is never
-  locked, so that a shared screen shows what waits, and for whom.
+- Whose a login is. An entry's options name the `person` its login belongs to, what of it the
+  other users may read (`shared_reads`: `calendar`, `presence`, `news`, `gallery`, `messages`,
+  `contacts`) and the children they are shown nothing of (`hidden_children`). A login that belongs
+  to no one is every user's own; one whose person is gone, or is no user, is no user's own. Its
+  own user, and Home Assistant itself, reads and does what its options allow; every other user
+  reads only what it shares, of the children it does not hide, and changes nothing - a websocket
+  command or an action refuses the rest with `not_allowed`. For them, a post, album or picture is
+  never new and a thread never unread: that is the guardian's alone. `aula_connect/children`
+  lists, for the user asking, the children they are shown anything of, their own logins first,
+  each with `own`, `reads` and `allowed`. HA has no per-user access to entities, so an entity of a
+  login that belongs to someone tells only what it shares.
 - `aula_connect/contact_groups` takes an entry and, where the options allow the contact lists,
   answers with the groups its children are in - each once, with the children in it, and `default`
   for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id

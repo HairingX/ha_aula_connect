@@ -468,8 +468,11 @@
     "thread_sensitive": {
       "message": "The thread is marked sensitive. Read it in Aula."
     },
-    "locked_for_shared": {
-      "message": "This is kept from the users the family shares. Do it on your own device."
+    "not_shared": {
+      "message": "This login belongs to another, and does not share it with you."
+    },
+    "not_own": {
+      "message": "This login belongs to another, who alone acts through it. Do it on your own login."
     }
   },
   "issues": {
@@ -679,7 +682,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "What Aula Connect may change in Aula",
+        "title": "What Aula Connect may change in Aula, and who uses this login",
         "description": "Each kind of change is off until you turn it on. What is off, neither the cards, the actions nor an AI assistant can do. Reading Aula is always allowed, but for the messages and the contact lists, which are read only where you turn it on.",
         "data": {
           "allow_sick_reports": "Report sick",
@@ -689,9 +692,9 @@
           "allow_mark_seen": "Mark news and pictures seen",
           "allow_read_messages": "Read messages and mark them read",
           "allow_contacts": "Read the contact lists",
-          "person": "The guardian's person",
-          "shared_persons": "Shared users",
-          "locked_for_shared": "Kept from the shared users"
+          "person": "Belongs to",
+          "shared_reads": "Shared with the other users",
+          "hidden_children": "Children not shared"
         },
         "data_description": {
           "allow_sick_reports": "Report a child sick today, and take it back where that can be done. At some institutions a sick report cannot be taken back.",
@@ -701,23 +704,22 @@
           "allow_mark_seen": "Tell Aula that a post or a picture has been seen, as opening it in Aula does, so that it is no longer new there.",
           "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does.",
           "allow_contacts": "Read the guardians of the children's groups, by name, with what they let Aula show of how to reach them: address, phone numbers and email. They are read when a contact list is opened, and kept no longer than it is shown.",
-          "person": "The person in Home Assistant that is this login's guardian: their devices show for them, with their picture.",
-          "shared_persons": "People whose users the family shares, such as a wall screen's. The owner and administrators are never limited, and users not chosen here are not either.",
-          "locked_for_shared": "What the shared users may not do or read here. They still see what waits, and for whom."
+          "person": "The person this login belongs to. Their user reads and does all that is turned on here; every other user, a wall screen's or the other guardian's, reads only what is shared, and changes nothing. Leave it empty for a login everyone uses as their own.",
+          "shared_reads": "What of this login the other users may read, without acting: nothing until you choose it. Only where it belongs to someone.",
+          "hidden_children": "Children the other users are shown nothing of through this login: not their days, presence or vacations, nor the posts and threads about them alone. Only where it belongs to someone."
         }
       }
     }
   },
   "selector": {
-    "locked_for_shared": {
+    "shared_reads": {
       "options": {
-        "read_messages": "Read a message's text and mark it read",
-        "messages": "Reply in threads",
-        "mark_seen": "Mark news and pictures seen",
-        "sick_reports": "Report sick",
-        "vacations": "Register and delete vacations",
-        "vacation_requests": "Answer vacation requests",
-        "contacts": "Read the contact lists"
+        "calendar": "Timetable, week plan and opening hours",
+        "presence": "Presence, sickness and vacations",
+        "news": "News",
+        "gallery": "Pictures",
+        "messages": "Messages",
+        "contacts": "Contact lists"
       }
     }
   }

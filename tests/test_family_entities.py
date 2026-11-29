@@ -38,7 +38,7 @@ from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.todo import AulaImportantList
 
 from .fake_aula import CHILD, SCHOOL, FakeAula
-from .test_calendars import at, event, set_up
+from .test_calendars import ALL_ALLOWED, at, event, set_up
 
 
 def _state(hass: HomeAssistant, entity_id: str) -> Any:
@@ -420,6 +420,17 @@ async def test_a_new_message_photo_and_event_are_told_once_and_what_was_there_be
     fired = _fired(hass)
     await _read_again(hass)
     assert fired == []
+
+
+async def test_a_new_message_and_event_name_nothing_their_login_does_not_share(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["news"]})
+    aula.message_threads = [message_thread(1, "m1", subject="Trip")]
+    aula.notifications = photo_and_event()
+    await _read_again(hass)
+    assert _state(hass, "event.aula_new_message").attributes["subject"] is None
+    assert _state(hass, "event.aula_new_event").attributes["title"] is None
 
 
 async def test_a_new_message_counts_each_one_and_not_the_reply_sent_from_home_assistant(
