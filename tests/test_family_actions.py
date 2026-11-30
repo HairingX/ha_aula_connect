@@ -57,6 +57,8 @@ from .test_calendars import ALL_ALLOWED, TZ, at, set_up
 from .test_family_entities import message_thread, vacation_request
 from .test_init import DATA
 
+NONE_ALLOWED: dict[str, Any] = {option: False for option in ALLOWED_CHANGES}
+
 
 @pytest.fixture
 async def client(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> MockHAClientWebSocket:
@@ -604,7 +606,7 @@ async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_th
 async def test_vacations_and_answers_to_requests_the_options_do_not_allow_are_refused(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer, options=NONE_ALLOWED)
     entry_id = _entry_id(hass)
     calls: list[tuple[str, dict[str, Any], str]] = [
         ("add_vacation", {"config_entry_id": entry_id, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16"}, "vacations_not_allowed"),
@@ -627,7 +629,7 @@ async def test_checking_a_sick_report_sends_nothing_whatever_the_options_allow(
     route: AulaSickReportRoute, found: bool, sends: str | None,
 ) -> None:
     aula.routes = {CHILD.id: route}
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer, options=NONE_ALLOWED)
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
     answer = await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
     assert answer == {"route": route.value, "child_found": found, "same_institution": found or None, "sick_today": False, "would_send": sends}
@@ -721,7 +723,7 @@ async def test_marking_a_post_seen_is_refused_where_the_options_do_not_allow_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.notifications = [_post_note(2)]
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer, options=NONE_ALLOWED)
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2})
     assert refused.value.translation_key == "mark_seen_not_allowed"
@@ -839,7 +841,7 @@ async def test_marking_an_album_seen_is_refused_where_the_options_do_not_allow_i
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.notifications = [_album_note(7, 71)]
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer, options=NONE_ALLOWED)
     await client.send_json_auto_id({"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
@@ -999,7 +1001,7 @@ async def test_a_reply_to_everyone_is_refused_where_the_options_do_not_allow_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [_message_thread(2)]
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer, options=NONE_ALLOWED)
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Hej"}
     assert (await _error(client, reply))["code"] == "not_allowed"
     assert aula.writes == []
@@ -1009,7 +1011,7 @@ async def test_messages_are_neither_read_nor_marked_where_the_options_do_not_all
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [_message_thread(2)]
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer, options=NONE_ALLOWED)
     for message in (
         {"type": "aula_connect/messages"},
         {"type": "aula_connect/thread", "thread_id": 2},
@@ -1217,6 +1219,25 @@ async def test_pictures_a_login_shares_are_new_to_no_one_but_its_own(
     assert [(album["id"], album["new"]) for album in albums["albums"]] == [(7, 0)]
     album = await _result(wall, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7})
     assert [(media["id"], media["new"]) for media in album["media"]] == [(71, False)]
+
+
+async def test_a_login_that_belongs_to_someone_shares_all_it_reads_until_taken_off(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    hass_admin_user: MockUser,
+    hass_read_only_access_token: str,
+) -> None:
+    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
+    wall = await hass_ws_client(hass, hass_read_only_access_token)
+    await set_up(hass, freezer, options={"person": "person.pat"})
+    [shared] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
+    assert (shared["own"], shared["reads"], shared["allowed"]) == (False, EVERY_READ, [])
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={"person": "person.pat", "shared_reads": []})
+    await hass.async_block_till_done()
+    assert (await _result(wall, {"type": "aula_connect/children"}))["children"] == []
 
 
 async def test_a_login_whose_person_is_gone_or_no_user_is_no_users_own(

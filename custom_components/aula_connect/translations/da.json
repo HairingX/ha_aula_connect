@@ -683,7 +683,7 @@
     "step": {
       "init": {
         "title": "Hvad Aula Connect må ændre i Aula, og hvem der bruger dette login",
-        "description": "Hver slags ændring er slået fra, indtil du slår den til. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre. At læse Aula er altid tilladt, undtagen beskederne og kontaktlisterne, som kun læses, hvor du slår det til.",
+        "description": "Hver slags ændring er slået til, indtil du slår den fra. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre. At læse Aula er altid tilladt, undtagen beskederne og kontaktlisterne, som kun læses, mens de er slået til.",
         "data": {
           "allow_sick_reports": "Sygemelde",
           "allow_vacations": "Registrere og slette ferie",
@@ -705,7 +705,7 @@
           "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula.",
           "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises.",
           "person": "Den person, dette login tilhører. Deres bruger læser og gør alt, der er slået til her; alle andre brugere, en vægskærms eller den anden forælders, læser kun det, der er delt, og ændrer intet. Lad den stå tom for et login, alle bruger som deres eget.",
-          "shared_reads": "Hvad de andre brugere må læse af dette login, uden at handle: intet, før du vælger det. Kun hvor det tilhører nogen.",
+          "shared_reads": "Hvad de andre brugere må læse af dette login, uden at handle: det hele, indtil du fjerner det. Kun hvor det tilhører nogen.",
           "hidden_children": "Børn, de andre brugere intet får vist af gennem dette login: hverken deres dage, fremmøde eller ferie, eller opslag og tråde om dem alene. Kun hvor det tilhører nogen."
         }
       }

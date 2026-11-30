@@ -683,7 +683,7 @@
     "step": {
       "init": {
         "title": "What Aula Connect may change in Aula, and who uses this login",
-        "description": "Each kind of change is off until you turn it on. What is off, neither the cards, the actions nor an AI assistant can do. Reading Aula is always allowed, but for the messages and the contact lists, which are read only where you turn it on.",
+        "description": "Each kind of change is on until you turn it off. What is off, neither the cards, the actions nor an AI assistant can do. Reading Aula is always allowed, but for the messages and the contact lists, which are read only while they are on.",
         "data": {
           "allow_sick_reports": "Report sick",
           "allow_vacations": "Register and delete vacations",
@@ -705,7 +705,7 @@
           "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does.",
           "allow_contacts": "Read the guardians of the children's groups, by name, with what they let Aula show of how to reach them: address, phone numbers and email. They are read when a contact list is opened, and kept no longer than it is shown.",
           "person": "The person this login belongs to. Their user reads and does all that is turned on here; every other user, a wall screen's or the other guardian's, reads only what is shared, and changes nothing. Leave it empty for a login everyone uses as their own.",
-          "shared_reads": "What of this login the other users may read, without acting: nothing until you choose it. Only where it belongs to someone.",
+          "shared_reads": "What of this login the other users may read, without acting: all of it until you take it off. Only where it belongs to someone.",
           "hidden_children": "Children the other users are shown nothing of through this login: not their days, presence or vacations, nor the posts and threads about them alone. Only where it belongs to someone."
         }
       }

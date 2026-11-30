@@ -60,9 +60,9 @@ _entity_selector: Callable[[selector.EntitySelectorConfig], object] = getattr(se
 _select_selector: Callable[[selector.SelectSelectorConfig], object] = getattr(selector, "SelectSelector")
 
 def options_schema(children: list[tuple[int, str]]) -> probatio.Schema:
-    """The options: each kind of change in Aula, none allowed until a user turns it on; the person
+    """The options: each kind of change in Aula, each allowed until a user turns it off; the person
     the login belongs to, none for a login everyone uses; and what of it the other users may read,
-    of which of `children`, the entry's children by id and name."""
+    all of it until taken off, of which of `children`, the entry's children by id and name."""
     hide = (
         {
             probatio.Optional(CONF_HIDDEN_CHILDREN, default=list[str]()): _select_selector(
@@ -76,9 +76,9 @@ def options_schema(children: list[tuple[int, str]]) -> probatio.Schema:
     )
     return probatio.Schema(
         {
-            **{probatio.Required(option, default=False): cv.boolean for option in ALLOWED_CHANGES},
+            **{probatio.Required(option, default=True): cv.boolean for option in ALLOWED_CHANGES},
             probatio.Optional(CONF_PERSON): _entity_selector(selector.EntitySelectorConfig(domain="person")),
-            probatio.Optional(CONF_SHARED_READS, default=list[str]()): _select_selector(
+            probatio.Optional(CONF_SHARED_READS, default=READS): _select_selector(
                 selector.SelectSelectorConfig(options=READS, multiple=True, translation_key=CONF_SHARED_READS)
             ),
             **hide,

@@ -101,7 +101,7 @@ class AulaError(FamilyActionError):
 
 def allowed(entry: AulaConfigEntry) -> list[str]:
     """The kinds of change in Aula the entry's options allow, by the names the cards know them by."""
-    return [name for option, name in ALLOWED_CHANGES.items() if entry.options.get(option) is True]
+    return [name for option, name in ALLOWED_CHANGES.items() if entry.options.get(option, True) is True]
 
 
 def _require(entry: AulaConfigEntry, option: str) -> None:
@@ -110,7 +110,7 @@ def _require(entry: AulaConfigEntry, option: str) -> None:
     Raises:
         NotAllowedError: The option is off.
     """
-    if entry.options.get(option) is not True:
+    if entry.options.get(option, True) is not True:
         raise NotAllowedError(f"{ALLOWED_CHANGES[option]}_not_allowed", f"The entry's options do not allow {ALLOWED_CHANGES[option].replace('_', ' ')}")
 
 

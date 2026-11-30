@@ -33,7 +33,7 @@ def owner(hass: HomeAssistant, entry: AulaConfigEntry) -> str | None:
 def shares(entry: AulaConfigEntry, read: str) -> bool:
     """Whether every user may read `read` through the entry: where its login belongs to no one, or
     shares it."""
-    return not entry.options.get(CONF_PERSON) or read in cast(list[str], entry.options.get(CONF_SHARED_READS) or [])
+    return not entry.options.get(CONF_PERSON) or read in cast(list[str], entry.options.get(CONF_SHARED_READS, READS))
 
 
 def is_own(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None) -> bool:
@@ -57,12 +57,12 @@ def hidden(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None) -> se
 def reads(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None, child_id: int | None = None) -> list[str]:
     """What `user` may read through the entry, by the cards' names; of a child, nothing where it is
     hidden from them."""
-    enabled = [read for read in READS if read not in _READ_OPTIONS or entry.options.get(_READ_OPTIONS[read]) is True]
+    enabled = [read for read in READS if read not in _READ_OPTIONS or entry.options.get(_READ_OPTIONS[read], True) is True]
     if is_own(hass, entry, user):
         return enabled
     if child_id is not None and child_id in hidden(hass, entry, user):
         return []
-    shared = cast(list[str], entry.options.get(CONF_SHARED_READS) or [])
+    shared = cast(list[str], entry.options.get(CONF_SHARED_READS, READS))
     return [read for read in enabled if read in shared]
 
 

@@ -61,10 +61,10 @@ own login under different names.
 ### Options
 
 Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, each kind of change
-in Aula is turned on or off for the login. Each is off until you turn it on; what is off, neither
-the cards, the actions nor an AI assistant using Home Assistant can do, and the cards show no
-button for it. Reading Aula is always on, but for the messages, which are read only where you
-turn it on.
+in Aula is turned on or off for the login. Each is on until you turn it off, as everything else
+Home Assistant does for a household it trusts; what is off, neither the cards, the actions nor an
+AI assistant using Home Assistant can do, and the cards show no button for it. Reading Aula is
+always on, but for the messages and the contact lists, which are read only while they are on.
 
 | Option | What it allows |
 |--------|----------------|
@@ -81,7 +81,7 @@ user reads and does all that is turned on above; every other user - a wall scree
 guardian's, a guest's - reads only what is **Shared with the other users**, and changes nothing in
 Aula through it. What can be shared is the children's days - their timetable, week plan, opening
 hours, presence, sickness and vacations; the news; the pictures; the messages; and the contact
-lists - nothing until you choose it. **Children not shared** names children the other users are shown nothing of through
+lists - all of it until you take it off. **Children not shared** names children the other users are shown nothing of through
 this login: not their days, presence or vacations, nor the posts and threads about them alone.
 What is new or unread is its guardian's alone, and is shown to no one else.
 

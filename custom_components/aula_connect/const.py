@@ -38,7 +38,7 @@ ALLOWED_CHANGES = {
     CONF_ALLOW_READ_MESSAGES: "read_messages",
     CONF_ALLOW_CONTACTS: "contacts",
 }
-"""The options that each allow a kind of change in Aula, off until a user turns it on, by the name the cards know it by."""
+"""The options that each allow a kind of change in Aula, on until a user turns it off, by the name the cards know it by."""
 CONF_PERSON = "person"
 """The option naming the `person` the entry's login belongs to; none for a login everyone uses."""
 CONF_SHARED_READS = "shared_reads"
