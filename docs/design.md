@@ -73,15 +73,41 @@ it is logged or shown, and the coordinators raise their own errors unchained fro
 ## Reading Aula
 
 Two coordinators read Aula, both first while the entry is set up, so that an Aula out of reach
-retries the setup:
+retries the setup. Aula is asked as little as it can be: Aula's notifications say when to read
+more, as Aula's own app has push notifications to say so and the integration none.
 
-- **The data coordinator**, every 5 minutes: the profiles and children, the daily overviews
-  (presence), the message threads and the notifications.
+- **The data coordinator** refreshes every 5 minutes. It logs in - a check that the session still
+  holds, which also tells a new API version and keeps Aula's session for the widgets alive - and
+  reads the notifications. The threads and the vacation requests it reads once an hour, and at
+  once when the notifications of them change: one comes, or one goes as it was seen in Aula. Where
+  the unread threads it read do not match the notifications of messages, it counts it for the
+  diagnostics (`threads_not_as_notified`): Aula notifies each message, a thread may be muted, and
+  a thread may be read between two reads, so a difference is no fault in itself. The daily
+  overviews (presence) it reads when they are worth reading (`schedule.py`): every 5 minutes
+  while a child is expected to arrive or leave, by its expected times, every 15 while it is there,
+  hourly while it is sick, hourly until midnight while it is still checked in after closing, and
+  not at all once it has gone home, until its institution opens again. The institutions' hours
+  for the next two weeks are read once a day for this; a weekday Aula tells no hours for is 6 to
+  18, a weekend day closed. The sick-report routes it reads hourly, where someone may report sick.
+  `homeassistant.update_entity`, and each change made in Aula, reads everything at once
+  (`async_request_refresh` is forced).
 - **The calendar coordinator**, every 10 minutes: birthdays, events, weekly plans, EasyIQ plans
-  and newsletters, two weeks ahead. Each calendar registers what it needs - an institution or a
-  child - and each kind is read again only when it is older than its interval: a day for
-  birthdays, two hours for the rest. A calendar is redrawn only when its own data was read.
-  Periods outside the two weeks are read from Aula when the calendar asks for them.
+  and newsletters, two weeks ahead. It does not log in: the data coordinator, which refreshes
+  first, does so for both. Each calendar registers what it needs - an institution or a child - and
+  each kind is read again only when it is older than its interval: a day for birthdays, two hours
+  for the rest. A calendar is redrawn only when its own data was read. Periods outside the two
+  weeks are read from Aula when the calendar asks for them.
+- **The store** (`store.py`) holds what is read only when it is looked at: the news, the albums,
+  the threads and the contact lists, in memory, never on disk, the same for every screen. A card
+  asks for one, and it is read where it is older than its kind may be - 15 minutes for the news
+  and the threads, an hour for the albums, whose pictures Aula links to by addresses that expire
+  within the hour, a day for the contact lists - once for every caller at the same time. The
+  threads the data coordinator reads are put in it. While a card watches a kind
+  (`aula_connect/changes/subscribe`), it is read again once old and at once when the
+  notifications of it change, and the card is told each change; `aula_connect/refresh` reads it
+  now. A post that appears in a read, but was not in the read before, is new until the
+  notifications are read again, as only they tell whether it was seen in Aula meanwhile; after a
+  restart the first read is the start, and only the notifications tell what is new.
 
 A part of Aula that cannot be read - the login, the daily overviews, the threads, the
 notifications, or one kind of calendar - is read once more after 10 seconds, and a daily overview
@@ -202,36 +228,38 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   login belongs to, the rights of that person's user, its owner (`owner_rights`), and the shared
   rights (`shared_rights`) of everyone else: the other users, administrators, and Home Assistant
   itself in an automation or a script. A login that belongs to no one has the shared rights alone,
-  for everyone; one whose person is gone, or is no user, has no owner. The rights are `day`,
-  `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`, `messages_read`,
-  `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`, `vacations`,
-  `vacation_requests` and `tools`. Until the options say otherwise, the owner has all of them;
-  everyone else has all of them where the login belongs to no one, and the reading ones but the
-  messages where it belongs to someone (`day`, `unread`, `news_read`, `gallery_read`,
-  `contacts`). The setup asks whose the login is, the user setting it up offered, then the
-  owner's rights where it is someone's, then the shared ones. Each websocket command and action
-  takes the right it needs, and refuses without it as `not_allowed`; `read` and `probe_widgets`
-  take an administrator too. Where the login is not the asking user's own, a post, album or
-  picture is never new and a thread never unread: that is its owner's alone.
-  `aula_connect/children` lists, for the user asking, the children of the logins they may do
-  anything through, their own logins first, each with `own`, `reads` and `allowed`.
+  for everyone; one whose person is gone, or is no user, has no owner. The children's days are no
+  right: they are read for every child whose device is enabled, and every user may read them. The
+  rights are `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`,
+  `messages_read`, `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`,
+  `vacations`, `vacation_requests` and `tools`. Until the options say otherwise, the owner has
+  all of them, and everyone else - whether the login belongs to someone or not - `news_read`,
+  `gallery_read` and `contacts`. `news_seen`, `gallery_seen` and `messages_mark_read` mark only
+  what is shown as new, so a set that has one without `unread` is refused (`seen_needs_unread`).
+  The setup asks whose the login is, the user setting it up offered, then the owner's rights
+  where it is someone's, then the shared ones. Each websocket command and action takes the right
+  it needs, and refuses without it as `not_allowed`; `read` and `probe_widgets` take an
+  administrator too. Without `unread`, a post, album or picture is never new and a thread never
+  unread. `aula_connect/children` lists, for the user asking, the children of every loaded
+  entry, their own logins first, each with `own`, `reads` (`day` always, `unread` where they may
+  see it) and `allowed`. An entry from before its rights shares `unread` besides the reading
+  ones, so that it keeps the entities it had.
 
   Home Assistant has no per-user access to entities, so the entities follow the shared rights:
-  the children's entities are made only where `day` is shared, the login's unread ones only where
-  `unread` is, and an entity of what is no longer shared is removed when the entry is set up
-  again. An entity tells a message's subject, text and recipients only where `messages_read` is
-  shared, and a post's title only where `news_read` is. A child's device is made either way, so
-  that it can be disabled to leave the child out. What neither set has is not read from Aula: the
-  threads only for `unread` or `messages_read`, the notifications only for `unread`, `news_read`
-  or `gallery_read`, the daily overviews only for `day` or `sick_reports`, the vacation requests
-  only for `day`, and the sick-report routes only for `sick_reports`.
+  the children's entities are always made, and the login's unread ones only where `unread` is
+  shared; an entity of what is no longer shared is removed when the entry is set up again. An
+  entity tells a message's subject, text and recipients only where `messages_read` is shared,
+  and a post's title only where `news_read` is. What neither set has is not read from Aula: the
+  threads only for `unread` or `messages_read`, and the sick-report routes only for
+  `sick_reports`.
 - `aula_connect/contact_groups` takes an entry and, with `contacts`,
   answers with the groups its children are in - each once, with the children in it, and `default`
   for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id
   and answers with the guardians of that group's contact list by name, each with their children
   and their relation to them and what they let Aula show of how to reach them; the household's
   own guardians are left out, and a group none of the children is in is `not_found`. They are
-  other families' personal data: read when asked, never kept, logged or in the diagnostics.
+  other families' personal data: read when asked, kept in memory for a day, never on disk,
+  logged or in the diagnostics.
 - `aula_connect/thread/read` takes an entry and a thread's id and, with
   `messages_mark_read`, tells Aula the thread has been read to its newest message, as Aula's portal does when
   it is opened, once. It answers whether there was a message to mark.

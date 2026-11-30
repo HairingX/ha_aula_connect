@@ -72,34 +72,37 @@ Home Assistant itself in an automation or a script, and an AI assistant using it
 for a login everyone in the home uses alike: then everyone has the shared rights. A login whose
 person is gone, or is no user, has no owner until it is chosen again.
 
+The children's days - their timetable, week plan, events, birthdays, opening hours, presence and
+vacations, and the vacation requests waiting for an answer - are always read, for every child
+whose device is enabled, and every user sees them. The rest takes a right:
+
 | Right | What it lets be done |
 |-------|----------------------|
-| The children's days | Reading their timetable, week plan, events, birthdays, opening hours, presence and vacations, and the vacation requests waiting for an answer. |
-| What is unread | Counting the unread messages, posts, pictures and notifications. |
+| What is unread | Seeing what is new or unread - posts, pictures, threads, notifications - and its counts. |
 | News: read / mark seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer new there. |
 | Pictures: see / mark seen | Seeing the albums and their pictures; telling Aula an album's new pictures have been seen. |
 | Messages: read / mark read / reply | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened, and kept no longer than it is shown; the household's own guardians are left out. |
+| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a day, never on disk nor in the diagnostics; the household's own guardians are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Register and delete vacations | Registering a vacation for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
 | Read Aula as it answers | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`, for administrators. |
 
-The owner may do all of it until you take some off. Everyone else, where the login belongs to
-someone, may read the children's days, what is unread, the news, the pictures and the contact
-lists, until you choose otherwise: not the messages, and change nothing in Aula, as what is done
-is done in the owner's name. Where the login belongs to no one, everyone may do all of it until
-you take some off. Anything can be shared.
+The owner may do all of it until you take some off. Everyone else, whether the login belongs to
+someone or not, may read the news, the pictures and the contact lists until you choose otherwise:
+nothing that is new or unread, not the messages, and no change in Aula, as what is done is done
+in the guardian's name. Anything can be shared. Marking seen or read takes "What is unread" in the
+same set too, as only what is new can be marked: the options refuse it otherwise.
 
-What is new or unread to the owner - a post, a picture, a thread - is shown as new to the owner
-alone; to everyone else it is shown as seen. A vacation request waiting for an answer is the
-children's, and is shown with their days.
+A user without "What is unread" sees everything as read. A vacation request waiting for an answer
+is the children's, and is shown with their days.
 
 The entities are every user's in Home Assistant, so they tell only what is shared: the children's
-days become the children's entities, and what is unread the login's; what is not shared is no
-entity, and an entity of what is no longer shared is removed. An unread message's subject, text
-and recipients, an unread post's title, and the subject of `new_message`, are told only where the
-messages and the news are shared to be read. What no one may do is not read from Aula at all.
+entities are always there, the login's entities of what is unread only where "What is unread" is
+shared, and they are removed once it is not. An unread message's subject, text and recipients, an
+unread post's title, and the subject of `new_message` and title of `new_post`, are told only where
+the messages and the news are shared to be read. What no one may do is not read from Aula at all.
+A login set up before its rights shares what is unread, so that it keeps those entities.
 
 The rights apply to everything that goes through Aula Connect: the cards, the actions, the
 entities, the automations. They are not a lock on Home Assistant itself: an administrator can
@@ -201,13 +204,31 @@ when Home Assistant starts counts as known. A reply sent from Home Assistant is 
 
 ## How the data is updated
 
-Aula Connect asks Aula; Aula does not tell it when something changes.
+Aula Connect asks Aula; Aula does not tell it when something changes. It asks as little as it
+can, and lets Aula's notifications say when to ask for more.
 
-- Presence, messages, notifications and vacation requests are read every 5 minutes; the way each
-  child is reported sick, once an hour.
+- The notifications are read every 5 minutes.
+- The threads and the vacation requests are read once an hour, and at once when the notifications
+  of them change: a new one comes, or one goes as it was seen in Aula.
+- A child's presence is read by its institution's hours and its own day: every 5 minutes while it
+  is expected to arrive or to leave, every 15 while it is there, every hour while it is sick, and
+  not at all once it has gone home, or on a day off, until the institution opens again. A child
+  still checked in after the institution closed is read every hour until midnight, as Aula checks
+  it out by itself. The hours are read once a day; an institution that tells none in Aula is taken
+  as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
+- The way each child is reported sick is read once an hour, where someone may report sick.
 - The calendars are looked at every 10 minutes. Events, weekly plans, EasyIQ plans and
   newsletters are read again every 2 hours, birthdays once a day, two weeks ahead.
 - Looking further ahead or back in a calendar asks Aula for that period there and then.
+- The news, the albums, the threads and the contact lists the cards show are read only when a card
+  shows them, and kept in memory for every screen alike - the news and threads 15 minutes, the
+  albums an hour as Aula's links to their pictures expire, the contact lists a day - never on
+  disk. While a card shows them they are read again once old, and at once when a notification says
+  they changed. A post that appeared since the read before is new until the notifications are read
+  again.
+- Updating any of the entities (`homeassistant.update_entity`) reads everything now, and so does
+  a change made in Aula through Aula Connect for what it changed. **Opdater** in a card reads what
+  the card shows now.
 
 A single read that fails does not change anything: Aula Connect waits 10 seconds and reads that
 part once more - the login, presence, messages, notifications, or one kind of calendar, such as
@@ -324,7 +345,7 @@ script with the shared ones.
 |--------|----------------------|
 | `aula_connect.report_sick` | Reports the child sick today at the institution Aula has it at, the way that institution lets guardians: in Aula's presence module (Komme/gå), or through IST's Tabulex where its Aula widget is how the institution takes sick reports. Responds with the way it was reported. |
 | `aula_connect.undo_sick` | Takes back today's sick report. |
-| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), whether it is reported sick there today already, and the request it would send. It takes the right to read the children's days. |
+| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), whether it is reported sick there today already, and the request it would send. It takes the right to report sick. |
 | `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to `end`: the start today or later, the end at most a year after it, a comment of at most 250 characters. |
 | `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
 | `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
@@ -356,7 +377,7 @@ data:
 ```
 
 What a sick report needs to remember - the days each child was sick, as reported through Home
-Assistant or seen in the presence read every 5 minutes, the thread the family last wrote to the
+Assistant or seen in the presence, the thread the family last wrote to the
 teachers in, and the days it wrote - is kept in Home Assistant's storage for 60 days, and
 deleted with the entry. So is what is important ticked.
 

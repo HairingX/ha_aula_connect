@@ -17,12 +17,16 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   the name the entry was set up under (`entity_prefix`) and the entity's key, and changing one is
   agreed with the user first.
 - The README names every entity and attribute, and a test holds it to them.
+- Aula is asked as little as it can be: its notifications, read every 5 minutes, say when to
+  read the rest, and what is read only when looked at is kept in memory for every screen alike.
+  The children's presence is read by their institution's hours and their own day.
 - A login may belong to a person. Its options give that person's user, its owner, a set of
   rights, and everyone else - other users, administrators, automations, assistants - the shared
   set; a login that belongs to no one has the shared set alone, for everyone. Everything can be
-  shared. Every websocket command and action takes its right, as Home Assistant's own mechanisms
-  are the only lock: no detection or guessing beyond them. What is new or unread is the owner's
-  alone. Entities, which every user reads, follow the shared set: what is not shared is no entity,
+  shared, but marking seen without seeing what is unread. The children's days are no right: every
+  user reads them. Every websocket command and action takes its right, as Home Assistant's own
+  mechanisms are the only lock: no detection or guessing beyond them. What is new or unread is
+  shown only with the right to see it. Entities, which every user reads, follow the shared set: what is not shared is no entity,
   and what no set has is not read from Aula. A child is left out by disabling its device; two
   logins' entities of the same child are disabled by hand.
 - It changes things in Aula only where the user asking has the right to that kind of change, and
@@ -41,7 +45,8 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   shows it to the family, names of other guardians and children included: in the messages, the
   pictures, the news and the contact lists. Only the diagnostics, which are handed to others, take
   out every name, id, contact detail and text. The contact lists are read when asked, with what
-  each guardian lets Aula show, and never kept.
+  each guardian lets Aula show, and kept in memory a day at the most: never on disk, logged or
+  in the diagnostics.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked - is in a private Store per entry, kept 60 days and removed
   with the entry. A tick is never told to Aula.
