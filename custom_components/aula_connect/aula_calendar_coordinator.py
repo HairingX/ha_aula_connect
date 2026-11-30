@@ -131,10 +131,7 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         """Read the followed calendars that are due, keeping the others as they were read."""
         try:
             async with asyncio.timeout(UPDATE_TIMEOUT.total_seconds()):
-                data = await self._fetch_data(self._birthday_listeners, self._event_listeners, self._weekly_plan_listeners, self._easyiq_weekplan_listeners, self._newsletter_listeners)
-                if isinstance(data, Exception):
-                    raise data
-                return data
+                return await self._fetch_data(self._birthday_listeners, self._event_listeners, self._weekly_plan_listeners, self._easyiq_weekplan_listeners, self._newsletter_listeners)
         except AulaCredentialError as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_expired") from err
         except Exception as err:
@@ -143,14 +140,9 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
                 translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": error_text(err)}
             ) from None
 
-    async def _fetch_data(self, birthdaylisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], eventlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]], weekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], easyiqweekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], newsletterlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]]) -> AulaCalendarCoordinatorData|Exception:
-        try:
-            logindata = await read_twice("the login", self._client.login)
-            self.aula_version = logindata.api_version
-        except AulaCredentialError:
-            raise
-        except Exception as ex:
-            return ex
+    async def _fetch_data(self, birthdaylisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], eventlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]], weekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], easyiqweekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], newsletterlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]]) -> AulaCalendarCoordinatorData:
+        # The data coordinator logs in at each of its refreshes, which always come first.
+        self.aula_version = self._client.aula_version
 
         # Each kind is read on its own, so that one failing keeps none of the others from updating.
         failures = dict[str, str]()

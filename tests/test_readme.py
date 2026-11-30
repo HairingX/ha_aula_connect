@@ -49,7 +49,7 @@ async def test_the_readme_lists_every_entity_with_its_attributes(
     aula.message_threads = [message_thread(1, "m1")]
     aula.notifications = [*photo_and_event()]
     [entry] = hass.config_entries.async_entries(DOMAIN)
-    await entry.runtime_data.data_coordinator.async_refresh()
+    await entry.runtime_data.data_coordinator.async_read_everything()
     await hass.async_block_till_done()
     actual = {
         state.entity_id.replace("alma_school", "<child>_<institution>").replace(

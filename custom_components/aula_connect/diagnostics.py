@@ -78,6 +78,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaCon
             "daily_overviews": len(data.daily_overviews) if data else None,
             "message_threads": len(data.message_threads) if data else None,
             "notifications": len(data.notifications) if data else None,
+            "threads_not_as_notified": data_coordinator.mismatches,
         },
         "widgets": {
             "weekly_plans": data_coordinator.weekly_plans_supported(),

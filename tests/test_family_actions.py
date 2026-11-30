@@ -144,13 +144,13 @@ async def test_the_day_today_is_sent_again_at_each_read_until_the_entry_is_unloa
 
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
     coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
-    await coordinator.async_refresh()
+    await coordinator.async_read_everything()
     message = await client.receive_json()
     assert message["id"] == msg_id
     assert message["event"]["sick"] == {"route": "aula", "today": True, "since": "2026-12-28", "wrote_yesterday": False}
 
     with patch.object(aula, "login", AsyncMock(side_effect=ConnectionError("down"))):
-        await coordinator.async_refresh()
+        await coordinator.async_read_everything()
 
     assert await hass.config_entries.async_unload(_entry_id(hass))
     message = await client.receive_json()
@@ -166,7 +166,7 @@ async def test_the_day_today_ends_when_the_child_is_gone_and_is_refused_for_an_u
     msg_id, _ = await _today(client, hass)
     aula.parent.children.clear()
     try:
-        await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_refresh()
+        await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_read_everything()
         message = await client.receive_json()
         assert (message["id"], message["event"]) == (msg_id, {"ended": True})
     finally:
@@ -552,18 +552,18 @@ async def test_a_child_seen_sick_in_the_presence_read_is_remembered_and_its_rout
     assert memory.was_sick(CHILD.id, date(2026, 12, 28)) and not memory.was_sick(99, date(2026, 12, 28))
     routes = aula.reads.count("get_sick_report_route")
     coordinator = entry.runtime_data.data_coordinator
-    await coordinator.async_refresh()
+    await coordinator.async_read_everything()
     assert aula.reads.count("get_sick_report_route") == routes
     freezer.tick(timedelta(hours=1))
     with patch.object(aula, "get_sick_report_route", AsyncMock(side_effect=ConnectionError("down"))):
-        await coordinator.async_refresh()
+        await coordinator.async_read_everything()
     assert "sick report routes" in coordinator.data.unreadable
     assert coordinator.data.sick_routes == {CHILD.id: AulaSickReportRoute.AULA}
-    await coordinator.async_refresh()
+    await coordinator.async_read_everything()
     assert coordinator.data.unreadable == frozenset()
     with patch.object(aula, "get_sick_report_route", AsyncMock(side_effect=AulaCredentialError("expired"))):
         freezer.tick(timedelta(hours=1))
-        await coordinator.async_refresh()
+        await coordinator.async_read_everything()
     assert entry.state is ConfigEntryState.LOADED and not coordinator.last_update_success
 
 
@@ -1326,8 +1326,8 @@ async def test_what_no_one_may_do_is_neither_read_from_aula_nor_an_entity(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer, options={"shared_rights": []})
-    assert "get_vacation_requests" in aula.reads
-    assert not {"get_message_threads", "get_notifications", "get_sick_report_route"} & set(aula.reads)
+    assert {"get_notifications", "get_vacation_requests", "get_daily_overviews"} <= set(aula.reads)
+    assert not {"get_message_threads", "get_sick_report_route"} & set(aula.reads)
     assert hass.states.get("binary_sensor.aula_unread_message") is None
     assert hass.states.get("calendar.aula_events_alma_school") is not None
 

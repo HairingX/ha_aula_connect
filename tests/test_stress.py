@@ -116,7 +116,7 @@ async def test_a_network_that_fails_now_and_then_keeps_the_entities(
         assert state is not None
         availability.append(state.state)
 
-    assert aula.network.failures > 5
+    assert aula.network.failures > 0
     assert set(availability) == {"present"}
     assert "Unexpected error" not in caplog.text
     assert "Traceback" not in caplog.text

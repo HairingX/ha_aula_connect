@@ -1,7 +1,7 @@
 """The coordinator that reads an Aula login's profiles, daily overviews, messages and notifications."""
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import List
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -14,6 +14,7 @@ from .devices import async_tidy_child_devices, disabled_children
 from .family import FamilyMemory
 from .redact import error_text
 from .rights import used
+from .schedule import LOOK_AHEAD, presence_due
 from .const import ANOMALY_HELP, ANOMALY_WINDOW, DOMAIN, anomaly_issue_id
 from .retry import read_twice
 import asyncio
@@ -24,7 +25,10 @@ from aula_connect.api.models.constants import AulaWidgetId
 from aula_connect.api.models.module import (
     AulaChildProfile,
     AulaDailyOverview,
+    AulaMessageNotification,
     AulaMessageThread,
+    AulaOpeningDay,
+    AulaPresenceNotification,
     AulaPresenceStatus,
     AulaProfile,
     AulaSickReportRoute,
@@ -38,6 +42,11 @@ from aula_connect.api.aula_errors import AulaCredentialError
 _LOGGER = logging.getLogger(__name__)
 
 DATA_COORDINATOR_POLL_INTERVAL = timedelta(minutes=5)
+"""How often the notifications are read, which tell when to read the rest."""
+THREADS_INTERVAL = timedelta(hours=1)
+"""How often the threads are read at the least; a notification of a message read them sooner."""
+VACATION_REQUESTS_INTERVAL = timedelta(hours=1)
+"""How often the vacation requests are read at the least; a notification of one reads them sooner."""
 
 UPDATE_TIMEOUT = timedelta(minutes=4)
 """How long one refresh may take, each part read twice at the most."""
@@ -47,6 +56,7 @@ MESSAGE_THREADS = "message threads"
 NOTIFICATIONS = "notifications"
 VACATION_REQUESTS = "vacation requests"
 SICK_ROUTES = "sick report routes"
+OPENING_HOURS = "opening hours"
 
 SICK_ROUTES_INTERVAL = timedelta(hours=1)
 """How often the way each child is reported sick is read again; it changes only with the institution's settings."""
@@ -89,7 +99,9 @@ def _listed(details: list[str]) -> str:
 
 
 class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
-    """Reads the login's profiles, daily overviews, message threads and notifications from Aula."""
+    """Reads the login's notifications from Aula at each refresh, and the rest where it is due:
+    the threads and vacation requests at least hourly and when their notifications change, and
+    the children's presence when it is worth reading."""
 
     _client: AulaClient
 
@@ -113,6 +125,14 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._entry_id = config_entry.entry_id
         self._watching_since = dt_util.utcnow()
         self.aula_version = client.aula_version
+        self._forced = False
+        self._read_at = dict[str, datetime]()
+        self._notified = dict[str, frozenset[int]]()
+        self._presence_due: datetime | None = None
+        self._opening = list[AulaOpeningDay]()
+        self._opening_read: date | None = None
+        self.mismatches = 0
+        """How many times the unread threads read did not match the notifications of messages."""
 
         _LOGGER.debug(f"Coordinator {device_id} initialized")
 
@@ -176,6 +196,17 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                 learn_more_url=ANOMALY_HELP[kind],
             )
 
+    async def async_request_refresh(self) -> None:
+        """Read everything anew, as a user or an action asked, whatever is due; asked again within
+        the cooldown, once at its end."""
+        self._forced = True
+        await super().async_request_refresh()
+
+    async def async_read_everything(self) -> None:
+        """Read everything anew at once, whatever is due."""
+        self._forced = True
+        await self.async_refresh()
+
     def note_own_reply(self, thread_id: int) -> None:
         """Remember that Home Assistant replied in the thread, so that its reply is not taken for another's."""
         self._own_replies.add(thread_id)
@@ -228,41 +259,69 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         children = [child for profile in profiles for child in profile.children]
         before = self.data
         failures = dict[str, str]()
+        now = dt_util.now()
+        forced, self._forced = self._forced, False
 
         entry = self.config_entry
         assert entry is not None
         wanted = used(entry)
 
+        def due(what: str, interval: timedelta, notified: frozenset[int]) -> bool:
+            # Read where asked, where it is not yet, where its interval passed, or where the
+            # notifications of it changed: one came, or one went as it was seen in Aula.
+            read_at = self._read_at.get(what)
+            return forced or read_at is None or now - read_at >= interval or self._notified.get(what) != notified
+
         async def part[T](
-            what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], needed: set[str] | None, complete: Callable[[List[T]], bool] = lambda _: True
-        ) -> List[T]:
-            # What no right of the entry's uses is not read from Aula at all; the children's days always are.
-            if needed is not None and not wanted & needed:
-                return []
+            what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], complete: Callable[[List[T]], bool] = lambda _: True
+        ) -> tuple[List[T], bool]:
             try:
-                return await read_twice(what, read, complete)
+                found = await read_twice(what, read, complete)
             except AulaCredentialError:
                 raise
             except Exception as ex:
                 failures[what] = error_text(ex)
-                return kept
+                return kept, False
+            self._read_at[what] = now
+            return found, True
 
         def every_child(overviews: List[AulaDailyOverview]) -> bool:
             present = {overview.institution_profile.id for overview in overviews}
             return all(child.id in present for child in children)
 
-        daily_overviews = await part(
-            DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), before.daily_overviews if before else [], None, every_child
+        notifications, _ = await part(NOTIFICATIONS, lambda: self._client.get_notifications(children), before.notifications if before else [])
+        about_messages = frozenset(found.thread_id for found in notifications if isinstance(found, AulaMessageNotification))
+        about_requests = frozenset(
+            found.vacation_registration_response_id for found in notifications if isinstance(found, AulaPresenceNotification)
         )
-        message_threads = await part(
-            MESSAGE_THREADS, self._client.get_message_threads, before.message_threads if before else [], {"unread", "messages_read"}
-        )
-        notifications = await part(
-            NOTIFICATIONS, lambda: self._client.get_notifications(children), before.notifications if before else [], {"unread", "news_read", "gallery_read"}
-        )
-        vacation_requests = await part(
-            VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children), before.vacation_requests if before else [], None
-        )
+
+        message_threads = before.message_threads if before else []
+        # What no right of the entry's uses is not read from Aula at all.
+        if not wanted & {"unread", "messages_read"}:
+            message_threads = []
+        elif due(MESSAGE_THREADS, THREADS_INTERVAL, about_messages):
+            message_threads, read = await part(MESSAGE_THREADS, self._client.get_message_threads, message_threads)
+            if read:
+                self._notified[MESSAGE_THREADS] = about_messages
+                if frozenset(thread.id for thread in message_threads if not thread.read) != about_messages:
+                    self.mismatches += 1
+
+        vacation_requests = before.vacation_requests if before else []
+        if due(VACATION_REQUESTS, VACATION_REQUESTS_INTERVAL, about_requests):
+            vacation_requests, read = await part(VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children), vacation_requests)
+            if read:
+                self._notified[VACATION_REQUESTS] = about_requests
+
+        await self._read_opening_hours(children, now.date(), failures)
+        daily_overviews = before.daily_overviews if before else []
+        if children and (forced or self._presence_due is None or now >= self._presence_due):
+            daily_overviews, read = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), daily_overviews, every_child)
+            if read:
+                self._presence_due = min(
+                    presence_due(now, child, next((found for found in daily_overviews if found.institution_profile.id == child.id), None), self._opening)
+                    for child in children
+                )
+
         sick_routes = await self._sick_routes(children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 
         today = dt_util.now().date()
@@ -292,6 +351,21 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             sick_routes=sick_routes,
             listed_children=listed,
         )
+
+    async def _read_opening_hours(self, children: List[AulaChildProfile], today: date, failures: dict[str, str]) -> None:
+        """Read the institutions' hours for the days ahead once a day, to know when presence is worth reading."""
+        if not children or self._opening_read == today:
+            return
+        # Read once a day even where it fails: presence is read by the fallback hours meanwhile.
+        self._opening_read = today
+        try:
+            self._opening = await read_twice(
+                OPENING_HOURS, lambda: self._client.get_opening_hours(children, today, today + timedelta(days=LOOK_AHEAD))
+            )
+        except AulaCredentialError:
+            raise
+        except Exception as ex:
+            failures[OPENING_HOURS] = error_text(ex)
 
     async def _sick_routes(
         self, children: List[AulaChildProfile], kept: dict[int, AulaSickReportRoute], failures: dict[str, str]

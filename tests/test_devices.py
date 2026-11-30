@@ -53,7 +53,7 @@ def _entity_ids(hass: HomeAssistant, device_id: str) -> list[str]:
 
 
 async def _refresh(hass: HomeAssistant) -> None:
-    await _entry(hass).runtime_data.data_coordinator.async_refresh()
+    await _entry(hass).runtime_data.data_coordinator.async_read_everything()
     await hass.async_block_till_done()
 
 

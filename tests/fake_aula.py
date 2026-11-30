@@ -254,9 +254,11 @@ class FakeAula:
 
     async def get_daily_overviews(self, profiles: list[AulaProfile]) -> list[AulaDailyOverview]:
         self.asked.extend(child.id for profile in profiles for child in profile.children)
+        self.reads.append("get_daily_overviews")
         return list(self.daily_overviews)
 
     async def get_message_threads(self) -> list[AulaMessageThread]:
+        self.reads.append("get_message_threads")
         if self.error is not None:
             raise self.error
         return list(self.message_threads)
@@ -272,6 +274,7 @@ class FakeAula:
 
     async def get_notifications(self, children: list[AulaChildProfile]) -> list[AULA_NOTIFICATION_TYPES]:
         self.asked.extend(child.id for child in children)
+        self.reads.append("get_notifications")
         return list(self.notifications)
 
     async def get_birthday_events(self, profiles: list[AulaChildProfile], start: datetime, end: datetime) -> list[AulaBirthdayEvent]:

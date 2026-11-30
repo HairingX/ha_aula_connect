@@ -234,7 +234,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         ]
         await hass.services.async_call(DOMAIN, "answer_vacation_request", {**child, "request_id": 501, "days": days}, blocking=True)
         # Reading again after a write waits out the coordinator's cooldown; this test does not.
-        await entry.runtime_data.data_coordinator.async_refresh()
+        await entry.runtime_data.data_coordinator.async_read_everything()
         assert api.vacation_answers[501]["days"] == [
             {"date": monday.isoformat(), "isComing": True, "entryTime": "08:00", "exitTime": "15:30"},
             {"date": (monday + timedelta(days=1)).isoformat(), "isComing": False, "entryTime": "", "exitTime": ""},

@@ -56,6 +56,7 @@ async def test_the_diagnostics_hold_no_credentials_and_no_childrens_data(hass: H
         "daily_overviews": 0,
         "message_threads": 0,
         "notifications": 0,
+        "threads_not_as_notified": 0,
     }
     assert diagnostics["calendar"]["last_update_success"] is True
     assert diagnostics["anomalies"] == []

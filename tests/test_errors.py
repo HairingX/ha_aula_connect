@@ -125,7 +125,8 @@ async def test_a_read_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, method, side_effect=AulaCredentialError("expired")):
-        freezer.move_to(at(28, 10, 6))
+        # An hour on, when each part is due again.
+        freezer.move_to(at(28, 11, 6))
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
@@ -142,6 +143,14 @@ PARTS = [
 async def _refresh(hass: HomeAssistant, freezer: FrozenDateTimeFactory, *minutes: int) -> None:
     for minute in minutes:
         freezer.move_to(at(28, 10, minute))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def _refresh_hourly(hass: HomeAssistant, freezer: FrozenDateTimeFactory, *hours: int) -> None:
+    """Refresh at each of `hours`, when every part is due again."""
+    for hour in hours:
+        freezer.move_to(at(28, hour, 6))
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -181,13 +190,13 @@ async def test_a_part_that_fails_twice_in_a_row_makes_only_its_entities_unavaila
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
     await set_up(hass, freezer)
     with patch.object(aula, method, side_effect=ConnectionError("down")):
-        await _refresh(hass, freezer, 6, 11)
+        await _refresh_hourly(hass, freezer, 11, 12)
     unreadable, readable = hass.states.get(entity), hass.states.get(other)
     assert unreadable is not None and unreadable.state == "unavailable"
     assert readable is not None and readable.state != "unavailable"
     assert f"Aula could be read only in part, twice in a row: {part}: down" in caplog.text
     assert caplog.text.count("Aula could be read only in part") == 1
-    await _refresh(hass, freezer, 16)
+    await _refresh_hourly(hass, freezer, 13)
     back = hass.states.get(entity)
     assert back is not None and back.state != "unavailable"
     assert "Aula can be read in full again" in caplog.text

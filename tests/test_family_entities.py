@@ -55,7 +55,7 @@ async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory, moment: dat
 
 async def _read_again(hass: HomeAssistant) -> None:
     [entry] = hass.config_entries.async_entries(DOMAIN)
-    await entry.runtime_data.data_coordinator.async_refresh()
+    await entry.runtime_data.data_coordinator.async_read_everything()
     await hass.async_block_till_done()
 
 
