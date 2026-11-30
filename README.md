@@ -189,6 +189,7 @@ counts as a day off. The day moves on within 10 minutes of midnight.
 | `binary_sensor.aula_unread_gallery` | Photos or albums are unseen. | `total` |
 | `binary_sensor.aula_unread_presence` | A presence request, such as a holiday request, is unanswered. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
 | `event.aula_new_message` | Fires for a new message in an unread thread: its thread, subject and the children it is about, never its text or sender. | `event_type`, `thread_id`, `subject`, `sensitive`, `children` |
+| `event.aula_new_post` | Fires for a new post Aula notifies, while it is unread: its id, and its title where the login shares the news. | `event_type`, `post_id`, `title` |
 | `event.aula_new_photo` | Fires for new photos or videos Aula notifies, in the gallery or an album. | `event_type`, `album_id`, `count` |
 | `event.aula_new_event` | Fires for a calendar event Aula notifies, such as an invitation. | `event_type`, `event_id`, `title`, `start`, `end`, `all_day` |
 

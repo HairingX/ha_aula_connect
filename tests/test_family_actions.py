@@ -681,7 +681,7 @@ async def test_the_news_feed_s_newest_posts_say_which_are_new_to_the_guardian(
         at(25, 8),
         False,
     )
-    aula.notifications = [_post_note(2)]
+    aula.notifications = [post_note(2)]
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
     assert "last_seen" not in answer
@@ -693,13 +693,16 @@ async def test_the_news_feed_s_newest_posts_say_which_are_new_to_the_guardian(
     assert (answer["posts"][0]["author"], answer["posts"][0]["groups"], answer["posts"][0]["comments"]) == ("Kontoret", ["3A"], 1)
     aula.posts = AulaPosts(aula.posts.posts[1:], None, False)
     answer = await _result(client, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
+    assert len(answer["posts"]) == 2 and aula.reads.count("get_posts") == 1
+    freezer.tick(timedelta(minutes=15))
+    answer = await _result(client, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
     assert [post["new"] for post in answer["posts"]] == [False]
     assert [post["children"] for post in answer["posts"]] == [[CHILD.id, 13]]
     assert aula.reads.count("get_posts") == 2
     assert aula.writes == []
 
 
-def _post_note(post_id: int, notification_id: str | None = None) -> AulaPostNotification:
+def post_note(post_id: int, notification_id: str | None = None) -> AulaPostNotification:
     return AulaPostNotification(
         notification_area="Posts",
         notification_event_type="PostSharedWithMe",
@@ -718,7 +721,7 @@ async def test_a_post_marked_seen_has_its_notifications_deleted_in_aula_once_and
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.posts = AulaPosts([AulaPost(2, "Juleklip", "", at(27, 8), None, None, None, False, None, None, None, None, [], [], 0)], None, False)
-    aula.notifications = [_post_note(2), _post_note(2, "PostSharedWithMe:2:again"), _post_note(3)]
+    aula.notifications = [post_note(2), post_note(2, "PostSharedWithMe:2:again"), post_note(3)]
     await set_up(hass, freezer)
     seen = await _result(client, {"type": "aula_connect/post/seen", "entry_id": _entry_id(hass), "post_id": 2})
     assert seen == {"marked": 2}
@@ -736,7 +739,7 @@ async def test_a_post_marked_seen_has_its_notifications_deleted_in_aula_once_and
 async def test_marking_a_post_seen_is_refused_where_the_options_do_not_allow_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.notifications = [_post_note(2)]
+    aula.notifications = [post_note(2)]
     await set_up(hass, freezer, options=NONE_ALLOWED)
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2})
@@ -747,7 +750,7 @@ async def test_marking_a_post_seen_is_refused_where_the_options_do_not_allow_it(
     assert aula.writes == []
 
 
-def _album_note(album_id: int, media_id: int) -> AulaAlbumNotification:
+def album_note(album_id: int, media_id: int) -> AulaAlbumNotification:
     return AulaAlbumNotification(
         notification_area="Album",
         notification_event_type="NewMedia",
@@ -770,7 +773,7 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_ne
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.albums = [TRIP, AulaAlbum(8, "Juleklip", "", None, None, [])]
-    aula.notifications = [_album_note(7, 71), _album_note(7, 72), _album_note(9, 91), _post_note(2)]
+    aula.notifications = [album_note(7, 71), album_note(7, 72), album_note(9, 91), post_note(2)]
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/albums", "entry_id": _entry_id(hass)})
     assert answer["albums"] == [
@@ -795,7 +798,7 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
     video = AulaMedia(72, True, "Sang", "Hele klassen", None, None, None, None, [], "Mor til Bo", "guardian")
     own = AulaMedia(73, False, None, None, None, None, None, None, [], PARENT.name, "guardian")
     aula.album_media = {7: AulaAlbumMedia(TRIP, [picture, video, own], 140)}
-    aula.notifications = [_album_note(7, 71)]
+    aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 60})
     assert (answer["album"]["title"], answer["album"]["new"], answer["total"], answer["index"]) == ("Udflugt", 1, 140, 60)
@@ -838,7 +841,7 @@ async def test_an_album_marked_seen_has_its_notifications_deleted_in_aula_once_w
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.albums = [TRIP]
-    aula.notifications = [_album_note(7, 71), _album_note(7, 72), _album_note(8, 81)]
+    aula.notifications = [album_note(7, 71), album_note(7, 72), album_note(8, 81)]
     await set_up(hass, freezer)
     seen = await _result(client, {"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
     assert seen == {"marked": 2}
@@ -854,7 +857,7 @@ async def test_an_album_marked_seen_has_its_notifications_deleted_in_aula_once_w
 async def test_marking_an_album_seen_is_refused_where_the_options_do_not_allow_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.notifications = [_album_note(7, 71)]
+    aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer, options=NONE_ALLOWED)
     await client.send_json_auto_id({"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
     answer = await client.receive_json()
@@ -987,7 +990,7 @@ async def test_a_thread_replied_in_is_marked_read_to_the_reply_and_its_notificat
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [_message_thread(2)]
-    aula.notifications = [_message_note(2, "m:2"), _message_note(5, "m:5"), _post_note(2)]
+    aula.notifications = [_message_note(2, "m:2"), _message_note(5, "m:5"), post_note(2)]
     await set_up(hass, freezer)
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Tak"}
     assert await _result(client, reply) == {"read": True}
@@ -1183,7 +1186,7 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
 ) -> None:
     aula.message_threads = [_message_thread(2)]
     aula.posts = AulaPosts([AulaPost(2, "Juleklip", "", at(27, 8), None, None, None, False, None, None, None, None, [], [], 0)], None, False)
-    aula.notifications = [_post_note(2)]
+    aula.notifications = [post_note(2)]
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True)]}
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     own = await hass_ws_client(hass)
@@ -1277,7 +1280,7 @@ async def test_what_is_new_is_shown_only_to_whom_may_see_what_is_unread(
     picture = AulaMedia(71, False, None, None, at(24, 9), None, None, None, [CHILD.id], "Karen Lund", "employee", ["Alma Example"])
     aula.album_media = {7: AulaAlbumMedia(TRIP, [picture], 1)}
     aula.albums = [TRIP]
-    aula.notifications = [_album_note(7, 71)]
+    aula.notifications = [album_note(7, 71)]
     aula.message_threads = [_message_thread(2)]
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     own = await hass_ws_client(hass)

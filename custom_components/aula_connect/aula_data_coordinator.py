@@ -207,6 +207,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._forced = True
         await self.async_refresh()
 
+    def read_at(self, what: str) -> datetime | None:
+        """When `what` was last read from Aula; None where it has not been."""
+        return self._read_at.get(what)
+
     def note_own_reply(self, thread_id: int) -> None:
         """Remember that Home Assistant replied in the thread, so that its reply is not taken for another's."""
         self._own_replies.add(thread_id)

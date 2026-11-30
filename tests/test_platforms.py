@@ -34,6 +34,7 @@ async def test_an_account_without_children_has_only_its_unread_sensors(hass: Hom
         "Aula_new_event",
         "Aula_new_message",
         "Aula_new_photo",
+        "Aula_new_post",
         "Aula_unread_calendar",
         "Aula_unread_gallery",
         "Aula_unread_message",

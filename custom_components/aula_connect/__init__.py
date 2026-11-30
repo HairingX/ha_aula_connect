@@ -25,6 +25,7 @@ from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .devices import listed_device
 from .entity import device_info
 from .family import FamilyMemory
+from .store import AulaStore
 from .rights import shares
 from .const import (
     CONF_ACCESS_TOKEN,
@@ -114,7 +115,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     await data_coordinator.async_config_entry_first_refresh()
     await calendar_coordinator.async_config_entry_first_refresh()
 
-    entry.runtime_data = AulaRuntimeData(client, data_coordinator, calendar_coordinator, memory)
+    store = AulaStore(
+        client, data_coordinator, lambda work: entry.async_create_background_task(hass, work, "aula_connect store read", eager_start=False)
+    )
+    entry.async_on_unload(store.async_follow())
+    entry.runtime_data = AulaRuntimeData(client, data_coordinator, calendar_coordinator, memory, store)
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))
 
@@ -136,7 +141,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     return True
 
 
-UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unread_post", "unread_presence", "new_message", "new_photo", "new_event"}
+UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unread_post", "unread_presence", "new_message", "new_post", "new_photo", "new_event"}
 """The entities that tell what is unread, which are the login's only where it shares that."""
 
 

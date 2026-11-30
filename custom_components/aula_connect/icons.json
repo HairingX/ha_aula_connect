@@ -33,6 +33,9 @@
       "new_message": {
         "default": "mdi:message-badge"
       },
+      "new_post": {
+        "default": "mdi:newspaper-plus"
+      },
       "new_photo": {
         "default": "mdi:image-plus"
       },

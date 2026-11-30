@@ -377,6 +377,22 @@
           }
         }
       },
+      "new_post": {
+        "name": "New Post",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "new_post": "New post"
+            }
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
       "new_photo": {
         "name": "New Photo",
         "state_attributes": {

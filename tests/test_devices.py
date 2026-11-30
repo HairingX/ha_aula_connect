@@ -86,6 +86,7 @@ async def test_each_child_at_each_institution_is_a_device_under_the_login(
         "event.aula_new_event",
         "event.aula_new_message",
         "event.aula_new_photo",
+        "event.aula_new_post",
     ]
 
 
@@ -157,6 +158,7 @@ LOGIN_IDS = {
         "event.aula_new_event",
         "event.aula_new_message",
         "event.aula_new_photo",
+        "event.aula_new_post",
     ],
     "da": [
         "binary_sensor.aula_ulaest_besked",
@@ -168,6 +170,7 @@ LOGIN_IDS = {
         "event.aula_ny_begivenhed",
         "event.aula_ny_besked",
         "event.aula_nyt_billede",
+        "event.aula_nyt_opslag",
     ],
 }
 """A new installation's entity ids of the login's own device, by language."""

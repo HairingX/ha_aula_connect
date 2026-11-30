@@ -6,7 +6,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import Any
 
-from aula_connect.api.module import AulaAlbumNotification, AulaCalendarEventNotification, AulaGalleryNotification
+from aula_connect.api.module import AulaAlbumNotification, AulaCalendarEventNotification, AulaGalleryNotification, AulaPostNotification
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -21,16 +21,19 @@ PARALLEL_UPDATES = 0
 
 NEW_MESSAGE = "new_message"
 NEW_PHOTO = "new_photo"
+NEW_POST = "new_post"
 NEW_EVENT = "new_event"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    """Add the login's events of new messages, photos and calendar events, where the login shares
-    what is unread."""
+    """Add the login's events of new messages, posts, photos and calendar events, where the login
+    shares what is unread."""
     coordinator = entry.runtime_data.data_coordinator
     if not shares(entry, "unread"):
         return
-    async_add_entities([AulaNewMessageEvent(coordinator), AulaNewPhotoEvent(coordinator), AulaNewCalendarEvent(coordinator)])
+    async_add_entities(
+        [AulaNewMessageEvent(coordinator), AulaNewPostEvent(coordinator), AulaNewPhotoEvent(coordinator), AulaNewCalendarEvent(coordinator)]
+    )
 
 
 class _AulaNewEvent(EventEntity):
@@ -106,6 +109,25 @@ class AulaNewMessageEvent(_AulaNewEvent):
                 "children": [child.display_name for child in thread.regarding_children],
             }
         return found
+
+
+class AulaNewPostEvent(_AulaNewEvent):
+    """A new post Aula notifies, unread: its id, and its title where the login shares the news."""
+
+    _reads = NOTIFICATIONS
+
+    def __init__(self, coordinator: AulaDataCoordinator) -> None:
+        super().__init__(coordinator, NEW_POST)
+
+    def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
+        return {
+            notification.notification_id: {
+                "post_id": notification.post_id,
+                "title": notification.title if told(self.coordinator, "news_read") else None,
+            }
+            for notification in data.notifications
+            if isinstance(notification, AulaPostNotification)
+        }
 
 
 class AulaNewPhotoEvent(_AulaNewEvent):

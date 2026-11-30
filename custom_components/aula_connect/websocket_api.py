@@ -95,6 +95,8 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_contacts)
     _async_register_command(hass, ws_vacation_requests)
     _async_register_command(hass, ws_answer_vacation_request)
+    _async_register_command(hass, ws_subscribe_changes)
+    _async_register_command(hass, ws_refresh)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
@@ -176,6 +178,18 @@ THREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
+}
+FEEDS = {"posts": "news_read", "albums": "gallery_read", "threads": "messages_read", "contacts": "contacts"}
+"""What an entry reads when it is looked at, by the right that lets it be read."""
+CHANGES_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/changes/subscribe",
+    probatio.Required("entry_id"): str,
+    probatio.Required("kinds"): [probatio.In(list(FEEDS))],
+}
+REFRESH_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/refresh",
+    probatio.Required("entry_id"): str,
+    probatio.Required("kind"): probatio.In(list(FEEDS)),
 }
 CONTACT_GROUPS_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/contact_groups", probatio.Required("entry_id"): str}
 CONTACTS_SCHEMA: VolDictType = {
@@ -523,6 +537,76 @@ async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg
         return await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
 
     await _respond(connection, msg, work)
+
+
+@_websocket_command(CHANGES_SCHEMA)
+@callback
+def ws_subscribe_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell, as `{"changed": kind}`, each time what the entry reads when it is looked at changes,
+    or what is new of it, for each of `kinds`; while told, it is read again once it is old."""
+    try:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        for kind in msg["kinds"]:
+            access.require(hass, entry, connection.user, FEEDS[kind])
+    except NotFoundError as err:
+        connection.send_error(msg["id"], ERR_NOT_FOUND, str(err))
+        return
+    except NotAllowedError as err:
+        connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
+        return
+    subscription = _ChangesSubscription(hass, connection, msg["id"], entry, msg["kinds"])
+    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
+    connection.send_result(msg["id"])
+
+
+@_websocket_command(REFRESH_SCHEMA)
+@_async_response
+async def ws_refresh(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Read again now what the entry keeps of `kind`, as a user asked."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, FEEDS[msg["kind"]])
+        await family_actions.refresh(hass, entry, msg["kind"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
+class _ChangesSubscription:
+    """Tells a connection each time what an entry reads when it is looked at changes, until the
+    entry is no longer loaded; then it sends `{"ended": true}` once and stops."""
+
+    def __init__(self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, kinds: list[str]) -> None:
+        self._connection = connection
+        self._msg_id = msg_id
+        self._entry_id = entry.entry_id
+        self._ended = False
+        self._stops = [entry.runtime_data.store.async_watch(kind, self._changed(kind)) for kind in kinds]
+        self._stops.append(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed))
+
+    def _changed(self, kind: str) -> Callable[[], None]:
+        @callback
+        def changed() -> None:
+            self._connection.send_message(event_message(self._msg_id, {"changed": kind}))
+
+        return changed
+
+    @callback
+    def async_unsubscribe(self) -> None:
+        """Stop telling; nothing more once stopped."""
+        if self._ended:
+            return
+        self._ended = True
+        for stop in self._stops:
+            stop()
+
+    @callback
+    def _async_entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        # An entry is unloaded before it is removed or reloaded.
+        if entry.entry_id == self._entry_id and entry.state is not ConfigEntryState.LOADED and not self._ended:
+            self._connection.send_message(event_message(self._msg_id, {"ended": True}))
+            self.async_unsubscribe()
 
 
 @_websocket_command(CONTACT_GROUPS_SCHEMA)
