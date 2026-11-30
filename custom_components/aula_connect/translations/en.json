@@ -57,6 +57,23 @@
       "reauth_confirm": {
         "title": "Log in to Aula again",
         "description": "Aula no longer accepts the login of MitID user ID {username}. Select Next, and approve with MitID."
+      },
+      "owner": {
+        "title": "Whose login is this?",
+        "description": "The person this Aula login belongs to: only their user acts through it - reports sick, writes and answers. Every other user, such as the other guardian's or a wall screen's, only reads what you choose next. Leave it empty for a login everyone in the home uses as their own.",
+        "data": {
+          "person": "Belongs to"
+        },
+        "data_description": {
+          "person": "You are offered, where you are a person in Home Assistant."
+        }
+      },
+      "sharing": {
+        "title": "What the others may see",
+        "description": "What the other users may read through this login, without acting. The messages and the contact lists are left out until you choose them. You can change it, and hide a child, under Configure.",
+        "data": {
+          "shared_reads": "Shared with the other users"
+        }
       }
     }
   },
@@ -705,7 +722,7 @@
           "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does.",
           "allow_contacts": "Read the guardians of the children's groups, by name, with what they let Aula show of how to reach them: address, phone numbers and email. They are read when a contact list is opened, and kept no longer than it is shown.",
           "person": "The person this login belongs to. Their user reads and does all that is turned on here; every other user, a wall screen's or the other guardian's, reads only what is shared, and changes nothing. Leave it empty for a login everyone uses as their own.",
-          "shared_reads": "What of this login the other users may read, without acting: all of it until you take it off. Only where it belongs to someone.",
+          "shared_reads": "What of this login the other users may read, without acting; the messages and the contact lists only where you choose them. Only where it belongs to someone.",
           "hidden_children": "Children the other users are shown nothing of through this login: not their days, presence or vacations, nor the posts and threads about them alone. Only where it belongs to someone."
         }
       }

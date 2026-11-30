@@ -57,6 +57,23 @@
       "reauth_confirm": {
         "title": "Log ind på Aula igen",
         "description": "Aula accepterer ikke længere login for MitID-bruger-id {username}. Vælg Næste, og godkend med MitID."
+      },
+      "owner": {
+        "title": "Hvis login er det?",
+        "description": "Den person, dette Aula-login tilhører: kun deres bruger handler gennem det - sygemelder, skriver og svarer. Alle andre brugere, fx den anden forælders eller en vægskærms, læser kun det, du vælger næste gang. Lad den stå tom for et login, alle i hjemmet bruger som deres eget.",
+        "data": {
+          "person": "Tilhører"
+        },
+        "data_description": {
+          "person": "Du er foreslået, hvis du er en person i Home Assistant."
+        }
+      },
+      "sharing": {
+        "title": "Hvad de andre må se",
+        "description": "Hvad de andre brugere må læse gennem dette login, uden at handle. Beskederne og kontaktlisterne er udeladt, indtil du vælger dem. Du kan ændre det, og skjule et barn, under Konfigurér.",
+        "data": {
+          "shared_reads": "Delt med de andre brugere"
+        }
       }
     }
   },
@@ -705,7 +722,7 @@
           "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula.",
           "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises.",
           "person": "Den person, dette login tilhører. Deres bruger læser og gør alt, der er slået til her; alle andre brugere, en vægskærms eller den anden forælders, læser kun det, der er delt, og ændrer intet. Lad den stå tom for et login, alle bruger som deres eget.",
-          "shared_reads": "Hvad de andre brugere må læse af dette login, uden at handle: det hele, indtil du fjerner det. Kun hvor det tilhører nogen.",
+          "shared_reads": "Hvad de andre brugere må læse af dette login, uden at handle; beskederne og kontaktlisterne kun, hvor du vælger dem. Kun hvor det tilhører nogen.",
           "hidden_children": "Børn, de andre brugere intet får vist af gennem dette login: hverken deres dage, fremmøde eller ferie, eller opslag og tråde om dem alene. Kun hvor det tilhører nogen."
         }
       }

@@ -38,12 +38,13 @@ async def _logged_in(flow: AulaCustomConfigFlow, session: AuthSession) -> None:
 
 
 async def _finish_login(hass: HomeAssistant, flow_id: str) -> dict[str, Any]:
-    """Go on after the login until the flow ends, as the frontend does after each step."""
+    """Go on after the login until the flow ends, as the frontend does after each step; the login
+    belongs to no one."""
     flow: Any = hass.config_entries.flow
     result: dict[str, Any] = {}
     for _ in range(3):
         await hass.async_block_till_done()
-        result = dict(await flow.async_configure(flow_id))
+        result = dict(await flow.async_configure(flow_id, {} if result.get("step_id") == "owner" else None))
         if result["type"] in (FlowResultType.CREATE_ENTRY, FlowResultType.ABORT):
             break
     await hass.async_block_till_done()

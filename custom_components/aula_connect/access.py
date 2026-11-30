@@ -15,7 +15,15 @@ from homeassistant.auth.models import User
 from homeassistant.core import HomeAssistant
 
 from .aula_data import AulaConfigEntry
-from .const import CONF_ALLOW_CONTACTS, CONF_ALLOW_READ_MESSAGES, CONF_HIDDEN_CHILDREN, CONF_PERSON, CONF_SHARED_READS, READS
+from .const import (
+    CONF_ALLOW_CONTACTS,
+    CONF_ALLOW_READ_MESSAGES,
+    CONF_HIDDEN_CHILDREN,
+    CONF_PERSON,
+    CONF_SHARED_READS,
+    DEFAULT_SHARED_READS,
+    READS,
+)
 from .family_actions import NotAllowedError, allowed
 
 _READ_OPTIONS = {"messages": CONF_ALLOW_READ_MESSAGES, "contacts": CONF_ALLOW_CONTACTS}
@@ -33,7 +41,7 @@ def owner(hass: HomeAssistant, entry: AulaConfigEntry) -> str | None:
 def shares(entry: AulaConfigEntry, read: str) -> bool:
     """Whether every user may read `read` through the entry: where its login belongs to no one, or
     shares it."""
-    return not entry.options.get(CONF_PERSON) or read in cast(list[str], entry.options.get(CONF_SHARED_READS, READS))
+    return not entry.options.get(CONF_PERSON) or read in cast(list[str], entry.options.get(CONF_SHARED_READS, DEFAULT_SHARED_READS))
 
 
 def is_own(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None) -> bool:
@@ -62,7 +70,7 @@ def reads(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None, child_
         return enabled
     if child_id is not None and child_id in hidden(hass, entry, user):
         return []
-    shared = cast(list[str], entry.options.get(CONF_SHARED_READS, READS))
+    shared = cast(list[str], entry.options.get(CONF_SHARED_READS, DEFAULT_SHARED_READS))
     return [read for read in enabled if read in shared]
 
 

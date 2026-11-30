@@ -44,6 +44,10 @@ Aula itself, the login and the API, is reached through the library
    use the link in the dialog.
 5. In the MitID app on your phone, scan the QR code and approve. If your MitID has more than one
    identity, choose it on the page.
+6. Choose whose login this is - you are offered - or leave it empty for one everyone in the home
+   uses as their own. Where it is someone's, choose what the other users may see: the children's
+   days, the news and the pictures are offered, the messages and the contact lists are not. The
+   [options](#options) change it later.
 
 The QR code must be scanned from another screen than the phone with the MitID app on it: open
 the setup on a computer or tablet, or open the link on one.
@@ -81,7 +85,8 @@ user reads and does all that is turned on above; every other user - a wall scree
 guardian's, a guest's - reads only what is **Shared with the other users**, and changes nothing in
 Aula through it. What can be shared is the children's days - their timetable, week plan, opening
 hours, presence, sickness and vacations; the news; the pictures; the messages; and the contact
-lists - all of it until you take it off. **Children not shared** names children the other users are shown nothing of through
+lists - all but the messages and the contact lists until you choose them, as they are your own and
+other families'. **Children not shared** names children the other users are shown nothing of through
 this login: not their days, presence or vacations, nor the posts and threads about them alone.
 What is new or unread is its guardian's alone, and is shown to no one else.
 

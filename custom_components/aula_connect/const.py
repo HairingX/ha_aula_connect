@@ -49,6 +49,9 @@ READS = ["day", "news", "gallery", "messages", "contacts"]
 """What a login is read for, by the names the cards know it by: the children's days - their
 timetables, week plans, opening hours, presence, sickness and vacations; the news; the pictures; the
 messages; and the contact lists."""
+DEFAULT_SHARED_READS = ["day", "news", "gallery"]
+"""What a login that belongs to someone shares with the other users until its options say otherwise:
+not the messages nor the contact lists, which are the guardian's own and other families'."""
 
 
 def account_id(mitid_username: str) -> str:

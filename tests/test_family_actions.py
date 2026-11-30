@@ -1221,7 +1221,7 @@ async def test_pictures_a_login_shares_are_new_to_no_one_but_its_own(
     assert [(media["id"], media["new"]) for media in album["media"]] == [(71, False)]
 
 
-async def test_a_login_that_belongs_to_someone_shares_all_it_reads_until_taken_off(
+async def test_a_login_that_belongs_to_someone_shares_all_but_the_messages_and_contact_lists_until_chosen(
     hass: HomeAssistant,
     aula: FakeAula,
     freezer: FrozenDateTimeFactory,
@@ -1233,7 +1233,7 @@ async def test_a_login_that_belongs_to_someone_shares_all_it_reads_until_taken_o
     wall = await hass_ws_client(hass, hass_read_only_access_token)
     await set_up(hass, freezer, options={"person": "person.pat"})
     [shared] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
-    assert (shared["own"], shared["reads"], shared["allowed"]) == (False, EVERY_READ, [])
+    assert (shared["own"], shared["reads"], shared["allowed"]) == (False, ["day", "news", "gallery"], [])
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     hass.config_entries.async_update_entry(entry, options={"person": "person.pat", "shared_reads": []})
     await hass.async_block_till_done()

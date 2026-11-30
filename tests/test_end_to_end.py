@@ -25,7 +25,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.aula_connect.auth_session import auth_session
-from custom_components.aula_connect.const import ALLOWED_CHANGES, DOMAIN, READS
+from custom_components.aula_connect.const import ALLOWED_CHANGES, DEFAULT_SHARED_READS, DOMAIN
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
 
 from .test_login_flow import a_minute_later, run_flow
@@ -206,13 +206,13 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         form = await options.async_init(entry.entry_id)
         assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "init")
         defaults = {str(key): key.default() for key in form["data_schema"].schema if callable(key.default)}
-        assert defaults == {**{option: True for option in ALLOWED_CHANGES}, "shared_reads": READS, "hidden_children": []}
+        assert defaults == {**{option: True for option in ALLOWED_CHANGES}, "shared_reads": DEFAULT_SHARED_READS, "hidden_children": []}
         chosen = {**{option: True for option in ALLOWED_CHANGES}, "allow_sick_reports": False}
         saved = await options.async_configure(form["flow_id"], chosen)
         assert saved["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
         [entry] = hass.config_entries.async_entries(DOMAIN)
-        expected: dict[str, Any] = {**chosen, "shared_reads": READS, "hidden_children": []}
+        expected: dict[str, Any] = {**chosen, "shared_reads": DEFAULT_SHARED_READS, "hidden_children": []}
         assert entry.state is ConfigEntryState.LOADED and entry.options == expected
         with pytest.raises(ServiceValidationError) as off:
             await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True)

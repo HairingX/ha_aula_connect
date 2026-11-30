@@ -18,6 +18,7 @@ from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.typing import VolDictType
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 import aiohttp
 import probatio
@@ -37,6 +38,7 @@ from .const import (
     CONF_HIDDEN_CHILDREN,
     CONF_SHARED_READS,
     CONF_TOKEN_EXPIRES_AT,
+    DEFAULT_SHARED_READS,
     READS,
     DOMAIN,
     account_id,
@@ -59,10 +61,24 @@ USERNAME_SCHEMA = probatio.Schema({probatio.Required(CONF_MITID_USERNAME): cv.st
 _entity_selector: Callable[[selector.EntitySelectorConfig], object] = getattr(selector, "EntitySelector")
 _select_selector: Callable[[selector.SelectSelectorConfig], object] = getattr(selector, "SelectSelector")
 
+OWNER_FIELDS: VolDictType = {
+    probatio.Optional(CONF_PERSON): _entity_selector(selector.EntitySelectorConfig(domain="person")),
+}
+"""The person the login belongs to; none for a login everyone uses."""
+
+SHARING_FIELDS: VolDictType = {
+    probatio.Optional(CONF_SHARED_READS, default=DEFAULT_SHARED_READS): _select_selector(
+        selector.SelectSelectorConfig(options=READS, multiple=True, translation_key=CONF_SHARED_READS)
+    ),
+}
+"""What of a login that belongs to someone the other users may read: all but the messages and the
+contact lists until chosen."""
+
+
 def options_schema(children: list[tuple[int, str]]) -> probatio.Schema:
     """The options: each kind of change in Aula, each allowed until a user turns it off; the person
     the login belongs to, none for a login everyone uses; and what of it the other users may read,
-    all of it until taken off, of which of `children`, the entry's children by id and name."""
+    of which of `children`, the entry's children by id and name."""
     hide = (
         {
             probatio.Optional(CONF_HIDDEN_CHILDREN, default=list[str]()): _select_selector(
@@ -77,10 +93,8 @@ def options_schema(children: list[tuple[int, str]]) -> probatio.Schema:
     return probatio.Schema(
         {
             **{probatio.Required(option, default=True): cv.boolean for option in ALLOWED_CHANGES},
-            probatio.Optional(CONF_PERSON): _entity_selector(selector.EntitySelectorConfig(domain="person")),
-            probatio.Optional(CONF_SHARED_READS, default=READS): _select_selector(
-                selector.SelectSelectorConfig(options=READS, multiple=True, translation_key=CONF_SHARED_READS)
-            ),
+            **OWNER_FIELDS,
+            **SHARING_FIELDS,
             **hide,
         }
     )
@@ -124,6 +138,8 @@ class AulaCustomConfigFlow(ConfigFlow, domain=DOMAIN):
         self._mitid_username = ""
         self._tokens: dict[str, Any] = {}
         self._reauth_entry: ConfigEntry | None = None
+        self._data: dict[str, Any] = {}
+        self._options: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the name and the MitID user ID of a new Aula login."""
@@ -226,7 +242,36 @@ class AulaCustomConfigFlow(ConfigFlow, domain=DOMAIN):
                 unique_id=account_id(self._mitid_username),
                 data={**self._reauth_entry.data, **data},
             )
-        return self.async_create_entry(title=self._entry_id, data={**data, CONF_ENTITY_PREFIX: self._entry_id})
+        self._data = {**data, CONF_ENTITY_PREFIX: self._entry_id}
+        return await self.async_step_owner()
+
+    def _users_person(self) -> str | None:
+        """The person of the user setting the login up, where they are one."""
+        user = self.context.get("user_id")
+        return next(
+            (state.entity_id for state in self.hass.states.async_all("person") if user and state.attributes.get("user_id") == user),
+            None,
+        )
+
+    async def async_step_owner(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask whom the login belongs to, the user setting it up offered; then, for someone's, what
+        the other users may read."""
+        if user_input is not None:
+            if not user_input.get(CONF_PERSON):
+                return self.async_create_entry(title=self._entry_id, data=self._data)
+            self._options = {CONF_PERSON: user_input[CONF_PERSON]}
+            return await self.async_step_sharing()
+        person = self._users_person()
+        return self.async_show_form(
+            step_id="owner",
+            data_schema=self.add_suggested_values_to_schema(probatio.Schema(OWNER_FIELDS), {CONF_PERSON: person} if person else {}),
+        )
+
+    async def async_step_sharing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what of the login the other users may read, and create it."""
+        if user_input is not None:
+            return self.async_create_entry(title=self._entry_id, data=self._data, options={**self._options, **user_input})
+        return self.async_show_form(step_id="sharing", data_schema=probatio.Schema(SHARING_FIELDS))
 
     async def async_step_auth_error(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Say the login failed, and try again when the user asks to."""
