@@ -20,7 +20,7 @@ from pytest_homeassistant.common import MockConfigEntry, MockUser, async_fire_ti
 
 from custom_components.aula_connect.auth_session import auth_session, mitid_status
 from custom_components.aula_connect.config_flow import LOGIN_KEPT_FOR
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.const import DEFAULT_SHARED_RIGHTS, DOMAIN, RIGHTS
 
 from .test_init import DATA
 from .test_unique_entry import account
@@ -86,7 +86,7 @@ async def run_flow(
     hass: HomeAssistant, flow_id: str, user_input: dict[str, Any] | None = None, owner: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """Go on with the flow, as the frontend does, until it shows a form or ends; asked whose the
-    login is, answer `owner`, by default no one's."""
+    login is, answer `owner`, by default no one's, and take the rights it offers."""
     flow: Any = hass.config_entries.flow
     result = dict(await flow.async_configure(flow_id, user_input))
     for _ in range(5):
@@ -94,8 +94,8 @@ async def run_flow(
             break
         await hass.async_block_till_done()
         result = dict(await flow.async_configure(flow_id))
-    if result.get("step_id") == "owner":
-        result = dict(await flow.async_configure(flow_id, owner or {}))
+    while result.get("step_id") in ("owner", "owner_rights", "sharing"):
+        result = dict(await flow.async_configure(flow_id, (owner or {}) if result["step_id"] == "owner" else {}))
     await hass.async_block_till_done()
     return result
 
@@ -304,7 +304,7 @@ async def test_a_flow_closed_while_the_user_chooses_an_identity_stops_waiting(ha
     assert not hass.config_entries.async_entries(DOMAIN)
 
 
-async def test_a_login_is_asked_whose_it_is_the_user_offered_and_what_the_others_may_see(
+async def test_a_login_is_asked_whose_it_is_the_user_offered_what_its_owner_and_the_others_may_do(
     hass: HomeAssistant, login: Any, hass_admin_user: MockUser
 ) -> None:
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
@@ -322,14 +322,18 @@ async def test_a_login_is_asked_whose_it_is_the_user_offered_and_what_the_others
     assert result["step_id"] == "owner"
     offered = {str(key): key.description for key in result["data_schema"].schema}
     assert offered == {"person": {"suggested_value": "person.pat"}}
-    sharing = await flow.async_configure(flow_id, {"person": "person.pat"})
+    owner = await flow.async_configure(flow_id, {"person": "person.pat"})
+    assert owner["step_id"] == "owner_rights"
+    assert {str(key): key.default() for key in owner["data_schema"].schema} == {"owner_rights": RIGHTS}
+    own = [right for right in RIGHTS if right != "tools"]
+    sharing = await flow.async_configure(flow_id, {"owner_rights": own})
     assert sharing["step_id"] == "sharing"
     defaults = {str(key): key.default() for key in sharing["data_schema"].schema}
-    assert defaults == {"shared_reads": ["day", "news", "gallery"]}
-    done = await flow.async_configure(flow_id, {"shared_reads": ["day", "messages"]})
+    assert defaults == {"shared_rights": DEFAULT_SHARED_RIGHTS}
+    done = await flow.async_configure(flow_id, {"shared_rights": ["day", "messages_read"]})
     await hass.async_block_till_done()
     assert done["type"] is FlowResultType.CREATE_ENTRY
-    assert done["options"] == {"person": "person.pat", "shared_reads": ["day", "messages"]}
+    assert done["options"] == {"person": "person.pat", "owner_rights": own, "shared_rights": ["day", "messages_read"]}
 
 
 async def test_a_login_set_up_by_no_person_offers_no_one(hass: HomeAssistant, login: Any) -> None:
@@ -343,6 +347,9 @@ async def test_a_login_set_up_by_no_person_offers_no_one(hass: HomeAssistant, lo
         result = dict(await flow.async_configure(flow_id))
     assert result["step_id"] == "owner"
     assert {str(key): key.description for key in result["data_schema"].schema} == {"person": None}
+    sharing = await flow.async_configure(flow_id, {})
+    assert sharing["step_id"] == "sharing"
+    assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": RIGHTS}
     done = await flow.async_configure(flow_id, {})
     await hass.async_block_till_done()
-    assert (done["type"], done["options"]) == (FlowResultType.CREATE_ENTRY, {})
+    assert (done["type"], done["options"]) == (FlowResultType.CREATE_ENTRY, {"shared_rights": RIGHTS})

@@ -123,13 +123,19 @@ def _raised(err: FamilyActionError) -> HomeAssistantError:
 
 
 def async_register_services(hass: HomeAssistant) -> None:
-    """Register the actions: reading Aula and probing its widgets for administrators only, the rest for every user."""
+    """Register the actions: reading Aula and probing its widgets for administrators only, the rest for every user; each as the
+    entry's rights let the user calling, or Home Assistant itself."""
 
     async def read(call: ServiceCall) -> ServiceResponse:
         await _require_admin(hass, call)
         entry: AulaConfigEntry | None = hass.config_entries.async_get_entry(call.data["config_entry_id"])
         if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="entry_not_loaded")
+        user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
+        try:
+            access.require(hass, entry, user, "tools")
+        except FamilyActionError as err:
+            raise _raised(err) from None
         method: str = call.data["method"]
         try:
             answer: dict[str, Any] = await entry.runtime_data.client.read(
@@ -155,14 +161,13 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     def family(
         work: Callable[[ServiceCall, AulaConfigEntry], Coroutine[Any, Any, ServiceResponse]],
-        acts: bool = False,
+        right: str,
     ) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
         async def handle(call: ServiceCall) -> ServiceResponse:
             try:
                 entry = family_actions.loaded_entry(hass, call.data["config_entry_id"])
-                if acts:
-                    user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
-                    access.require_change(hass, entry, user)
+                user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
+                access.require(hass, entry, user, right)
                 return await work(call, entry)
             except FamilyActionError as err:
                 raise _raised(err) from None
@@ -209,20 +214,20 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def probe_widgets_as_admin(call: ServiceCall) -> ServiceResponse:
         await _require_admin(hass, call)
-        return await family(probe_widgets)(call)
+        return await family(probe_widgets, "tools")(call)
 
     actions = _actions(hass)
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
-    actions.async_register(DOMAIN, SERVICE_REPORT_SICK, family(report_sick, True), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
-    actions.async_register(DOMAIN, SERVICE_UNDO_SICK, family(undo_sick, True), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
-    actions.async_register(DOMAIN, SERVICE_CHECK_SICK_REPORT, family(check_sick_report, True), CHILD_SCHEMA, SupportsResponse.ONLY)
-    actions.async_register(DOMAIN, SERVICE_ADD_VACATION, family(add_vacation, True), ADD_VACATION_SCHEMA, SupportsResponse.NONE)
-    actions.async_register(DOMAIN, SERVICE_DELETE_VACATION, family(delete_vacation, True), DELETE_VACATION_SCHEMA, SupportsResponse.NONE)
+    actions.async_register(DOMAIN, SERVICE_REPORT_SICK, family(report_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
+    actions.async_register(DOMAIN, SERVICE_UNDO_SICK, family(undo_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
+    actions.async_register(DOMAIN, SERVICE_CHECK_SICK_REPORT, family(check_sick_report, "day"), CHILD_SCHEMA, SupportsResponse.ONLY)
+    actions.async_register(DOMAIN, SERVICE_ADD_VACATION, family(add_vacation, "vacations"), ADD_VACATION_SCHEMA, SupportsResponse.NONE)
+    actions.async_register(DOMAIN, SERVICE_DELETE_VACATION, family(delete_vacation, "vacations"), DELETE_VACATION_SCHEMA, SupportsResponse.NONE)
     actions.async_register(
-        DOMAIN, SERVICE_ANSWER_VACATION_REQUEST, family(answer_vacation_request, True), ANSWER_VACATION_REQUEST_SCHEMA, SupportsResponse.NONE
+        DOMAIN, SERVICE_ANSWER_VACATION_REQUEST, family(answer_vacation_request, "vacation_requests"), ANSWER_VACATION_REQUEST_SCHEMA, SupportsResponse.NONE
     )
-    actions.async_register(DOMAIN, SERVICE_SEND_MESSAGE, family(send_message, True), SEND_MESSAGE_SCHEMA, SupportsResponse.NONE)
-    actions.async_register(DOMAIN, SERVICE_MARK_POST_SEEN, family(mark_post_seen, True), MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL)
+    actions.async_register(DOMAIN, SERVICE_SEND_MESSAGE, family(send_message, "messages_reply"), SEND_MESSAGE_SCHEMA, SupportsResponse.NONE)
+    actions.async_register(DOMAIN, SERVICE_MARK_POST_SEEN, family(mark_post_seen, "news_seen"), MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL)
     actions.async_register(DOMAIN, SERVICE_PROBE_WIDGETS, probe_widgets_as_admin, PROBE_SCHEMA, SupportsResponse.ONLY)
 
 

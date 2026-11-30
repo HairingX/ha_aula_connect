@@ -45,9 +45,8 @@ Aula itself, the login and the API, is reached through the library
 5. In the MitID app on your phone, scan the QR code and approve. If your MitID has more than one
    identity, choose it on the page.
 6. Choose whose login this is - you are offered - or leave it empty for one everyone in the home
-   uses as their own. Where it is someone's, choose what the other users may see: the children's
-   days, the news and the pictures are offered, the messages and the contact lists are not. The
-   [options](#options) change it later.
+   uses alike. Where it is someone's, choose what its owner may do, then what everyone else may
+   do. The [options](#options) change it later.
 
 The QR code must be scanned from another screen than the phone with the MitID app on it: open
 the setup on a computer or tablet, or open the link on one.
@@ -64,40 +63,52 @@ own login under different names.
 
 ### Options
 
-Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, each kind of change
-in Aula is turned on or off for the login. Each is on until you turn it off, as everything else
-Home Assistant does for a household it trusts; what is off, neither the cards, the actions nor an
-AI assistant using Home Assistant can do, and the cards show no button for it. Reading Aula is
-always on, but for the messages and the contact lists, which are read only while they are on.
+Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose whose
+login this is, and what may be done through it.
 
-| Option | What it allows |
-|--------|----------------|
+**Belongs to** names the person the login belongs to. Their user - its owner - has the owner's
+rights; everyone else has the shared ones: the other users, a wall screen's, administrators, and
+Home Assistant itself in an automation or a script, and an AI assistant using it. Leave it empty
+for a login everyone in the home uses alike: then everyone has the shared rights. A login whose
+person is gone, or is no user, has no owner until it is chosen again.
+
+| Right | What it lets be done |
+|-------|----------------------|
+| The children's days | Reading their timetable, week plan, events, birthdays, opening hours, presence and vacations, and the vacation requests waiting for an answer. |
+| What is unread | Counting the unread messages, posts, pictures and notifications. |
+| News: read / mark seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer new there. |
+| Pictures: see / mark seen | Seeing the albums and their pictures; telling Aula an album's new pictures have been seen. |
+| Messages: read / mark read / reply | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
+| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened, and kept no longer than it is shown; the household's own guardians are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Register and delete vacations | Registering a vacation for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
-| Reply in threads | Replying in a thread, to everyone in it. A new thread is never started. Once the reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| Mark news and pictures seen | Telling Aula a post, or an album's new pictures, has been seen, as opening it in Aula does, so that it is no longer new there. |
-| Read messages and mark them read | Reading the threads and their messages, but those marked sensitive, and telling Aula a thread has been read, as opening it in Aula does. |
-| Read the contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened, and kept no longer than it is shown; the household's own guardians are left out. |
+| Read Aula as it answers | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`, for administrators. |
 
-Three more options tell whose login this is. **Belongs to** names the person it belongs to. Their
-user reads and does all that is turned on above; every other user - a wall screen's, the other
-guardian's, a guest's - reads only what is **Shared with the other users**, and changes nothing in
-Aula through it. What can be shared is the children's days - their timetable, week plan, opening
-hours, presence, sickness and vacations; the news; the pictures; the messages; and the contact
-lists - all but the messages and the contact lists until you choose them, as they are your own and
-other families'. **Children not shared** names children the other users are shown nothing of through
-this login: not their days, presence or vacations, nor the posts and threads about them alone.
-What is new or unread is its guardian's alone, and is shown to no one else.
+The owner may do all of it until you take some off. Everyone else, where the login belongs to
+someone, may read the children's days, what is unread, the news, the pictures and the contact
+lists, until you choose otherwise: not the messages, and change nothing in Aula, as what is done
+is done in the owner's name. Where the login belongs to no one, everyone may do all of it until
+you take some off. Anything can be shared.
 
-Leave **Belongs to** empty for a login everyone uses as their own: then every user reads and does
-all that is turned on. An automation or a script always acts as the login's own. A login whose
-person is gone, or is no user, is no user's own until it is chosen again.
+What is new or unread to the owner - a post, a picture, a thread - is shown as new to the owner
+alone; to everyone else it is shown as seen. A vacation request waiting for an answer is the
+children's, and is shown with their days.
 
-The entities are every user's in Home Assistant, so where a login belongs to someone they tell only
-what it shares: an unread message's subject, text and recipients, an unread post's or calendar
-notification's title, a vacation request's name and text, and the subject of `new_message` and
-title of `new_event`, are empty otherwise; their counts are kept.
+The entities are every user's in Home Assistant, so they tell only what is shared: the children's
+days become the children's entities, and what is unread the login's; what is not shared is no
+entity, and an entity of what is no longer shared is removed. An unread message's subject, text
+and recipients, an unread post's title, and the subject of `new_message`, are told only where the
+messages and the news are shared to be read. What no one may do is not read from Aula at all.
+
+The rights apply to everything that goes through Aula Connect: the cards, the actions, the
+entities, the automations. They are not a lock on Home Assistant itself: an administrator can
+change them under **Configure**, and whoever reaches Home Assistant's files or backups reaches the
+login too.
+
+Two logins of the same family - each parent's - each give the children's entities; disable the
+ones you do not want under **Settings > Entities**. To leave a child out, disable its device (see
+[Entities](#entities)).
 
 The login is reloaded when the options change.
 
@@ -299,19 +310,20 @@ entities:
 > web portal sends, and tested against a simulated Aula. Try each once, on a date you choose -
 > for example a vacation far ahead that you then delete - before relying on it.
 
-Aula Connect changes something in Aula only where its [options](#options) allow that kind of
-change, and only when a user asks for it: an action called by hand,
+Aula Connect changes something in Aula only where its [options](#options) give whoever asks the
+right to that kind of change, and only when they ask for it: an action called by hand,
 by a script or an automation, or a tap in the Aula Connect cards, which ask for confirmation
 first. Nothing is sent by the regular reads. Each is sent once and never again by itself: where
 it fails, Aula may or may not have done it, and the error says to look in Aula before trying
-again. It is done as the guardian whose MitID the entry logged in with. Any user of Home
-Assistant may call them, as with Home Assistant's other actions.
+again. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+rights - the owner's where the login is theirs, the shared ones otherwise - and an automation or a
+script with the shared ones.
 
 | Action | What it does in Aula |
 |--------|----------------------|
 | `aula_connect.report_sick` | Reports the child sick today at the institution Aula has it at, the way that institution lets guardians: in Aula's presence module (Komme/gå), or through IST's Tabulex where its Aula widget is how the institution takes sick reports. Responds with the way it was reported. |
 | `aula_connect.undo_sick` | Takes back today's sick report. |
-| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), whether it is reported sick there today already, and the request it would send. It works whatever the options allow. |
+| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), whether it is reported sick there today already, and the request it would send. It takes the right to read the children's days. |
 | `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to `end`: the start today or later, the end at most a year after it, a comment of at most 250 characters. |
 | `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
 | `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
@@ -359,11 +371,11 @@ the addresses given. It responds with how each step, page and answer is built - 
 status, the names of fields and cookies, a page's title and headings, the scripts' text, and
 each JSON answer by its shape and pseudonymised as the diagnostics pseudonymise Aula's - never a
 value of a token, cookie or field. It posts nothing but each login's own forms. Only an
-administrator may use it. The diagnostics hold its latest report.
+administrator with the right to read Aula as it answers may use it. The diagnostics hold its latest report.
 
 **Read from Aula** (`aula_connect.read`) reads one method of Aula's API and answers as the
 diagnostics do: every id, name, contact detail and link replaced by another of the same length,
-and no token. Only an administrator may use it. Use it to see what Aula sends where the
+and no token. Only an administrator with the right to read Aula as it answers may use it. Use it to see what Aula sends where the
 integration does not read it yet. The method is chosen from those known to exist, listed with their
 parameters in the library's [catalog of Aula's methods](https://github.com/HairingX/aula_connect/blob/main/docs/aula-methods.md),
 or typed as Aula spells it; an unlisted one is read where its name starts with `get` or `find`

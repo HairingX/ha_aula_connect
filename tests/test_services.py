@@ -127,6 +127,23 @@ async def test_only_an_administrator_may_read_aula(
 
 
 @pytest.mark.usefixtures("aula_without_children")
+async def test_aula_is_read_as_it_answers_only_where_the_login_lets_its_tools_be_used(
+    hass: HomeAssistant, hass_admin_user: MockUser
+) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": ["day"]}, version=2, minor_version=3
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError) as refused:
+        await _read(hass, entry.entry_id, context=Context(user_id=hass_admin_user.id))
+    assert refused.value.translation_key == "not_allowed"
+    client: Any = entry.runtime_data.client
+    client.read.assert_not_called()
+
+
+@pytest.mark.usefixtures("aula_without_children")
 async def test_the_action_says_why_aula_could_not_be_read_without_its_token(hass: HomeAssistant) -> None:
     entry = await _entry(hass)
     client: Any = entry.runtime_data.client

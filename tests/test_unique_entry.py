@@ -42,9 +42,10 @@ async def _finish_login(hass: HomeAssistant, flow_id: str) -> dict[str, Any]:
     belongs to no one."""
     flow: Any = hass.config_entries.flow
     result: dict[str, Any] = {}
-    for _ in range(3):
+    for _ in range(5):
         await hass.async_block_till_done()
-        result = dict(await flow.async_configure(flow_id, {} if result.get("step_id") == "owner" else None))
+        answered = result.get("step_id") in ("owner", "owner_rights", "sharing")
+        result = dict(await flow.async_configure(flow_id, {} if answered else None))
         if result["type"] in (FlowResultType.CREATE_ENTRY, FlowResultType.ABORT):
             break
     await hass.async_block_till_done()

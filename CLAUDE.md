@@ -17,22 +17,26 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   the name the entry was set up under (`entity_prefix`) and the entity's key, and changing one is
   agreed with the user first.
 - The README names every entity and attribute, and a test holds it to them.
-- It changes things in Aula only where the entry's options allow that kind of change - each on
-  until a user turns it off, as Home Assistant trusts its household - and only on a user's
-  explicit action - an action called, or a websocket command the cards send after the user
-  confirms: reporting a child sick and taking it back,
+- A login may belong to a person. Its options give that person's user, its owner, a set of
+  rights, and everyone else - other users, administrators, automations, assistants - the shared
+  set; a login that belongs to no one has the shared set alone, for everyone. Everything can be
+  shared. Every websocket command and action takes its right, as Home Assistant's own mechanisms
+  are the only lock: no detection or guessing beyond them. What is new or unread is the owner's
+  alone. Entities, which every user reads, follow the shared set: what is not shared is no entity,
+  and what no set has is not read from Aula. A child is left out by disabling its device; two
+  logins' entities of the same child are disabled by hand.
+- It changes things in Aula only where the user asking has the right to that kind of change, and
+  only on a user's explicit action - an action called, or a websocket command the cards send after
+  the user confirms: reporting a child sick and taking it back,
   registering and deleting a vacation, answering a vacation request, replying in a thread -
   which marks it read to the reply and deletes the notifications of its messages, once the reply
   has gone - marking a post or an album's pictures seen, and marking a thread read. Each is
   sent once, never from a coordinator's poll and never retried; where it
   fails, the error says Aula may or may not have done it. Nothing is sent without an explicit
-  thread. A login may belong to a person: then their user alone acts through it, and every
-  other user reads only what it shares, of the children it does not hide, with nothing new or
-  unread to them; a login that belongs to no one is every user's own, and Home Assistant itself
-  always acts as the login's own. Entities, which every user reads, tell only what is shared.
-  Probing the services Aula's widgets log in to is an administrator's action, and only reads: it
-  never reads an address whose name tells of a change.
-- The messages are read only where the entry's options allow reading them, and a thread marked
+  thread. Reading Aula as it answers and probing the services Aula's widgets log in to are an
+  administrator's actions, under their own right, and only read: a probe never reads an address
+  whose name tells of a change.
+- The messages are read only for a user with the right to read them, and a thread marked
   sensitive never: Aula asks for it to be read in Aula alone. Everything is shown as Aula's own app
   shows it to the family, names of other guardians and children included: in the messages, the
   pictures, the news and the contact lists. Only the diagnostics, which are handed to others, take

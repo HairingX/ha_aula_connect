@@ -13,6 +13,7 @@ import logging
 from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities, child_unique_id
 from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator, AulaDataCoordinatorData, pending_vacation_requests
+from .rights import shares
 from .aula_data import AulaConfigEntry
 from .school_day import school_day
 from aula_connect.api.module import AulaChildProfile, AulaMessageThread, AulaAlbumNotification, AulaCalendarEventNotification, AulaGalleryNotification, AulaPostNotification, AulaPresenceNotification, NotificationType
@@ -24,15 +25,17 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback):
-    """Add the login's unread message, gallery, calendar, post and presence binary sensors, and each child's school day and vacation request."""
+    """Add the login's unread message, gallery, calendar, post and presence binary sensors where the
+    login shares what is unread, and each child's school day and vacation request."""
     coordinator = entry.runtime_data.data_coordinator
-    entities: List[BinarySensorEntity] = []
-    entities.append(AulaUnreadMessageBinarySensor(coordinator))
-    entities.append(AulaUnreadGalleryBinarySensor(coordinator))
-    entities.append(AulaUnreadCalendarEventBinarySensor(coordinator))
-    entities.append(AulaUnreadPostBinarySensor(coordinator))
-    entities.append(AulaUnreadPresenceBinarySensor(coordinator))
-    async_add_entities(entities)
+    if shares(entry, "unread"):
+        async_add_entities([
+            AulaUnreadMessageBinarySensor(coordinator),
+            AulaUnreadGalleryBinarySensor(coordinator),
+            AulaUnreadCalendarEventBinarySensor(coordinator),
+            AulaUnreadPostBinarySensor(coordinator),
+            AulaUnreadPresenceBinarySensor(coordinator),
+        ])
     calendar_coordinator = entry.runtime_data.calendar_coordinator
 
     def create(child: AulaChildProfile) -> List[BinarySensorEntity]:
@@ -178,7 +181,7 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["recipients"] = None
         attributes["timestamp"] = None
         attributes["text"] = None
-        if first is not None and self._shares("messages"):
+        if first is not None and self._shares("messages_read"):
             attributes["subject"] = first.subject
             attributes["sensitive"] = first.sensitive
             attributes["muted"] = first.muted
@@ -229,7 +232,7 @@ class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["total"] = total
         attributes["alert"] = False
         attributes["title"] = None
-        if first and self._shares("news"):
+        if first and self._shares("news_read"):
             attributes["alert"] = first.notification_type == NotificationType.ALERT
             attributes["title"] = first.title
         self._attr_extra_state_attributes = attributes

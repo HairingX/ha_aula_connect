@@ -11,6 +11,7 @@ from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .rights import shares
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, AulaDataCoordinator, AulaDataCoordinatorData
 from .entity import device_info, told, unique_id
@@ -24,8 +25,11 @@ NEW_EVENT = "new_event"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    """Add the login's events of new messages, photos and calendar events."""
+    """Add the login's events of new messages, photos and calendar events, where the login shares
+    what is unread."""
     coordinator = entry.runtime_data.data_coordinator
+    if not shares(entry, "unread"):
+        return
     async_add_entities([AulaNewMessageEvent(coordinator), AulaNewPhotoEvent(coordinator), AulaNewCalendarEvent(coordinator)])
 
 
@@ -97,7 +101,7 @@ class AulaNewMessageEvent(_AulaNewEvent):
             found[f"{thread.id}:{latest.id}"] = {
                 "thread_id": thread.id,
                 # Aula gives a sensitive message no subject; every user reads an entity.
-                "subject": None if thread.sensitive or not told(self.coordinator, "messages") else thread.subject,
+                "subject": None if thread.sensitive or not told(self.coordinator, "messages_read") else thread.subject,
                 "sensitive": thread.sensitive,
                 "children": [child.display_name for child in thread.regarding_children],
             }

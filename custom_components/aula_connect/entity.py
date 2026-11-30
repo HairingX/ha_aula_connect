@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from aula_connect.api.models.module import AulaChildProfile
 
-from .access import shares
+from .rights import shares
 from .aula_data import AulaConfigEntry
 from .aula_calendar_coordinator import EVENTS, AulaCalendarCoordinator, AulaCalendarCoordinatorData
 from .aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
@@ -52,8 +52,12 @@ def async_add_child_entities(
     async_add_entities: AddEntitiesCallback,
     create: Callable[[AulaChildProfile], Iterable[Entity]],
 ) -> None:
-    """Add the entities `create` makes for each child, and for each child a later read finds."""
+    """Add the entities `create` makes for each child, and for each child a later read finds,
+    where the login shares the children's days; each child's device either way, so that it can be
+    disabled to leave the child out."""
     coordinator = entry.runtime_data.data_coordinator
+    registry = dr.async_get(coordinator.hass)
+    day = shares(entry, "day")
     added = set[int]()
 
     @callback
@@ -64,7 +68,10 @@ def async_add_child_entities(
         new = [child for child in children if child.id not in added]
         if new:
             added.update(child.id for child in new)
-            async_add_entities([entity for child in new for entity in create(child)])
+            for child in new:
+                registry.async_get_or_create_child_from_info(config_entry_id=entry.entry_id, device_info=child_device_info(coordinator, child))
+            if day:
+                async_add_entities([entity for child in new for entity in create(child)])
 
     add_new()
     entry.async_on_unload(coordinator.async_add_listener(add_new))

@@ -60,7 +60,7 @@
       },
       "owner": {
         "title": "Whose login is this?",
-        "description": "The person this Aula login belongs to: only their user acts through it - reports sick, writes and answers. Every other user, such as the other guardian's or a wall screen's, only reads what you choose next. Leave it empty for a login everyone in the home uses as their own.",
+        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen, administrators and automations - does only what you share after that. Leave it empty for a login everyone in the home uses alike.",
         "data": {
           "person": "Belongs to"
         },
@@ -69,10 +69,17 @@
         }
       },
       "sharing": {
-        "title": "What the others may see",
-        "description": "What the other users may read through this login, without acting. The messages and the contact lists are left out until you choose them. You can change it, and hide a child, under Configure.",
+        "title": "What is shared",
+        "description": "What everyone else may do: other users, administrators, automations and assistants - all users, where the login belongs to no one. What is shared of the children's days and of what is unread also becomes sensors and calendars in Home Assistant, which every user and every card can read; what is not shared is not read from Aula for them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
         "data": {
-          "shared_reads": "Shared with the other users"
+          "shared_rights": "Everyone else may"
+        }
+      },
+      "owner_rights": {
+        "title": "What the owner may do",
+        "description": "What the person the login belongs to may do through Home Assistant: in the cards, and in the actions they call themselves.",
+        "data": {
+          "owner_rights": "The owner may"
         }
       }
     }
@@ -452,32 +459,11 @@
     "sick_report_final": {
       "message": "This sick report cannot be taken back from here."
     },
-    "sick_reports_not_allowed": {
-      "message": "Reporting sick is turned off in Aula Connect's options."
-    },
-    "vacations_not_allowed": {
-      "message": "Registering and deleting vacations is turned off in Aula Connect's options."
-    },
-    "vacation_requests_not_allowed": {
-      "message": "Answering vacation requests is turned off in Aula Connect's options."
-    },
-    "messages_not_allowed": {
-      "message": "Replying in threads is turned off in Aula Connect's options."
-    },
     "sick_report_unconfirmed": {
       "message": "The sick report was not confirmed, and may or may not have been registered. Look in Aula before trying again."
     },
     "sick_report_unprepared": {
       "message": "The child cannot be reported sick from here. Report sick in Aula."
-    },
-    "mark_seen_not_allowed": {
-      "message": "Marking news and pictures seen is turned off in Aula Connect's options."
-    },
-    "read_messages_not_allowed": {
-      "message": "Reading messages is turned off in Aula Connect's options."
-    },
-    "contacts_not_allowed": {
-      "message": "The contact lists are turned off in Aula Connect's options."
     },
     "group_not_found": {
       "message": "None of the children is in that group."
@@ -485,11 +471,8 @@
     "thread_sensitive": {
       "message": "The thread is marked sensitive. Read it in Aula."
     },
-    "not_shared": {
-      "message": "This login belongs to another, and does not share it with you."
-    },
-    "not_own": {
-      "message": "This login belongs to another, who alone acts through it. Do it on your own login."
+    "not_allowed": {
+      "message": "This login's options do not let you do it. Do it as the person the login belongs to, or change what it shares."
     }
   },
   "issues": {
@@ -699,43 +682,48 @@
   "options": {
     "step": {
       "init": {
-        "title": "What Aula Connect may change in Aula, and who uses this login",
-        "description": "Each kind of change is on until you turn it off. What is off, neither the cards, the actions nor an AI assistant can do. Reading Aula is always allowed, but for the messages and the contact lists, which are read only while they are on.",
+        "title": "Whose login is this?",
+        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen, administrators and automations - does only what you share after that. Leave it empty for a login everyone in the home uses alike.",
         "data": {
-          "allow_sick_reports": "Report sick",
-          "allow_vacations": "Register and delete vacations",
-          "allow_vacation_requests": "Answer vacation requests",
-          "allow_messages": "Reply in threads",
-          "allow_mark_seen": "Mark news and pictures seen",
-          "allow_read_messages": "Read messages and mark them read",
-          "allow_contacts": "Read the contact lists",
-          "person": "Belongs to",
-          "shared_reads": "Shared with the other users",
-          "hidden_children": "Children not shared"
+          "person": "Belongs to"
         },
         "data_description": {
-          "allow_sick_reports": "Report a child sick today, and take it back where that can be done. At some institutions a sick report cannot be taken back.",
-          "allow_vacations": "Register a vacation for the children, and delete one.",
-          "allow_vacation_requests": "Answer an institution's vacation request, day by day.",
-          "allow_messages": "Reply in a thread, to everyone in it. A new thread is never started.",
-          "allow_mark_seen": "Tell Aula that a post or a picture has been seen, as opening it in Aula does, so that it is no longer new there.",
-          "allow_read_messages": "Read the threads and their messages, but those marked sensitive, and tell Aula a thread has been read, as opening it in Aula does.",
-          "allow_contacts": "Read the guardians of the children's groups, by name, with what they let Aula show of how to reach them: address, phone numbers and email. They are read when a contact list is opened, and kept no longer than it is shown.",
-          "person": "The person this login belongs to. Their user reads and does all that is turned on here; every other user, a wall screen's or the other guardian's, reads only what is shared, and changes nothing. Leave it empty for a login everyone uses as their own.",
-          "shared_reads": "What of this login the other users may read, without acting; the messages and the contact lists only where you choose them. Only where it belongs to someone.",
-          "hidden_children": "Children the other users are shown nothing of through this login: not their days, presence or vacations, nor the posts and threads about them alone. Only where it belongs to someone."
+          "person": "You are offered, where you are a person in Home Assistant."
+        }
+      },
+      "owner_rights": {
+        "title": "What the owner may do",
+        "description": "What the person the login belongs to may do through Home Assistant: in the cards, and in the actions they call themselves.",
+        "data": {
+          "owner_rights": "The owner may"
+        }
+      },
+      "sharing": {
+        "title": "What is shared",
+        "description": "What everyone else may do: other users, administrators, automations and assistants - all users, where the login belongs to no one. What is shared of the children's days and of what is unread also becomes sensors and calendars in Home Assistant, which every user and every card can read; what is not shared is not read from Aula for them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
+        "data": {
+          "shared_rights": "Everyone else may"
         }
       }
     }
   },
   "selector": {
-    "shared_reads": {
+    "rights": {
       "options": {
-        "day": "The children's days: timetable, week plan, opening hours, presence, sickness and vacations",
-        "news": "News",
-        "gallery": "Pictures",
-        "messages": "Messages",
-        "contacts": "Contact lists"
+        "day": "The children's days: timetable, week plan, events, birthdays, opening hours, presence and vacations",
+        "unread": "What is unread: how many messages, posts, pictures and notifications",
+        "news_read": "News: read",
+        "news_seen": "News: mark seen",
+        "gallery_read": "Pictures: see",
+        "gallery_seen": "Pictures: mark seen",
+        "messages_read": "Messages: read",
+        "messages_mark_read": "Messages: mark read",
+        "messages_reply": "Messages: reply",
+        "contacts": "The class's contact lists",
+        "sick_reports": "Report sick",
+        "vacations": "Register and delete vacations",
+        "vacation_requests": "Answer vacation requests",
+        "tools": "Read Aula as it answers, to find faults (administrators)"
       }
     }
   }

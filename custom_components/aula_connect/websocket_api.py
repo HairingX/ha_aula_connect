@@ -212,6 +212,21 @@ def vacation_days(days: list[dict[str, Any]]) -> list[AulaVacationDay]:
     return [AulaVacationDay(day["date"], day["is_coming"], day.get("entry_time"), day.get("exit_time")) for day in days]
 
 
+CARD_READS = {"day": "day", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
+"""What may be read through an entry, by the cards' names, by the right that lets it."""
+
+CARD_CHANGES = {
+    "sick_reports": "sick_reports",
+    "vacations": "vacations",
+    "vacation_requests": "vacation_requests",
+    "messages_reply": "messages",
+    "messages_mark_read": "read_messages",
+    "news_seen": "news_seen",
+    "gallery_seen": "gallery_seen",
+}
+"""What may be changed in Aula through an entry, by the cards' names, by the right that lets it."""
+
+
 @_websocket_command(CHILDREN_SCHEMA)
 @callback
 def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
@@ -227,11 +242,12 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
         data = coordinator.data
         guardian = data.profiles[0].name if data.profiles else entry.title
         own = access.is_own(hass, entry, user)
-        changes = access.changes(hass, entry, user)
+        rights = access.rights(hass, entry, user)
+        reads = [read for right, read in CARD_READS.items() if right in rights]
+        changes = [change for right, change in CARD_CHANGES.items() if right in rights]
+        if not reads and not changes:
+            continue
         for child in data.children:
-            reads = access.reads(hass, entry, user, child.id)
-            if not reads and not changes:
-                continue
             children.append({
                 "entry_id": entry.entry_id,
                 "child_id": child.id,
@@ -252,7 +268,7 @@ def _shown(
 ) -> list[dict[str, Any]]:
     """The items as the user is shown them through the entry."""
     user = connection.user
-    return access.shown(items, access.is_own(hass, entry, user), access.hidden(hass, entry, user), personal)
+    return access.shown(items, access.is_own(hass, entry, user), personal)
 
 
 async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Callable[[], Awaitable[dict[str, Any]]]) -> None:
@@ -285,7 +301,7 @@ async def ws_report_sick(hass: HomeAssistant, connection: ActiveConnection, msg:
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "sick_reports")
         return {"route": await family_actions.report_sick(hass, entry, child)}
 
     await _respond(connection, msg, work)
@@ -298,7 +314,7 @@ async def ws_check_sick(hass: HomeAssistant, connection: ActiveConnection, msg: 
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "day")
         return await family_actions.check_sick_report(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -311,7 +327,7 @@ async def ws_undo_sick(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "sick_reports")
         return {"route": await family_actions.undo_sick(hass, entry, child)}
 
     await _respond(connection, msg, work)
@@ -325,7 +341,7 @@ async def ws_threads(hass: HomeAssistant, connection: ActiveConnection, msg: dic
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "messages_reply")
         return await family_actions.threads(hass, entry, child, msg["thread_ids"])
 
     await _respond(connection, msg, work)
@@ -338,7 +354,7 @@ async def ws_reply(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "messages_reply")
         await family_actions.reply(hass, entry, child, msg["thread_id"], msg["text"])
         return {}
 
@@ -352,7 +368,7 @@ async def ws_posts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_read(hass, entry, connection.user, "news")
+        access.require(hass, entry, connection.user, "news_read")
         found = await family_actions.posts(hass, entry)
         return {"posts": _shown(hass, entry, connection, found["posts"], {"new": False})}
 
@@ -366,7 +382,7 @@ async def ws_opening_hours(hass: HomeAssistant, connection: ActiveConnection, ms
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_read(hass, entry, connection.user, "day", child.id)
+        access.require(hass, entry, connection.user, "day")
         start, end = msg["start"], msg["end"]
         if end < start or (end - start).days > MAX_HOURS_DAYS:
             reason = f"the period must run forward and be at most {MAX_HOURS_DAYS} days"
@@ -383,7 +399,7 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_read(hass, entry, connection.user, "day", child.id)
+        access.require(hass, entry, connection.user, "day")
         return await family_actions.vacations(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -396,7 +412,7 @@ async def ws_add_vacation(hass: HomeAssistant, connection: ActiveConnection, msg
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "vacations")
         children = [family_actions.entry_child(entry, child_id) for child_id in msg["child_ids"]]
         await family_actions.add_vacation(hass, entry, children, msg["start"], msg["end"], msg["comment"])
         return {}
@@ -411,7 +427,7 @@ async def ws_post_seen(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "news_seen")
         return await family_actions.mark_post_seen(hass, entry, msg["post_id"])
 
     await _respond(connection, msg, work)
@@ -424,7 +440,7 @@ async def ws_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_read(hass, entry, connection.user, "gallery")
+        access.require(hass, entry, connection.user, "gallery_read")
         found = await family_actions.albums(hass, entry)
         return {"albums": _shown(hass, entry, connection, found["albums"], {"new": 0})}
 
@@ -438,7 +454,7 @@ async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_read(hass, entry, connection.user, "gallery")
+        access.require(hass, entry, connection.user, "gallery_read")
         found = await family_actions.album(hass, entry, msg["album_id"], msg["index"])
         if access.is_own(hass, entry, connection.user):
             return found
@@ -454,7 +470,7 @@ async def ws_album_seen(hass: HomeAssistant, connection: ActiveConnection, msg: 
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "gallery_seen")
         return await family_actions.mark_album_seen(hass, entry, msg["album_id"])
 
     await _respond(connection, msg, work)
@@ -467,7 +483,7 @@ async def ws_messages(hass: HomeAssistant, connection: ActiveConnection, msg: di
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_read(hass, entry, connection.user, "messages")
+        access.require(hass, entry, connection.user, "messages_read")
         found = await family_actions.message_threads(hass, entry)
         return {"threads": _shown(hass, entry, connection, found["threads"], {"read": True})}
 
@@ -481,11 +497,8 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_read(hass, entry, connection.user, "messages")
-        found = await family_actions.thread_messages(hass, entry, msg["thread_id"])
-        if not access.shown([found["thread"]], True, access.hidden(hass, entry, connection.user), {}):
-            raise NotAllowedError("not_shared", "The login does not share the child the thread is about")
-        return found
+        access.require(hass, entry, connection.user, "messages_read")
+        return await family_actions.thread_messages(hass, entry, msg["thread_id"])
 
     await _respond(connection, msg, work)
 
@@ -497,7 +510,7 @@ async def ws_thread_read(hass: HomeAssistant, connection: ActiveConnection, msg:
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "messages_mark_read")
         return await family_actions.mark_thread_read(hass, entry, msg["thread_id"])
 
     await _respond(connection, msg, work)
@@ -510,7 +523,7 @@ async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "messages_reply")
         return await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
 
     await _respond(connection, msg, work)
@@ -523,9 +536,8 @@ async def ws_contact_groups(hass: HomeAssistant, connection: ActiveConnection, m
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_read(hass, entry, connection.user, "contacts")
-        found = await family_actions.contact_groups(hass, entry)
-        return {"groups": access.shown(found["groups"], True, access.hidden(hass, entry, connection.user), {})}
+        access.require(hass, entry, connection.user, "contacts")
+        return await family_actions.contact_groups(hass, entry)
 
     await _respond(connection, msg, work)
 
@@ -537,12 +549,7 @@ async def ws_contacts(hass: HomeAssistant, connection: ActiveConnection, msg: di
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_read(hass, entry, connection.user, "contacts")
-        hidden = access.hidden(hass, entry, connection.user)
-        if hidden:
-            groups = access.shown((await family_actions.contact_groups(hass, entry))["groups"], True, hidden, {})
-            if not any(group["id"] == msg["group_id"] for group in groups):
-                raise NotAllowedError("not_shared", "The login does not share the children of the group")
+        access.require(hass, entry, connection.user, "contacts")
         return await family_actions.contacts(hass, entry, msg["group_id"])
 
     await _respond(connection, msg, work)
@@ -555,7 +562,7 @@ async def ws_delete_vacation(hass: HomeAssistant, connection: ActiveConnection, 
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "vacations")
         await family_actions.delete_vacation(hass, entry, msg["vacation_id"])
         return {}
 
@@ -569,7 +576,7 @@ async def ws_vacation_requests(hass: HomeAssistant, connection: ActiveConnection
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_read(hass, entry, connection.user, "day", child.id)
+        access.require(hass, entry, connection.user, "day")
         return await family_actions.vacation_requests(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -582,7 +589,7 @@ async def ws_answer_vacation_request(hass: HomeAssistant, connection: ActiveConn
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require_change(hass, entry, connection.user)
+        access.require(hass, entry, connection.user, "vacation_requests")
         await family_actions.answer_vacation_request(hass, entry, child, msg["request_id"], vacation_days(msg["days"]), msg["comment"])
         return {}
 
@@ -598,7 +605,7 @@ def ws_subscribe_today(hass: HomeAssistant, connection: ActiveConnection, msg: d
     except FamilyActionError:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "day" not in access.reads(hass, entry, connection.user, child.id):
+    if "day" not in access.rights(hass, entry, connection.user):
         connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
         return
     subscription = _TodaySubscription(hass, connection, msg["id"], entry, child)
@@ -625,7 +632,7 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
     if entry is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "day" not in access.reads(hass, entry, connection.user, child.id):
+    if "day" not in access.rights(hass, entry, connection.user):
         connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
         return
 
@@ -648,7 +655,7 @@ async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     if entry is None or data is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "day" not in access.reads(hass, entry, connection.user, child.id):
+    if "day" not in access.rights(hass, entry, connection.user):
         connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
         return
     try:

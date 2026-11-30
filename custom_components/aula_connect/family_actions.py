@@ -39,17 +39,7 @@ from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import pending_vacation_requests
-from .const import (
-    ALLOWED_CHANGES,
-    CONF_ALLOW_MESSAGES,
-    CONF_ALLOW_SICK_REPORTS,
-    CONF_ALLOW_VACATION_REQUESTS,
-    CONF_ALLOW_MARK_SEEN,
-    CONF_ALLOW_CONTACTS,
-    CONF_ALLOW_READ_MESSAGES,
-    CONF_ALLOW_VACATIONS,
-    DOMAIN,
-)
+from .const import DOMAIN
 from .family import previous_school_day, school_year_start
 from .redact import error_text
 
@@ -92,26 +82,11 @@ class NotSupportedError(FamilyActionError):
 
 
 class NotAllowedError(FamilyActionError):
-    """What was asked changes Aula in a way the entry's options do not allow."""
+    """What was asked is not among what the entry's options let the user asking do."""
 
 
 class AulaError(FamilyActionError):
     """Aula refused, or could not be reached; a write may or may not have been done."""
-
-
-def allowed(entry: AulaConfigEntry) -> list[str]:
-    """The kinds of change in Aula the entry's options allow, by the names the cards know them by."""
-    return [name for option, name in ALLOWED_CHANGES.items() if entry.options.get(option, True) is True]
-
-
-def _require(entry: AulaConfigEntry, option: str) -> None:
-    """Refuse a change of the kind `option` allows where the entry's options do not allow it.
-
-    Raises:
-        NotAllowedError: The option is off.
-    """
-    if entry.options.get(option, True) is not True:
-        raise NotAllowedError(f"{ALLOWED_CHANGES[option]}_not_allowed", f"The entry's options do not allow {ALLOWED_CHANGES[option].replace('_', ' ')}")
 
 
 def loaded_entry(hass: HomeAssistant, entry_id: str) -> AulaConfigEntry:
@@ -207,7 +182,6 @@ def today(entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
 
 async def report_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> str:
     """Report the child sick today, the way Aula offers; the way it was reported."""
-    _require(entry, CONF_ALLOW_SICK_REPORTS)
     runtime = entry.runtime_data
     route = await _aula(hass, entry, lambda: runtime.client.report_sick(child), write=True)
     runtime.memory.note_sick(child.id, dt_util.now().date())
@@ -216,7 +190,7 @@ async def report_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaCh
 
 
 async def check_sick_report(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
-    """What reporting the child sick would do, found without sending anything, whatever the options allow."""
+    """What reporting the child sick would do, found without sending anything."""
     check = await _aula(hass, entry, lambda: entry.runtime_data.client.check_sick_report(child), write=False)
     return {
         "route": check.route.value,
@@ -229,7 +203,6 @@ async def check_sick_report(hass: HomeAssistant, entry: AulaConfigEntry, child: 
 
 async def undo_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> str:
     """Take back today's report that the child is sick; the way it was taken back."""
-    _require(entry, CONF_ALLOW_SICK_REPORTS)
     runtime = entry.runtime_data
     await _aula(hass, entry, lambda: runtime.client.undo_sick(child), write=True)
     runtime.memory.forget_sick(child.id, dt_util.now().date())
@@ -315,7 +288,6 @@ async def reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildPro
     Raises:
         NotFoundError: The thread is not one about the child that can be replied in.
     """
-    _require(entry, CONF_ALLOW_MESSAGES)
     runtime = entry.runtime_data
     found = await _about(hass, entry, child, [thread_id])
     thread = next((thread for thread in found if thread.id == thread_id and _can_reply(thread)), None)
@@ -384,10 +356,8 @@ async def _thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -
 
 
 async def message_threads(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
-    """The newest page of the entry's message threads, the one with the newest message first,
-    where the options allow reading messages. A thread marked sensitive says so, and nothing of
-    what it holds."""
-    _require(entry, CONF_ALLOW_READ_MESSAGES)
+    """The newest page of the entry's message threads, the one with the newest message first. A
+    thread marked sensitive says so, and nothing of what it holds."""
     client = entry.runtime_data.client
     found = await _aula(hass, entry, client.get_message_threads, write=False)
     guardian, children = _own(entry)
@@ -409,9 +379,8 @@ async def message_threads(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[s
 
 
 async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
-    """A thread's newest page of messages, the newest first, where the options allow reading
-    messages. Reading them leaves the thread as Aula has it, read or not."""
-    _require(entry, CONF_ALLOW_READ_MESSAGES)
+    """A thread's newest page of messages, the newest first. Reading them leaves the thread as Aula
+    has it, read or not."""
     client = entry.runtime_data.client
     thread = await _thread(hass, entry, thread_id)
     messages = await _aula(hass, entry, lambda: client.get_messages(thread), write=False)
@@ -437,14 +406,13 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
 
 
 async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str) -> dict[str, Any]:
-    """Reply to everyone in a thread of the newest page, once, where the options allow replying,
-    and mark the thread read to the reply; whether it was marked.
+    """Reply to everyone in a thread of the newest page, once, and mark the thread read to the
+    reply; whether it was marked.
 
     Raises:
         NotFoundError: The thread is not there, or cannot be replied in.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
-    _require(entry, CONF_ALLOW_MESSAGES)
     runtime = entry.runtime_data
     thread = await _thread(hass, entry, thread_id)
     if not _can_reply(thread):
@@ -456,8 +424,7 @@ async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int,
 
 async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
     """Tell Aula the guardian has read the thread to its newest message, as opening it in Aula
-    does, once, where the options allow reading messages; whether there was a message to read."""
-    _require(entry, CONF_ALLOW_READ_MESSAGES)
+    does, once; whether there was a message to read."""
     client = entry.runtime_data.client
     thread = await _thread(hass, entry, thread_id)
     marked = await _aula(hass, entry, lambda: client.mark_thread_read(thread), write=True)
@@ -515,7 +482,6 @@ async def mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: i
     Aula's notifications of the post are deleted, read anew first; where there are none, nothing
     is sent. The entry reads its notifications again after.
     """
-    _require(entry, CONF_ALLOW_MARK_SEEN)
     client = entry.runtime_data.client
     coordinator = entry.runtime_data.data_coordinator
     children = coordinator.data.children if coordinator.data else []
@@ -607,7 +573,6 @@ async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id:
     Aula's notifications of the album are deleted, read anew first; where there are none, nothing
     is sent. The entry reads its notifications again after.
     """
-    _require(entry, CONF_ALLOW_MARK_SEEN)
     client = entry.runtime_data.client
     coordinator = entry.runtime_data.data_coordinator
     children = coordinator.data.children if coordinator.data else []
@@ -666,13 +631,11 @@ async def add_vacation(
     hass: HomeAssistant, entry: AulaConfigEntry, children: list[AulaChildProfile], start: date, end: date, comment: str
 ) -> None:
     """Register a vacation for the children, `start` to `end` included."""
-    _require(entry, CONF_ALLOW_VACATIONS)
     await _aula(hass, entry, lambda: entry.runtime_data.client.add_vacation(children, start, end, comment), write=True)
 
 
 async def delete_vacation(hass: HomeAssistant, entry: AulaConfigEntry, vacation_id: int) -> None:
     """Delete a vacation of one of the entry's children."""
-    _require(entry, CONF_ALLOW_VACATIONS)
     await _aula(hass, entry, lambda: entry.runtime_data.client.delete_vacation(vacation_id), write=True)
 
 
@@ -729,7 +692,6 @@ async def answer_vacation_request(
     Raises:
         NotFoundError: The child has no such request.
     """
-    _require(entry, CONF_ALLOW_VACATION_REQUESTS)
     client = entry.runtime_data.client
     detail = await _aula(hass, entry, lambda: client.get_vacation_request(response_id), write=False)
     if detail is None or detail.child_id != child.id:
@@ -747,8 +709,7 @@ async def probe_widgets(hass: HomeAssistant, entry: AulaConfigEntry, reads: list
 
 async def contact_groups(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
     """The groups the entry's children are in, each once with the children in it, the one Aula's
-    portal shows first marked default, where the options allow the contact lists."""
-    _require(entry, CONF_ALLOW_CONTACTS)
+    portal shows first marked default."""
     client = entry.runtime_data.client
     children = entry.runtime_data.data_coordinator.data.children
     found = await _aula(hass, entry, lambda: client.get_groups(children), write=False)
@@ -763,8 +724,8 @@ async def contact_groups(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[st
 
 async def contacts(hass: HomeAssistant, entry: AulaConfigEntry, group_id: int) -> dict[str, Any]:
     """The guardians of a group of the entry's children, by name, with their children and what they
-    let Aula show of how to reach them, where the options allow the contact lists. The household's
-    own guardians are left out. Nothing of it is kept.
+    let Aula show of how to reach them. The household's own guardians are left out. Nothing of it
+    is kept.
 
     Raises:
         NotFoundError: None of the entry's children is in the group.

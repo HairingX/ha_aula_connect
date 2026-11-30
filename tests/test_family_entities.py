@@ -38,7 +38,7 @@ from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.todo import AulaImportantList
 
 from .fake_aula import CHILD, SCHOOL, FakeAula
-from .test_calendars import ALL_ALLOWED, at, event, set_up
+from .test_calendars import at, event, set_up
 
 
 def _state(hass: HomeAssistant, entity_id: str) -> Any:
@@ -425,7 +425,7 @@ async def test_a_new_message_photo_and_event_are_told_once_and_what_was_there_be
 async def test_a_new_message_and_event_name_nothing_their_login_does_not_share(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["news"]})
+    await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": ["unread", "news_read"]})
     aula.message_threads = [message_thread(1, "m1", subject="Trip")]
     aula.notifications = photo_and_event()
     await _read_again(hass)

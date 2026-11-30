@@ -29,7 +29,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from .fake_aula import SCHOOL, FakeAula
-from .test_calendars import ALL_ALLOWED, at, event, set_up
+from .test_calendars import at, event, set_up
 
 NOTIFICATION = TypeVar("NOTIFICATION")
 
@@ -267,7 +267,7 @@ async def test_the_unread_message_says_nothing_of_a_thread_where_its_login_belon
             AulaCalendarEventNotification, event_id=1, title="Meeting", is_all_day_event=True, start_datetime=at(30, 0), end_datetime=at(31, 0)
         ),
     ]
-    await set_up(hass, freezer, options={**ALL_ALLOWED, "person": "person.pat", "shared_reads": ["day"]})
+    await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": ["day", "unread"]})
     assert _attributes(hass, "binary_sensor.aula_unread_message", "total", "subject", "text", "recipients") == (
         "on",
         {"total": 1, "subject": None, "text": None, "recipients": None},

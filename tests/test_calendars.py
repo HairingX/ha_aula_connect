@@ -33,7 +33,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.aula_connect.const import ALLOWED_CHANGES, DOMAIN
+from custom_components.aula_connect.const import DOMAIN, RIGHTS
 
 from .fake_aula import CHILD, PARENT_AT_SCHOOL, SCHOOL, FakeAula, failing_once
 from .test_init import DATA
@@ -63,8 +63,13 @@ def event(event_id: int, title: str, start: datetime, end: datetime, **fields: A
     return AulaCalendarEvent(**values)
 
 
-ALL_ALLOWED = {option: True for option in ALLOWED_CHANGES}
-"""Options that allow every kind of change in Aula."""
+ALL_ALLOWED: dict[str, Any] = {"shared_rights": RIGHTS}
+"""The options of a login everyone may do all through."""
+
+
+def without(*rights: str) -> dict[str, Any]:
+    """The options of a login everyone may do all through, but `rights`."""
+    return {"shared_rights": [right for right in RIGHTS if right not in rights]}
 
 
 async def set_up(

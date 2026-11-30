@@ -22,36 +22,39 @@ WAS_HOMEWORK = {"homework": "important", "lektier": "vigtigt"}
 """The words for that list in an entity id before it was named so, each with its word now."""
 """The name the entry was set up under, which its entities' unique ids start with."""
 
-CONF_ALLOW_SICK_REPORTS = "allow_sick_reports"
-CONF_ALLOW_VACATIONS = "allow_vacations"
-CONF_ALLOW_VACATION_REQUESTS = "allow_vacation_requests"
-CONF_ALLOW_MESSAGES = "allow_messages"
-CONF_ALLOW_MARK_SEEN = "allow_mark_seen"
-CONF_ALLOW_READ_MESSAGES = "allow_read_messages"
-CONF_ALLOW_CONTACTS = "allow_contacts"
-ALLOWED_CHANGES = {
-    CONF_ALLOW_SICK_REPORTS: "sick_reports",
-    CONF_ALLOW_VACATIONS: "vacations",
-    CONF_ALLOW_VACATION_REQUESTS: "vacation_requests",
-    CONF_ALLOW_MESSAGES: "messages",
-    CONF_ALLOW_MARK_SEEN: "mark_seen",
-    CONF_ALLOW_READ_MESSAGES: "read_messages",
-    CONF_ALLOW_CONTACTS: "contacts",
-}
-"""The options that each allow a kind of change in Aula, on until a user turns it off, by the name the cards know it by."""
 CONF_PERSON = "person"
 """The option naming the `person` the entry's login belongs to; none for a login everyone uses."""
-CONF_SHARED_READS = "shared_reads"
-"""The option naming what of a login that belongs to someone the other users may read, without acting."""
-CONF_HIDDEN_CHILDREN = "hidden_children"
-"""The option naming the children, by their ids, a login that belongs to someone shows the other users nothing of."""
-READS = ["day", "news", "gallery", "messages", "contacts"]
-"""What a login is read for, by the names the cards know it by: the children's days - their
-timetables, week plans, opening hours, presence, sickness and vacations; the news; the pictures; the
-messages; and the contact lists."""
-DEFAULT_SHARED_READS = ["day", "news", "gallery"]
-"""What a login that belongs to someone shares with the other users until its options say otherwise:
-not the messages nor the contact lists, which are the guardian's own and other families'."""
+CONF_OWNER_RIGHTS = "owner_rights"
+"""The option naming what the user the login belongs to may do through it."""
+CONF_SHARED_RIGHTS = "shared_rights"
+"""The option naming what everyone else may do through the login - other users, administrators,
+automations - and what of it becomes entities, which every user reads; everyone where the login
+belongs to no one."""
+
+RIGHTS = [
+    "day",
+    "unread",
+    "news_read",
+    "news_seen",
+    "gallery_read",
+    "gallery_seen",
+    "messages_read",
+    "messages_mark_read",
+    "messages_reply",
+    "contacts",
+    "sick_reports",
+    "vacations",
+    "vacation_requests",
+    "tools",
+]
+"""What may be done through a login: read the children's days - timetables, week plans, opening
+hours, presence and vacations; count what is unread; read the news and mark it seen; see the
+pictures and mark them seen; read the messages, mark them read and reply; read the contact lists;
+report sick; register vacations; answer vacation requests; and read Aula as it answers, to find
+faults."""
+DEFAULT_SHARED_RIGHTS = ["day", "unread", "news_read", "gallery_read", "contacts"]
+"""What everyone but the user a login belongs to may do until its options say otherwise: read,
+but not the messages, and act on nothing, as what is done is done in the guardian's name."""
 
 
 def account_id(mitid_username: str) -> str:

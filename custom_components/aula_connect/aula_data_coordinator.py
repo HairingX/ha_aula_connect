@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .devices import async_tidy_child_devices, disabled_children
 from .family import FamilyMemory
 from .redact import error_text
+from .rights import used
 from .const import ANOMALY_HELP, ANOMALY_WINDOW, DOMAIN, anomaly_issue_id
 from .retry import read_twice
 import asyncio
@@ -228,7 +229,16 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         before = self.data
         failures = dict[str, str]()
 
-        async def part[T](what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], complete: Callable[[List[T]], bool] = lambda _: True) -> List[T]:
+        entry = self.config_entry
+        assert entry is not None
+        wanted = used(entry)
+
+        async def part[T](
+            what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], needed: set[str], complete: Callable[[List[T]], bool] = lambda _: True
+        ) -> List[T]:
+            # What no right of the entry's uses is not read from Aula at all.
+            if not wanted & needed:
+                return []
             try:
                 return await read_twice(what, read, complete)
             except AulaCredentialError:
@@ -242,16 +252,18 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             return all(child.id in present for child in children)
 
         daily_overviews = await part(
-            DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), before.daily_overviews if before else [], every_child
+            DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), before.daily_overviews if before else [], {"day", "sick_reports"}, every_child
         )
-        message_threads = await part(MESSAGE_THREADS, self._client.get_message_threads, before.message_threads if before else [])
+        message_threads = await part(
+            MESSAGE_THREADS, self._client.get_message_threads, before.message_threads if before else [], {"unread", "messages_read"}
+        )
         notifications = await part(
-            NOTIFICATIONS, lambda: self._client.get_notifications(children), before.notifications if before else []
+            NOTIFICATIONS, lambda: self._client.get_notifications(children), before.notifications if before else [], {"unread", "news_read", "gallery_read"}
         )
         vacation_requests = await part(
-            VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children), before.vacation_requests if before else []
+            VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children), before.vacation_requests if before else [], {"day"}
         )
-        sick_routes = await self._sick_routes(children, before.sick_routes if before else {}, failures)
+        sick_routes = await self._sick_routes(children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 
         today = dt_util.now().date()
         for overview in daily_overviews:

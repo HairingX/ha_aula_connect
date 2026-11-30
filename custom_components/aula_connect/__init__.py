@@ -25,6 +25,7 @@ from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .devices import listed_device
 from .entity import device_info
 from .family import FamilyMemory
+from .rights import shares
 from .const import (
     CONF_ACCESS_TOKEN,
     CONF_REFRESH_TOKEN,
@@ -126,10 +127,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
         hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, device_switched, event_filter=_disabled_by_changed)
     )
 
+    _remove_unshared(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # No update listener: writing the renewed tokens to the entry would reload it each time.
     return True
+
+
+UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unread_post", "unread_presence", "new_message", "new_photo", "new_event"}
+"""The entities that tell what is unread; every other entity tells of the children's days."""
+
+
+@callback
+def _remove_unshared(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
+    """Remove the entry's entities of what it no longer shares, as they would never be told again."""
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if not shares(entry, "unread" if entity.translation_key in UNREAD_ENTITIES else "day"):
+            registry.async_remove(entity.entity_id)
 
 
 @callback

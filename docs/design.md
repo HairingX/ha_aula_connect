@@ -162,8 +162,7 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   it, as Aula counts a post unread. Reading the feed moves when Aula says the posts were last
   seen, which Aula shows nowhere, and leaves the notifications as they are; it is read when it is
   asked for, not polled.
-- `aula_connect/post/seen` takes an entry and a post's id and, where the options allow marking
-  seen, deletes Aula's notifications of the post, read anew first, as Aula's portal does when a
+- `aula_connect/post/seen` takes an entry and a post's id and, with `news_seen`, deletes Aula's notifications of the post, read anew first, as Aula's portal does when a
   post is shown: it is no longer new, in Aula as on the cards. It answers with how many were
   marked, and sends nothing where there are none.
 - `aula_connect/albums` takes an entry and answers with the newest 20 albums of its gallery:
@@ -175,15 +174,14 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   sizes, its file, the entry's `children` tagged in it by id and every child `tagged` by name,
   whether it is `new`, and `by` whom it was put there. Both are read
   when they are asked for, not polled.
-- `aula_connect/album/seen` takes an entry and an album's id and, where the options allow
-  marking seen, deletes Aula's notifications of the album's new pictures, read anew first, as
+- `aula_connect/album/seen` takes an entry and an album's id and, with `gallery_seen`, deletes Aula's notifications of the album's new pictures, read anew first, as
   Aula's portal does when they are shown. It answers with how many were marked, and sends
   nothing where there are none.
 - `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
   that can be written about it in: those of the newest page, and the one remembered for it and
   those `thread_ids` names from further back, the list read a page at a time as Aula's portal does
   when it is scrolled - where they are about the child. A reply is taken in such a thread too.
-- `aula_connect/messages` takes an entry and, where the options allow reading messages, answers
+- `aula_connect/messages` takes an entry and, with `messages_read`, answers
   with the newest page of its threads, the one with the newest message first: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the
   entry's `children` it is about, and who started it. A thread marked
@@ -192,36 +190,50 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   and role, and whether it was the guardian. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
   the newest is `not_found`. Reading leaves a thread as Aula has it.
-- `aula_connect/thread/reply` takes an entry, a thread's id and a text and, where the options allow
-  replying in threads, sends it to everyone in the thread, once, as Aula's portal does. A thread
+- `aula_connect/thread/reply` takes an entry, a thread's id and a text and, with
+  `messages_reply`, sends it to everyone in the thread, once, as Aula's portal does. A thread
   marked sensitive is `not_supported`; one closed or not among the newest is `not_found`. Once
   the reply has gone, the thread is marked read to it - by the id Aula answers the reply with,
   so that no message is read for it - and Aula's notifications of its messages are deleted, as
   writing in a thread in Aula leaves nothing in it unread; it answers `read`, whether it was
   marked. Where that fails, the reply is still told sent, so that it is never sent again. A
   reply about a child's illness does the same, but in a thread marked sensitive.
-- Whose a login is. An entry's options name the `person` its login belongs to, what of it the
-  other users may read (`shared_reads`: `day`, `news`, `gallery`, `messages`, `contacts`) and
-  the children they are shown nothing of (`hidden_children`); the setup asks whose it is, the user
-  setting it up offered, and for someone's what is shared, all but the messages and the contact
-  lists until chosen. A login that belongs to no one is
-  every user's own; one whose person is gone, or is no user, is no user's own. Its
-  own user, and Home Assistant itself, reads and does what its options allow; every other user
-  reads only what it shares, of the children it does not hide, and changes nothing - a websocket
-  command or an action refuses the rest with `not_allowed`. For them, a post, album or picture is
-  never new and a thread never unread: that is the guardian's alone. `aula_connect/children`
-  lists, for the user asking, the children they are shown anything of, their own logins first,
-  each with `own`, `reads` and `allowed`. HA has no per-user access to entities, so an entity of a
-  login that belongs to someone tells only what it shares.
-- `aula_connect/contact_groups` takes an entry and, where the options allow the contact lists,
+- Whose a login is, and what may be done through it. An entry's options name the `person` its
+  login belongs to, the rights of that person's user, its owner (`owner_rights`), and the shared
+  rights (`shared_rights`) of everyone else: the other users, administrators, and Home Assistant
+  itself in an automation or a script. A login that belongs to no one has the shared rights alone,
+  for everyone; one whose person is gone, or is no user, has no owner. The rights are `day`,
+  `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`, `messages_read`,
+  `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`, `vacations`,
+  `vacation_requests` and `tools`. Until the options say otherwise, the owner has all of them;
+  everyone else has all of them where the login belongs to no one, and the reading ones but the
+  messages where it belongs to someone (`day`, `unread`, `news_read`, `gallery_read`,
+  `contacts`). The setup asks whose the login is, the user setting it up offered, then the
+  owner's rights where it is someone's, then the shared ones. Each websocket command and action
+  takes the right it needs, and refuses without it as `not_allowed`; `read` and `probe_widgets`
+  take an administrator too. Where the login is not the asking user's own, a post, album or
+  picture is never new and a thread never unread: that is its owner's alone.
+  `aula_connect/children` lists, for the user asking, the children of the logins they may do
+  anything through, their own logins first, each with `own`, `reads` and `allowed`.
+
+  Home Assistant has no per-user access to entities, so the entities follow the shared rights:
+  the children's entities are made only where `day` is shared, the login's unread ones only where
+  `unread` is, and an entity of what is no longer shared is removed when the entry is set up
+  again. An entity tells a message's subject, text and recipients only where `messages_read` is
+  shared, and a post's title only where `news_read` is. A child's device is made either way, so
+  that it can be disabled to leave the child out. What neither set has is not read from Aula: the
+  threads only for `unread` or `messages_read`, the notifications only for `unread`, `news_read`
+  or `gallery_read`, the daily overviews only for `day` or `sick_reports`, the vacation requests
+  only for `day`, and the sick-report routes only for `sick_reports`.
+- `aula_connect/contact_groups` takes an entry and, with `contacts`,
   answers with the groups its children are in - each once, with the children in it, and `default`
   for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id
   and answers with the guardians of that group's contact list by name, each with their children
   and their relation to them and what they let Aula show of how to reach them; the household's
   own guardians are left out, and a group none of the children is in is `not_found`. They are
   other families' personal data: read when asked, never kept, logged or in the diagnostics.
-- `aula_connect/thread/read` takes an entry and a thread's id and, where the options allow reading
-  messages, tells Aula the thread has been read to its newest message, as Aula's portal does when
+- `aula_connect/thread/read` takes an entry and a thread's id and, with
+  `messages_mark_read`, tells Aula the thread has been read to its newest message, as Aula's portal does when
   it is opened, once. It answers whether there was a message to mark.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,

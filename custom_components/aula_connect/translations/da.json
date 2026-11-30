@@ -60,7 +60,7 @@
       },
       "owner": {
         "title": "Hvis login er det?",
-        "description": "Den person, dette Aula-login tilhører: kun deres bruger handler gennem det - sygemelder, skriver og svarer. Alle andre brugere, fx den anden forælders eller en vægskærms, læser kun det, du vælger næste gang. Lad den stå tom for et login, alle i hjemmet bruger som deres eget.",
+        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm, administratorer og automationer - gør kun det, du deler derefter. Lad den stå tom for et login, alle i hjemmet bruger ens.",
         "data": {
           "person": "Tilhører"
         },
@@ -69,10 +69,17 @@
         }
       },
       "sharing": {
-        "title": "Hvad de andre må se",
-        "description": "Hvad de andre brugere må læse gennem dette login, uden at handle. Beskederne og kontaktlisterne er udeladt, indtil du vælger dem. Du kan ændre det, og skjule et barn, under Konfigurér.",
+        "title": "Hvad der deles",
+        "description": "Hvad alle andre må: andre brugere, administratorer, automationer og assistenter - alle brugere, hvis loginet ikke tilhører nogen. Det, der deles af børnenes dag og af det ulæste, bliver også til sensorer og kalendere i Home Assistant, som alle brugere og alle kort kan læse; det, der ikke deles, hentes ikke fra Aula til dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
         "data": {
-          "shared_reads": "Delt med de andre brugere"
+          "shared_rights": "Alle andre må"
+        }
+      },
+      "owner_rights": {
+        "title": "Hvad ejeren må",
+        "description": "Hvad personen, loginet tilhører, må gøre gennem Home Assistant: i kortene og i de handlinger, de selv kalder.",
+        "data": {
+          "owner_rights": "Ejeren må"
         }
       }
     }
@@ -452,44 +459,20 @@
     "sick_report_final": {
       "message": "Sygemeldingen kan ikke fortrydes herfra."
     },
-    "sick_reports_not_allowed": {
-      "message": "Sygemelding er slået fra i Aula Connects indstillinger."
-    },
-    "vacations_not_allowed": {
-      "message": "Registrering og sletning af ferie er slået fra i Aula Connects indstillinger."
-    },
-    "vacation_requests_not_allowed": {
-      "message": "Svar på ferieanmodninger er slået fra i Aula Connects indstillinger."
-    },
-    "messages_not_allowed": {
-      "message": "Svar i tråde er slået fra i Aula Connects indstillinger."
-    },
     "sick_report_unconfirmed": {
       "message": "Sygemeldingen blev ikke bekræftet, og den er måske registreret. Se efter i Aula, før du prøver igen."
     },
     "sick_report_unprepared": {
       "message": "Barnet kan ikke meldes syg herfra. Meld syg i Aula."
     },
-    "mark_seen_not_allowed": {
-      "message": "Markering af nyheder og billeder som set er slået fra i Aula Connects indstillinger."
-    },
-    "contacts_not_allowed": {
-      "message": "Kontaktlister er slået fra i Aula Connects indstillinger."
-    },
     "group_not_found": {
       "message": "Ingen af børnene er i den gruppe."
-    },
-    "read_messages_not_allowed": {
-      "message": "Læsning af beskeder er slået fra i Aula Connects indstillinger."
     },
     "thread_sensitive": {
       "message": "Tråden er markeret følsom. Læs den i Aula."
     },
-    "not_shared": {
-      "message": "Dette login tilhører en anden og deles ikke med dig."
-    },
-    "not_own": {
-      "message": "Dette login tilhører en anden, som alene handler gennem det. Gør det fra dit eget login."
+    "not_allowed": {
+      "message": "Dette logins indstillinger lader dig ikke gøre det. Gør det som den person, loginet tilhører, eller ændr det, der deles."
     }
   },
   "issues": {
@@ -699,43 +682,48 @@
   "options": {
     "step": {
       "init": {
-        "title": "Hvad Aula Connect må ændre i Aula, og hvem der bruger dette login",
-        "description": "Hver slags ændring er slået til, indtil du slår den fra. Det, der er slået fra, kan hverken kortene, handlingerne eller en AI-assistent gøre. At læse Aula er altid tilladt, undtagen beskederne og kontaktlisterne, som kun læses, mens de er slået til.",
+        "title": "Hvis login er det?",
+        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm, administratorer og automationer - gør kun det, du deler derefter. Lad den stå tom for et login, alle i hjemmet bruger ens.",
         "data": {
-          "allow_sick_reports": "Sygemelde",
-          "allow_vacations": "Registrere og slette ferie",
-          "allow_vacation_requests": "Svare på ferieanmodninger",
-          "allow_messages": "Svare i tråde",
-          "allow_mark_seen": "Markere nyheder og billeder som set",
-          "allow_read_messages": "Læse beskeder og markere dem som læst",
-          "allow_contacts": "Læse kontaktlister",
-          "person": "Tilhører",
-          "shared_reads": "Delt med de andre brugere",
-          "hidden_children": "Børn, der ikke deles"
+          "person": "Tilhører"
         },
         "data_description": {
-          "allow_sick_reports": "Melde et barn sygt i dag, og tage det tilbage, hvor det kan lade sig gøre. Hos nogle institutioner kan en sygemelding ikke tages tilbage.",
-          "allow_vacations": "Registrere ferie for børnene, og slette den.",
-          "allow_vacation_requests": "Svare på en institutions ferieanmodning, dag for dag.",
-          "allow_messages": "Svare i en tråd, til alle i den. En ny tråd startes aldrig.",
-          "allow_mark_seen": "Fortælle Aula, at et opslag eller et billede er set, som når det åbnes i Aula, så det ikke længere er nyt dér.",
-          "allow_read_messages": "Læse trådene og deres beskeder, undtagen dem der er markeret følsomme, og fortælle Aula, at en tråd er læst, som når den åbnes i Aula.",
-          "allow_contacts": "Læse forældrene i børnenes grupper, ved navn, med det, de har ladet Aula vise om, hvordan de kan nås: adresse, telefonnumre og e-mail. De læses, når en kontaktliste åbnes, og gemmes ikke længere, end den vises.",
-          "person": "Den person, dette login tilhører. Deres bruger læser og gør alt, der er slået til her; alle andre brugere, en vægskærms eller den anden forælders, læser kun det, der er delt, og ændrer intet. Lad den stå tom for et login, alle bruger som deres eget.",
-          "shared_reads": "Hvad de andre brugere må læse af dette login, uden at handle; beskederne og kontaktlisterne kun, hvor du vælger dem. Kun hvor det tilhører nogen.",
-          "hidden_children": "Børn, de andre brugere intet får vist af gennem dette login: hverken deres dage, fremmøde eller ferie, eller opslag og tråde om dem alene. Kun hvor det tilhører nogen."
+          "person": "Du er foreslået, hvis du er en person i Home Assistant."
+        }
+      },
+      "owner_rights": {
+        "title": "Hvad ejeren må",
+        "description": "Hvad personen, loginet tilhører, må gøre gennem Home Assistant: i kortene og i de handlinger, de selv kalder.",
+        "data": {
+          "owner_rights": "Ejeren må"
+        }
+      },
+      "sharing": {
+        "title": "Hvad der deles",
+        "description": "Hvad alle andre må: andre brugere, administratorer, automationer og assistenter - alle brugere, hvis loginet ikke tilhører nogen. Det, der deles af børnenes dag og af det ulæste, bliver også til sensorer og kalendere i Home Assistant, som alle brugere og alle kort kan læse; det, der ikke deles, hentes ikke fra Aula til dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
+        "data": {
+          "shared_rights": "Alle andre må"
         }
       }
     }
   },
   "selector": {
-    "shared_reads": {
+    "rights": {
       "options": {
-        "day": "Børnenes dag: skema, ugeplan, åbningstider, fremmøde, sygdom og ferie",
-        "news": "Nyheder",
-        "gallery": "Billeder",
-        "messages": "Beskeder",
-        "contacts": "Kontaktlister"
+        "day": "Børnenes dag: skema, ugeplan, begivenheder, fødselsdage, åbningstider, fremmøde og ferie",
+        "unread": "Det ulæste: hvor mange beskeder, opslag, billeder og notifikationer",
+        "news_read": "Nyheder: læse",
+        "news_seen": "Nyheder: markere som set",
+        "gallery_read": "Billeder: se",
+        "gallery_seen": "Billeder: markere som set",
+        "messages_read": "Beskeder: læse",
+        "messages_mark_read": "Beskeder: markere som læst",
+        "messages_reply": "Beskeder: svare",
+        "contacts": "Klassens kontaktlister",
+        "sick_reports": "Sygemelde",
+        "vacations": "Registrere og slette ferie",
+        "vacation_requests": "Besvare ferieanmodninger",
+        "tools": "Læse Aula, som Aula svarer, for at finde fejl (administratorer)"
       }
     }
   }

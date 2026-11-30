@@ -133,7 +133,7 @@ async def test_the_children_of_every_loaded_entry_are_listed(
     await client.send_json_auto_id({"type": "aula_connect/children"})
     result = await client.receive_json()
     alma: dict[str, Any] = {"child_id": 11, "first_name": "Alma", "name": "Alma Example", "institution_name": "School", "guardian": "Pat Example", "own": True}
-    every = ["sick_reports", "vacations", "vacation_requests", "messages", "mark_seen", "read_messages", "contacts"]
+    every = ["sick_reports", "vacations", "vacation_requests", "messages", "read_messages", "news_seen", "gallery_seen"]
     reads = ["day", "news", "gallery", "messages", "contacts"]
     assert result["result"] == {
         "children": [
