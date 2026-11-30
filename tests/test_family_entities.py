@@ -422,7 +422,7 @@ async def test_a_new_message_photo_and_event_are_told_once_and_what_was_there_be
     assert fired == []
 
 
-async def test_a_new_message_and_event_name_nothing_their_login_does_not_share(
+async def test_a_new_message_names_no_subject_where_the_messages_are_not_shared_but_an_event_its_title(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": ["unread", "news_read"]})
@@ -430,7 +430,7 @@ async def test_a_new_message_and_event_name_nothing_their_login_does_not_share(
     aula.notifications = photo_and_event()
     await _read_again(hass)
     assert _state(hass, "event.aula_new_message").attributes["subject"] is None
-    assert _state(hass, "event.aula_new_event").attributes["title"] is None
+    assert _state(hass, "event.aula_new_event").attributes["title"] == "Play"
 
 
 async def test_a_new_message_counts_each_one_and_not_the_reply_sent_from_home_assistant(

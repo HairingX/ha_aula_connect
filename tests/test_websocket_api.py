@@ -134,11 +134,13 @@ async def test_the_children_of_every_loaded_entry_are_listed(
     result = await client.receive_json()
     alma: dict[str, Any] = {"child_id": 11, "first_name": "Alma", "name": "Alma Example", "institution_name": "School", "guardian": "Pat Example", "own": True}
     every = ["sick_reports", "vacations", "vacation_requests", "messages", "read_messages", "news_seen", "gallery_seen"]
-    reads = ["day", "news", "gallery", "messages", "contacts"]
+    reads = ["day", "unread", "news", "gallery", "messages", "contacts"]
+    # The second is from before its rights, and shares what is unread besides the reading.
+    before = ["day", "unread", "news", "gallery", "contacts"]
     assert result["result"] == {
         "children": [
             {"entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "reads": reads, "allowed": every},
-            {"entry_id": second.entry_id, **alma, "picture_entity": "image.aula_2_picture_alma_school", "reads": reads, "allowed": every},
+            {"entry_id": second.entry_id, **alma, "picture_entity": "image.aula_2_picture_alma_school", "reads": before, "allowed": []},
         ]
     }
 

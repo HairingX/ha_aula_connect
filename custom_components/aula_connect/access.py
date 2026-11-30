@@ -30,8 +30,7 @@ def owner(hass: HomeAssistant, entry: AulaConfigEntry) -> str | None:
 
 
 def is_own(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None) -> bool:
-    """Whether the login is `user`'s own: theirs, or no one's; what is new or unread to its
-    guardian is told to its own alone.
+    """Whether the login is `user`'s own: theirs, or no one's.
 
     A login whose person is gone, or no user, is no one's own: it fails closed.
     """
@@ -47,6 +46,11 @@ def rights(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None) -> li
     return shared_rights(entry)
 
 
+def sees_unread(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None) -> bool:
+    """Whether `user` is shown what is new or unread to the login's guardian."""
+    return "unread" in rights(hass, entry, user)
+
+
 def require(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None, right: str) -> None:
     """Refuse what `user` may not do through the entry.
 
@@ -57,7 +61,7 @@ def require(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None, righ
         raise NotAllowedError("not_allowed", f"The login's options do not allow {right.replace('_', ' ')} for this user")
 
 
-def shown(items: Iterable[dict[str, Any]], own: bool, personal: dict[str, Any]) -> list[dict[str, Any]]:
-    """The items as a user is shown them: where the login is not their own, what is its guardian's
-    alone - what is new or unread to them - as `personal` sets it."""
-    return [item if own else {**item, **personal} for item in items]
+def shown(items: Iterable[dict[str, Any]], unread: bool, personal: dict[str, Any]) -> list[dict[str, Any]]:
+    """The items as a user is shown them: without the right to see what is unread, nothing is new
+    or unread to them, as `personal` sets it."""
+    return [item if unread else {**item, **personal} for item in items]

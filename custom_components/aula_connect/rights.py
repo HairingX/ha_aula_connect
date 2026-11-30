@@ -1,5 +1,6 @@
-"""What an entry's options let be done through its login: its owner's rights, the shared ones,
-and what of them it must read Aula for or tell in its entities."""
+"""What an entry's options let be done through its login, besides reading the children's days:
+its owner's rights, the shared ones, and what of them it must read Aula for or tell in its
+entities."""
 
 from __future__ import annotations
 
@@ -16,10 +17,9 @@ def owner_rights(entry: ConfigEntry) -> list[str]:
 
 
 def shared_rights(entry: ConfigEntry) -> list[str]:
-    """What everyone but the login's owner may do through it, and what of it becomes entities:
-    all of it, until the options say otherwise, where it belongs to no one."""
-    default = DEFAULT_SHARED_RIGHTS if entry.options.get(CONF_PERSON) else RIGHTS
-    return [right for right in RIGHTS if right in cast(list[str], entry.options.get(CONF_SHARED_RIGHTS, default))]
+    """What everyone but the login's owner may do through it, everyone where it belongs to no one,
+    and what of it becomes entities."""
+    return [right for right in RIGHTS if right in cast(list[str], entry.options.get(CONF_SHARED_RIGHTS, DEFAULT_SHARED_RIGHTS))]
 
 
 def used(entry: ConfigEntry) -> set[str]:

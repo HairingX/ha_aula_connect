@@ -32,6 +32,8 @@ from .const import (
     CONF_TOKEN_EXPIRES_AT,
     CONF_MITID_USERNAME,
     CONF_ENTITY_PREFIX,
+    CONF_SHARED_RIGHTS,
+    DEFAULT_SHARED_RIGHTS,
     DOMAIN,
     IMPORTANT,
     WAS_HOMEWORK,
@@ -135,7 +137,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
 
 
 UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unread_post", "unread_presence", "new_message", "new_photo", "new_event"}
-"""The entities that tell what is unread; every other entity tells of the children's days."""
+"""The entities that tell what is unread, which are the login's only where it shares that."""
 
 
 @callback
@@ -143,7 +145,7 @@ def _remove_unshared(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
     """Remove the entry's entities of what it no longer shares, as they would never be told again."""
     registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if not shares(entry, "unread" if entity.translation_key in UNREAD_ENTITIES else "day"):
+        if entity.translation_key in UNREAD_ENTITIES and not shares(entry, "unread"):
             registry.async_remove(entity.entity_id)
 
 
@@ -183,7 +185,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
 
     It becomes unique per MitID account, keeping its entities' unique ids; then each child's list
     of homework becomes its list of what is important, its unique id and the word for it in its
-    entity id renamed, where that entity id is free.
+    entity id renamed, where that entity id is free; then one without rights shares what is
+    unread, besides what everyone may until the options say otherwise.
     """
     if entry.version != 2:
         return False
@@ -204,6 +207,11 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
     if entry.minor_version < 3:
         _rename_homework_lists(hass, entry)
         hass.config_entries.async_update_entry(entry, minor_version=3)
+    if entry.minor_version < 4:
+        # A login from before its rights shares what is unread, so that it keeps those entities.
+        options = dict(entry.options)
+        options.setdefault(CONF_SHARED_RIGHTS, [*DEFAULT_SHARED_RIGHTS, "unread"])
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=4)
     return True
 
 

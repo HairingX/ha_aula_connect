@@ -220,7 +220,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
     actions.async_register(DOMAIN, SERVICE_REPORT_SICK, family(report_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
     actions.async_register(DOMAIN, SERVICE_UNDO_SICK, family(undo_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
-    actions.async_register(DOMAIN, SERVICE_CHECK_SICK_REPORT, family(check_sick_report, "day"), CHILD_SCHEMA, SupportsResponse.ONLY)
+    actions.async_register(DOMAIN, SERVICE_CHECK_SICK_REPORT, family(check_sick_report, "sick_reports"), CHILD_SCHEMA, SupportsResponse.ONLY)
     actions.async_register(DOMAIN, SERVICE_ADD_VACATION, family(add_vacation, "vacations"), ADD_VACATION_SCHEMA, SupportsResponse.NONE)
     actions.async_register(DOMAIN, SERVICE_DELETE_VACATION, family(delete_vacation, "vacations"), DELETE_VACATION_SCHEMA, SupportsResponse.NONE)
     actions.async_register(

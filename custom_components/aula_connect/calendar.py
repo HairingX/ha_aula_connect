@@ -10,7 +10,6 @@ from typing import Any, List
 import logging
 
 from .aula_calendar_coordinator import BIRTHDAYS, EASYIQ_WEEKPLANS, EVENTS, NEWSLETTERS, WEEKLY_PLANS, AulaCalendarCoordinator, AulaCalendarCoordinatorData
-from .rights import shares
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import AulaDataCoordinator
 from aula_connect.api.models.constants import (
@@ -102,12 +101,9 @@ def booked_time_slot(institution: AulaInstitutionProfile, event: AulaCalendarEve
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    """Add the calendars of the entry's profiles and children, each kind where Aula offers it, where
-    the login shares the children's days."""
+    """Add the calendars of the entry's profiles and children, each kind where Aula offers it."""
     data_coordinator = entry.runtime_data.data_coordinator
     calendar_coordinator = entry.runtime_data.calendar_coordinator
-    if not shares(entry, "day"):
-        return
     async_add_entities(
         AulaEventCalendar(calendar_coordinator, data_coordinator, profile, institution)
         for profile in data_coordinator.data.profiles

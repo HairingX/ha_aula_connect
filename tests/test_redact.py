@@ -15,7 +15,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.aula_connect.aula_calendar_coordinator import AulaCalendarCoordinator
 from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinator
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family import FamilyMemory
 from custom_components.aula_connect.redact import error_text
 
@@ -54,7 +54,8 @@ def test_tokens_codes_and_passwords_are_taken_out(text: str) -> None:
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"}, version=2, minor_version=2
+        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"},
+        options={"shared_rights": RIGHTS}, version=2, minor_version=4
     )
     entry.add_to_hass(hass)
     return entry

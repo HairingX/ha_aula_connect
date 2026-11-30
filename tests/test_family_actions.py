@@ -45,7 +45,6 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, MockUser
@@ -61,7 +60,7 @@ from .test_calendars import without, TZ, at, set_up
 from .test_family_entities import message_thread, vacation_request
 from .test_init import DATA
 
-NONE_ALLOWED: dict[str, Any] = {"shared_rights": ["day", "unread", "news_read", "gallery_read", "tools"]}
+NONE_ALLOWED: dict[str, Any] = {"shared_rights": ["unread", "news_read", "gallery_read", "tools"]}
 
 
 @pytest.fixture
@@ -628,18 +627,29 @@ async def test_vacations_and_answers_to_requests_the_options_do_not_allow_are_re
     ("route", "found", "sends"),
     [(AulaSickReportRoute.TABULEX, True, "PUT /x"), (AulaSickReportRoute.NONE, False, None)],
 )
-async def test_checking_a_sick_report_sends_nothing_whatever_the_options_allow(
+async def test_checking_a_sick_report_sends_nothing(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
     route: AulaSickReportRoute, found: bool, sends: str | None,
 ) -> None:
     aula.routes = {CHILD.id: route}
-    await set_up(hass, freezer, options=NONE_ALLOWED)
+    await set_up(hass, freezer)
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
     answer = await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
     assert answer == {"route": route.value, "child_found": found, "same_institution": found or None, "sick_today": False, "would_send": sends}
     assert aula.writes == []
     await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
     assert (await client.receive_json())["result"] == answer
+
+
+async def test_checking_a_sick_report_takes_the_right_to_report_sick(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer, options=NONE_ALLOWED)
+    child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
+    with pytest.raises(ServiceValidationError) as refused:
+        await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
+    assert refused.value.translation_key == "not_allowed"
+    assert (await _error(client, _child(hass, "sick/check")))["code"] == "not_allowed"
 
 
 async def test_the_diagnostics_tell_what_reporting_each_child_sick_would_do_as_yes_and_no(
@@ -1135,11 +1145,13 @@ async def test_a_group_two_children_are_in_is_listed_once_with_both(
     }
 
 
-EVERY_READ = ["day", "news", "gallery", "messages", "contacts"]
+EVERY_READ = ["day", "unread", "news", "gallery", "messages", "contacts"]
 EVERY_CHANGE = list(CARD_CHANGES.values())
+READING = ["day", "news", "gallery", "contacts"]
+"""What everyone may read through a login until its options say otherwise."""
 
 
-async def test_a_login_that_belongs_to_no_one_is_every_users_own(
+async def test_a_login_that_belongs_to_no_one_gives_everyone_what_it_shares_reading_until_chosen(
     hass: HomeAssistant,
     aula: FakeAula,
     freezer: FrozenDateTimeFactory,
@@ -1147,7 +1159,12 @@ async def test_a_login_that_belongs_to_no_one_is_every_users_own(
     hass_read_only_access_token: str,
 ) -> None:
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer, options={}, minor_version=4)
+    [child] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
+    assert (child["own"], child["reads"], child["allowed"]) == (True, READING, [])
+    assert (await _error(wall, _child(hass, "sick/report")))["code"] == "not_allowed"
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={"shared_rights": RIGHTS})
     [child] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
     assert (child["own"], child["reads"], child["allowed"]) == (True, EVERY_READ, EVERY_CHANGE)
     await _result(wall, _child(hass, "sick/report"))
@@ -1171,7 +1188,7 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     own = await hass_ws_client(hass)
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["day", "news_read"]})
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["news_read"]})
 
     [mine] = (await _result(own, {"type": "aula_connect/children"}))["children"]
     assert (mine["own"], mine["reads"], mine["allowed"]) == (True, EVERY_READ, EVERY_CHANGE)
@@ -1189,14 +1206,12 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
         {"type": "aula_connect/contact_groups", "entry_id": _entry_id(hass)},
         {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61},
         _child(hass, "sick/report"),
+        _child(hass, "sick/check"),
         {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2},
         {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Hej"},
         {"type": "aula_connect/post/seen", "entry_id": _entry_id(hass), "post_id": 2},
     ):
         assert (await _error(wall, message))["code"] == "not_allowed", message
-    hours = await _result(wall, _child(hass, "opening_hours", start="2026-11-30", end="2026-12-04"))
-    assert "days" in hours
-    assert "vacations" in await _result(wall, _child(hass, "vacations"))
     assert aula.writes == []
 
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
@@ -1206,6 +1221,29 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
         assert refused.value.translation_key == "not_allowed"
     await _call(hass, "report_sick", child, Context(user_id=hass_admin_user.id))
     assert [method for method, _ in aula.writes] == ["report_sick"]
+
+
+async def test_the_childrens_days_are_everyones_whatever_a_login_shares(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    wall = await hass_ws_client(hass, hass_read_only_access_token)
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": []})
+    [child] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
+    assert (child["reads"], child["allowed"]) == (["day"], [])
+    assert hass.states.get("calendar.aula_events_alma_school") is not None
+    await _today(wall, hass)
+    week = await _ask(wall, {"type": "aula_connect/week/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-11-30", "end": "2026-12-07"})
+    assert week["success"] and (await wall.receive_json())["type"] == "event"
+    for message in (
+        _child(hass, "opening_hours", start="2026-11-30", end="2026-12-04"),
+        _child(hass, "vacations"),
+        _child(hass, "vacation_requests"),
+    ):
+        await _result(wall, message)
 
 
 async def test_everyone_else_may_be_let_do_what_the_owner_may_not(
@@ -1219,7 +1257,7 @@ async def test_everyone_else_may_be_let_do_what_the_owner_may_not(
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     own = await hass_ws_client(hass)
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": ["day"], "shared_rights": ["day", "sick_reports"]})
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": [], "shared_rights": ["sick_reports"]})
     [mine] = (await _result(own, {"type": "aula_connect/children"}))["children"]
     assert (mine["own"], mine["reads"], mine["allowed"]) == (True, ["day"], [])
     assert (await _error(own, _child(hass, "sick/report")))["code"] == "not_allowed"
@@ -1228,26 +1266,35 @@ async def test_everyone_else_may_be_let_do_what_the_owner_may_not(
     assert [method for method, _ in aula.writes] == ["report_sick", "undo_sick"]
 
 
-async def test_pictures_a_login_shares_are_new_to_no_one_but_its_own(
+async def test_what_is_new_is_shown_only_to_whom_may_see_what_is_unread(
     hass: HomeAssistant,
     aula: FakeAula,
     freezer: FrozenDateTimeFactory,
     hass_ws_client: WebSocketGenerator,
+    hass_admin_user: MockUser,
     hass_read_only_access_token: str,
 ) -> None:
     picture = AulaMedia(71, False, None, None, at(24, 9), None, None, None, [CHILD.id], "Karen Lund", "employee", ["Alma Example"])
     aula.album_media = {7: AulaAlbumMedia(TRIP, [picture], 1)}
     aula.albums = [TRIP]
     aula.notifications = [_album_note(7, 71)]
+    aula.message_threads = [_message_thread(2)]
+    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
+    own = await hass_ws_client(hass)
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": ["gallery_read"]})
-    albums = await _result(wall, {"type": "aula_connect/albums", "entry_id": _entry_id(hass)})
-    assert [(album["id"], album["new"]) for album in albums["albums"]] == [(7, 0)]
-    album = await _result(wall, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7})
-    assert [(media["id"], media["new"]) for media in album["media"]] == [(71, False)]
+    shared = ["unread", "gallery_read", "messages_read"]
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": ["gallery_read", "messages_read"], "shared_rights": shared})
+    entry_id = _entry_id(hass)
+    for client, unread in ((wall, True), (own, False)):
+        albums = await _result(client, {"type": "aula_connect/albums", "entry_id": entry_id})
+        assert [(album["id"], album["new"]) for album in albums["albums"]] == [(7, 1 if unread else 0)]
+        album = await _result(client, {"type": "aula_connect/album", "entry_id": entry_id, "album_id": 7})
+        assert [(media["id"], media["new"]) for media in album["media"]] == [(71, unread)]
+        threads = await _result(client, {"type": "aula_connect/messages", "entry_id": entry_id})
+        assert [(thread["id"], thread["read"]) for thread in threads["threads"]] == [(2, not unread)]
 
 
-async def test_a_login_that_belongs_to_someone_shares_only_reading_but_the_messages_until_chosen(
+async def test_a_login_shares_the_news_pictures_and_contact_lists_until_chosen(
     hass: HomeAssistant,
     aula: FakeAula,
     freezer: FrozenDateTimeFactory,
@@ -1257,19 +1304,15 @@ async def test_a_login_that_belongs_to_someone_shares_only_reading_but_the_messa
 ) -> None:
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={"person": "person.pat"})
+    await set_up(hass, freezer, options={"person": "person.pat"}, minor_version=4)
     [shared] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
-    assert (shared["own"], shared["reads"], shared["allowed"]) == (False, ["day", "news", "gallery", "contacts"], [])
-    entry = hass.config_entries.async_entries(DOMAIN)[0]
-    hass.config_entries.async_update_entry(entry, options={"person": "person.pat", "shared_rights": []})
-    await hass.async_block_till_done()
-    assert (await _result(wall, {"type": "aula_connect/children"}))["children"] == []
+    assert (shared["own"], shared["reads"], shared["allowed"]) == (False, READING, [])
 
 
 async def test_a_login_whose_person_is_gone_or_no_user_is_no_users_own(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    await set_up(hass, freezer, options={"person": "person.gone", "owner_rights": RIGHTS, "shared_rights": ["day"]})
+    await set_up(hass, freezer, options={"person": "person.gone", "owner_rights": RIGHTS, "shared_rights": []})
     [child] = (await _result(client, {"type": "aula_connect/children"}))["children"]
     assert (child["own"], child["reads"], child["allowed"]) == (False, ["day"], [])
     hass.states.async_set("person.gone", "home", {"user_id": None})
@@ -1282,78 +1325,57 @@ async def test_a_login_whose_person_is_gone_or_no_user_is_no_users_own(
 async def test_what_no_one_may_do_is_neither_read_from_aula_nor_an_entity(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={"shared_rights": ["day"]})
+    await set_up(hass, freezer, options={"shared_rights": []})
     assert "get_vacation_requests" in aula.reads
     assert not {"get_message_threads", "get_notifications", "get_sick_report_route"} & set(aula.reads)
     assert hass.states.get("binary_sensor.aula_unread_message") is None
     assert hass.states.get("calendar.aula_events_alma_school") is not None
 
 
-async def test_a_login_that_shares_no_day_has_its_children_as_devices_and_tells_their_days_to_its_owner_alone(
-    hass: HomeAssistant,
-    aula: FakeAula,
-    freezer: FrozenDateTimeFactory,
-    hass_ws_client: WebSocketGenerator,
-    hass_admin_user: MockUser,
-    hass_read_only_access_token: str,
-) -> None:
-    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
-    own = await hass_ws_client(hass)
-    wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["news_read"]})
-    children = dr.async_child_entries_for_config_entry(dr.async_get(hass), _entry_id(hass))
-    assert [device.name for device in children] == ["Alma · School"]
-    assert hass.states.get("calendar.aula_events_alma_school") is None
-    week = {"type": "aula_connect/week/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-11-30", "end": "2026-12-07"}
-    for message in (_child(hass, "today/subscribe"), week, {**_child(hass, "event"), "event_id": 1}):
-        assert (await _error(wall, message))["code"] == "not_allowed", message
-    await _today(own, hass)
-
-
-async def test_what_a_login_no_longer_shares_goes_from_the_entities(
+async def test_what_is_unread_goes_from_the_entities_once_it_is_no_longer_shared(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={})
+    await set_up(hass, freezer)
     registry = er.async_get(hass)
     assert registry.async_get("binary_sensor.aula_unread_message") is not None
-    assert registry.async_get("calendar.aula_events_alma_school") is not None
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    hass.config_entries.async_update_entry(entry, options={"shared_rights": ["unread"]})
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert registry.async_get("binary_sensor.aula_unread_message") is not None
-    assert registry.async_get("calendar.aula_events_alma_school") is None
     hass.config_entries.async_update_entry(entry, options={"shared_rights": []})
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert er.async_entries_for_config_entry(registry, entry.entry_id) == []
+    assert registry.async_get("binary_sensor.aula_unread_message") is None
+    assert registry.async_get("event.aula_new_message") is None
+    assert registry.async_get("calendar.aula_events_alma_school") is not None
 
 
 async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what_everyone_else_may(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": ["day"], "shared_rights": ["day", "contacts"]})
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": ["news_read"], "shared_rights": ["contacts"]})
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     options: Any = hass.config_entries.options
     form = await options.async_init(entry.entry_id)
     assert {str(key): key.description for key in form["data_schema"].schema} == {"person": {"suggested_value": "person.pat"}}
     owner = await options.async_configure(form["flow_id"], {"person": "person.pat"})
     assert owner["step_id"] == "owner_rights"
-    assert {str(key): key.default() for key in owner["data_schema"].schema} == {"owner_rights": ["day"]}
-    sharing = await options.async_configure(form["flow_id"], {"owner_rights": ["day", "tools"]})
-    assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["day", "contacts"]}
-    saved = await options.async_configure(form["flow_id"], {})
+    assert {str(key): key.default() for key in owner["data_schema"].schema} == {"owner_rights": ["news_read"]}
+    refused = await options.async_configure(form["flow_id"], {"owner_rights": ["news_read", "news_seen"]})
+    assert refused["errors"] == {"base": "seen_needs_unread"}
+    sharing = await options.async_configure(form["flow_id"], {"owner_rights": ["news_read", "tools"]})
+    assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}
+    refused = await options.async_configure(form["flow_id"], {"shared_rights": ["gallery_seen"]})
+    assert refused["errors"] == {"base": "seen_needs_unread"}
+    saved = await options.async_configure(form["flow_id"], {"shared_rights": ["contacts"]})
     assert saved["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert dict(entry.options) == {"person": "person.pat", "owner_rights": ["day", "tools"], "shared_rights": ["day", "contacts"]}
+    assert dict(entry.options) == {"person": "person.pat", "owner_rights": ["news_read", "tools"], "shared_rights": ["contacts"]}
 
     form = await options.async_init(entry.entry_id)
     sharing = await options.async_configure(form["flow_id"], {})
     assert sharing["step_id"] == "sharing"
-    assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": RIGHTS}
+    assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}
     await options.async_configure(form["flow_id"], {})
     await hass.async_block_till_done()
-    assert dict(entry.options) == {"shared_rights": RIGHTS}
+    assert dict(entry.options) == {"shared_rights": ["contacts"]}
 
 
 async def test_the_users_own_logins_come_first_in_the_children(
@@ -1365,7 +1387,7 @@ async def test_the_users_own_logins_come_first_in_the_children(
     hass_read_only_access_token: str,
 ) -> None:
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={"person": "person.other", "shared_rights": ["day"]})
+    await set_up(hass, freezer, options={"person": "person.other", "shared_rights": []})
     second = MockConfigEntry(
         domain=DOMAIN, unique_id="other", title="Aula 2", data={**DATA, "entity_prefix": "Aula 2"},
         options={"person": "person.mine"}, version=2, minor_version=2,

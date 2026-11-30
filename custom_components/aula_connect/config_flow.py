@@ -36,6 +36,7 @@ from .const import (
     CONF_SHARED_RIGHTS,
     CONF_TOKEN_EXPIRES_AT,
     DEFAULT_SHARED_RIGHTS,
+    SEEN_NEEDS_UNREAD,
     RIGHTS,
     DOMAIN,
     account_id,
@@ -69,6 +70,11 @@ def owner_schema(person: str | None) -> probatio.Schema:
     )
 
 
+def rights_errors(chosen: list[str]) -> dict[str, str]:
+    """What is wrong with `chosen` as one set of rights: marking seen without seeing what is new."""
+    return {"base": "seen_needs_unread"} if "unread" not in chosen and set(chosen) & set(SEEN_NEEDS_UNREAD) else {}
+
+
 def rights_schema(key: str, chosen: list[str]) -> probatio.Schema:
     """The rights `key` names, those `chosen` ticked."""
     return probatio.Schema(
@@ -98,9 +104,7 @@ class _RightsSteps:
     _shared_rights: list[str] | None = None
 
     def _shared_default(self) -> list[str]:
-        if self._shared_rights is not None:
-            return self._shared_rights
-        return DEFAULT_SHARED_RIGHTS if self._person else RIGHTS
+        return DEFAULT_SHARED_RIGHTS if self._shared_rights is None else self._shared_rights
 
     def _rights_options(self, shared: list[str]) -> dict[str, Any]:
         if not self._person:
@@ -125,31 +129,40 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
         if user_input is not None:
             self._person = user_input.get(CONF_PERSON) or None
             self._owner_rights = list(options.get(CONF_OWNER_RIGHTS, RIGHTS))
-            # The shared rights of a login that changes between someone's and no one's start anew.
-            same = bool(self._person) == bool(options.get(CONF_PERSON))
-            self._shared_rights = list(options[CONF_SHARED_RIGHTS]) if same and CONF_SHARED_RIGHTS in options else None
+            self._shared_rights = list(options.get(CONF_SHARED_RIGHTS, DEFAULT_SHARED_RIGHTS))
             return await self.async_step_owner_rights() if self._person else await self.async_step_sharing()
         return self.async_show_form(step_id="init", data_schema=owner_schema(options.get(CONF_PERSON)))
 
     async def async_step_owner_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what the login's owner may do."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             self._owner_rights = list(user_input.get(CONF_OWNER_RIGHTS, []))
-            return await self.async_step_sharing()
-        return self.async_show_form(step_id="owner_rights", data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights))
+            errors = rights_errors(self._owner_rights)
+            if not errors:
+                return await self.async_step_sharing()
+        return self.async_show_form(
+            step_id="owner_rights", data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights), errors=errors
+        )
 
     async def async_step_sharing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what everyone else may do, and keep the options."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=self._rights_options(list(user_input.get(CONF_SHARED_RIGHTS, []))))
-        return self.async_show_form(step_id="sharing", data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()))
+            self._shared_rights = list(user_input.get(CONF_SHARED_RIGHTS, []))
+            errors = rights_errors(self._shared_rights)
+            if not errors:
+                return self.async_create_entry(data=self._rights_options(self._shared_rights))
+        return self.async_show_form(
+            step_id="sharing", data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()), errors=errors
+        )
 
 
 class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
     """Set up an Aula login, logging in through MitID."""
 
     VERSION = 2
-    MINOR_VERSION = 3
+    MINOR_VERSION = 4
 
     @staticmethod
     @callback
@@ -277,17 +290,28 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
 
     async def async_step_owner_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what the login's owner may do."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             self._owner_rights = list(user_input.get(CONF_OWNER_RIGHTS, []))
-            return await self.async_step_sharing()
-        return self.async_show_form(step_id="owner_rights", data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights))
+            errors = rights_errors(self._owner_rights)
+            if not errors:
+                return await self.async_step_sharing()
+        return self.async_show_form(
+            step_id="owner_rights", data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights), errors=errors
+        )
 
     async def async_step_sharing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what everyone else may do, and create the entry."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            options = self._rights_options(list(user_input.get(CONF_SHARED_RIGHTS, [])))
-            return self.async_create_entry(title=self._entry_id, data=self._data, options=options)
-        return self.async_show_form(step_id="sharing", data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()))
+            self._shared_rights = list(user_input.get(CONF_SHARED_RIGHTS, []))
+            errors = rights_errors(self._shared_rights)
+            if not errors:
+                options = self._rights_options(self._shared_rights)
+                return self.async_create_entry(title=self._entry_id, data=self._data, options=options)
+        return self.async_show_form(
+            step_id="sharing", data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()), errors=errors
+        )
 
     async def async_step_auth_error(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Say the login failed, and try again when the user asks to."""

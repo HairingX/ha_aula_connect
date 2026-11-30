@@ -22,7 +22,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 
-from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN
+from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN, RIGHTS
 
 from .fake_aula import FakeAula
 from .test_calendars import set_up
@@ -31,7 +31,7 @@ from .test_init import DATA
 
 async def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, version=2, minor_version=2
+        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": RIGHTS}, version=2, minor_version=4
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -131,7 +131,7 @@ async def test_aula_is_read_as_it_answers_only_where_the_login_lets_its_tools_be
     hass: HomeAssistant, hass_admin_user: MockUser
 ) -> None:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": ["day"]}, version=2, minor_version=3
+        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": []}, version=2, minor_version=4
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

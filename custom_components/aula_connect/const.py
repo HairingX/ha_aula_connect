@@ -32,7 +32,6 @@ automations - and what of it becomes entities, which every user reads; everyone 
 belongs to no one."""
 
 RIGHTS = [
-    "day",
     "unread",
     "news_read",
     "news_seen",
@@ -47,14 +46,17 @@ RIGHTS = [
     "vacation_requests",
     "tools",
 ]
-"""What may be done through a login: read the children's days - timetables, week plans, opening
-hours, presence and vacations; count what is unread; read the news and mark it seen; see the
-pictures and mark them seen; read the messages, mark them read and reply; read the contact lists;
-report sick; register vacations; answer vacation requests; and read Aula as it answers, to find
-faults."""
-DEFAULT_SHARED_RIGHTS = ["day", "unread", "news_read", "gallery_read", "contacts"]
-"""What everyone but the user a login belongs to may do until its options say otherwise: read,
-but not the messages, and act on nothing, as what is done is done in the guardian's name."""
+"""What may be done through a login, besides reading the children's days, which is always
+allowed: see what is new or unread; read the news and mark it seen; see the pictures and mark
+them seen; read the messages, mark them read and reply; read the contact lists; report sick;
+register vacations; answer vacation requests; and read Aula as it answers, to find faults."""
+DEFAULT_SHARED_RIGHTS = ["news_read", "gallery_read", "contacts"]
+"""What everyone but the user a login belongs to may do until its options say otherwise, whether
+it belongs to someone or not: read the news, the pictures and the contact lists, and nothing that
+is new or unread, nor any change, as those are the guardian's own."""
+SEEN_NEEDS_UNREAD = ["news_seen", "gallery_seen", "messages_mark_read"]
+"""The rights that mark what is new as seen, which only what is shown as new can be: each is of no
+use without the right to see what is unread."""
 
 
 def account_id(mitid_username: str) -> str:

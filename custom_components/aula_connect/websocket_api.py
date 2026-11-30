@@ -212,8 +212,9 @@ def vacation_days(days: list[dict[str, Any]]) -> list[AulaVacationDay]:
     return [AulaVacationDay(day["date"], day["is_coming"], day.get("entry_time"), day.get("exit_time")) for day in days]
 
 
-CARD_READS = {"day": "day", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
-"""What may be read through an entry, by the cards' names, by the right that lets it."""
+CARD_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
+"""What may be read through an entry, by the cards' names, by the right that lets it; the
+children's days, `day`, may always be."""
 
 CARD_CHANGES = {
     "sick_reports": "sick_reports",
@@ -230,9 +231,8 @@ CARD_CHANGES = {
 @_websocket_command(CHILDREN_SCHEMA)
 @callback
 def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with the children the user is shown anything of, entry by entry, the user's own
-    logins first: each with its picture, the entry's guardian, what the user may read through it
-    and what they may change."""
+    """Answer with the children of every loaded entry, the user's own logins first: each with its
+    picture, the entry's guardian, what the user may read through it and what they may change."""
     registry = er.async_get(hass)
     user = connection.user
     entries = sorted(_loaded_entries(hass), key=lambda entry: not access.is_own(hass, entry, user))
@@ -243,10 +243,8 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
         guardian = data.profiles[0].name if data.profiles else entry.title
         own = access.is_own(hass, entry, user)
         rights = access.rights(hass, entry, user)
-        reads = [read for right, read in CARD_READS.items() if right in rights]
+        reads = ["day", *(read for right, read in CARD_READS.items() if right in rights)]
         changes = [change for right, change in CARD_CHANGES.items() if right in rights]
-        if not reads and not changes:
-            continue
         for child in data.children:
             children.append({
                 "entry_id": entry.entry_id,
@@ -268,7 +266,7 @@ def _shown(
 ) -> list[dict[str, Any]]:
     """The items as the user is shown them through the entry."""
     user = connection.user
-    return access.shown(items, access.is_own(hass, entry, user), personal)
+    return access.shown(items, access.sees_unread(hass, entry, user), personal)
 
 
 async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Callable[[], Awaitable[dict[str, Any]]]) -> None:
@@ -314,7 +312,7 @@ async def ws_check_sick(hass: HomeAssistant, connection: ActiveConnection, msg: 
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require(hass, entry, connection.user, "day")
+        access.require(hass, entry, connection.user, "sick_reports")
         return await family_actions.check_sick_report(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -382,7 +380,6 @@ async def ws_opening_hours(hass: HomeAssistant, connection: ActiveConnection, ms
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require(hass, entry, connection.user, "day")
         start, end = msg["start"], msg["end"]
         if end < start or (end - start).days > MAX_HOURS_DAYS:
             reason = f"the period must run forward and be at most {MAX_HOURS_DAYS} days"
@@ -399,7 +396,6 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require(hass, entry, connection.user, "day")
         return await family_actions.vacations(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -456,7 +452,7 @@ async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "gallery_read")
         found = await family_actions.album(hass, entry, msg["album_id"], msg["index"])
-        if access.is_own(hass, entry, connection.user):
+        if access.sees_unread(hass, entry, connection.user):
             return found
         return {**found, "media": [{**media, "new": False} for media in found["media"]]}
 
@@ -576,7 +572,6 @@ async def ws_vacation_requests(hass: HomeAssistant, connection: ActiveConnection
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require(hass, entry, connection.user, "day")
         return await family_actions.vacation_requests(hass, entry, child)
 
     await _respond(connection, msg, work)
@@ -605,9 +600,6 @@ def ws_subscribe_today(hass: HomeAssistant, connection: ActiveConnection, msg: d
     except FamilyActionError:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "day" not in access.rights(hass, entry, connection.user):
-        connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
-        return
     subscription = _TodaySubscription(hass, connection, msg["id"], entry, child)
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
     connection.send_result(msg["id"])
@@ -632,9 +624,6 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
     if entry is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
-    if "day" not in access.rights(hass, entry, connection.user):
-        connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
-        return
 
     subscription = _WeekSubscription(hass, connection, msg["id"], entry, child, (start, end))
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
@@ -654,9 +643,6 @@ async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     child = None if data is None else next((child for child in data.children if child.id == msg["child_id"]), None)
     if entry is None or data is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
-        return
-    if "day" not in access.rights(hass, entry, connection.user):
-        connection.send_error(msg["id"], ERR_NOT_ALLOWED, "The login does not share the child's day")
         return
     try:
         detail = await entry.runtime_data.client.get_event(msg["event_id"])

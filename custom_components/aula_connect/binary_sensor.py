@@ -141,7 +141,7 @@ class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEnti
         attributes["end_datetime"] = None
         attributes["start_datetime"] = None
         attributes["title"] = None
-        if first and self._shares("day"):
+        if first:
             attributes["alert"] = first.notification_type == NotificationType.ALERT
             attributes["all_day"] = first.is_all_day_event
             attributes["end_datetime"] = first.end_datetime
@@ -269,7 +269,7 @@ class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["text"] = None
         attributes["start_datetime"] = None
         attributes["end_datetime"] = None
-        if first and self._shares("day"):
+        if first:
             attributes["alert"] = first.notification_type == NotificationType.ALERT
             attributes["title"] = first.vacation_request_name
             attributes["text"] = first.message_text

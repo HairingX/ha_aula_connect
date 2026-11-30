@@ -234,10 +234,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         wanted = used(entry)
 
         async def part[T](
-            what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], needed: set[str], complete: Callable[[List[T]], bool] = lambda _: True
+            what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], needed: set[str] | None, complete: Callable[[List[T]], bool] = lambda _: True
         ) -> List[T]:
-            # What no right of the entry's uses is not read from Aula at all.
-            if not wanted & needed:
+            # What no right of the entry's uses is not read from Aula at all; the children's days always are.
+            if needed is not None and not wanted & needed:
                 return []
             try:
                 return await read_twice(what, read, complete)
@@ -252,7 +252,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             return all(child.id in present for child in children)
 
         daily_overviews = await part(
-            DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), before.daily_overviews if before else [], {"day", "sick_reports"}, every_child
+            DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), before.daily_overviews if before else [], None, every_child
         )
         message_threads = await part(
             MESSAGE_THREADS, self._client.get_message_threads, before.message_threads if before else [], {"unread", "messages_read"}
@@ -261,7 +261,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             NOTIFICATIONS, lambda: self._client.get_notifications(children), before.notifications if before else [], {"unread", "news_read", "gallery_read"}
         )
         vacation_requests = await part(
-            VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children), before.vacation_requests if before else [], {"day"}
+            VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children), before.vacation_requests if before else [], None
         )
         sick_routes = await self._sick_routes(children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 

@@ -73,9 +73,16 @@ def without(*rights: str) -> dict[str, Any]:
 
 
 async def set_up(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, loads: bool = True, options: dict[str, Any] | None = None
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    loads: bool = True,
+    options: dict[str, Any] | None = None,
+    minor_version: int = 2,
 ) -> None:
-    """Set up an entry of the made-up account at a Monday morning in Copenhagen, every change allowed unless `options` say otherwise."""
+    """Set up an entry of the made-up account at a Monday morning in Copenhagen, every change allowed unless `options` say otherwise.
+
+    The entry is of `minor_version`, from before its rights unless it says otherwise.
+    """
     await hass.config.async_set_time_zone("Europe/Copenhagen")
     freezer.move_to(NOW)
     entry = MockConfigEntry(
@@ -85,7 +92,7 @@ async def set_up(
         data={**DATA, "entity_prefix": "Aula"},
         options=ALL_ALLOWED if options is None else options,
         version=2,
-        minor_version=2,
+        minor_version=minor_version,
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id) is loads

@@ -72,11 +72,24 @@ async def test_an_entry_from_before_becomes_unique_per_account_and_keeps_its_ent
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 3
+    assert entry.minor_version == 4
     assert entry.unique_id == account("parent")
     assert entry.data["entity_prefix"] == "Aula"
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert "Aula_unread_message" in {entity.unique_id for entity in entities}
+    assert entry.options == {"shared_rights": ["news_read", "gallery_read", "contacts", "unread"]}
+
+
+@pytest.mark.usefixtures("aula_without_children")
+async def test_an_entry_with_rights_keeps_them_when_it_is_brought_up_to_date(hass: HomeAssistant) -> None:
+    options = {"person": "person.pat", "owner_rights": ["unread"], "shared_rights": []}
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=account("parent"), data={**DATA, "entity_prefix": "Aula"}, options=options, version=2, minor_version=3
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (entry.minor_version, dict(entry.options)) == (4, options)
 
 
 async def test_two_entries_from_before_for_one_account_keep_the_second_as_it_was(hass: HomeAssistant) -> None:
@@ -193,7 +206,7 @@ async def test_an_entry_from_before_renames_each_list_of_homework_to_what_is_imp
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 3
+    assert entry.minor_version == 4
 
     def unique_id_of(entity_id: str) -> str | None:
         entity = registry.async_get(entity_id)

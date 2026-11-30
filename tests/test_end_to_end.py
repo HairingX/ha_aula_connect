@@ -70,7 +70,7 @@ async def set_up(
             async with asyncio.timeout(30):
                 await session.task
             assert session.error is None
-            assert (await run_flow(hass, flow_id))["type"] is FlowResultType.CREATE_ENTRY
+            assert (await run_flow(hass, flow_id, shared=RIGHTS))["type"] is FlowResultType.CREATE_ENTRY
             await hass.async_block_till_done()
             try:
                 yield login, api
