@@ -192,19 +192,19 @@ def async_register_services(hass: HomeAssistant) -> None:
         return handle
 
     async def report_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
         return {"route": await family_actions.report_sick(hass, entry, child)}
 
     async def check_sick_report(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
         return await family_actions.check_sick_report(hass, entry, child)
 
     async def undo_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
         return {"route": await family_actions.undo_sick(hass, entry, child)}
 
     async def add_vacation(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        children = [family_actions.entry_child(entry, child_id) for child_id in call.data["child_ids"]]
+        children = [family_actions.entry_child(hass, entry, child_id) for child_id in call.data["child_ids"]]
         await family_actions.add_vacation(hass, entry, children, call.data["start"], call.data["end"], call.data["comment"])
         return None
 
@@ -213,7 +213,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         return None
 
     async def answer_vacation_request(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
         days = vacation_days(call.data["days"])
         await family_actions.answer_vacation_request(hass, entry, child, call.data["request_id"], days, call.data["comment"])
         return None
@@ -222,7 +222,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         return await family_actions.mark_post_seen(hass, entry, call.data["post_id"])
 
     async def send_message(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
         await family_actions.reply(hass, entry, child, call.data["thread_id"], call.data["text"])
         return None
 
@@ -233,7 +233,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         return access.sees_unread(hass, entry, user)
 
     async def get_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(entry, call.data["child_id"]) if "child_id" in call.data else None
+        child = family_actions.entry_child(hass, entry, call.data["child_id"]) if "child_id" in call.data else None
         return await family_actions.event(hass, entry, call.data["event_id"], child)
 
     async def get_posts(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
@@ -263,14 +263,14 @@ def async_register_services(hass: HomeAssistant) -> None:
         return await family_actions.fresh_contact_groups(entry)
 
     async def get_opening_hours(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
         return await family_actions.opening_hours(hass, entry, child, call.data["start"], call.data["end"])
 
     async def get_vacations(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.vacations(hass, entry, family_actions.entry_child(entry, call.data["child_id"]))
+        return await family_actions.vacations(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
 
     async def get_vacation_requests(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.vacation_requests(hass, entry, family_actions.entry_child(entry, call.data["child_id"]))
+        return await family_actions.vacation_requests(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
 
     async def get_notifications(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return family_actions.unread_items(entry)

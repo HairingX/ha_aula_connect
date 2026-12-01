@@ -292,7 +292,7 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
         rights = access.rights(hass, entry, user)
         reads = ["day", *(read for right, read in CARD_READS.items() if right in rights)]
         changes = [change for right, change in CARD_CHANGES.items() if right in rights]
-        for child in data.children:
+        for child in family_actions.enabled_children(hass, entry):
             children.append({
                 "entry_id": entry.entry_id,
                 "child_id": child.id,
@@ -328,7 +328,7 @@ async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Call
 
 def _entry_and_child(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[AulaConfigEntry, AulaChildProfile]:
     entry = family_actions.loaded_entry(hass, msg["entry_id"])
-    return entry, family_actions.entry_child(entry, msg["child_id"])
+    return entry, family_actions.entry_child(hass, entry, msg["child_id"])
 
 
 @_websocket_command(REPORT_SICK_SCHEMA)
@@ -430,7 +430,7 @@ async def ws_add_vacation(hass: HomeAssistant, connection: ActiveConnection, msg
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "vacations")
-        children = [family_actions.entry_child(entry, child_id) for child_id in msg["child_ids"]]
+        children = [family_actions.entry_child(hass, entry, child_id) for child_id in msg["child_ids"]]
         await family_actions.add_vacation(hass, entry, children, msg["start"], msg["end"], msg["comment"])
         return {}
 
@@ -813,11 +813,7 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
         connection.send_error(msg["id"], ERR_INVALID_FORMAT, f"end must be after start, by at most {MAX_DAYS} days")
         return
     entry = next((entry for entry in _loaded_entries(hass) if entry.entry_id == msg["entry_id"]), None)
-    child = (
-        None
-        if entry is None
-        else next((child for child in entry.runtime_data.data_coordinator.data.children if child.id == msg["child_id"]), None)
-    )
+    child = None if entry is None else next((child for child in family_actions.enabled_children(hass, entry) if child.id == msg["child_id"]), None)
     if entry is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
@@ -836,7 +832,7 @@ async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        child = family_actions.entry_child(entry, msg["child_id"]) if "child_id" in msg else None
+        child = family_actions.entry_child(hass, entry, msg["child_id"]) if "child_id" in msg else None
         return await family_actions.event(hass, entry, msg["event_id"], child)
 
     await _respond(connection, msg, work)

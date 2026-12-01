@@ -43,6 +43,7 @@ from homeassistant.util import dt as dt_util
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, pending_vacation_requests
 from .const import DOMAIN
+from .devices import disabled_children
 from .family import previous_school_day, school_year_start
 from .redact import error_text
 from .notifications import (
@@ -116,13 +117,20 @@ def loaded_entry(hass: HomeAssistant, entry_id: str) -> AulaConfigEntry:
     return cast(AulaConfigEntry, entry)
 
 
-def entry_child(entry: AulaConfigEntry, child_id: int) -> AulaChildProfile:
-    """The entry's child `child_id`.
+def enabled_children(hass: HomeAssistant, entry: AulaConfigEntry) -> list[AulaChildProfile]:
+    """The entry's children as last read, without those whose device the user has disabled since."""
+    children = entry.runtime_data.data_coordinator.data.children
+    disabled = disabled_children(hass, entry.entry_id, children)
+    return [child for child in children if child.id not in disabled]
+
+
+def entry_child(hass: HomeAssistant, entry: AulaConfigEntry, child_id: int) -> AulaChildProfile:
+    """The entry's child `child_id`, where its device is enabled.
 
     Raises:
-        NotFoundError: The entry has no such child.
+        NotFoundError: The entry has no such child, or its device is disabled.
     """
-    for child in entry.runtime_data.data_coordinator.data.children:
+    for child in enabled_children(hass, entry):
         if child.id == child_id:
             return child
     raise NotFoundError("child_not_found", "No such child", {"child_id": str(child_id)})

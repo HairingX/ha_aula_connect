@@ -272,6 +272,33 @@ async def test_a_disabled_childs_device_is_not_read_listed_or_acted_for_and_come
 
 
 @pytest.mark.fresh_install
+async def test_a_childs_device_disabled_leaves_it_out_at_once_before_aula_is_read_again(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A card lists the children again as soon as its subscription ends, before the read the
+    disabling asked for has answered."""
+    client = await hass_ws_client(hass)
+    _with_children(aula, CHILD, ALMA_AT_KINDERGARTEN)
+    await set_up(hass, freezer)
+    entry = _entry(hass)
+
+    async def unanswered() -> None:
+        return None
+
+    monkeypatch.setattr(entry.runtime_data.data_coordinator, "async_request_refresh", unanswered)
+    await _disable(hass, ALMA_AT_KINDERGARTEN)
+    assert [child.id for child in entry.runtime_data.data_coordinator.data.children] == [CHILD.id, 12]
+    assert await _children_listed(hass, client) == [CHILD.id]
+    for kind, extra in (("week/subscribe", {"start": "2026-10-26", "end": "2026-11-02"}), ("today/subscribe", {})):
+        await client.send_json_auto_id({"type": f"aula_connect/{kind}", "entry_id": entry.entry_id, "child_id": 12, **extra})
+        assert (await client.receive_json())["error"]["code"] == "not_found"
+
+
+@pytest.mark.fresh_install
 async def test_a_device_of_a_child_aula_no_longer_lists_is_removed_but_a_disabled_one_is_kept(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
