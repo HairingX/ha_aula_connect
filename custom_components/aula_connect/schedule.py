@@ -64,27 +64,28 @@ def presence_due(now: datetime, child: AulaChildProfile, overview: AulaDailyOver
     """When the child's presence is next worth reading, after it was read at `now`.
 
     Often while it is expected to arrive or leave, less often while it is there, and not at all
-    once it has gone home, until its institution opens again. A child still checked in after the
-    institution closed is read every hour until midnight, as Aula checks it out by itself.
+    once it has gone home, until its institution opens again. A child still checked in while the
+    institution is closed is read every hour until it is checked out, at night, on a weekend or a
+    closed day too.
     """
     known = list(opening)
     code = child.institution_profile.institution_code
     hours = hours_on(now.date(), code, known, now.tzinfo)
+    status = overview.status if overview is not None else None
+    if status in AT_INSTITUTION and (hours is None or not hours[0] <= now < hours[1]):
+        # Aula checks a child out by itself, late at night or early in the morning.
+        return now + SELDOM if hours is None or now >= hours[1] else min(now + SELDOM, hours[0])
     if hours is None:
         return next_opening(now, code, known)
     opens, closes = hours
     if now < opens:
         return opens
-    status = overview.status if overview is not None else None
     if status in AWAY_ALL_DAY:
         return next_opening(now, code, known)
     if status == AulaPresenceStatus.SICK:
         # A sick report can be taken back in Aula's own app, and the child come after all.
         return now + SELDOM if now + SELDOM < closes else next_opening(now, code, known)
     if status in AT_INSTITUTION:
-        if now >= closes:
-            midnight = datetime.combine(now.date() + timedelta(days=1), time(0, 0), now.tzinfo)
-            return now + SELDOM if now + SELDOM < midnight else next_opening(now, code, known)
         leaves = _at(now, overview.check_out_time_expected if overview is not None else None)
         if leaves is None:
             return now + PRESENT

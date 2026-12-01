@@ -41,7 +41,9 @@ def _due(now: datetime, overview: AulaDailyOverview | None, opening: list[AulaOp
         (at(28, 13, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0)), at(28, 13, 45)),
         (at(28, 14, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0)), at(28, 14, 55)),
         (at(28, 18, 0), _overview(AulaPresenceStatus.SLEEPING), at(28, 19, 0)),
-        (at(28, 23, 30), _overview(AulaPresenceStatus.PRESENT), at(29, 7, 0)),
+        (at(28, 23, 30), _overview(AulaPresenceStatus.PRESENT), at(29, 0, 30)),
+        (at(29, 6, 30), _overview(AulaPresenceStatus.PRESENT), at(29, 7, 0)),
+        (at(29, 5, 0), _overview(AulaPresenceStatus.PRESENT), at(29, 6, 0)),
         (at(28, 12, 0), _overview(AulaPresenceStatus.CHECKED_OUT), at(29, 7, 0)),
         (at(28, 12, 0), _overview(AulaPresenceStatus.REPORTED_ABSENT), at(29, 7, 0)),
         (at(28, 12, 0), _overview(AulaPresenceStatus.SICK), at(28, 13, 0)),
@@ -57,6 +59,13 @@ def test_presence_is_read_often_around_arriving_and_leaving_and_not_at_all_after
 def test_a_closed_day_waits_for_the_next_opening() -> None:
     closed = [AulaOpeningDay("S1", date(2026, 12, 28), "closed_day", None, None), *HOURS[1:]]
     assert _due(at(28, 9, 0), None, closed) == at(29, 7, 0)
+
+
+def test_a_child_still_checked_in_on_a_closed_day_is_read_every_hour_until_checked_out() -> None:
+    closed = [AulaOpeningDay("S1", date(2026, 12, 28), "closed_day", None, None), *HOURS[1:]]
+    assert _due(at(28, 9, 0), _overview(AulaPresenceStatus.PRESENT), closed) == at(28, 10, 0)
+    assert _due(at(2, 3, 0, month=1, year=2027), _overview(AulaPresenceStatus.SLEEPING), []) == at(2, 4, 0, month=1, year=2027)
+    assert _due(at(2, 3, 0, month=1, year=2027), _overview(AulaPresenceStatus.CHECKED_OUT), []) == at(4, 6, 0, month=1, year=2027)
 
 
 def test_hours_aula_tells_none_of_are_six_to_six_on_weekdays_and_closed_at_weekends() -> None:
