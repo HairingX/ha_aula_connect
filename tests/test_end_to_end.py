@@ -112,9 +112,9 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant) ->
             "presence.getDailyOverview",
             "/aulaapi/relatedweekplan/all",
             "posts.getAllPosts",
-            "posts.getById",
             "gallery.getAlbums",
         } <= endpoints
+        assert "posts.getById" not in endpoints
         text = json.dumps(diagnostics)
         username = entry.data["mitid_username"]
         secrets = (f'"{username}"', f"={username}", entry.data["access_token"], entry.data["refresh_token"])
