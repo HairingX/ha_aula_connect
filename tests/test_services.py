@@ -17,7 +17,7 @@ from aula_connect.methods import METHODS
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, UnknownUser
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
@@ -119,6 +119,27 @@ async def test_a_user_who_is_no_administrator_reads_aula_with_the_right_to_find_
 ) -> None:
     entry = await _entry(hass)
     assert await _read(hass, entry.entry_id, context=Context(user_id=hass_read_only_user.id)) is not None
+
+
+@pytest.mark.usefixtures("aula_without_children")
+@pytest.mark.parametrize(
+    ("action", "data"),
+    [
+        ("read", {"method": "profiles.getProfileContext"}),
+        ("probe_widgets", {}),
+        ("report_sick", {"child_id": 1}),
+    ],
+)
+async def test_an_action_called_by_a_user_home_assistant_does_not_know_is_refused(
+    hass: HomeAssistant, action: str, data: dict[str, Any]
+) -> None:
+    entry = await _entry(hass)
+    with pytest.raises(UnknownUser):
+        await hass.services.async_call(
+            DOMAIN, action, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True, context=Context(user_id="no-such-user")
+        )
+    client: Any = entry.runtime_data.client
+    client.read.assert_not_called()
 
 
 @pytest.mark.usefixtures("aula_without_children")

@@ -2,7 +2,9 @@
 
 The notifications seen are remembered in a private store of the entry: what came while Home
 Assistant was down is told at the next start, and what was there when the entry was first set up
-never is.
+never is. Aula is asked for the notifications of the children whose device is enabled; each one
+seen is remembered with the children it was asked for, and forgotten only once a read for all of
+them no longer has it, so that a child's device disabled and enabled again tells nothing again.
 """
 
 from __future__ import annotations
@@ -27,7 +29,8 @@ SAVE_DELAY = 1.0
 
 
 class _Saved(TypedDict):
-    seen: list[str]
+    seen: dict[str, list[int]]
+    """Each notification seen, by what it shares with its twin, with the children it was asked for."""
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[_Saved]:
@@ -65,13 +68,13 @@ class NotificationEvents:
     def __init__(self, hass: HomeAssistant, entry_id: str, coordinator: AulaDataCoordinator) -> None:
         self._store = _store(hass, entry_id)
         self._coordinator = coordinator
-        self._seen: set[str] | None = None
+        self._seen: dict[str, frozenset[int]] | None = None
         self._listeners: dict[Kind, list[Callable[[list[Notified]], None]]] = {}
 
     async def async_load(self) -> None:
         """Read the notifications seen before; none were where the entry is new."""
         saved = await self._store.async_load()
-        self._seen = None if saved is None else set(saved["seen"])
+        self._seen = None if saved is None else {key: frozenset(children) for key, children in saved["seen"].items()}
 
     async def async_save(self) -> None:
         """Write the notifications seen now, rather than after SAVE_DELAY."""
@@ -97,20 +100,25 @@ class NotificationEvents:
         return self._coordinator.async_add_listener(self._async_read)
 
     def _saved(self) -> _Saved:
-        return {"seen": sorted(self._seen or set[str]())}
+        return {"seen": {key: sorted(children) for key, children in sorted((self._seen or {}).items())}}
 
     @callback
     def _async_read(self) -> None:
         coordinator = self._coordinator
         data = coordinator.data
-        # A read that failed keeps the notifications of the one before, and tells nothing new.
-        if not coordinator.last_update_success or not data or NOTIFICATIONS in data.unreadable:
+        # A read that failed keeps the notifications of the one before, and tells nothing new; one
+        # for no children asks Aula nothing.
+        if not coordinator.last_update_success or not data or NOTIFICATIONS in data.unreadable or not data.children:
             return
+        asked = frozenset(child.id for child in data.children)
         found = things(data.notifications)
         if self._seen is not None:
             self._tell([notes for key, notes in found.items() if key not in self._seen])
-        if set(found) != self._seen:
-            self._seen = set(found)
+        # A notification asked for a child not asked now could not be in this read.
+        kept = {key: children for key, children in (self._seen or {}).items() if key not in found and not children <= asked}
+        seen = {**kept, **{key: asked for key in found}}
+        if seen != self._seen:
+            self._seen = seen
             self._store.async_delay_save(self._saved, SAVE_DELAY)
 
     def _tell(self, new: list[list[AulaNotification]]) -> None:

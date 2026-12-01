@@ -1,8 +1,9 @@
 """What Aula's notifications leave unread, by kind, read from the library's model of each.
 
-Unread is the only thing a notification tells: an item is unread while Aula has a notification of
-it. A badge and an alert of the same item - twins, which share the first two parts of their ids -
-are one item. A thread is the one exception: it is unread by its own read mark.
+Unread is the only thing a notification tells: an item is unread while Aula has a badge of it, as
+Aula counts only badges; an alert alone, which can outlive its badge, is not. A badge and an alert
+of the same item - twins, which share the first two parts of their ids - are one item. A thread is
+the one exception: it is unread by its own read mark.
 """
 
 from __future__ import annotations
@@ -114,13 +115,21 @@ def event_type_of(notification: AulaNotification) -> str | None:
 
 
 def things(notifications: Iterable[AulaNotification], kind: Kind | None = None) -> dict[str, list[AulaNotification]]:
-    """The items the notifications tell are unread, of `kind` or of every kind, each by what its
-    badge and its alert share, with its notifications, in Aula's order."""
+    """The items the notifications are about, of `kind` or of every kind, each by what its badge
+    and its alert share, with its notifications, in Aula's order."""
     found: dict[str, list[AulaNotification]] = {}
     for notification in notifications:
         if kind is None or kind_of(notification) is kind:
             found.setdefault(notification.twin_key, []).append(notification)
     return found
+
+
+def unread(notifications: Iterable[AulaNotification], kind: Kind) -> dict[str, list[AulaNotification]]:
+    """The items of `kind` unread: those with a badge, as Aula counts only badges unread; an alert
+    alone is not."""
+    return {
+        key: notes for key, notes in things(notifications, kind).items() if any(note.notification_type == NotificationType.BADGE for note in notes)
+    }
 
 
 _INVITATIONS = (
@@ -254,7 +263,7 @@ def ids_of(notes: Sequence[AulaNotification]) -> NotifiedIds:
 def unread_posts(notifications: Iterable[AulaNotification]) -> frozenset[int]:
     """The ids of the posts the notifications leave unread."""
     return frozenset(
-        post_id for notes in things(notifications, Kind.POSTS).values() if (post_id := ids_of(notes).post_id) is not None
+        post_id for notes in unread(notifications, Kind.POSTS).values() if (post_id := ids_of(notes).post_id) is not None
     )
 
 
@@ -273,7 +282,7 @@ def unread_pictures(notifications: Iterable[AulaNotification]) -> UnreadPictures
     """The pictures and videos the notifications of Aula's gallery and albums leave unseen."""
     media = set[int]()
     albums: dict[int, set[int]] = {}
-    for notes in things(notifications, Kind.PICTURES).values():
+    for notes in unread(notifications, Kind.PICTURES).values():
         ids = ids_of(notes)
         media.update(ids.media_ids)
         if ids.album_id is not None:
@@ -285,7 +294,7 @@ def unread_vacation_requests(notifications: Iterable[AulaNotification]) -> froze
     """The ids of the guardian's answers to vacation requests the notifications leave unread."""
     return frozenset(
         response_id
-        for notes in things(notifications, Kind.PRESENCE).values()
+        for notes in unread(notifications, Kind.PRESENCE).values()
         if (response_id := ids_of(notes).response_id) is not None
     )
 
@@ -294,7 +303,7 @@ def notified_threads(notifications: Iterable[AulaNotification]) -> frozenset[int
     """The ids of the threads Aula has a notification of a message in; whether a thread is unread is
     its own read mark's to tell."""
     return frozenset(
-        thread_id for notes in things(notifications, Kind.MESSAGES).values() if (thread_id := ids_of(notes).thread_id) is not None
+        thread_id for notes in unread(notifications, Kind.MESSAGES).values() if (thread_id := ids_of(notes).thread_id) is not None
     )
 
 

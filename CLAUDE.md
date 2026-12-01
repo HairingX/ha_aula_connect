@@ -20,8 +20,8 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
 - Aula is asked as little as it can be: its notifications, read every 5 minutes, say when to
   read the rest, and what is read only when looked at is kept in memory for every screen alike.
   The children's presence is read by their institution's hours and their own day.
-- Unread is the only concept: an item is unread while Aula has a notification of it, its badge
-  and alert one item, and one function per kind of notification makes them into the ids of what
+- Unread is the only concept: an item is unread while Aula has a badge of it, as Aula counts
+  only badges, its badge and alert one item, and one function per kind of notification makes them into the ids of what
   is unread, for the entities, the events, the websocket commands and the counts alike; Aula's
   Gallery and Album are one kind. A thread is the one exception: it is unread by its own read
   mark. There is no "new": no timer, nothing that "appeared". A notification's fields are read

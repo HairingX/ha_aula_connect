@@ -11,7 +11,8 @@ import probatio
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from aula_connect.api.aula_errors import MethodRefusedError
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.auth.models import User
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, UnknownUser
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import VolDictType
 
@@ -101,6 +102,20 @@ class _Actions(Protocol):
         ...
 
 
+async def _caller(hass: HomeAssistant, call: ServiceCall) -> User | None:
+    """The user who called; None where none did, as in an automation.
+
+    Raises:
+        UnknownUser: The call names a user Home Assistant does not know.
+    """
+    if not call.context.user_id:
+        return None
+    user = await hass.auth.async_get_user(call.context.user_id)
+    if user is None:
+        raise UnknownUser(context=call.context, user_id=call.context.user_id)
+    return user
+
+
 def _raised(err: FamilyActionError) -> HomeAssistantError:
     """The error an action raises for one of the family's actions that could not be done."""
     kind = HomeAssistantError if isinstance(err, AulaError) else ServiceValidationError
@@ -114,7 +129,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         entry: AulaConfigEntry | None = hass.config_entries.async_get_entry(call.data["config_entry_id"])
         if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="entry_not_loaded")
-        user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
+        user = await _caller(hass, call)
         try:
             access.require(hass, entry, user, "tools")
         except FamilyActionError as err:
@@ -149,7 +164,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         async def handle(call: ServiceCall) -> ServiceResponse:
             try:
                 entry = family_actions.loaded_entry(hass, call.data["config_entry_id"])
-                user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
+                user = await _caller(hass, call)
                 access.require(hass, entry, user, right)
                 return await work(call, entry)
             except FamilyActionError as err:

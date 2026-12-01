@@ -12,6 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import UNDEFINED, ConfigType
 import logging
 
@@ -141,8 +142,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
 
     _remove_unshared(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # Followed once the event entities are there, so that what came while Home Assistant was down fires.
-    entry.async_on_unload(notification_events.async_follow())
+    @callback
+    def follow(_: HomeAssistant) -> None:
+        entry.async_on_unload(notification_events.async_follow())
+
+    # Followed once Home Assistant has started, as automations listen only from then: what came
+    # while it was down fires then.
+    entry.async_on_unload(async_at_started(hass, follow))
 
     # No update listener: writing the renewed tokens to the entry would reload it each time.
     return True
@@ -152,7 +158,7 @@ UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unrea
 """The binary sensors that tell what is unread, which are the login's only where it shares that."""
 
 GONE_EVENTS = ["new_message", "new_post", "new_photo", "new_event"]
-"""The keys of the event entities the events of each kind of Aula's notifications replace."""
+"""The keys of event entities that are no longer made, which are removed where an entry has them."""
 
 
 @callback

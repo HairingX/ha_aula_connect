@@ -973,7 +973,7 @@
     },
     "mark_post_seen": {
       "name": "Markér opslag som set",
-      "description": "Fortæller Aula, at et opslag er set, så det ikke længere er nyt i Aula.",
+      "description": "Fortæller Aula, at et opslag er set, så det ikke længere er ulæst i Aula.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",

@@ -211,7 +211,8 @@ The attributes of the unread sensors describe the first unread item, an alert be
 sensitive message shows no subject or text; read it in Aula.
 
 Unread is what Aula's notifications say, and nothing else: an item is unread while Aula has a
-notification of it, its badge and its alert counted once; the gallery and the albums are one. A
+badge of it, as Aula counts only badges; an alert alone, which can outlive its badge, is not. The
+gallery and the albums are one. A
 thread is the one exception: it is unread by its own read mark in Aula, which "Markér som ulæst"
 in Aula sets too.
 
@@ -219,8 +220,10 @@ The events are there only where "What is unread" is shared. Each event type is o
 kinds of notification in snake case, such as `invited_to_parental_meeting`,
 `vacation_response_required`, `substitute_added`, `new_message_private_inbox` or `new_media`;
 an automation picks the ones it wants by `event_type`. An event fires once for each item Aula
-notifies of, never again for the same item; what Aula notified of while Home Assistant was down
-fires at the next start, and what was there when the login was first set up never does. It tells
+notifies of, never again for the same item, its badge and its alert as one, nor when a child's device is
+disabled and enabled again; what Aula notified of while Home Assistant was down fires once Home
+Assistant has started, as automations listen from then, and what was there when the login was
+first set up never does. It tells
 Aula's ids of what it is about, each empty where Aula names none: `config_entry_id` (the login),
 `child_id` (the child's id, as the actions take it, where Aula says), `event_id`, `response_id`
 (a vacation request's), `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id` and

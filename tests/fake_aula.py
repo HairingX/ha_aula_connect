@@ -275,7 +275,10 @@ class FakeAula:
     async def get_notifications(self, children: list[AulaChildProfile]) -> list[AULA_NOTIFICATION_TYPES]:
         self.asked.extend(child.id for child in children)
         self.reads.append("get_notifications")
-        return list(self.notifications)
+        if not children:
+            return []
+        asked = {child.id for child in children}
+        return [note for note in self.notifications if note.related_child_institution_profile_id in (None, *asked)]
 
     async def get_birthday_events(self, profiles: list[AulaChildProfile], start: datetime, end: datetime) -> list[AulaBirthdayEvent]:
         self.asked.extend(profile.id for profile in profiles)

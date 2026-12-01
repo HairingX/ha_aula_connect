@@ -109,7 +109,9 @@ more, as Aula's own app has push notifications to say so and the integration non
 - **What is unread** (`notifications.py`) is what Aula's notifications say, and nothing else:
   there is no "new", no timer and nothing that "appeared". The notifications of one item - a
   badge and an alert, twins sharing the first two `:`-parts of their ids, as Aula's portal pairs
-  them - are one item. One function per kind of Aula's notifications makes them into the ids of
+  them - are one item, and it is unread while it has a badge: every unread indicator of Aula's
+  web app counts badges alone, alerts feed only its bell list, and Aula clears by badge, so an
+  alert can outlive its badge. One function per kind of Aula's notifications makes them into the ids of
   what is unread, read from the library's model of each event type, never a field by its name:
   the posts, the pictures and videos with their albums (Aula's Gallery and Album areas are one
   kind, so that no picture counts twice), the vacation requests' answers, and the threads Aula
@@ -122,7 +124,11 @@ more, as Aula's own app has push notifications to say so and the integration non
   of one event type at a read fire as one. The notifications seen are kept in a private store of
   the entry, so that what came while Home Assistant was down fires at the next start; at the very
   first setup there is nothing to compare with, and nothing fires. The store is followed only once
-  the event entities are added, and a read that failed tells nothing. A notification of an area
+  Home Assistant has started (`async_at_started`), as automations arm their triggers only then,
+  and a read that failed, or one for no children, tells nothing. Aula is asked for the
+  notifications of the children whose device is enabled, so each one seen is kept with the
+  children it was asked for, and forgotten only once a read that asked all of them no longer has
+  it: a child's device disabled and enabled again fires nothing again. A notification of an area
   or an event type Aula's web app does not know fires nothing.
 
 A part of Aula that cannot be read - the login, the daily overviews, the threads, the

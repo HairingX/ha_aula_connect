@@ -28,7 +28,7 @@ from .test_calendars import at
 
 
 def _note(kind: type[Any], notification_id: str, area: str = "", **fields: Any) -> Any:
-    return kind(notification_id=notification_id, notification_area=area, **fields)
+    return kind(notification_id=notification_id, notification_area=area, notification_type="Badge", **fields)
 
 
 def test_every_event_type_is_named_once_in_snake_case() -> None:

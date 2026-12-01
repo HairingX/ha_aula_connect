@@ -34,8 +34,9 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.image import async_get_image
 from homeassistant.components.todo import TodoItem, TodoItemStatus
 from homeassistant.const import EVENT_STATE_CHANGED
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.core import CoreState, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -480,7 +481,7 @@ async def test_what_aula_notified_of_while_home_assistant_was_down_fires_at_the_
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert hass_storage[f"aula_connect.notifications.{entry.entry_id}"]["data"] == {"seen": ["InvitedToEventResponseRequired:4"]}
+    assert hass_storage[f"aula_connect.notifications.{entry.entry_id}"]["data"] == {"seen": {"InvitedToEventResponseRequired:4": [CHILD.id]}}
 
     aula.notifications = [invitation("4"), invitation("5")]
     fired = _fired(hass)
@@ -592,3 +593,56 @@ async def test_the_events_are_unavailable_while_the_notifications_cannot_be_read
     await _read_again(hass)
     assert _state(hass, "event.aula_pictures").state == "unknown"
     assert [_told(state, "event_id") for state in fired] == [("event.aula_calendar", "invited_to_event_response_required", 5)]
+
+
+async def test_what_aula_notified_of_while_home_assistant_was_down_fires_only_once_it_has_started(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    """Automations listen only from the start; what fires before it is lost to them."""
+    aula.notifications = [invitation("4")]
+    await set_up(hass, freezer)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    aula.notifications = [invitation("4"), invitation("5")]
+    hass.set_state(CoreState.not_running)
+    fired = _fired(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert fired == []
+    await hass.async_start()
+    await hass.async_block_till_done()
+    assert [_told(state, "event_id") for state in fired] == [("event.aula_calendar", "invited_to_event_response_required", 5)]
+
+
+async def _switch(hass: HomeAssistant, child: Any, disabled: bool) -> None:
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    registry = dr.async_get(hass)
+    device = registry.async_get_child_device_by_identifier((DOMAIN, f"{entry.entry_id}_{child.id}"), entry.entry_id)
+    assert device is not None
+    registry.async_update_child_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER if disabled else None)
+    await hass.async_block_till_done()
+    await _read_again(hass)
+
+
+async def test_a_childs_device_disabled_and_enabled_again_fires_nothing_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.notifications = [invitation("4")]
+    await set_up(hass, freezer)
+    fired = _fired(hass)
+    await _switch(hass, CHILD, disabled=True)
+    await _switch(hass, CHILD, disabled=False)
+    assert fired == []
+
+
+async def test_one_of_two_childrens_devices_disabled_and_enabled_again_fires_nothing_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    bo = replace(CHILD, first_name="Bo", id=13, name="Bo Example", profile_id=102, user_id="bo")
+    aula.parent = replace(aula.parent, children=[CHILD, bo])
+    aula.notifications = [invitation("4"), replace(invitation("6"), related_child_institution_profile_id=bo.id)]
+    await set_up(hass, freezer)
+    fired = _fired(hass)
+    await _switch(hass, bo, disabled=True)
+    await _switch(hass, bo, disabled=False)
+    assert fired == []

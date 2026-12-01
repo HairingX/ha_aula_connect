@@ -23,7 +23,7 @@ from .notifications import (
     event_notified,
     first_thing,
     post_title,
-    things,
+    unread,
     unread_pictures,
     unread_posts,
     vacation_request,
@@ -122,7 +122,7 @@ class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEnti
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
-        total = len(things(data.notifications, Kind.CALENDAR))
+        total = len(unread(data.notifications, Kind.CALENDAR))
         first = first_thing(data.notifications, Kind.CALENDAR)
         told = event_notified(first) if first else EventNotified()
         self._attr_is_on = total > 0
@@ -224,7 +224,7 @@ class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
-        total = len(things(data.notifications, Kind.PRESENCE))
+        total = len(unread(data.notifications, Kind.PRESENCE))
         first = first_thing(data.notifications, Kind.PRESENCE)
         request = vacation_request(first) if first else None
         self._attr_is_on = total > 0
