@@ -84,7 +84,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | News: read / mark seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
 | Pictures: see / mark seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
 | Messages: read / mark read / reply | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week, never on disk nor in the diagnostics; the household's own guardians are left out. |
+| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk nor in the diagnostics; the household's own guardians are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Register and delete vacations | Registering a vacation for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
@@ -259,9 +259,10 @@ can, and lets Aula's notifications say when to ask for more.
   reading it moves Aula's mark of when the news was last seen. The albums are read when a card
   starts showing them and they are 45 minutes old, every 45 minutes while it shows them, as Aula's
   links to their pictures expire within the hour, and when a notification of a picture comes while
-  they are shown. Where a post or an album appears and the notifications are over a minute old,
-  the notifications are read first, so that it is unread or not as Aula has it. The contact
-  lists are kept a week, and forgotten when Aula Connect is reloaded.
+  they are shown. The albums shown are never older than 45 minutes. Where a post or an album
+  appears and the notifications are over a minute old, the notifications are read first, so that
+  it is unread or not as Aula has it. A contact list is forgotten a week after it was read, and
+  when Aula Connect is reloaded.
 - What is unread is counted from the notifications alone: no list is read to count it.
 - Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
   made in Aula through Aula Connect - a sick report, a post or an album seen, a thread read, a

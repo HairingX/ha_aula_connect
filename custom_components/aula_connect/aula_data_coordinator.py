@@ -293,7 +293,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             threads = await part(MESSAGE_THREADS, self._client.get_message_threads)
             if threads is not None:
                 found["message_threads"] = threads
-                self._notified[MESSAGE_THREADS] = notified_threads(notifications)
+                self._threads_read(threads, notified_threads(notifications))
         if VACATION_REQUESTS in parts and children:
             requests = await part(VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children))
             if requests is not None:
@@ -305,6 +305,12 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                 found["daily_overviews"] = overviews
                 self._presence_due = self._next_presence(now, children, overviews)
         return found
+
+    def _threads_read(self, threads: List[AulaMessageThread], notified: frozenset[int]) -> None:
+        """Take in threads just read, the threads Aula notified of when they were read being `notified`."""
+        self._notified[MESSAGE_THREADS] = notified
+        if unread_threads(threads) != notified:
+            self.mismatches += 1
 
     def _next_presence(self, now: datetime, children: List[AulaChildProfile], overviews: List[AulaDailyOverview]) -> datetime:
         return min(
@@ -399,9 +405,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         elif due(MESSAGE_THREADS, THREADS_INTERVAL, about_messages):
             message_threads, read = await part(MESSAGE_THREADS, self._client.get_message_threads, message_threads)
             if read:
-                self._notified[MESSAGE_THREADS] = about_messages
-                if unread_threads(message_threads) != about_messages:
-                    self.mismatches += 1
+                self._threads_read(message_threads, about_messages)
 
         vacation_requests = before.vacation_requests if before else []
         if due(VACATION_REQUESTS, VACATION_REQUESTS_INTERVAL, about_requests):

@@ -26,6 +26,7 @@ from .notifications import (
     unread,
     unread_pictures,
     unread_posts,
+    unread_threads,
     vacation_request,
 )
 from aula_connect.api.module import AulaChildProfile, AulaMessageThread
@@ -149,12 +150,11 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
 
     def _set_values(self, data: AulaDataCoordinatorData, context:None) -> None:
         self._attr_is_on = False
-        threads = data.message_threads
+        unread_ids = unread_threads(data.message_threads)
+        total = len(unread_ids)
         first: AulaMessageThread|None = None
-        total = 0
-        for thread in threads:
-            if not thread.read:
-                total += 1
+        for thread in data.message_threads:
+            if thread.id in unread_ids:
                 if not first: first = thread
                 elif first.muted and not thread.muted: first = thread
 

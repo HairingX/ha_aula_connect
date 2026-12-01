@@ -39,7 +39,7 @@ from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIO
 from .const import DOMAIN
 from .family import previous_school_day, school_year_start
 from .redact import error_text
-from .notifications import AREAS, about_album, about_post, about_thread, event_type_of, ids_of, unread, unread_pictures, unread_posts
+from .notifications import AREAS, Kind, NotifiedIds, unread_threads, about_album, about_post, about_thread, event_type_of, ids_of, unread, unread_pictures, unread_posts
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -612,8 +612,8 @@ def _weekdays(start: date, end: date) -> list[date]:
 
 
 async def vacation_requests(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
-    """The child's vacation requests as last read, each with every weekday of its period as
-    answered, or not yet, read now."""
+    """The child's vacation requests among those the entry read last, each with every weekday of its
+    period and the answer Aula has for it now, None where it has none."""
     client = entry.runtime_data.client
     found = entry.runtime_data.data_coordinator.data.vacation_requests
     requests = list[dict[str, Any]]()
@@ -754,22 +754,25 @@ async def contacts(hass: HomeAssistant, entry: AulaConfigEntry, group_id: int) -
 
 
 def unread_items(entry: AulaConfigEntry) -> dict[str, Any]:
-    """What Aula's notifications leave unread to the entry's guardian, by kind: each item by what
-    its badge and alert share, with its event type and Aula's ids of what it is about."""
-    notifications = _notifications(entry)
-    return {
-        "unread": {
-            kind.value: [
-                {"id": key, "event_type": event_type_of(notes[0]), **_ids(notes)}
-                for key, notes in unread(notifications, kind).items()
-            ]
-            for kind in AREAS
-        }
+    """What is unread to the entry's guardian, by kind: each item of Aula's notifications by what
+    its badge and alert share, with its event type and Aula's ids of what it is about; the threads
+    by their own read mark, each by its id."""
+    data = entry.runtime_data.data_coordinator.data
+    found = {
+        kind.value: [
+            {"id": key, "event_type": event_type_of(notes[0]), **_ids(ids_of(notes))}
+            for key, notes in unread(data.notifications, kind).items()
+        ]
+        for kind in AREAS
     }
+    found[Kind.MESSAGES.value] = [
+        {"id": thread_id, "event_type": None, **_ids(NotifiedIds(thread_id=thread_id))}
+        for thread_id in sorted(unread_threads(data.message_threads))
+    ]
+    return {"unread": found}
 
 
-def _ids(notes: list[AulaNotification]) -> dict[str, Any]:
-    ids = ids_of(notes)
+def _ids(ids: NotifiedIds) -> dict[str, Any]:
     return {
         "child_id": ids.child_id,
         "event_id": ids.event_id,

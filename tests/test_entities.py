@@ -223,8 +223,8 @@ async def test_the_unread_message_describes_the_first_thread_not_muted(
 ) -> None:
     latest = AulaMessagePreview(id="m1", send_datetime=at(27, 9, 30), text=AulaMessageText(html="<p>Bring boots</p>"))
     aula.message_threads = [
-        thread("Read", read=True),
-        thread("Muted", muted=True),
+        thread("Read", id=1, read=True),
+        thread("Muted", id=2, muted=True),
         thread(
             "Trip",
             recipients=[recipient("Jane"), recipient("John")],
@@ -232,7 +232,7 @@ async def test_the_unread_message_describes_the_first_thread_not_muted(
             marked=True,
             latest_message=latest,
         ),
-        thread("Later"),
+        thread("Later", id=5),
     ]
     await set_up(hass, freezer)
     assert _attributes(

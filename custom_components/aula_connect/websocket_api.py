@@ -26,9 +26,10 @@ from homeassistant.components.websocket_api.const import (
 )
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange, ConfigEntryState
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import VolDictType
@@ -41,6 +42,7 @@ from .aula_data_coordinator import MESSAGE_THREADS, VACATION_REQUESTS
 from .shown_coordinators import ShownCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import DOMAIN
+from .devices import child_identifier
 from .entity import child_unique_id
 from .family_actions import AulaError, FamilyActionError, InvalidError, NotAllowedError, NotFoundError, NotSupportedError
 from .redact import error_text
@@ -533,14 +535,16 @@ class _EntrySubscription:
     def async_answer(self) -> None:
         """Answer the subscription, and send the payload as it is now."""
         self._answered = True
-        self._connection.subscriptions[self._msg_id] = self.async_unsubscribe
         self._connection.send_result(self._msg_id)
         self.async_send()
 
     @callback
     def async_follow(self, stop: Callable[[], None]) -> None:
-        """Call `stop` once the subscription stops."""
-        self._stops.append(stop)
+        """Call `stop` once the subscription stops, or now where it has stopped."""
+        if self.ended:
+            stop()
+        else:
+            self._stops.append(stop)
 
     @callback
     def async_send(self) -> None:
@@ -595,16 +599,21 @@ async def _async_subscribe(
         return
     unread = access.sees_unread(hass, entry, connection.user)
     subscription = _EntrySubscription(hass, connection, msg["id"], entry, lambda: payload(entry, unread))
+    # Before the first read, so that a connection closed meanwhile stops it.
+    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
     data_coordinator = entry.runtime_data.data_coordinator
     if coordinator is not None:
         try:
             subscription.async_follow(await coordinator(entry).async_show(subscription.async_send))
         except UpdateFailed as err:
             subscription.async_unsubscribe()
-            connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
+            if connection.subscriptions.pop(msg["id"], None) is not None:
+                connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
             return
         if subscription.ended:
-            connection.send_error(msg["id"], ERR_NOT_FOUND, "The Aula Connect entry is not loaded")
+            # A closed connection has forgotten its subscriptions; one still open is told.
+            if connection.subscriptions.pop(msg["id"], None) is not None:
+                connection.send_error(msg["id"], ERR_NOT_FOUND, "The Aula Connect entry is not loaded")
             return
     if part is not None:
         subscription.async_follow(data_coordinator.async_show(part))
@@ -811,10 +820,15 @@ def event_details(detail: AulaEventDetail, child: AulaChildProfile, own: list[in
     }
 
 
+@callback
+def _disabled_by_changed(data: dr.EventDeviceRegistryUpdatedData) -> bool:
+    return data["action"] == "update" and "disabled_by" in data["changes"]
+
+
 class _ChildSubscription(ABC):
     """Sends what concerns a child to a connection where it differs from what was sent last, until
-    the entry is no longer loaded; then it sends `{"ended": true}` once and stops. Nothing is sent
-    while the child is gone from the entry, as when its device is disabled.
+    the entry is no longer loaded or the child's device is disabled; then it sends
+    `{"ended": true}` once and stops. Nothing is sent while the child is gone from the entry.
     """
 
     def __init__(
@@ -836,7 +850,15 @@ class _ChildSubscription(ABC):
         self._remove_listeners = [
             entry.runtime_data.data_coordinator.async_add_listener(self._async_children_updated),
             async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed),
+            # Home Assistant reloads an entry when a device is enabled, never when one is disabled.
+            hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._async_device_updated, event_filter=_disabled_by_changed),
         ]
+
+    @callback
+    def _async_device_updated(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        device = dr.async_get(self._hass).async_get(event.data["device_id"])
+        if device is not None and device.disabled and child_identifier(self._entry.entry_id, self._child) in device.identifiers:
+            self._async_end()
 
     @callback
     def async_send(self) -> None:

@@ -81,10 +81,10 @@ more, as Aula's own app has push notifications to say so and the integration non
   reads the notifications. The threads and the vacation requests it reads once an hour, and at
   once when the notifications of them change: one comes, or one goes as it was seen in Aula. While
   a subscription shows them (the threads' own, or a child's day for the vacation requests), they
-  are read once a quarter of an hour old, at its start too (`async_show`). Where
-  the unread threads it read do not match the notifications of messages, it counts it for the
-  diagnostics (`threads_not_as_notified`): Aula notifies each message, a thread may be muted, and
-  a thread may be read between two reads, so a difference is no fault in itself. The daily
+  are read once a quarter of an hour old, at its start too (`async_show`). At every read of
+  the threads, where the unread threads do not match the notifications of messages, it counts it
+  for the diagnostics (`threads_not_as_notified`): Aula notifies each message, a thread may be
+  muted, and a thread may be read between two reads, so a difference is no fault in itself. The daily
   overviews (presence) it reads when they are worth reading (`schedule.py`): every 5 minutes
   while a child is expected to arrive or leave, by its expected times, every 15 while it is there,
   hourly while it is sick, hourly while it is still checked in and the institution is closed -
@@ -114,16 +114,19 @@ more, as Aula's own app has push notifications to say so and the integration non
   `DataUpdateCoordinator`s for the news, the albums and the groups of the contact lists. No
   entity listens to them, only the cards' subscriptions, so they read only while one does. Home
   Assistant schedules a coordinator's first read one interval after its first listener
-  (`helpers/update_coordinator.py`, `async_add_listener`), so the first to show one reads it
-  itself (`async_show`), where nothing is read or what is read is older than its interval; the
-  other screens are sent what it read. The news has no interval: it is read when it is first
+  (`helpers/update_coordinator.py`, `async_add_listener`), so showing one reads it
+  (`async_show`) where nothing is read or what is read is older than its interval, whoever else
+  shows it, and while it is shown the next read is due an interval after the last, not after
+  the listener came. Where that read fails, what was read before is kept and shown; only where
+  nothing has been read is the subscription refused. The news has no interval: it is read when it is first
   shown, and again only when a notification of a post comes while it is shown, or on
   **Opdater** - never at an interval, as reading the feed moves Aula's mark of when the posts
   were last seen (`aula-behaviour.md` in the library). The albums are read every 45 minutes while
   shown, as Aula's links to their pictures expire within the hour, and when a notification of a
-  picture comes while they are shown, a new picture in an album already known too. The contact
-  groups are read weekly, and each group's contact list is kept in memory a week, read again on
-  **Opdater** and forgotten at a reload: never on disk. **Opdater** is the coordinator's
+  picture comes while they are shown, a new picture in an album already known too; one that comes
+  while a read is under way reads again after it, unless what was read holds its post or album.
+  The contact groups are read weekly, and each group's contact list is kept in memory and
+  forgotten a week after it was read, on **Opdater** and at an unload: never on disk. **Opdater** is the coordinator's
   `async_request_refresh`. Where a post or an album appears that the list before did not have, and
   the notifications are over a minute old, the notifications are read first.
 - **What is unread** (`notifications.py`) is what Aula's notifications say, and nothing else:
@@ -327,13 +330,18 @@ an older card.
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's
   notifications leave unread to its guardian, by kind - Aula's areas, Gallery and Album as one -
   each item by what its badge and alert share of their ids, with its event type and Aula's ids of
-  what it is about, as the events tell them. The cards count from it, with no list read.
+  what it is about, as the events tell them; of the messages, the threads unread by their own
+  read mark, by their ids, as the entity counts them. The cards count from it, with no list read.
 - The subscriptions of the lists answer `not_found` for an entry not loaded, `not_allowed` without
-  their right, and `home_assistant_error` where what they send could not be read at their start;
-  what is read again later and cannot be leaves what was sent in place. `aula_connect/refresh`
-  takes an entry and a `kind` - `posts`, `albums`, `threads`, `contacts` or `notifications`, each
-  with its right to read, `unread` for the notifications - and reads it now, as **Opdater** asks;
-  the subscriptions send what changed.
+  their right, and `home_assistant_error` where nothing was read of what they send and it could
+  not be read at their start. A subscription is registered with its connection before its first
+  read, so that a connection closed meanwhile stops it, and one stopped meanwhile lets go of what
+  it followed at once. `aula_connect/refresh` takes an entry and a `kind` - `posts`, `albums`,
+  `threads`, `contacts` or `notifications`, each with its right to read, `unread` for the
+  notifications - and reads it as **Opdater** asks, through the coordinator's
+  `async_request_refresh` and Home Assistant's debouncer: at once, answering once read, but within
+  ten seconds of a read it started it answers at once and reads at the end of those ten seconds.
+  The subscriptions send what changed.
 - `aula_connect/thread/read` takes an entry and a thread's id and, with
   `messages_mark_read`, tells Aula the thread has been read to its newest message, as Aula's portal does when
   it is opened, once. It answers whether there was a message to mark, and the threads are read
@@ -350,8 +358,10 @@ read for; days outside them are read from Aula, as a calendar reads a period: a 
 be read is left out and logged, and a login Aula no longer accepts starts logging in again. The
 days are sent again each time the coordinator reads the child's events, weekly plans or
 birthdays anew - not at every poll, which mostly reads nothing - and only where they differ from
-what was sent last, until the subscription ends. While the child is gone from the entry, as when
-its device is disabled, nothing is sent of it. When the entry is unloaded (as it is to reload it
+what was sent last, until the subscription ends. When the child's device is disabled, its
+subscriptions send `{"ended": true}` once, as Home Assistant reloads an entry when a device is
+enabled but not when one is disabled (`config_entries.py`, `EntityRegistryDisabledHandler`), and
+the child is no longer read; while Aula no longer lists the child, nothing is sent of it. When the entry is unloaded (as it is to reload it
 or remove it), the subscription sends `{"ended": true}` once and sends nothing more;
 unsubscribing afterwards is still answered as a success. A child's day today follows the same
 rules, and while one is subscribed, the vacation requests are read once a quarter of an hour old.
