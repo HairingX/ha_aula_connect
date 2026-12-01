@@ -1041,7 +1041,7 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
 
 async def event(hass: HomeAssistant, entry: AulaConfigEntry, event_id: int, child: AulaChildProfile | None) -> dict[str, Any]:
     """What Aula tells of the event `event_id` alone, read now, as it concerns the guardian, the
-    entry's children it invites, and `child` where one is asked.
+    entry's children it invites whose device is enabled, and `child` where one is asked.
 
     Raises:
         NotFoundError: Aula has no such event.
@@ -1051,4 +1051,4 @@ async def event(hass: HomeAssistant, entry: AulaConfigEntry, event_id: int, chil
         raise NotFoundError("event_not_found", "No such event", {"event_id": str(event_id)})
     data = entry.runtime_data.data_coordinator.data
     own = [institution.id for profile in data.profiles for institution in profile.institution_profiles]
-    return event_details(detail, data.children, own, child)
+    return event_details(detail, enabled_children(hass, entry), own, child)

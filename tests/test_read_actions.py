@@ -23,6 +23,7 @@ from aula_connect.api.models.module import (
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import WebSocketGenerator
 
@@ -153,6 +154,27 @@ async def test_an_event_tells_the_entry_s_children_aula_lists_as_invited(
     await set_up(hass, freezer)
     answer = await _get(hass, "get_event", event_id=3)
     assert (answer["booked"], [child["id"] for child in answer["children"]]) == (None, [CHILD.id])
+
+
+async def test_an_event_leaves_out_a_child_whose_device_is_disabled_before_aula_is_read_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    detail = event_detail()
+    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    await set_up(hass, freezer)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def unanswered() -> None:
+        return None
+
+    monkeypatch.setattr(entry.runtime_data.data_coordinator, "async_request_refresh", unanswered)
+    registry = dr.async_get(hass)
+    device = registry.async_get_child_device_by_identifier((DOMAIN, f"{entry.entry_id}_{CHILD.id}"), entry.entry_id)
+    assert device is not None
+    registry.async_update_child_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert [child.id for child in entry.runtime_data.data_coordinator.data.children] == [CHILD.id]
+    assert (await _get(hass, "get_event", event_id=3))["children"] == []
 
 
 async def test_the_actions_take_the_rights_of_the_user_calling_and_an_automation_the_shared_ones(
