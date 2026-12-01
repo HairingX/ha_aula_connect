@@ -105,9 +105,25 @@ more, as Aula's own app has push notifications to say so and the integration non
   threads the data coordinator reads are put in it. While a card watches a kind
   (`aula_connect/changes/subscribe`), it is read again once old and at once when the
   notifications of it change, and the card is told each change; `aula_connect/refresh` reads it
-  now. A post that appears in a read, but was not in the read before, is new until the
-  notifications are read again, as only they tell whether it was seen in Aula meanwhile; after a
-  restart the first read is the start, and only the notifications tell what is new.
+  now.
+- **What is unread** (`notifications.py`) is what Aula's notifications say, and nothing else:
+  there is no "new", no timer and nothing that "appeared". The notifications of one item - a
+  badge and an alert, twins sharing the first two `:`-parts of their ids, as Aula's portal pairs
+  them - are one item. One function per kind of Aula's notifications makes them into the ids of
+  what is unread, read from the library's model of each event type, never a field by its name:
+  the posts, the pictures and videos with their albums (Aula's Gallery and Album areas are one
+  kind, so that no picture counts twice), the vacation requests' answers, and the threads Aula
+  notifies of. The entities, the events, the websocket commands, the counts and the store all use
+  them. A thread is the one exception: it is unread by its own read mark, which "Markér som ulæst"
+  in Aula sets too; a notification of a message only has the threads read again.
+- **The events** (`notification_events.py`) follow the data coordinator's reads of the
+  notifications. Each read, the items not seen at the read before fire once, on the event entity
+  of their kind, by Aula's own event type in snake case; the new pictures and videos of one album
+  of one event type at a read fire as one. The notifications seen are kept in a private store of
+  the entry, so that what came while Home Assistant was down fires at the next start; at the very
+  first setup there is nothing to compare with, and nothing fires. The store is followed only once
+  the event entities are added, and a read that failed tells nothing. A notification of an area
+  or an event type Aula's web app does not know fires nothing.
 
 A part of Aula that cannot be read - the login, the daily overviews, the threads, the
 notifications, or one kind of calendar - is read once more after 10 seconds, and a daily overview
@@ -125,7 +141,7 @@ Aula has a child once for each institution it is at, with an institution profile
 institution a child device of it: identified by the login's identifier and the child's id, named
 by the child's first name and the institution's name, as two institutions can both take sick
 reports. The entities of a child at an institution are on its device; the login's own - what is
-unread, the new-item events, the parents' calendars - on the login's. A unique id never names a
+unread, the events of the notifications, the parents' calendars - on the login's. A unique id never names a
 device, so moving an entity onto its device keeps its unique id, and the entity registry keeps its
 entity id.
 
@@ -144,6 +160,15 @@ lists the child. A child Aula lists anew gets its device and entities at the rea
 
 - Three sensors per child (status, presence, minutes present), from the daily overview.
 - Five binary sensors per entry, for what is unread, from the message threads and notifications.
+- An event entity per entry for each kind of Aula's notifications - calendar, schedule, presence
+  (Komme/gå), messages, posts, pictures (Gallery and Album), documents, administration and file
+  scanning - each with every event type Aula's web app knows, as which kind sends which type is
+  not known. Its data is uniform: the entry's id, and Aula's ids of what the item is about
+  (`child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
+  `common_file_id`, `document_id`), each None where none is named; of a message only the thread's
+  `subject`, never its text, as Home Assistant keeps an event's data in its database; of a post
+  only its `title`. An entity exists only where `unread` is shared, and the messages', posts' and
+  pictures' only where reading them is shared too.
 - An events calendar per child and per parent for each institution, and the other calendars per
   child.
 
@@ -184,23 +209,22 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
 - `aula_connect/posts` takes an entry and answers with the newest 20 posts of its news feed:
   each one's title, text as Aula's HTML, when it was written, whether it is important and from
   when to when, its author and institution, the groups it is shared with, how many comments it
-  has, what is attached with links Aula lets expire, the `children` Aula relates it to, and whether it is `new`: whether Aula has a notification of
-  it, as Aula counts a post unread. Reading the feed moves when Aula says the posts were last
+  has, what is attached with links Aula lets expire, the `children` Aula relates it to, and whether it is `unread`: whether Aula has a notification of
+  it. Reading the feed moves when Aula says the posts were last
   seen, which Aula shows nowhere, and leaves the notifications as they are; it is read when it is
   asked for, not polled.
 - `aula_connect/post/seen` takes an entry and a post's id and, with `news_seen`, deletes Aula's notifications of the post, read anew first, as Aula's portal does when a
-  post is shown: it is no longer new, in Aula as on the cards. It answers with how many were
+  post is shown: it is no longer unread, in Aula as on the cards. It answers with how many were
   marked, and sends nothing where there are none.
 - `aula_connect/albums` takes an entry and answers with the newest 20 albums of its gallery:
   each one's title, description, when and by whom it was made, small pictures of it with links
-  Aula lets expire, and how many of its pictures are `new`: how many Aula has a notification of,
-  as Aula counts a picture unseen. `aula_connect/album` takes an entry, an album's id and an
+  Aula lets expire, and `unread`, how many of its pictures and videos Aula has a notification of. `aula_connect/album` takes an entry, an album's id and an
   `index`, and answers with the album, how many pictures and videos it has in all, and 60 of them
   from the `index`th, the newest first: each a picture or a `video`, a picture of it at two
   sizes, its file, the entry's `children` tagged in it by id and every child `tagged` by name,
-  whether it is `new`, and `by` whom it was put there. Both are read
+  whether it is `unread`, and `by` whom it was put there. Both are read
   when they are asked for, not polled.
-- `aula_connect/album/seen` takes an entry and an album's id and, with `gallery_seen`, deletes Aula's notifications of the album's new pictures, read anew first, as
+- `aula_connect/album/seen` takes an entry and an album's id and, with `gallery_seen`, deletes Aula's notifications of the album and its pictures, read anew first, as
   Aula's portal does when they are shown. It answers with how many were marked, and sends
   nothing where there are none.
 - `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
@@ -226,28 +250,32 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   reply about a child's illness does the same, but in a thread marked sensitive.
 - Whose a login is, and what may be done through it. An entry's options name the `person` its
   login belongs to, the rights of that person's user, its owner (`owner_rights`), and the shared
-  rights (`shared_rights`) of everyone else: the other users, administrators, and Home Assistant
-  itself in an automation or a script. A login that belongs to no one has the shared rights alone,
+  rights (`shared_rights`) of everyone else: the other users, wall screens, and an automation,
+  which Home Assistant runs without a user. A script or an assistant acts with the rights of the
+  user who starts it or speaks to it, as Home Assistant runs a script with its caller's context
+  (`script/entity.py`, `helpers/script.py`) and calls an assistant's tools with the speaking
+  user's (`helpers/llm.py`). A login that belongs to no one has the shared rights alone,
   for everyone; one whose person is gone, or is no user, has no owner. The children's days are no
   right: they are read for every child whose device is enabled, and every user may read them. The
   rights are `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`,
   `messages_read`, `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`,
-  `vacations`, `vacation_requests` and `tools`. Until the options say otherwise, the owner has
+  `vacations`, `vacation_requests`, `clear_notifications` and `tools`. Until the options say otherwise, the owner has
   all of them, and everyone else - whether the login belongs to someone or not - `news_read`,
-  `gallery_read` and `contacts`. `news_seen`, `gallery_seen` and `messages_mark_read` mark only
-  what is shown as new, so a set that has one without `unread` is refused (`seen_needs_unread`).
+  `gallery_read` and `contacts`. `news_seen`, `gallery_seen`, `messages_mark_read` and
+  `clear_notifications` act only on what is shown as unread, so a set that has one without
+  `unread` is refused (`needs_unread`).
   The setup asks whose the login is, the user setting it up offered, then the owner's rights
   where it is someone's, then the shared ones. Each websocket command and action takes the right
-  it needs, and refuses without it as `not_allowed`; `read` and `probe_widgets` take an
-  administrator too. Without `unread`, a post, album or picture is never new and a thread never
-  unread. `aula_connect/children` lists, for the user asking, the children of every loaded
+  it needs, and refuses without it as `not_allowed`; `read` and `probe_widgets` take `tools`
+  alone, no administrator. Without `unread`, nothing is unread to the user. `aula_connect/children` lists, for the user asking, the children of every loaded
   entry, their own logins first, each with `own`, `reads` (`day` always, `unread` where they may
-  see it) and `allowed`. An entry from before its rights shares `unread` besides the reading
-  ones, so that it keeps the entities it had.
+  see it) and `allowed`. An entry from a release before its rights shares `unread` besides the
+  reading ones, so that it keeps the entities it had; the rights a test build chose are not taken
+  over (the entry's minor version 5 clears them), and the owner chooses them again.
 
   Home Assistant has no per-user access to entities, so the entities follow the shared rights:
   the children's entities are always made, and the login's unread ones only where `unread` is
-  shared; an entity of what is no longer shared is removed when the entry is set up again. An
+  shared, the events as above; an entity of what is no longer shared is removed when the entry is set up again. An
   entity tells a message's subject, text and recipients only where `messages_read` is shared,
   and a post's title only where `news_read` is. What neither set has is not read from Aula: the
   threads only for `unread` or `messages_read`, and the sick-report routes only for

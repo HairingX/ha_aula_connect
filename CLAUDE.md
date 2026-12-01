@@ -20,12 +20,20 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
 - Aula is asked as little as it can be: its notifications, read every 5 minutes, say when to
   read the rest, and what is read only when looked at is kept in memory for every screen alike.
   The children's presence is read by their institution's hours and their own day.
+- Unread is the only concept: an item is unread while Aula has a notification of it, its badge
+  and alert one item, and one function per kind of notification makes them into the ids of what
+  is unread, for the entities, the events, the websocket commands and the counts alike; Aula's
+  Gallery and Album are one kind. A thread is the one exception: it is unread by its own read
+  mark. There is no "new": no timer, nothing that "appeared". A notification's fields are read
+  from the library's model of it, never by their name.
 - A login may belong to a person. Its options give that person's user, its owner, a set of
-  rights, and everyone else - other users, administrators, automations, assistants - the shared
-  set; a login that belongs to no one has the shared set alone, for everyone. Everything can be
-  shared, but marking seen without seeing what is unread. The children's days are no right: every
+  rights, and everyone else - other users, wall screens, automations - the shared set; a script
+  or an assistant acts as the user who starts it or speaks to it, as Home Assistant gives it that
+  user's context. A login that belongs to no one has the shared set alone, for everyone.
+  Everything can be shared, but marking seen or clearing notifications without seeing what is
+  unread. The children's days are no right: every
   user reads them. Every websocket command and action takes its right, as Home Assistant's own
-  mechanisms are the only lock: no detection or guessing beyond them. What is new or unread is
+  mechanisms are the only lock: no detection or guessing beyond them. What is unread is
   shown only with the right to see it. Entities, which every user reads, follow the shared set: what is not shared is no entity,
   and what no set has is not read from Aula. A child is left out by disabling its device; two
   logins' entities of the same child are disabled by hand.
@@ -37,8 +45,8 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   has gone - marking a post or an album's pictures seen, and marking a thread read. Each is
   sent once, never from a coordinator's poll and never retried; where it
   fails, the error says Aula may or may not have done it. Nothing is sent without an explicit
-  thread. Reading Aula as it answers and probing the services Aula's widgets log in to are an
-  administrator's actions, under their own right, and only read: a probe never reads an address
+  thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
+  right of their own, no administrator, and only read: a probe never reads an address
   whose name tells of a change.
 - The messages are read only for a user with the right to read them, and a thread marked
   sensitive never: Aula asks for it to be read in Aula alone. Everything is shown as Aula's own app
@@ -49,7 +57,9 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   in the diagnostics.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked - is in a private Store per entry, kept 60 days and removed
-  with the entry. A tick is never told to Aula.
+  with the entry. A tick is never told to Aula. The ids of the notifications seen, never their
+  text, are in another private Store per entry, removed with it, so that each item Aula notifies
+  of fires its event once, across restarts.
 - The websocket commands are the contract with `HairingX/ha_aula_connect_card`: a change to one is
   agreed with the card first.
 - The library developed alongside it is `aula_connect`, listed in `pyproject.toml` for test
