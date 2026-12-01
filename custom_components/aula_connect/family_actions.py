@@ -450,15 +450,15 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
 
 
 async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str) -> dict[str, Any]:
-    """Reply to everyone in a thread of the newest page, once, and mark the thread read to the
-    reply; whether it was marked.
+    """Reply to everyone in a thread, once, found further back than the newest page of threads
+    too, and mark the thread read to the reply; whether it was marked.
 
     Raises:
-        NotFoundError: The thread is not there, or cannot be replied in.
+        NotFoundError: Aula's list has no such thread, or it cannot be replied in.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
     runtime = entry.runtime_data
-    thread = _thread(entry, thread_id)
+    thread = await _found_thread(hass, entry, thread_id)
     if not _can_reply(thread):
         raise NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
     sent = await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
@@ -467,10 +467,15 @@ async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int,
 
 async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
     """Tell Aula the guardian has read the thread to its newest message, as opening it in Aula
-    does, once; whether there was a message to read. The threads are read again after, in the
-    background."""
+    does, once, found further back than the newest page of threads too; whether there was a
+    message to read. The threads are read again after, in the background.
+
+    Raises:
+        NotFoundError: Aula's list has no such thread.
+        NotSupportedError: It is marked sensitive, to be read in Aula alone.
+    """
     runtime = entry.runtime_data
-    thread = _thread(entry, thread_id)
+    thread = await _found_thread(hass, entry, thread_id)
     marked = await _aula(hass, entry, lambda: runtime.client.mark_thread_read(thread), write=True)
     runtime.data_coordinator.async_read_soon(MESSAGE_THREADS)
     return {"marked": marked is not None}

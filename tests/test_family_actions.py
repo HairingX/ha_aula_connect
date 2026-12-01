@@ -1016,6 +1016,24 @@ async def test_a_reply_goes_to_everyone_in_a_thread_once_and_never_in_a_sensitiv
     assert len(aula.writes) == 2
 
 
+async def test_a_thread_further_back_than_the_newest_is_marked_read_and_replied_in_once(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2)]
+    aula.older_threads = [thread_of(7), thread_of(8, sensitive=True)]
+    aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8))]}
+    await set_up(hass, freezer)
+    read = {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass)}
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "text": "Tak"}
+    assert await _result(client, {**read, "thread_id": 7}) == {"marked": True}
+    assert await _result(client, {**reply, "thread_id": 7}) == {"read": True}
+    assert aula.writes == [("mark_thread_read", (7,)), ("reply", (7, "Tak")), ("mark_read_to", (7, "r1"))]
+    for thread_id, code in ((8, "not_supported"), (9, "not_found")):
+        assert (await _error(client, {**read, "thread_id": thread_id}))["code"] == code
+        assert (await _error(client, {**reply, "thread_id": thread_id}))["code"] == code
+    assert len(aula.writes) == 3
+
+
 def _message_note(thread_id: int, notification_id: str) -> AulaMessageNotification:
     return AulaMessageNotification(
         notification_area="Messages",

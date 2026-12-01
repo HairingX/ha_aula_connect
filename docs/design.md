@@ -332,7 +332,8 @@ an older card.
   has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, with
   `messages_reply`, sends it to everyone in the thread, once, as Aula's portal does. A thread
-  marked sensitive is `not_supported`; one closed or not among the newest is `not_found`. Once
+  marked sensitive is `not_supported`; one not among the newest is looked for further back, as
+  `aula_connect/thread` looks for it, and one closed or not there is `not_found`. Once
   the reply has gone, the thread is marked read to it - by the id Aula answers the reply with,
   so that no message is read for it - and Aula's notifications of its messages are deleted, as
   writing in a thread in Aula leaves nothing in it unread; it answers `read`, whether it was
@@ -395,8 +396,10 @@ an older card.
   The subscriptions send what changed.
 - `aula_connect/thread/read` takes an entry and a thread's id and, with
   `messages_mark_read`, tells Aula the thread has been read to its newest message, as Aula's portal does when
-  it is opened, once. It answers whether there was a message to mark, and the threads are read
-  again after, in the background.
+  it is opened, once. A thread not among the newest is looked for further back, as
+  `aula_connect/thread` looks for it; one marked sensitive is `not_supported`, and one not there
+  `not_found`. It answers whether there was a message to mark, and the threads are read again
+  after, in the background.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
