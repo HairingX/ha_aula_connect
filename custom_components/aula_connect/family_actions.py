@@ -19,6 +19,7 @@ from aula_connect.api.aula_errors import (
     SickReportFinalError,
 )
 from aula_connect.tabulex import TabulexError
+from aula_connect.api.models.aula_notification_models import NotificationModule
 from aula_connect.api.models.module import (
     AulaAlbum,
     AulaAlbumMedia,
@@ -161,16 +162,6 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         if write:
             raise AulaError("write_failed", f"Aula did not confirm it, and may or may not have done it: {text}", {"error": text}) from None
         raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
-
-
-async def call_aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[], Awaitable[T]], write: bool) -> T:
-    """What `call` gives, its errors told as the actions tell them: a write's as one Aula may or
-    may not have done.
-
-    Raises:
-        FamilyActionError: It could not be done, with the reason.
-    """
-    return await _aula(hass, entry, call, write)
 
 
 def _clock(value: time | None) -> str | None:
@@ -403,9 +394,9 @@ def thread_answer(entry: AulaConfigEntry, thread: AulaMessageThread, unread: boo
     }
 
 
-async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
-    """A thread's newest page of messages, the newest first. Reading them leaves the thread as Aula
-    has it, read or not."""
+async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, unread: bool) -> dict[str, Any]:
+    """A thread's newest page of messages, the newest first; without `unread`, the thread is read.
+    Reading them leaves the thread as Aula has it, read or not."""
     client = entry.runtime_data.client
     thread = _thread(entry, thread_id)
     messages = await _aula(hass, entry, lambda: client.get_messages(thread), write=False)
@@ -414,7 +405,7 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
         "thread": {
             "id": thread.id,
             "subject": thread.subject,
-            "read": thread.read,
+            "read": thread.read or not unread,
             "children": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
         },
         "messages": [
@@ -455,6 +446,13 @@ async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_i
     marked = await _aula(hass, entry, lambda: runtime.client.mark_thread_read(thread), write=True)
     runtime.data_coordinator.async_read_soon(MESSAGE_THREADS)
     return {"marked": marked is not None}
+
+
+async def clear_notifications(hass: HomeAssistant, entry: AulaConfigEntry, modules: Sequence[NotificationModule]) -> None:
+    """Tell Aula once to clear the guardian's badge notifications of `modules`, parts of Aula, as
+    its "Ryd notifikationer fra" does; the entry reads its notifications again after."""
+    await _aula(hass, entry, lambda: entry.runtime_data.client.clear_notifications(modules), write=True)
+    entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
 
 
 def _notifications(entry: AulaConfigEntry) -> list[AulaNotification]:

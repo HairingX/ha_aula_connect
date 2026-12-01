@@ -188,7 +188,7 @@ class FakeAula:
     async def get_album_media(self, profiles: list[AulaProfile], album_id: int, index: int = 0, limit: int = 60) -> AulaAlbumMedia:
         self._call("get_album_media", album_id, index, write=False)
         found = self.album_media.get(album_id, AulaAlbumMedia(None, [], 0))
-        return AulaAlbumMedia(found.album, found.media[index:index + limit], found.total) if index < len(found.media) else found
+        return AulaAlbumMedia(found.album, found.media[index:index + limit], found.total)
 
     async def get_closed_days(self, children: list[AulaChildProfile]) -> list[AulaClosedDay]:
         self._call("get_closed_days", write=False)

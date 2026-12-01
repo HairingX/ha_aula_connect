@@ -254,8 +254,8 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def get_threads(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
         return family_actions.message_threads(entry, unread(entry, user))
 
-    async def get_thread(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.thread_messages(hass, entry, call.data["thread_id"])
+    async def get_thread(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        return await family_actions.thread_messages(hass, entry, call.data["thread_id"], unread(entry, user))
 
     async def get_contacts(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         if "group_id" in call.data:

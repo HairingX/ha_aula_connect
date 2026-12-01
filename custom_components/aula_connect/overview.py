@@ -11,15 +11,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from aula_connect.api.models.aula_notification_models import MODULE_AREAS, NotificationModule, NotificationType
-from aula_connect.api.models.module import AulaAlbum, AulaNotification, AulaVacationRequest
+from aula_connect.api.models.aula_notification_models import MODULE_AREAS, NotificationArea, NotificationModule, NotificationType
+from aula_connect.api.models.module import AulaNotification, AulaVacationRequest
 from homeassistant.core import HomeAssistant
 
 from . import family_actions
 from .aula_data import AulaConfigEntry
-from .aula_data_coordinator import NOTIFICATIONS
-from .family_actions import AulaError, FamilyActionError, NotSupportedError, album_answer, ids_answer
-from .notifications import Kind, NotifiedIds, event_type_of, ids_of, title_of, unread, unread_pictures, unread_threads
+from .family_actions import FamilyActionError, NotSupportedError, ids_answer
+from .notifications import Kind, NotifiedIds, event_type_of, ids_of, title_of, unread, unread_threads
 
 MODULES: Mapping[Kind, NotificationModule] = {
     Kind.CALENDAR: NotificationModule.CALENDAR,
@@ -47,45 +46,85 @@ def _request(request: AulaVacationRequest) -> dict[str, Any]:
 
 
 def _time(notes: list[AulaNotification]) -> str | None:
-    triggered = notes[0].triggered
-    return None if triggered is None else triggered.isoformat()
+    triggered = [note.triggered for note in notes if note.triggered is not None]
+    return max(triggered).isoformat() if triggered else None
+
+
+def _messages(entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
+    data = entry.runtime_data.data_coordinator.data
+    threads = {thread.id: thread for thread in data.message_threads}
+    found = list[dict[str, Any]]()
+    for thread_id in sorted(unread_threads(data.message_threads)):
+        thread = family_actions.thread_answer(entry, threads[thread_id], True)
+        found.append({
+            "id": thread_id,
+            "event_type": None,
+            "time": thread["time"],
+            **ids_answer(NotifiedIds(thread_id=thread_id)),
+            "title": None,
+            "thread": thread if "messages_read" in rights else None,
+        })
+    return {
+        "kind": Kind.MESSAGES.value,
+        "clearable": True,
+        "notifications": len(unread(data.notifications, Kind.MESSAGES)),
+        "items": found,
+    }
+
+
+def _by_album(found: dict[str, list[AulaNotification]]) -> dict[str, list[AulaNotification]]:
+    """The items of the pictures, those of one album as one, by the key of its first; a picture
+    whose notifications name no album is one alone."""
+    grouped: dict[str, list[AulaNotification]] = {}
+    first: dict[int, str] = {}
+    for key, notes in found.items():
+        album_id = ids_of(notes).album_id
+        if album_id is None:
+            grouped[key] = list(notes)
+        else:
+            grouped.setdefault(first.setdefault(album_id, key), []).extend(notes)
+    return grouped
+
+
+async def _events(hass: HomeAssistant, entry: AulaConfigEntry, named: set[int]) -> dict[int, dict[str, Any]]:
+    """The events `named`, each read alone from Aula only where it is not kept already; those kept
+    that no unread notification names any more are forgotten, and one that cannot be read is
+    left out, to be read again when asked."""
+    kept = entry.runtime_data.unread_events
+    named_now = {ids_of(notes).event_id for kind in Kind for notes in unread(entry.runtime_data.data_coordinator.data.notifications, kind).values()}
+    for event_id in set(kept) - named_now:
+        del kept[event_id]
+    for event_id in sorted(named - set(kept)):
+        try:
+            kept[event_id] = await family_actions.event(hass, entry, event_id, None)
+        except FamilyActionError:
+            continue
+    return kept
 
 
 async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights: list[str]) -> dict[str, Any]:
     """The items of `kind` unread to the entry's guardian, in Aula's order, each told as far as
     `rights`, the user's, let it be: whether Aula clears the kind's notifications at once, and of
-    each item its key, event type, time, Aula's ids and title, and the event, thread, album or
-    vacation request it is about.
+    each item its key, event type, time, Aula's ids and title, and the event, thread or vacation
+    request it is about. The pictures of one album are one item, with how many are unseen and the
+    album's title where the albums are held; the albums are never read for it. Of the messages,
+    the threads are unread by their own read mark, and how many notifications of messages are
+    unread is told apart.
 
-    An event is read from Aula once for every item naming it; one that cannot be read is told as
-    None. The albums are read where showing them would read them; where they cannot be, none is
-    told.
+    An event is read alone from Aula once while an unread notification names it, and kept in
+    memory until none does; one that cannot be read is told as None.
     """
     runtime = entry.runtime_data
     data = runtime.data_coordinator.data
-    found = list[dict[str, Any]]()
     if kind is Kind.MESSAGES:
-        threads = {thread.id: thread for thread in data.message_threads}
-        for thread_id in sorted(unread_threads(data.message_threads)):
-            thread = family_actions.thread_answer(entry, threads[thread_id], True)
-            found.append({
-                "id": thread_id,
-                "event_type": None,
-                "time": thread["time"],
-                **ids_answer(NotifiedIds(thread_id=thread_id)),
-                "title": None,
-                "thread": thread if "messages_read" in rights else None,
-            })
-        return {"kind": kind.value, "clearable": kind in MODULES, "items": found}
-    albums: dict[int, AulaAlbum] = {}
+        return _messages(entry, rights)
     unread_items = unread(data.notifications, kind)
-    if kind is Kind.PICTURES and unread_items and "gallery_read" in rights:
-        try:
-            albums = {album.id: album for album in await family_actions.fresh(runtime.albums_coordinator)}
-        except AulaError:
-            albums = {}
-    unseen = unread_pictures(data.notifications)
-    events: dict[int, dict[str, Any] | None] = {}
+    if kind is Kind.PICTURES:
+        unread_items = _by_album(unread_items)
+    held = runtime.albums_coordinator
+    albums = {album.id: album for album in held.data} if "gallery_read" in rights and held.read_at is not None else {}
+    events = await _events(hass, entry, {event_id for notes in unread_items.values() if (event_id := ids_of(notes).event_id) is not None})
+    found = list[dict[str, Any]]()
     for key, notes in unread_items.items():
         ids = ids_of(notes)
         item: dict[str, Any] = {
@@ -96,19 +135,13 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
             "title": title_of(notes),
         }
         if ids.event_id is not None:
-            if ids.event_id not in events:
-                try:
-                    events[ids.event_id] = await family_actions.event(hass, entry, ids.event_id, None)
-                except FamilyActionError:
-                    events[ids.event_id] = None
-            item["event"] = events[ids.event_id]
+            item["event"] = events.get(ids.event_id)
         if kind is Kind.POSTS and "news_read" not in rights:
             item["title"] = None
         if kind is Kind.PICTURES:
-            if "gallery_read" not in rights:
-                item["title"] = None
             album = albums.get(ids.album_id) if ids.album_id is not None else None
-            item["album"] = None if album is None else album_answer(album, len(unseen.albums.get(album.id, frozenset[int]())))
+            item["title"] = None if album is None else album.title
+            item["unseen"] = len(ids.media_ids)
         if kind is Kind.PRESENCE:
             request = next((each for each in data.vacation_requests if each.response_id == ids.response_id), None)
             item["request"] = None if request is None else _request(request)
@@ -116,29 +149,39 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
     return {"kind": kind.value, "clearable": kind in MODULES, "items": found}
 
 
+def _badged(notes: list[AulaNotification], areas: set[NotificationArea]) -> bool:
+    return any(note.notification_type == NotificationType.BADGE and note.area in areas for note in notes)
+
+
 async def clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) -> dict[str, Any]:
     """Tell Aula to clear the guardian's badge notifications of the part of Aula `kind` is in, or
-    of every part, as Aula's "Ryd notifikationer fra" does, once; how many unread items of each
-    kind that cleared, among the notifications last read. The entry reads its notifications again
-    after.
+    of every part that has one unread, as Aula's "Ryd notifikationer fra" does, once; how many
+    unread items of each kind that cleared, among the notifications last read, and, where the
+    messages were cleared, how many threads stay unread by their own read mark. Where every part
+    is asked for and none has one unread, nothing is sent.
 
     Raises:
         NotSupportedError: Aula clears the notifications of `kind` with none of its parts.
     """
     if kind is not None and kind not in MODULES:
         raise NotSupportedError("not_cleared", f"Aula clears no notifications of {kind.value} at once", {"kind": kind.value})
-    modules = list(NotificationModule) if kind is None else [MODULES[kind]]
+    data = entry.runtime_data.data_coordinator.data
+    notes = data.notifications
+    every = {each: list(unread(notes, each).values()) for each in Kind}
+    if kind is None:
+        modules = [
+            module
+            for module in NotificationModule
+            if any(_badged(item, set(MODULE_AREAS[module])) for items in every.values() for item in items)
+        ]
+    else:
+        modules = [MODULES[kind]]
     areas = {area for module in modules for area in MODULE_AREAS[module]}
-    notes = entry.runtime_data.data_coordinator.data.notifications
-    cleared = {
-        each.value: sum(
-            1
-            for item in unread(notes, each).values()
-            if any(note.notification_type == NotificationType.BADGE and note.area in areas for note in item)
-        )
-        for each in Kind
-    }
-    client = entry.runtime_data.client
-    await family_actions.call_aula(hass, entry, lambda: client.clear_notifications(modules), write=True)
-    entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
-    return {"cleared": {name: count for name, count in cleared.items() if count}}
+    cleared = {each.value: sum(1 for item in items if _badged(item, areas)) for each, items in every.items()}
+    answer: dict[str, Any] = {"cleared": {name: count for name, count in cleared.items() if count}}
+    if not modules:
+        return answer
+    await family_actions.clear_notifications(hass, entry, modules)
+    if NotificationModule.MESSAGES in modules:
+        answer["threads_unread"] = len(unread_threads(data.message_threads))
+    return answer

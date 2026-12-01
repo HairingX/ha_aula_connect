@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from aula_connect.client import AulaClient
 from homeassistant.config_entries import ConfigEntry
@@ -17,7 +18,8 @@ from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, 
 @dataclass
 class AulaRuntimeData:
     """The Aula client of an entry, the coordinators that read Aula with it, those that read it only
-    while it is shown, what it remembers, and what Aula notified of anew."""
+    while it is shown, what it remembers, what Aula notified of anew, and the events of what is
+    unread as Aula told them alone."""
 
     client: AulaClient
     data_coordinator: AulaDataCoordinator
@@ -27,6 +29,9 @@ class AulaRuntimeData:
     posts_coordinator: AulaPostsCoordinator
     albums_coordinator: AulaAlbumsCoordinator
     contacts_coordinator: AulaContactsCoordinator
+    unread_events: dict[int, dict[str, Any]] = field(default_factory=lambda: dict[int, dict[str, Any]]())
+    """Each event an unread notification names, by its id, as read alone from Aula: kept in memory
+    while a notification names it, so that it is read once."""
 
 
 type AulaConfigEntry = ConfigEntry[AulaRuntimeData]

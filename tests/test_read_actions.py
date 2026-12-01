@@ -173,3 +173,18 @@ async def test_the_actions_take_the_rights_of_the_user_calling_and_an_automation
     assert [post["unread"] for post in (await _get(hass, "get_posts", context=owner))["posts"]] == [True]
     assert [thread["read"] for thread in (await _get(hass, "get_threads", context=owner))["threads"]] == [False]
     assert aula.writes == []
+
+
+async def test_a_thread_s_read_mark_is_told_only_to_who_may_see_what_is_unread(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_ws_client: WebSocketGenerator
+) -> None:
+    aula.message_threads = [message_thread(1, "m1")]
+    client = await hass_ws_client(hass)
+    await set_up(hass, freezer, options={"shared_rights": ["messages_read"]})
+    assert (await _get(hass, "get_thread", context=Context(), thread_id=1))["thread"]["read"] is True
+    await client.send_json_auto_id({"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 1})
+    assert (await client.receive_json())["result"]["thread"]["read"] is True
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={"shared_rights": ["messages_read", "unread"]})
+    await hass.async_block_till_done()
+    assert (await _get(hass, "get_thread", context=Context(), thread_id=1))["thread"]["read"] is False

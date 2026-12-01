@@ -538,7 +538,8 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_read")
-        return await family_actions.thread_messages(hass, entry, msg["thread_id"])
+        unread = access.sees_unread(hass, entry, connection.user)
+        return await family_actions.thread_messages(hass, entry, msg["thread_id"], unread)
 
     await _respond(connection, msg, work)
 

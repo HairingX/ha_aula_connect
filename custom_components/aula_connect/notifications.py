@@ -364,18 +364,14 @@ def post_title(notes: Sequence[AulaNotification]) -> str | None:
     return _first(notes, _post_title)
 
 
-def _album_name(note: AulaNotification) -> str | None:
-    return note.album_name if isinstance(note, AulaGalleryNotification) else None
-
-
 def _request_name(note: AulaNotification) -> str | None:
     return note.vacation_request_name if isinstance(note, AulaVacationResponseRequiredNotification) else None
 
 
 def title_of(notes: Sequence[AulaNotification]) -> str | None:
     """What an item's notifications call what it is about, where Aula sent it: a post's or an
-    event's title, an album's name or a vacation request's."""
-    return _first(notes, _post_title) or event_notified(notes).title or _first(notes, _album_name) or _first(notes, _request_name)
+    event's title, or a vacation request's name."""
+    return _first(notes, _post_title) or event_notified(notes).title or _first(notes, _request_name)
 
 
 def vacation_request(notes: Sequence[AulaNotification]) -> AulaVacationResponseRequiredNotification | None:

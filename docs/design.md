@@ -281,12 +281,19 @@ an older card.
   many notifications were deleted.
 - `aula_connect/notifications/items` takes an entry and a kind and, with `unread`, answers with
   that kind's unread items one by one, in Aula's order, for the overview of what is unread: each
-  with its key, event type, when it was notified, Aula's ids of what it is about and its title,
-  from the notification itself; an `event`, read alone from Aula (`calendar.getEventById`) once
-  for every item naming it and told as `aula_connect/event` tells it, or None where it cannot be
-  read; an `album`, from the album list, read where showing it would read it, and only with
-  `gallery_read`; a vacation `request`, from those read; and of the messages, the threads unread
-  by their own read mark with the `thread`, only with `messages_read`. A post's title is told only
+  with its key, event type, when it was last notified, Aula's ids of what it is about and its
+  title, from the notification itself; an item naming an event has the `event`, read alone from
+  Aula (`calendar.getEventById`) and told as `aula_connect/event` tells it, or None where it
+  cannot be read. Each event is read once while an unread notification names it, and kept in
+  memory (`unread_events` of the entry's runtime data) until none does, so that asking again at
+  each change of what is unread reads nothing again. The pictures of one album are one item, with
+  every unseen picture's id and how many are `unseen`; a picture whose notification names no album
+  is one alone. Its title is the album's only where the albums coordinator already holds it and the
+  user reads `gallery`: the album list is never read for it, and the album's window reads its own
+  album when it opens. A vacation request has its `request` from those read. Of the messages, the
+  items are the threads unread by their own read mark, each with its `time` its newest message's,
+  and the `thread` only with `messages_read`; `notifications` tells apart how many notifications
+  of messages are unread, which is what clearing the messages clears. A post's title is told only
   with `news_read`. A post is never read alone (`posts.getById`), as that may tell Aula it was
   read: it is told by its notification's title, and opened through the news. `clearable` says
   whether Aula clears the kind's notifications at once.
@@ -294,11 +301,18 @@ an older card.
   `clear_notifications`, tells Aula once to clear the guardian's badges of the part of Aula the
   kind is in, as Aula's "Ryd notifikationer fra" does (`notifications.deleteBadgeNotificationByModule`):
   the calendar, Komme/gå, the messages, the documents, the posts with the file scanning (Aula's
-  Overblik), or the pictures (Aula's Galleri, which is Aula's Gallery area alone: the badges of
-  new pictures, in its Album area, stay). The schedule and the administration Aula clears with no
-  part; asking for them is `not_supported`. It answers `cleared`, how many unread items of each
-  kind it cleared among the notifications last read, and the notifications are read again after,
-  in the background. Clearing the messages leaves each thread's own read mark as it is.
+  Overblik), or the pictures (Aula's Galleri). Aula's portal counts its Gallery area alone under
+  Galleri, so the badges of new pictures, in its Album area, may stay after it is cleared; that is
+  how the portal counts, not proven of what Aula's server deletes, and awaits the owner's test of
+  clearing Galleri in Aula between two diagnostics. Without a kind, only the parts with something
+  unread among the notifications last read are sent, as Aula's portal offers only the parts a
+  profile has and a part not known might make Aula refuse the whole call; where none has, nothing
+  is sent. The schedule and the administration Aula clears with no part; asking for them is
+  `not_supported`. It answers `cleared`, how many unread items of each kind it cleared among the
+  notifications last read, and the notifications are read again after, in the background. Clearing
+  the messages clears their notifications but leaves each thread's own read mark, so a thread
+  marked unread in Aula stays unread: the answer says how many threads stay unread so
+  (`threads_unread`).
 - `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
   that can be written about it in: those of the newest page, and the one remembered for it and
   those `thread_ids` names from further back, the list read a page at a time as Aula's portal does
@@ -310,7 +324,8 @@ an older card.
   sensitive says so and holds no text; to a user who may not see what is unread, every thread is
   read. `aula_connect/thread` takes an entry and a thread's id and
   answers with its newest page of messages: each one's kind, time, text, and who wrote it, by name
-  and role, and whether it was the guardian. A thread
+  and role, and whether it was the guardian, and the `thread` itself, read to a user who may not
+  see what is unread. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
   the newest is `not_found`. Reading leaves a thread as Aula has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, with

@@ -801,7 +801,8 @@ async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s
     picture = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/m.jpg", "https://media.example/71/l.jpg", "https://media.example/71.jpg", [CHILD.id, 99], "Karen Lund", "employee", ["Alma Example", "Bo Sample"])
     video = AulaMedia(72, True, "Sang", "Hele klassen", None, None, None, None, [], "Mor til Bo", "guardian")
     own = AulaMedia(73, False, None, None, None, None, None, None, [], PARENT.name, "guardian")
-    aula.album_media = {7: AulaAlbumMedia(TRIP, [picture, video, own], 140)}
+    earlier = [AulaMedia(media_id, False, None, None, None, None, None, None, []) for media_id in range(1, 61)]
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [*earlier, picture, video, own], 140)}
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 60})
