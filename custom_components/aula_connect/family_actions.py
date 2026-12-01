@@ -41,7 +41,7 @@ from .aula_data_coordinator import pending_vacation_requests
 from .const import DOMAIN
 from .family import previous_school_day, school_year_start
 from .redact import error_text
-from .notifications import ALBUM, MESSAGES, POSTS as POST_AREA, field_of
+from .notifications import about_album, about_post, about_thread, unread_pictures, unread_posts
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -295,7 +295,6 @@ async def reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildPro
         raise NotFoundError("thread_not_found", "No thread about the child can be replied in with that id", {"thread_id": str(thread_id)})
     sent = await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
     runtime.memory.note_wrote(child.id, thread_id, dt_util.now())
-    runtime.data_coordinator.note_own_reply(thread_id)
     await _read_after_reply(entry, thread, sent)
 
 
@@ -313,7 +312,7 @@ async def _read_after_reply(entry: AulaConfigEntry, thread: AulaMessageThread, s
         if sent is not None:
             await client.mark_read_to(thread.id, sent)
         children = coordinator.data.children if coordinator.data else []
-        notes = [note for note in await client.get_notifications(children) if note.notification_area == MESSAGES and field_of(note, "thread_id", int) == thread.id]
+        notes = about_thread(await client.get_notifications(children), thread.id)
         if notes:
             await client.delete_notifications(list(notes))
     except Exception as err:
@@ -418,7 +417,6 @@ async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int,
     if not _can_reply(thread):
         raise NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
     sent = await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
-    runtime.data_coordinator.note_own_reply(thread_id)
     return {"read": await _read_after_reply(entry, thread, sent)}
 
 
@@ -432,29 +430,22 @@ async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_i
     return {"marked": marked is not None}
 
 
-def _post_notifications(entry: AulaConfigEntry) -> list[AulaNotification]:
-    """The notifications of posts new to the guardian, as the entry read them last."""
+def _notifications(entry: AulaConfigEntry) -> list[AulaNotification]:
+    """Aula's notifications, as the entry read them last."""
     data = entry.runtime_data.data_coordinator.data
-    return [note for note in (data.notifications if data else []) if note.notification_area == POST_AREA]
+    return data.notifications if data else []
 
 
 async def posts(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
-    """The newest posts of the entry's news feed, each saying whether it is new to the guardian.
-
-    A post is new while Aula has a notification of it, as Aula counts it unread, or where it
-    appeared in the feed since it was read before, until the notifications are read again:
-    reading the feed leaves them as they are.
-    """
+    """The newest posts of the entry's news feed, each saying whether it is unread: while Aula has a
+    notification of it."""
     runtime = entry.runtime_data
 
     async def read() -> AulaPosts:
         return await runtime.client.get_posts(runtime.data_coordinator.data.profiles, POSTS)
 
-    def ids(found: AulaPosts) -> frozenset[int]:
-        return frozenset(post.id for post in found.posts)
-
-    found = await _aula(hass, entry, lambda: runtime.store.get(kept.POSTS, read, ids), write=False)
-    new = {field_of(note, "post_id", int) for note in _post_notifications(entry)} | runtime.store.appeared(kept.POSTS)
+    found = await _aula(hass, entry, lambda: runtime.store.get(kept.POSTS, read), write=False)
+    unread = unread_posts(_notifications(entry))
     return {
         "posts": [
             {
@@ -462,7 +453,7 @@ async def posts(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
                 "title": post.title,
                 "html": post.html,
                 "time": post.timestamp.isoformat(),
-                "new": post.id in new,
+                "unread": post.id in unread,
                 "important": post.is_important,
                 "important_from": post.important_from.isoformat() if post.important_from else None,
                 "important_to": post.important_to.isoformat() if post.important_to else None,
@@ -491,20 +482,14 @@ async def mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: i
     coordinator = entry.runtime_data.data_coordinator
     children = coordinator.data.children if coordinator.data else []
     notes = await _aula(hass, entry, lambda: client.get_notifications(children), write=False)
-    seen = [note for note in notes if note.notification_area == POST_AREA and field_of(note, "post_id", int) == post_id]
+    seen = about_post(notes, post_id)
     if seen:
         await _aula(hass, entry, lambda: client.delete_notifications(list(seen)), write=True)
         await coordinator.async_request_refresh()
     return {"marked": len(seen)}
 
 
-def _album_notifications(entry: AulaConfigEntry) -> list[AulaNotification]:
-    """The notifications of pictures new to the guardian, as the entry read them last."""
-    data = entry.runtime_data.data_coordinator.data
-    return [note for note in (data.notifications if data else []) if note.notification_area == ALBUM]
-
-
-def _album(album: AulaAlbum, new: int) -> dict[str, Any]:
+def _album(album: AulaAlbum, unread: int) -> dict[str, Any]:
     return {
         "id": album.id,
         "title": album.title,
@@ -512,33 +497,26 @@ def _album(album: AulaAlbum, new: int) -> dict[str, Any]:
         "time": album.created.isoformat() if album.created else None,
         "creator": album.creator,
         "thumbnails": album.thumbnails,
-        "new": new,
+        "unread": unread,
     }
 
 
 async def albums(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
-    """The newest albums of the entry's gallery, each with how many of its pictures are new.
-
-    A picture is new while Aula has a notification of it, as Aula counts it unseen.
-    """
+    """The newest albums of the entry's gallery, each with how many of its pictures and videos are
+    unseen: while Aula has a notification of them."""
     runtime = entry.runtime_data
 
     async def read() -> list[AulaAlbum]:
         return await runtime.client.get_albums(runtime.data_coordinator.data.profiles, ALBUMS)
 
     found = await _aula(hass, entry, lambda: runtime.store.get(kept.ALBUMS, read), write=False)
-    notes = _album_notifications(entry)
-    return {
-        "albums": [
-            _album(album, len({field_of(note, "media_id", int) for note in notes if field_of(note, "album_id", int) == album.id}))
-            for album in found
-        ],
-    }
+    unseen = unread_pictures(_notifications(entry)).albums
+    return {"albums": [_album(album, len(unseen.get(album.id, frozenset[int]()))) for album in found]}
 
 
 async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, index: int) -> dict[str, Any]:
     """An album of the entry's gallery and its pictures and videos, the newest first, from the
-    `index`th; each says the entry's children tagged in it, and whether it is new."""
+    `index`th; each says the entry's children tagged in it, and whether it is unseen."""
     client = entry.runtime_data.client
     coordinator = entry.runtime_data.data_coordinator
     own = {child.id for child in (coordinator.data.children if coordinator.data else [])}
@@ -547,9 +525,9 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
         return await client.get_album_media(coordinator.data.profiles, album_id, index, MEDIA)
 
     page = await _aula(hass, entry, read, write=False)
-    new = {field_of(note, "media_id", int) for note in _album_notifications(entry) if field_of(note, "album_id", int) == album_id}
+    unseen = unread_pictures(_notifications(entry))
     return {
-        "album": _album(page.album, len(new)) if page.album else None,
+        "album": _album(page.album, len(unseen.albums.get(album_id, frozenset[int]()))) if page.album else None,
         "total": page.total,
         "index": index,
         "media": [
@@ -563,7 +541,7 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
                 "large": media.large_url,
                 "url": media.url,
                 "children": [child for child in media.children if child in own],
-                "new": media.id in new,
+                "unread": media.id in unseen.media,
                 "by": media.creator,
                 "tagged": media.tagged,
             }
@@ -573,7 +551,7 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
 
 
 async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> dict[str, Any]:
-    """Tell Aula the guardian has seen the album's new pictures, as showing them in Aula does, once.
+    """Tell Aula the guardian has seen the album and its unseen pictures, as showing them in Aula does, once.
 
     Aula's notifications of the album are deleted, read anew first; where there are none, nothing
     is sent. The entry reads its notifications again after.
@@ -582,7 +560,7 @@ async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id:
     coordinator = entry.runtime_data.data_coordinator
     children = coordinator.data.children if coordinator.data else []
     notes = await _aula(hass, entry, lambda: client.get_notifications(children), write=False)
-    seen = [note for note in notes if note.notification_area == ALBUM and field_of(note, "album_id", int) == album_id]
+    seen = about_album(notes, album_id)
     if seen:
         await _aula(hass, entry, lambda: client.delete_notifications(list(seen)), write=True)
         await coordinator.async_request_refresh()

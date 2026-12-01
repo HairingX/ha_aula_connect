@@ -31,10 +31,14 @@ async def test_an_account_without_children_has_only_its_unread_sensors(hass: Hom
 
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert sorted(entity.unique_id for entity in entities) == [
-        "Aula_new_event",
-        "Aula_new_message",
-        "Aula_new_photo",
-        "Aula_new_post",
+        "Aula_administration",
+        "Aula_calendar",
+        "Aula_documents",
+        "Aula_file_scanning",
+        "Aula_pictures",
+        "Aula_posts",
+        "Aula_presence",
+        "Aula_schedule",
         "Aula_unread_calendar",
         "Aula_unread_gallery",
         "Aula_unread_message",
@@ -98,6 +102,6 @@ async def test_the_entities_are_unavailable_while_aula_cannot_be_read(hass: Home
 
 def test_the_platforms_update_their_entities_in_parallel() -> None:
     """The entities read what the coordinators fetched, so updating them never waits on Aula."""
-    from custom_components.aula_connect import binary_sensor, calendar, sensor
+    from custom_components.aula_connect import binary_sensor, calendar, event, sensor
 
-    assert [module.PARALLEL_UPDATES for module in (sensor, binary_sensor, calendar)] == [0, 0, 0]
+    assert [module.PARALLEL_UPDATES for module in (sensor, binary_sensor, calendar, event)] == [0, 0, 0, 0]

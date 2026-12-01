@@ -7,7 +7,7 @@ what Aula says about your children in Home Assistant:
 
 - whether each child is checked in, checked out, sick or on a trip, and since when;
 - whether there are unread messages, posts, calendar events, photos or presence requests, and
-  an event for each new one;
+  an event for each item Aula notifies of;
 - calendars of the school's events, the weekly plans, the class's birthdays and the newsletters;
 - each child's picture, what its weekly plan marks as important as a to-do list, whether it has school today and
   tomorrow, when its school starts and ends, and the vacation requests waiting for an answer.
@@ -67,10 +67,12 @@ Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, 
 login this is, and what may be done through it.
 
 **Belongs to** names the person the login belongs to. Their user - its owner - has the owner's
-rights; everyone else has the shared ones: the other users, a wall screen's, administrators, and
-Home Assistant itself in an automation or a script, and an AI assistant using it. Leave it empty
-for a login everyone in the home uses alike: then everyone has the shared rights. A login whose
-person is gone, or is no user, has no owner until it is chosen again.
+rights; everyone else has the shared ones: the other users, a wall screen's, and an automation,
+which Home Assistant runs without a user. A script or an assistant acts as the user who starts
+it or speaks to it, as Home Assistant gives it that user's context: a script the owner starts may
+do all the owner may. Leave it empty for a login everyone in the home uses alike: then everyone
+has the shared rights. A login whose person is gone, or is no user, has no owner until it is
+chosen again.
 
 The children's days - their timetable, week plan, events, birthdays, opening hours, presence and
 vacations, and the vacation requests waiting for an answer - are always read, for every child
@@ -78,31 +80,35 @@ whose device is enabled, and every user sees them. The rest takes a right:
 
 | Right | What it lets be done |
 |-------|----------------------|
-| What is unread | Seeing what is new or unread - posts, pictures, threads, notifications - and its counts. |
-| News: read / mark seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer new there. |
-| Pictures: see / mark seen | Seeing the albums and their pictures; telling Aula an album's new pictures have been seen. |
+| What is unread | Seeing what is unread - posts, pictures, threads, notifications - and its counts. |
+| News: read / mark seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
+| Pictures: see / mark seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
 | Messages: read / mark read / reply | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
 | The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a day, never on disk nor in the diagnostics; the household's own guardians are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Register and delete vacations | Registering a vacation for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
-| Read Aula as it answers | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`, for administrators. |
+| Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as "Ryd notifikationer fra" in Aula does. |
+| Read Aula as it answers | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
 
 The owner may do all of it until you take some off. Everyone else, whether the login belongs to
 someone or not, may read the news, the pictures and the contact lists until you choose otherwise:
-nothing that is new or unread, not the messages, and no change in Aula, as what is done is done
-in the guardian's name. Anything can be shared. Marking seen or read takes "What is unread" in the
-same set too, as only what is new can be marked: the options refuse it otherwise.
+nothing that is unread, not the messages, and no change in Aula, as what is done is done in the
+guardian's name. Anything can be shared. Marking seen or read, and clearing notifications, take
+"What is unread" in the same set too, as they act only on what is unread: the options refuse it
+otherwise.
 
 A user without "What is unread" sees everything as read. A vacation request waiting for an answer
 is the children's, and is shown with their days.
 
 The entities are every user's in Home Assistant, so they tell only what is shared: the children's
 entities are always there, the login's entities of what is unread only where "What is unread" is
-shared, and they are removed once it is not. An unread message's subject, text and recipients, an
-unread post's title, and the subject of `new_message` and title of `new_post`, are told only where
-the messages and the news are shared to be read. What no one may do is not read from Aula at all.
-A login set up before its rights shares what is unread, so that it keeps those entities.
+shared, and they are removed once it is not. The events of the messages, the posts and the pictures
+are there only where reading them is shared too. An unread message's subject, text and
+recipients, and an unread post's title, are told only where the messages and the news are shared
+to be read. What no one may do is not read from Aula at all. A login set up with a release before
+its rights shares what is unread, so that it keeps those entities; the rights chosen in a test
+build are not taken over, and are chosen again under **Configure**.
 
 The rights apply to everything that goes through Aula Connect: the cards, the actions, the
 entities, the automations. They are not a lock on Home Assistant itself: an administrator can
@@ -186,21 +192,43 @@ counts as a day off. The day moves on within 10 minutes of midnight.
 
 | Entity | On when | Attributes |
 |--------|---------|------------|
-| `binary_sensor.aula_unread_message` | A message thread is unread. | `total`, `subject`, `text`, `timestamp`, `recipients`, `sensitive`, `muted`, `marked` |
-| `binary_sensor.aula_unread_post` | A post is unread. | `total`, `alert`, `title` |
-| `binary_sensor.aula_unread_calendar` | A calendar event is unread. | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
-| `binary_sensor.aula_unread_gallery` | Photos or albums are unseen. | `total` |
-| `binary_sensor.aula_unread_presence` | A presence request, such as a holiday request, is unanswered. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
-| `event.aula_new_message` | Fires for a new message in an unread thread: its thread, subject and the children it is about, never its text or sender. | `event_type`, `thread_id`, `subject`, `sensitive`, `children` |
-| `event.aula_new_post` | Fires for a new post Aula notifies, while it is unread: its id, and its title where the login shares the news. | `event_type`, `post_id`, `title` |
-| `event.aula_new_photo` | Fires for new photos or videos Aula notifies, in the gallery or an album. | `event_type`, `album_id`, `count` |
-| `event.aula_new_event` | Fires for a calendar event Aula notifies, such as an invitation. | `event_type`, `event_id`, `title`, `start`, `end`, `all_day` |
+| `binary_sensor.aula_unread_message` | A message thread is unread, by its own read mark in Aula: `total` of them. | `total`, `subject`, `text`, `timestamp`, `recipients`, `sensitive`, `muted`, `marked` |
+| `binary_sensor.aula_unread_post` | A post is unread: `total` posts. | `total`, `alert`, `title` |
+| `binary_sensor.aula_unread_calendar` | Something in the calendar is unread: `total` items. | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
+| `binary_sensor.aula_unread_gallery` | Something in the gallery or an album is unseen: `total` pictures and videos. | `total` |
+| `binary_sensor.aula_unread_presence` | Something in Komme/gå is unread, such as a vacation request: `total` items. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
+| `event.aula_calendar` | Fires for each item Aula notifies of in its calendar, such as an invitation. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_schedule` | The same, for the schedule. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_presence` | The same, for Komme/gå, such as a vacation request. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_messages` | The same, for the messages; there only where reading the messages is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_posts` | The same, for the posts; there only where reading the news is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_pictures` | The same, for the gallery and the albums, the new pictures of one album at a read as one; there only where seeing the pictures is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_documents` | The same, for the documents. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_administration` | The same, for what Aula tells a group's administrators. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_file_scanning` | The same, for files Aula's scan refused. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 
-The attributes of the unread sensors describe the first unread item. A sensitive message shows
-no subject or text; read it in Aula.
+The attributes of the unread sensors describe the first unread item, an alert before a badge. A
+sensitive message shows no subject or text; read it in Aula.
 
-An event fires when a read of Aula finds what the read before it did not have; what is there
-when Home Assistant starts counts as known. A reply sent from Home Assistant is no new message.
+Unread is what Aula's notifications say, and nothing else: an item is unread while Aula has a
+notification of it, its badge and its alert counted once; the gallery and the albums are one. A
+thread is the one exception: it is unread by its own read mark in Aula, which "Markér som ulæst"
+in Aula sets too.
+
+The events are there only where "What is unread" is shared. Each event type is one of Aula's own
+kinds of notification in snake case, such as `invited_to_parental_meeting`,
+`vacation_response_required`, `substitute_added`, `new_message_private_inbox` or `new_media`;
+an automation picks the ones it wants by `event_type`. An event fires once for each item Aula
+notifies of, never again for the same item; what Aula notified of while Home Assistant was down
+fires at the next start, and what was there when the login was first set up never does. It tells
+Aula's ids of what it is about, each empty where Aula names none: `config_entry_id` (the login),
+`child_id` (the child's id, as the actions take it, where Aula says), `event_id`, `response_id`
+(a vacation request's), `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id` and
+`document_id`. Of a message it tells only its thread's `subject`, never its text, and none of a
+thread marked sensitive; of a post only its `title`. Home Assistant keeps an event's data in its
+database. The ids of the notifications seen are kept in Home Assistant's storage, never their
+text, and deleted with the entry. In a Home Assistant in Danish, the events are named in Danish,
+such as `event.aula_kalender` and `event.aula_beskeder`.
 
 ## How the data is updated
 
@@ -224,8 +252,7 @@ can, and lets Aula's notifications say when to ask for more.
   shows them, and kept in memory for every screen alike - the news and threads 15 minutes, the
   albums an hour as Aula's links to their pictures expire, the contact lists a day - never on
   disk. While a card shows them they are read again once old, and at once when a notification says
-  they changed. A post that appeared since the read before is new until the notifications are read
-  again.
+  they changed.
 - Updating any of the entities (`homeassistant.update_entity`) reads everything now, and so does
   a change made in Aula through Aula Connect for what it changed. **Opdater** in a card reads what
   the card shows now.
@@ -338,8 +365,9 @@ by a script or an automation, or a tap in the Aula Connect cards, which ask for 
 first. Nothing is sent by the regular reads. Each is sent once and never again by itself: where
 it fails, Aula may or may not have done it, and the error says to look in Aula before trying
 again. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
-rights - the owner's where the login is theirs, the shared ones otherwise - and an automation or a
-script with the shared ones.
+rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
+an assistant, with the rights of the user who starts it or speaks to it; an automation has the
+shared ones.
 
 | Action | What it does in Aula |
 |--------|----------------------|
@@ -350,7 +378,7 @@ script with the shared ones.
 | `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
 | `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
 | `aula_connect.send_message` | Replies in one of the child's threads, to everyone in it, as plain text. Nothing is sent without a thread. |
-| `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer new. Where Aula has none, nothing is sent. Responds with how many were marked. |
+| `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer unread. Where Aula has none, nothing is sent. Responds with how many were marked. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,
 `child_id`, which is the attribute `child_id` of the child's picture entity. Where the
@@ -392,12 +420,12 @@ whose name tells of a change, such as delete, save, send or report. With `reads`
 the addresses given. It responds with how each step, page and answer is built - host, path,
 status, the names of fields and cookies, a page's title and headings, the scripts' text, and
 each JSON answer by its shape and pseudonymised as the diagnostics pseudonymise Aula's - never a
-value of a token, cookie or field. It posts nothing but each login's own forms. Only an
-administrator with the right to read Aula as it answers may use it. The diagnostics hold its latest report.
+value of a token, cookie or field. It posts nothing but each login's own forms. Only a user with the
+right to read Aula as it answers may use it. The diagnostics hold its latest report.
 
 **Read from Aula** (`aula_connect.read`) reads one method of Aula's API and answers as the
 diagnostics do: every id, name, contact detail and link replaced by another of the same length,
-and no token. Only an administrator with the right to read Aula as it answers may use it. Use it to see what Aula sends where the
+and no token. Only a user with the right to read Aula as it answers may use it. Use it to see what Aula sends where the
 integration does not read it yet. The method is chosen from those known to exist, listed with their
 parameters in the library's [catalog of Aula's methods](https://github.com/HairingX/aula_connect/blob/main/docs/aula-methods.md),
 or typed as Aula spells it; an unlisted one is read where its name starts with `get` or `find`

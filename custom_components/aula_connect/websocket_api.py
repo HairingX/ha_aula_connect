@@ -382,7 +382,7 @@ async def ws_posts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "news_read")
         found = await family_actions.posts(hass, entry)
-        return {"posts": _shown(hass, entry, connection, found["posts"], {"new": False})}
+        return {"posts": _shown(hass, entry, connection, found["posts"], {"unread": False})}
 
     await _respond(connection, msg, work)
 
@@ -452,7 +452,7 @@ async def ws_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "gallery_read")
         found = await family_actions.albums(hass, entry)
-        return {"albums": _shown(hass, entry, connection, found["albums"], {"new": 0})}
+        return {"albums": _shown(hass, entry, connection, found["albums"], {"unread": 0})}
 
     await _respond(connection, msg, work)
 
@@ -468,7 +468,12 @@ async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         found = await family_actions.album(hass, entry, msg["album_id"], msg["index"])
         if access.sees_unread(hass, entry, connection.user):
             return found
-        return {**found, "media": [{**media, "new": False} for media in found["media"]]}
+        album = found["album"]
+        return {
+            **found,
+            "album": None if album is None else {**album, "unread": 0},
+            "media": [{**media, "unread": False} for media in found["media"]],
+        }
 
     await _respond(connection, msg, work)
 
@@ -476,7 +481,7 @@ async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 @_websocket_command(ALBUM_SEEN_SCHEMA)
 @_async_response
 async def ws_album_seen(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Tell Aula the new pictures of an album of the entry's gallery have been seen."""
+    """Tell Aula an album of the entry's gallery and its unseen pictures have been seen."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
@@ -543,7 +548,7 @@ async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg
 @callback
 def ws_subscribe_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Tell, as `{"changed": kind}`, each time what the entry reads when it is looked at changes,
-    or what is new of it, for each of `kinds`; while told, it is read again once it is old."""
+    or what of it is unread, for each of `kinds`; while told, it is read again once it is old."""
     try:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         for kind in msg["kinds"]:

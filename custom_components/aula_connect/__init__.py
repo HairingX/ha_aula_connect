@@ -24,7 +24,10 @@ from .aula_data_coordinator import AulaDataCoordinator
 from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .devices import listed_device
 from .entity import device_info
+from .event import has_events
 from .family import FamilyMemory
+from .notification_events import NotificationEvents, async_forget as async_forget_notifications
+from .notifications import Kind
 from .store import AulaStore
 from .rights import shares
 from .const import (
@@ -119,7 +122,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
         client, data_coordinator, lambda work: entry.async_create_background_task(hass, work, "aula_connect store read", eager_start=False)
     )
     entry.async_on_unload(store.async_follow())
-    entry.runtime_data = AulaRuntimeData(client, data_coordinator, calendar_coordinator, memory, store)
+    notification_events = NotificationEvents(hass, entry.entry_id, data_coordinator)
+    await notification_events.async_load()
+    entry.runtime_data = AulaRuntimeData(client, data_coordinator, calendar_coordinator, memory, store, notification_events)
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))
 
@@ -136,22 +141,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
 
     _remove_unshared(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Followed once the event entities are there, so that what came while Home Assistant was down fires.
+    entry.async_on_unload(notification_events.async_follow())
 
     # No update listener: writing the renewed tokens to the entry would reload it each time.
     return True
 
 
-UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unread_post", "unread_presence", "new_message", "new_post", "new_photo", "new_event"}
-"""The entities that tell what is unread, which are the login's only where it shares that."""
+UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unread_post", "unread_presence"}
+"""The binary sensors that tell what is unread, which are the login's only where it shares that."""
+
+GONE_EVENTS = ["new_message", "new_post", "new_photo", "new_event"]
+"""The keys of the event entities the events of each kind of Aula's notifications replace."""
 
 
 @callback
 def _remove_unshared(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
-    """Remove the entry's entities of what it no longer shares, as they would never be told again."""
+    """Remove the entry's entities of what it no longer shares, as they would never be told again,
+    and those no longer made."""
     registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if entity.translation_key in UNREAD_ENTITIES and not shares(entry, "unread"):
+        if entity.domain == Platform.BINARY_SENSOR and entity.translation_key in UNREAD_ENTITIES and not shares(entry, "unread"):
             registry.async_remove(entity.entity_id)
+        if entity.domain == Platform.EVENT and entity.translation_key in set(Kind) and not has_events(entry, Kind(entity.translation_key)):
+            registry.async_remove(entity.entity_id)
+    for key in GONE_EVENTS:
+        gone = registry.async_get_entity_id(Platform.EVENT, DOMAIN, f"{entry.data[CONF_ENTITY_PREFIX]}_{key}")
+        if gone is not None:
+            registry.async_remove(gone)
 
 
 @callback
@@ -175,14 +192,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> boo
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await entry.runtime_data.memory.async_save()
+        await entry.runtime_data.notification_events.async_save()
     return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
-    """Remove the entry's repair issues, and forget what it remembered of the family."""
+    """Remove the entry's repair issues, and forget what it remembered of the family and the
+    notifications it has seen."""
     for kind in AnomalyKind:
         ir.async_delete_issue(hass, DOMAIN, anomaly_issue_id(kind, entry.entry_id))
     await FamilyMemory(hass, entry.entry_id).async_remove()
+    await async_forget_notifications(hass, entry.entry_id)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool:
@@ -190,11 +210,13 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
 
     It becomes unique per MitID account, keeping its entities' unique ids; then each child's list
     of homework becomes its list of what is important, its unique id and the word for it in its
-    entity id renamed, where that entity id is free; then one without rights shares what is
-    unread, besides what everyone may until the options say otherwise.
+    entity id renamed, where that entity id is free. A login from a release before its rights
+    shares what is unread, besides what everyone may until the options say otherwise, so that it
+    keeps those entities; the rights chosen in a test build are not taken over, but chosen again.
     """
     if entry.version != 2:
         return False
+    released = entry.minor_version < 3
     if entry.minor_version < 2:
         data = {**entry.data, CONF_ENTITY_PREFIX: entry.unique_id}
         unique_id = entry.unique_id
@@ -212,11 +234,11 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
     if entry.minor_version < 3:
         _rename_homework_lists(hass, entry)
         hass.config_entries.async_update_entry(entry, minor_version=3)
-    if entry.minor_version < 4:
-        # A login from before its rights shares what is unread, so that it keeps those entities.
-        options = dict(entry.options)
-        options.setdefault(CONF_SHARED_RIGHTS, [*DEFAULT_SHARED_RIGHTS, "unread"])
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=4)
+    if entry.minor_version < 5:
+        options = dict(entry.options) if released else {}
+        if released:
+            options.setdefault(CONF_SHARED_RIGHTS, [*DEFAULT_SHARED_RIGHTS, "unread"])
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=5)
     return True
 
 

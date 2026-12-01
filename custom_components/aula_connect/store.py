@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from .notifications import ALBUM, GALLERY, POSTS as POST_AREA, field_of
+from .notifications import unread_pictures, unread_posts
 from aula_connect.client import AulaClient
 from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.util import dt as dt_util
@@ -44,7 +44,6 @@ class _Kept:
     value: Any
     read_at: datetime
     read: Callable[[], Awaitable[Any]]
-    ids: Callable[[Any], frozenset[int]] | None
 
 
 class AulaStore:
@@ -59,18 +58,11 @@ class AulaStore:
         self._kept = dict[str, _Kept]()
         self._locks = dict[str, asyncio.Lock]()
         self._watchers = dict[str, list[Callable[[], None]]]()
-        self._notified = dict[str, frozenset[int]]()
-        self._appeared = dict[str, frozenset[int]]()
+        self._notified = dict[str, object]()
 
-    async def get[T](
-        self, key: str, read: Callable[[], Awaitable[T]], ids: Callable[[T], frozenset[int]] | None = None
-    ) -> T:
+    async def get[T](self, key: str, read: Callable[[], Awaitable[T]]) -> T:
         """What is kept under `key`, read with `read` where nothing is, or it is older than its
-        kind may be; read once for every caller at the same time.
-
-        With `ids`, what has appeared since the read before is told by `appeared` until Aula's
-        notifications are read again.
-        """
+        kind may be; read once for every caller at the same time."""
         kept = self._kept.get(key)
         if kept is not None and not self._old(key, kept):
             return cast(T, kept.value)
@@ -79,24 +71,19 @@ class AulaStore:
             if kept is not None and not self._old(key, kept):
                 return cast(T, kept.value)
             value = await read()
-            self._keep(key, value, cast(Callable[[], Awaitable[Any]], read), cast(Callable[[Any], frozenset[int]] | None, ids))
+            self._keep(key, value, cast(Callable[[], Awaitable[Any]], read))
             return value
-
-    def appeared(self, kind: str) -> frozenset[int]:
-        """The ids of what appeared at the last read of `kind`, which only Aula's next
-        notifications tell whether it is new."""
-        return self._appeared.get(kind, frozenset())
 
     async def async_refresh(self, kind: str) -> None:
         """Read again now everything kept of `kind` that has been read before."""
         for key in [key for key in self._kept if kind_of(key) == kind]:
             kept = self._kept[key]
             async with self._locks.setdefault(key, asyncio.Lock()):
-                self._keep(key, await kept.read(), kept.read, kept.ids)
+                self._keep(key, await kept.read(), kept.read)
 
     @callback
     def async_watch(self, kind: str, changed: Callable[[], None]) -> CALLBACK_TYPE:
-        """Call `changed` each time what is kept of `kind`, or what is new of it, changes; while
+        """Call `changed` each time what is kept of `kind`, or what of it is unread, changes; while
         watched, it is read again once it is old. Returns how to stop."""
         watchers = self._watchers.setdefault(kind, [])
         watchers.append(changed)
@@ -123,25 +110,17 @@ class AulaStore:
         threads = self._kept.get(THREADS)
         if read_at is not None and (threads is None or threads.read_at < read_at):
             read = self._client.get_message_threads
-            self._kept[THREADS] = _Kept(data.message_threads, read_at, read, None)
+            self._kept[THREADS] = _Kept(data.message_threads, read_at, read)
             self._changed(THREADS)
-        # The notifications are read anew: they tell what is new, and what appeared no longer does.
-        appeared, self._appeared = self._appeared, {}
-        notified = {
-            POSTS: frozenset(
-                post_id for note in data.notifications if note.notification_area == POST_AREA and (post_id := field_of(note, "post_id", int)) is not None
-            ),
-            ALBUMS: frozenset(
-                album_id
-                for note in data.notifications
-                if note.notification_area in (ALBUM, GALLERY) and (album_id := field_of(note, "album_id", int)) is not None
-            ),
+        notified: dict[str, object] = {
+            POSTS: unread_posts(data.notifications),
+            ALBUMS: dict(unread_pictures(data.notifications).albums),
         }
         due = {kind_of(key) for key, kept in self._kept.items() if self._watchers.get(kind_of(key)) and self._old(key, kept)}
         for kind, ids in notified.items():
             if self._notified.get(kind, ids) != ids and self._watchers.get(kind):
                 due.add(kind)
-            if self._notified.get(kind, ids) != ids or appeared.get(kind):
+            if self._notified.get(kind, ids) != ids:
                 self._changed(kind)
             self._notified[kind] = ids
         for kind in due:
@@ -157,11 +136,9 @@ class AulaStore:
     def _old(self, key: str, kept: _Kept) -> bool:
         return dt_util.utcnow() - kept.read_at >= AGES[kind_of(key)]
 
-    def _keep(self, key: str, value: Any, read: Callable[[], Awaitable[Any]], ids: Callable[[Any], frozenset[int]] | None) -> None:
+    def _keep(self, key: str, value: Any, read: Callable[[], Awaitable[Any]]) -> None:
         before = self._kept.get(key)
-        if ids is not None and before is not None:
-            self._appeared[kind_of(key)] = ids(value) - ids(before.value)
-        self._kept[key] = _Kept(value, dt_util.utcnow(), read, ids)
+        self._kept[key] = _Kept(value, dt_util.utcnow(), read)
         if before is None or before.value != value:
             self._changed(kind_of(key))
 

@@ -55,7 +55,7 @@ def test_tokens_codes_and_passwords_are_taken_out(text: str) -> None:
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"},
-        options={"shared_rights": RIGHTS}, version=2, minor_version=4
+        options={"shared_rights": RIGHTS}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)
     return entry

@@ -36,7 +36,7 @@ from .const import (
     CONF_SHARED_RIGHTS,
     CONF_TOKEN_EXPIRES_AT,
     DEFAULT_SHARED_RIGHTS,
-    SEEN_NEEDS_UNREAD,
+    NEEDS_UNREAD,
     RIGHTS,
     DOMAIN,
     account_id,
@@ -71,8 +71,9 @@ def owner_schema(person: str | None) -> probatio.Schema:
 
 
 def rights_errors(chosen: list[str]) -> dict[str, str]:
-    """What is wrong with `chosen` as one set of rights: marking seen without seeing what is new."""
-    return {"base": "seen_needs_unread"} if "unread" not in chosen and set(chosen) & set(SEEN_NEEDS_UNREAD) else {}
+    """What is wrong with `chosen` as one set of rights: marking seen or clearing notifications
+    without seeing what is unread."""
+    return {"base": "needs_unread"} if "unread" not in chosen and set(chosen) & set(NEEDS_UNREAD) else {}
 
 
 def rights_schema(key: str, chosen: list[str]) -> probatio.Schema:
@@ -96,8 +97,8 @@ def users_person(hass: HomeAssistant, user: str | None) -> str | None:
 
 class _RightsSteps:
     """The steps that ask whom a login belongs to and what may be done through it: the owner's
-    rights where it is someone's, then the shared ones, which every other user and Home Assistant
-    itself have, and which become the entities."""
+    rights where it is someone's, then the shared ones, which every other user and an automation
+    have, and which become the entities."""
 
     _person: str | None = None
     _owner_rights: list[str] = RIGHTS
@@ -162,7 +163,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
     """Set up an Aula login, logging in through MitID."""
 
     VERSION = 2
-    MINOR_VERSION = 4
+    MINOR_VERSION = 5
 
     @staticmethod
     @callback

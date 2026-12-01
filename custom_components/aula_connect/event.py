@@ -1,171 +1,105 @@
-"""Events of an Aula login: a new message, new photos and a new calendar event, found by comparing
-each read of Aula with the one before it."""
+"""The events of an Aula login: one entity for each of Aula's areas, which fires once for each item
+Aula notifies of, by Aula's own event type."""
 
 from __future__ import annotations
 
-from abc import abstractmethod
-from datetime import datetime
 from typing import Any
 
-from .notifications import CALENDAR, POSTS, field_of, pictures, post_title
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .rights import shares
 from .aula_data import AulaConfigEntry
-from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, AulaDataCoordinator, AulaDataCoordinatorData
+from .aula_data_coordinator import NOTIFICATIONS, AulaDataCoordinator
 from .entity import device_info, told, unique_id
+from .notification_events import NotificationEvents, Notified
+from .notifications import EVENT_TYPES, Kind, ids_of, post_title
+from .rights import shares
 
 # The entities read what the coordinators fetched, so updating them never waits on Aula.
 PARALLEL_UPDATES = 0
 
-NEW_MESSAGE = "new_message"
-NEW_PHOTO = "new_photo"
-NEW_POST = "new_post"
-NEW_EVENT = "new_event"
+READS = {Kind.MESSAGES: "messages_read", Kind.POSTS: "news_read", Kind.PICTURES: "gallery_read"}
+"""The right to read each kind that has one of its own, which its events need shared."""
+
+
+def has_events(entry: AulaConfigEntry, kind: Kind) -> bool:
+    """Whether the entry tells the events of `kind`: where it shares what is unread, and reading
+    the kind where that is a right of its own."""
+    return shares(entry, "unread") and (kind not in READS or shares(entry, READS[kind]))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    """Add the login's events of new messages, posts, photos and calendar events, where the login
-    shares what is unread."""
-    coordinator = entry.runtime_data.data_coordinator
-    if not shares(entry, "unread"):
-        return
+    """Add the login's event entity of each kind of Aula's notifications it tells."""
+    runtime = entry.runtime_data
     async_add_entities(
-        [AulaNewMessageEvent(coordinator), AulaNewPostEvent(coordinator), AulaNewPhotoEvent(coordinator), AulaNewCalendarEvent(coordinator)]
+        AulaNotificationEvent(runtime.data_coordinator, runtime.notification_events, kind) for kind in Kind if has_events(entry, kind)
     )
 
 
-class _AulaNewEvent(EventEntity):
-    """Fires for each item a read of Aula finds that the read before it did not have.
+class AulaNotificationEvent(EventEntity):
+    """Fires once for each item of one kind Aula notifies of, the badge and the alert of it as one,
+    and once for the new pictures and videos of one album at a read.
 
-    What Aula holds when the entity is added counts as known, so a restart fires nothing.
+    It tells Aula's ids of what it is about, and of a message only the thread's subject, of a post
+    only its title: never a text.
     """
 
     _attr_has_entity_name = True
     _attr_should_poll = False
-    _reads: str
+    _attr_event_types = EVENT_TYPES
 
-    def __init__(self, coordinator: AulaDataCoordinator, key: str) -> None:
+    def __init__(self, coordinator: AulaDataCoordinator, events: NotificationEvents, kind: Kind) -> None:
         self.coordinator = coordinator
-        self._attr_translation_key = key
-        self._attr_event_types = [key]
-        self._attr_unique_id = unique_id(coordinator, key)
+        self._events = events
+        self._kind = kind
+        self._attr_translation_key = kind.value
+        self._attr_unique_id = unique_id(coordinator, kind.value)
         self._attr_device_info = device_info(coordinator)
-        self._known = self._found(coordinator.data)
+        self._attr_available = self._readable()
 
     async def async_added_to_hass(self) -> None:
-        """Follow the coordinator's reads while the entity is in Home Assistant."""
+        """Follow the coordinator's reads and the items notified while the entity is in Home Assistant."""
         await super().async_added_to_hass()
         self.async_on_remove(self.coordinator.async_add_listener(self._handle_coordinator_update))
+        self.async_on_remove(self._events.async_listen(self._kind, self._async_notified))
+
+    def _readable(self) -> bool:
+        return self.coordinator.last_update_success and NOTIFICATIONS not in self.coordinator.data.unreadable
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        data = self.coordinator.data
-        self._attr_available = self.coordinator.last_update_success and self._reads not in data.unreadable
-        new = list[dict[str, Any]]()
-        if self._attr_available:
-            found = self._found(data)
-            new = [attributes for key, attributes in found.items() if key not in self._known and self._told(attributes)]
-            self._known = found
-        for attributes in new:
-            self._trigger_event(self._attr_event_types[0], attributes)
-            self.async_write_ha_state()
-        if not new:
+        available = self._readable()
+        if available != self._attr_available:
+            self._attr_available = available
             self.async_write_ha_state()
 
-    def _told(self, attributes: dict[str, Any]) -> bool:
-        """Whether a new item is told as an event."""
-        return True
+    @callback
+    def _async_notified(self, items: list[Notified]) -> None:
+        for item in items:
+            self._trigger_event(item.event_type, self._told(item))
+            self.async_write_ha_state()
 
-    @abstractmethod
-    def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
-        """Each item of the read that is told as new once, by a key that changes when it is new, with what is told of it."""
-
-
-class AulaNewMessageEvent(_AulaNewEvent):
-    """A new message in an unread thread: its thread's id and subject, but no text nor sender."""
-
-    _reads = MESSAGE_THREADS
-
-    def __init__(self, coordinator: AulaDataCoordinator) -> None:
-        super().__init__(coordinator, NEW_MESSAGE)
-
-    def _told(self, attributes: dict[str, Any]) -> bool:
-        """Whether the message is someone else's than the one Home Assistant sent in the thread."""
-        return not self.coordinator.own_reply_read(attributes["thread_id"])
-
-    def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
-        found = dict[str, dict[str, Any]]()
-        for thread in data.message_threads:
-            latest = thread.latest_message
-            if thread.read or latest is None:
-                continue
-            found[f"{thread.id}:{latest.id}"] = {
-                "thread_id": thread.id,
-                # Aula gives a sensitive message no subject; every user reads an entity.
-                "subject": None if thread.sensitive or not told(self.coordinator, "messages_read") else thread.subject,
-                "sensitive": thread.sensitive,
-                "children": [child.display_name for child in thread.regarding_children],
-            }
-        return found
-
-
-class AulaNewPostEvent(_AulaNewEvent):
-    """A new post Aula notifies, unread: its id, and its title where the login shares the news."""
-
-    _reads = NOTIFICATIONS
-
-    def __init__(self, coordinator: AulaDataCoordinator) -> None:
-        super().__init__(coordinator, NEW_POST)
-
-    def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
+    def _told(self, item: Notified) -> dict[str, Any]:
+        """What is told of an item: Aula's ids, and the subject or title only where they are shared."""
+        ids = ids_of(item.notifications)
+        entry = self.coordinator.config_entry
+        assert entry is not None
+        thread = next((found for found in self.coordinator.data.message_threads if found.id == ids.thread_id), None)
+        # Aula gives a sensitive message no subject; every user reads an entity.
+        subject = thread.subject if thread and not thread.sensitive and told(self.coordinator, "messages_read") else None
+        title = post_title(item.notifications) if told(self.coordinator, "news_read") else None
         return {
-            notification.notification_id: {
-                "post_id": field_of(notification, "post_id", int),
-                "title": post_title(notification) if told(self.coordinator, "news_read") else None,
-            }
-            for notification in data.notifications
-            if notification.notification_area == POSTS
+            "config_entry_id": entry.entry_id,
+            "child_id": ids.child_id,
+            "event_id": ids.event_id,
+            "response_id": ids.response_id,
+            "post_id": ids.post_id,
+            "thread_id": ids.thread_id,
+            "album_id": ids.album_id,
+            "media_ids": list(ids.media_ids),
+            "common_file_id": ids.common_file_id,
+            "document_id": ids.document_id,
+            "subject": subject if self._kind is Kind.MESSAGES else None,
+            "title": title if self._kind is Kind.POSTS else None,
         }
-
-
-class AulaNewPhotoEvent(_AulaNewEvent):
-    """New photos or videos in the gallery or an album, as Aula notifies them: the album and how many."""
-
-    _reads = NOTIFICATIONS
-
-    def __init__(self, coordinator: AulaDataCoordinator) -> None:
-        super().__init__(coordinator, NEW_PHOTO)
-
-    def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
-        found = dict[str, dict[str, Any]]()
-        for notification in data.notifications:
-            count = pictures(notification)
-            if count is not None:
-                found[notification.notification_id] = {"album_id": field_of(notification, "album_id", int), "count": count}
-        return found
-
-
-class AulaNewCalendarEvent(_AulaNewEvent):
-    """A calendar event Aula notifies, such as an invitation: its id, title and time."""
-
-    _reads = NOTIFICATIONS
-
-    def __init__(self, coordinator: AulaDataCoordinator) -> None:
-        super().__init__(coordinator, NEW_EVENT)
-
-    def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
-        found = dict[str, dict[str, Any]]()
-        for notification in data.notifications:
-            if notification.notification_area == CALENDAR:
-                start, end = field_of(notification, "start_datetime", datetime), field_of(notification, "end_datetime", datetime)
-                found[notification.notification_id] = {
-                    "event_id": field_of(notification, "event_id", int),
-                    "title": field_of(notification, "title", str),
-                    "start": start.isoformat() if start else None,
-                    "end": end.isoformat() if end else None,
-                    "all_day": field_of(notification, "is_all_day_event", bool),
-                }
-        return found

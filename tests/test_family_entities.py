@@ -1,5 +1,5 @@
 """Tests of each child's school day, picture, what is important and vacation requests, and of the events of
-new messages, photos and calendar events."""
+what Aula notifies of."""
 
 from __future__ import annotations
 
@@ -14,11 +14,13 @@ from aula_connect.api.models.aula_message_thread_models import AulaMessagePrevie
 from aula_connect.api.models.aula_notification_models import (
     AulaInvitedToEventResponseRequiredNotification,
     AulaMediaAddedToAlbumNotification,
+    AulaNewMediaNotification,
     AulaNewMessagePrivateInboxNotification,
+    AulaNotification,
+    AulaPostSharedWithMeNotification,
     AulaVacationResponseRequiredNotification,
 )
 from aula_connect.api.models.module import (
-    AulaAlbumNotification,
     AulaDailyPlan,
     AulaDailyPlanTask,
     AulaGalleryNotification,
@@ -35,6 +37,7 @@ from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_platform
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
@@ -354,31 +357,43 @@ def message_thread(thread_id: int, latest: str, **fields: Any) -> AulaMessageThr
     return AulaMessageThread(**values)
 
 
+def note(kind: type[Any], event_type: str, area: str, notification_id: str, badge: bool = True, **fields: Any) -> Any:
+    return kind(
+        notification_area=area,
+        notification_event_type=event_type,
+        notification_id=f"{event_type}:{notification_id}:{'Badge' if badge else 'Alert'}",
+        notification_type="Badge" if badge else "Alert",
+        expires=at(30, 8),
+        triggered=at(28, 9),
+        institution_code="S1",
+        institution_profile_id=21,
+        **fields,
+    )
+
+
+def invitation(notification_id: str = "5", badge: bool = True) -> AulaInvitedToEventResponseRequiredNotification:
+    return note(
+        AulaInvitedToEventResponseRequiredNotification,
+        "InvitedToEventResponseRequired",
+        "Calendar",
+        notification_id,
+        badge,
+        event_id=5,
+        title="Play",
+        start_datetime=at(30, 10),
+        end_datetime=at(30, 11),
+        is_all_day_event=False,
+        related_child_institution_profile_id=CHILD.id,
+    )
+
+
 def photo_and_event() -> list[Any]:
-    """A gallery's and an album's new photos, and an invitation to a calendar event."""
-    notification: dict[str, Any] = {
-        "notification_area": "Gallery",
-        "notification_event_type": "NewMedia",
-        "notification_type": "Badge",
-        "expires": at(30, 8),
-        "triggered": at(28, 9),
-        "institution_code": "S1",
-        "institution_profile_id": 21,
-    }
-    calendar: dict[str, Any] = {**notification, "notification_area": "Calendar"}
-    album: dict[str, Any] = {**notification, "notification_area": "Album"}
+    """An album's new photos, a gallery's new album, and an invitation to a calendar event."""
     return [
-        AulaGalleryNotification(**notification, notification_id="n1", album_id=7, media_ids=[1, 2]),
-        AulaAlbumNotification(**album, notification_id="n2", album_id=8, media_id=3),
-        AulaInvitedToEventResponseRequiredNotification(
-            **calendar,
-            notification_id="n3",
-            event_id=5,
-            title="Play",
-            start_datetime=at(30, 10),
-            end_datetime=at(30, 11),
-            is_all_day_event=False,
-        ),
+        note(AulaMediaAddedToAlbumNotification, "MediaAddedToAlbum", "Gallery", "8", album_id=8, media_ids=[]),
+        note(AulaNewMediaNotification, "NewMedia", "Album", "3", album_id=8, media_id=3),
+        note(AulaNewMediaNotification, "NewMedia", "Album", "4", album_id=8, media_id=4),
+        invitation(),
     ]
 
 
@@ -389,66 +404,164 @@ def _fired(hass: HomeAssistant) -> list[State]:
     @callback
     def changed(found: Event[EventStateChangedData]) -> None:
         old, new = found.data["old_state"], found.data["new_state"]
-        if new is not None and new.domain == "event" and (old is None or old.state != new.state):
+        if new is None or new.domain != "event" or new.state in ("unknown", "unavailable"):
+            return
+        if old is None or (old.state, old.attributes) != (new.state, new.attributes):
             fired.append(new)
 
     hass.bus.async_listen(EVENT_STATE_CHANGED, changed)
     return fired
 
 
-async def test_a_new_message_photo_and_event_are_told_once_and_what_was_there_before_never(
+def _told(state: State, *names: str) -> tuple[Any, ...]:
+    return (state.entity_id, state.attributes["event_type"], *(state.attributes[name] for name in names))
+
+
+EVENTS = [
+    "event.aula_administration",
+    "event.aula_calendar",
+    "event.aula_documents",
+    "event.aula_file_scanning",
+    "event.aula_messages",
+    "event.aula_pictures",
+    "event.aula_posts",
+    "event.aula_presence",
+    "event.aula_schedule",
+]
+
+
+async def test_each_item_aula_notifies_fires_once_on_its_areas_event_and_what_was_there_when_set_up_never(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.message_threads = [message_thread(1, "m1")]
+    aula.notifications = [note(AulaPostSharedWithMeNotification, "PostSharedWithMe", "Posts", "1", post_id=1, title="Kor")]
     await set_up(hass, freezer)
-    for entity_id in ("event.aula_new_message", "event.aula_new_photo", "event.aula_new_event"):
-        assert _state(hass, entity_id).state == "unknown"
-
-    aula.message_threads = [
-        message_thread(1, "m2"),
-        message_thread(2, "m3", sensitive=True, subject="Secret"),
-        message_thread(3, "m4", read=True),
-        message_thread(4, "m5", latest_message=None),
-    ]
-    aula.notifications = photo_and_event()
-    await _read_again(hass)
-
-    message = _state(hass, "event.aula_new_message")
-    assert message.attributes["event_type"] == "new_message"
-    assert (message.attributes["thread_id"], message.attributes["subject"], message.attributes["sensitive"]) == (2, None, True)
-    assert message.attributes["children"] == ["Alma Example"]
-    photo = _state(hass, "event.aula_new_photo")
-    assert (photo.attributes["album_id"], photo.attributes["count"]) == (8, 1)
-    calendar = _state(hass, "event.aula_new_event")
-    assert (calendar.attributes["event_id"], calendar.attributes["title"], calendar.attributes["all_day"]) == (5, "Play", False)
-    assert calendar.attributes["start"] == at(30, 10).isoformat()
+    assert sorted(state.entity_id for state in hass.states.async_all("event")) == EVENTS
+    assert {state.state for state in hass.states.async_all("event")} == {"unknown"}
+    [entry] = hass.config_entries.async_entries(DOMAIN)
 
     fired = _fired(hass)
+    aula.message_threads = [message_thread(2, "m2", subject="Trip")]
+    aula.notifications = [
+        *aula.notifications,
+        *photo_and_event(),
+        invitation(badge=False),
+        note(AulaNewMediaNotification, "NewMedia", "Album", "9", album_id=9, media_id=9),
+        note(AulaNewMessagePrivateInboxNotification, "NewMessagePrivateInbox", "Messages", "2", thread_id=2, message_text="Bring boots"),
+        note(AulaPostSharedWithMeNotification, "PostSharedWithMe", "Posts", "2", post_id=2, title="Juleklip"),
+    ]
+    await _read_again(hass)
+    assert [_told(state, "media_ids") for state in fired if state.entity_id == "event.aula_pictures"] == [
+        ("event.aula_pictures", "media_added_to_album", []),
+        ("event.aula_pictures", "new_media", [3, 4]),
+        ("event.aula_pictures", "new_media", [9]),
+    ]
+    calendar = [state for state in fired if state.entity_id == "event.aula_calendar"]
+    assert [_told(state, "event_id", "child_id", "title") for state in calendar] == [
+        ("event.aula_calendar", "invited_to_event_response_required", 5, CHILD.id, None)
+    ]
+    message = [state for state in fired if state.entity_id == "event.aula_messages"]
+    assert [_told(state, "thread_id", "subject") for state in message] == [("event.aula_messages", "new_message_private_inbox", 2, "Trip")]
+    assert "Bring boots" not in str(message[0].attributes)
+    posts = [state for state in fired if state.entity_id == "event.aula_posts"]
+    assert [_told(state, "post_id", "title", "config_entry_id") for state in posts] == [
+        ("event.aula_posts", "post_shared_with_me", 2, "Juleklip", entry.entry_id)
+    ]
+    assert len(fired) == 6
+
+    fired.clear()
     await _read_again(hass)
     assert fired == []
 
 
-async def test_a_new_message_names_no_subject_where_the_messages_are_not_shared_but_an_event_its_title(
+async def test_what_aula_notified_of_while_home_assistant_was_down_fires_at_the_next_start(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    aula.notifications = [invitation("4")]
+    await set_up(hass, freezer)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass_storage[f"aula_connect.notifications.{entry.entry_id}"]["data"] == {"seen": ["InvitedToEventResponseRequired:4"]}
+
+    aula.notifications = [invitation("4"), invitation("5")]
+    fired = _fired(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [_told(state, "event_id") for state in fired] == [("event.aula_calendar", "invited_to_event_response_required", 5)]
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert f"aula_connect.notifications.{entry.entry_id}" not in hass_storage
+
+
+async def test_a_message_tells_no_subject_of_a_sensitive_thread_nor_of_one_not_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": ["unread", "news_read"]})
-    aula.message_threads = [message_thread(1, "m1", subject="Trip")]
-    aula.notifications = photo_and_event()
+    await set_up(hass, freezer)
+    fired = _fired(hass)
+    aula.message_threads = [message_thread(2, "m2", sensitive=True, subject="Secret")]
+    aula.notifications = [
+        note(AulaNewMessagePrivateInboxNotification, "NewMessagePrivateInbox", "Messages", "2", thread_id=2),
+        note(AulaNewMessagePrivateInboxNotification, "NewMessagePrivateInbox", "Messages", "3", thread_id=3),
+    ]
     await _read_again(hass)
-    assert _state(hass, "event.aula_new_message").attributes["subject"] is None
-    assert _state(hass, "event.aula_new_event").attributes["title"] == "Play"
+    assert [_told(state, "thread_id", "subject") for state in fired] == [
+        ("event.aula_messages", "new_message_private_inbox", 2, None),
+        ("event.aula_messages", "new_message_private_inbox", 3, None),
+    ]
 
 
-async def test_notifications_without_their_ids_and_times_break_nothing_and_tell_or_count_no_value(
+@pytest.mark.parametrize(
+    ("shared", "events"),
+    [
+        (["unread", "news_read", "gallery_read", "messages_read"], EVENTS),
+        (
+            ["unread"],
+            ["event.aula_administration", "event.aula_calendar", "event.aula_documents", "event.aula_file_scanning", "event.aula_presence", "event.aula_schedule"],
+        ),
+        (["news_read", "gallery_read", "messages_read"], []),
+    ],
+)
+async def test_an_areas_events_are_there_only_where_what_is_unread_and_reading_the_area_are_shared(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, shared: list[str], events: list[str]
+) -> None:
+    await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": shared}, minor_version=5)
+    assert sorted(state.entity_id for state in hass.states.async_all("event")) == events
+
+
+async def test_an_areas_events_go_once_they_are_no_longer_shared(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    registry = er.async_get(hass)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    hass.config_entries.async_update_entry(entry, options={"shared_rights": ["unread"]})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get("event.aula_posts") is None
+    assert registry.async_get("event.aula_calendar") is not None
+
+
+async def test_the_events_of_new_messages_posts_photos_and_events_are_gone(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    registry = er.async_get(hass)
+    assert registry.async_get("event.aula_new_message") is not None
+    await set_up(hass, freezer)
+    assert [registry.async_get(f"event.aula_new_{key}") for key in ("message", "post", "photo", "event")] == [None] * 4
+
+
+async def test_notifications_without_their_ids_fire_with_none_and_those_not_known_with_no_event(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
     common: dict[str, Any] = {"notification_type": "Badge", "institution_profile_id": 21}
     aula.notifications = [
-        AulaNewMessagePrivateInboxNotification(**common, notification_id="m", notification_area="Messages"),
-        AulaMediaAddedToAlbumNotification(**common, notification_id="g", notification_area="Gallery"),
+        AulaNewMessagePrivateInboxNotification(**common, notification_id="m", notification_area="Messages", notification_event_type="NewMessagePrivateInbox"),
+        AulaMediaAddedToAlbumNotification(**common, notification_id="g", notification_area="Gallery", notification_event_type="MediaAddedToAlbum"),
         AulaInvitedToEventResponseRequiredNotification(**common, notification_id="c", notification_area="Calendar"),
-        AulaVacationResponseRequiredNotification(**common, notification_id="p", notification_area="Presence"),
+        AulaVacationResponseRequiredNotification(**common, notification_id="p", notification_area="Presence", notification_event_type="VacationResponseRequired"),
+        AulaNotification(**common, notification_id="x", notification_area="Somewhere", notification_event_type="Something"),
+        AulaGalleryNotification(**common, notification_id="y", notification_area="Gallery", notification_event_type="Something"),
     ]
     aula.reads.clear()
     fired = _fired(hass)
@@ -460,42 +573,22 @@ async def test_notifications_without_their_ids_and_times_break_nothing_and_tell_
     assert (gallery.state, gallery.attributes["total"]) == ("off", 0)
     calendar = _state(hass, "binary_sensor.aula_unread_calendar")
     assert (calendar.attributes["start_datetime"], calendar.attributes["end_datetime"], calendar.attributes["title"]) == (None, None, None)
-    photo = _state(hass, "event.aula_new_photo")
-    assert (photo.attributes["album_id"], photo.attributes["count"]) == (None, 0)
-    event = _state(hass, "event.aula_new_event")
-    assert (event.attributes["event_id"], event.attributes["start"], event.attributes["end"]) == (None, None, None)
-    assert {found.entity_id for found in fired} == {"event.aula_new_photo", "event.aula_new_event"}
+    assert [_told(state, "album_id", "media_ids", "thread_id", "response_id") for state in fired] == [
+        ("event.aula_messages", "new_message_private_inbox", None, [], None, None),
+        ("event.aula_pictures", "media_added_to_album", None, [], None, None),
+        ("event.aula_presence", "vacation_response_required", None, [], None, None),
+    ]
 
 
-async def test_a_new_message_counts_each_one_and_not_the_reply_sent_from_home_assistant(
+async def test_the_events_are_unavailable_while_the_notifications_cannot_be_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
     fired = _fired(hass)
-    aula.message_threads = [message_thread(1, "m1"), message_thread(2, "m2")]
-    await _read_again(hass)
-    assert [found.attributes["thread_id"] for found in fired if found.entity_id == "event.aula_new_message"] == [1, 2]
-
-    [entry] = hass.config_entries.async_entries(DOMAIN)
-    entry.runtime_data.data_coordinator.note_own_reply(1)
-    aula.message_threads = [message_thread(1, "own"), message_thread(2, "m2")]
-    freezer.tick(timedelta(minutes=1))
-    await _read_again(hass)
-    assert len([found for found in fired if found.entity_id == "event.aula_new_message"]) == 2
-
-    aula.message_threads = [message_thread(1, "teacher"), message_thread(2, "m2")]
-    freezer.tick(timedelta(minutes=1))
-    await _read_again(hass)
-    assert len([found for found in fired if found.entity_id == "event.aula_new_message"]) == 3
-
-
-async def test_the_events_are_unavailable_while_what_they_tell_of_cannot_be_read(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
-) -> None:
-    await set_up(hass, freezer)
     with patch.object(aula, "get_notifications", AsyncMock(side_effect=ConnectionError("down"))):
         await _read_again(hass)
-    assert _state(hass, "event.aula_new_photo").state == "unavailable"
-    assert _state(hass, "event.aula_new_message").state == "unknown"
+    assert _state(hass, "event.aula_pictures").state == "unavailable"
+    aula.notifications = [invitation()]
     await _read_again(hass)
-    assert _state(hass, "event.aula_new_photo").state == "unknown"
+    assert _state(hass, "event.aula_pictures").state == "unknown"
+    assert [_told(state, "event_id") for state in fired] == [("event.aula_calendar", "invited_to_event_response_required", 5)]

@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .devices import async_tidy_child_devices, disabled_children
 from .family import FamilyMemory
 from .redact import error_text
-from .notifications import MESSAGES as MESSAGE_AREA, PRESENCE as PRESENCE_AREA, field_of
+from .notifications import notified_threads, unread_threads, unread_vacation_requests
 from .rights import used
 from .schedule import LOOK_AHEAD, presence_due
 from .const import ANOMALY_HELP, ANOMALY_WINDOW, DOMAIN, anomaly_issue_id
@@ -119,7 +119,6 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._memory = memory
         self._partly_unreadable = False
         self._routes_read: datetime | None = None
-        self._own_replies = set[int]()
         self.device_id = device_id
         self._entry_id = config_entry.entry_id
         self._watching_since = dt_util.utcnow()
@@ -210,17 +209,6 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         """When `what` was last read from Aula; None where it has not been."""
         return self._read_at.get(what)
 
-    def note_own_reply(self, thread_id: int) -> None:
-        """Remember that Home Assistant replied in the thread, so that its reply is not taken for another's."""
-        self._own_replies.add(thread_id)
-
-    def own_reply_read(self, thread_id: int) -> bool:
-        """Whether Home Assistant replied in the thread since it was last asked; asking forgets it."""
-        if thread_id in self._own_replies:
-            self._own_replies.discard(thread_id)
-            return True
-        return False
-
     def weekly_plans_supported(self) -> bool:
         """Whether the login's institutions offer weekly plans."""
         return self._client.has_widget(AulaWidgetId.WEEKPLAN_PARENTS)
@@ -293,16 +281,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             return all(child.id in present for child in children)
 
         notifications, _ = await part(NOTIFICATIONS, lambda: self._client.get_notifications(children), before.notifications if before else [])
-        about_messages = frozenset(
-            thread_id
-            for found in notifications
-            if found.notification_area == MESSAGE_AREA and (thread_id := field_of(found, "thread_id", int)) is not None
-        )
-        about_requests = frozenset(
-            response_id
-            for found in notifications
-            if found.notification_area == PRESENCE_AREA and (response_id := field_of(found, "vacation_registration_response_id", int)) is not None
-        )
+        about_messages = notified_threads(notifications)
+        about_requests = unread_vacation_requests(notifications)
 
         message_threads = before.message_threads if before else []
         # What no right of the entry's uses is not read from Aula at all.
@@ -312,7 +292,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             message_threads, read = await part(MESSAGE_THREADS, self._client.get_message_threads, message_threads)
             if read:
                 self._notified[MESSAGE_THREADS] = about_messages
-                if frozenset(thread.id for thread in message_threads if not thread.read) != about_messages:
+                if unread_threads(message_threads) != about_messages:
                     self.mismatches += 1
 
         vacation_requests = before.vacation_requests if before else []

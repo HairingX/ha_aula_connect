@@ -30,17 +30,32 @@
       }
     },
     "event": {
-      "new_message": {
+      "calendar": {
+        "default": "mdi:calendar-alert"
+      },
+      "schedule": {
+        "default": "mdi:timetable"
+      },
+      "presence": {
+        "default": "mdi:calendar-account"
+      },
+      "messages": {
         "default": "mdi:message-badge"
       },
-      "new_post": {
+      "posts": {
         "default": "mdi:newspaper-plus"
       },
-      "new_photo": {
+      "pictures": {
         "default": "mdi:image-plus"
       },
-      "new_event": {
-        "default": "mdi:calendar-plus"
+      "documents": {
+        "default": "mdi:file-document-alert"
+      },
+      "administration": {
+        "default": "mdi:shield-account"
+      },
+      "file_scanning": {
+        "default": "mdi:file-alert"
       }
     }
   },

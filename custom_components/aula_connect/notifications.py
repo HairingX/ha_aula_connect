@@ -1,34 +1,375 @@
-"""What is read of Aula's notifications: grouped by the area Aula names, each field from the
-notification's model where that has it."""
+"""What Aula's notifications leave unread, by kind, read from the library's model of each.
 
-from aula_connect.api.models.module import AulaGalleryNotification, AulaNotification, AulaPostNotification
+Unread is the only thing a notification tells: an item is unread while Aula has a notification of
+it. A badge and an alert of the same item - twins, which share the first two parts of their ids -
+are one item. A thread is the one exception: it is unread by its own read mark.
+"""
 
-ALBUM = "Album"
-CALENDAR = "Calendar"
-GALLERY = "Gallery"
-MESSAGES = "Messages"
-POSTS = "Posts"
-PRESENCE = "Presence"
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import StrEnum
+
+from aula_connect.api.models.aula_notification_models import (
+    AulaAdministrationNotification,
+    AulaAlbumNotification,
+    AulaAlbumSharedNotification,
+    AulaDocumentNotification,
+    AulaEventCancelledBySomeoneElseNotification,
+    AulaEventCancelledNoReasonNotification,
+    AulaEventChangedBySomeoneElseNotification,
+    AulaEventChangedNoResponseRequiredNotification,
+    AulaEventChangedResponseRequiredNotification,
+    AulaFileScanFailedAlbumNotification,
+    AulaFileScanFailedCommonFileNotification,
+    AulaFileScanFailedCommonInboxMessageNotification,
+    AulaFileScanFailedEventNotification,
+    AulaFileScanFailedEventOccurrenceExceptionNotification,
+    AulaFileScanFailedExternalSecureFileNotification,
+    AulaFileScanFailedInternalSecureDocumentNotification,
+    AulaFileScanFailedPostNotification,
+    AulaFileScanFailedPrivateInboxMessageNotification,
+    AulaGalleryNotification,
+    AulaInvitedToEventResponseRequiredNotification,
+    AulaInvitedToExceptionEventNotification,
+    AulaInvitedToParentalMeetingNotification,
+    AulaInvitedToPerformanceMeetingNotification,
+    AulaInvitedToRepeatingEventNotification,
+    AulaInvitedToSchoolHomeMeetingNotification,
+    AulaInvitedToSingleOccurrenceOfEventNotification,
+    AulaLessonNoteChangedNotification,
+    AulaLostRoomBecauseOfExternalSchedulingNotification,
+    AulaMediaWasReportedNotification,
+    AulaMessageNotification,
+    AulaNewOrUpdatedSecureDocumentNotification,
+    AulaNotification,
+    AulaPostNotification,
+    AulaPostWasDeletedNotification,
+    AulaPostWasRemovedFromGroupByAdminNotification,
+    AulaPostWasReportedNotification,
+    AulaResourceReservationDeclinedNotification,
+    AulaSingleOccurrenceEventCancelledNoReasonNotification,
+    AulaSomeoneElseRemovedYourResponseToEventNotification,
+    AulaSomeoneElseRespondedToEventNotification,
+    AulaSubstituteAddedNotification,
+    AulaTaggedInMediaNotification,
+    AulaVacationResponseRequiredNotification,
+    NotificationArea,
+    NotificationEventType,
+    NotificationType,
+)
+from aula_connect.api.models.module import AulaMessageThread
 
 
-def field_of[T](notification: AulaNotification, name: str, kind: type[T]) -> T | None:
-    """The notification's field `name`, where its model has one and Aula sent a value of `kind`; else None."""
-    value: object = getattr(notification, name, None)
-    return value if isinstance(value, kind) else None
+class Kind(StrEnum):
+    """A kind of what Aula notifies of: one of Aula's areas, its Gallery and Album areas one kind."""
+
+    CALENDAR = "calendar"
+    SCHEDULE = "schedule"
+    PRESENCE = "presence"
+    MESSAGES = "messages"
+    POSTS = "posts"
+    PICTURES = "pictures"
+    DOCUMENTS = "documents"
+    ADMINISTRATION = "administration"
+    FILE_SCANNING = "file_scanning"
 
 
-def pictures(notification: AulaNotification) -> int | None:
-    """How many new pictures or videos a notification tells of: one for one of an album, as many
-    as one of the gallery names, none where it names none; None for one of another area."""
-    if notification.notification_area == ALBUM:
-        return 1
-    if notification.notification_area == GALLERY:
-        return len(notification.media_ids or []) if isinstance(notification, AulaGalleryNotification) else 0
+AREAS: Mapping[Kind, frozenset[NotificationArea]] = {
+    Kind.CALENDAR: frozenset({NotificationArea.CALENDAR}),
+    Kind.SCHEDULE: frozenset({NotificationArea.SCHEDULE}),
+    Kind.PRESENCE: frozenset({NotificationArea.PRESENCE}),
+    Kind.MESSAGES: frozenset({NotificationArea.MESSAGES}),
+    Kind.POSTS: frozenset({NotificationArea.POSTS}),
+    Kind.PICTURES: frozenset({NotificationArea.GALLERY, NotificationArea.ALBUM}),
+    Kind.DOCUMENTS: frozenset({NotificationArea.DOCUMENTS}),
+    Kind.ADMINISTRATION: frozenset({NotificationArea.ADMINISTRATION}),
+    Kind.FILE_SCANNING: frozenset({NotificationArea.FILE_SCANNING}),
+}
+"""The areas Aula sends the notifications of each kind from."""
+
+
+def kind_of(notification: AulaNotification) -> Kind | None:
+    """The kind of a notification, by the area Aula sent it from; None for an area not known."""
+    area = notification.area
+    return next((kind for kind, areas in AREAS.items() if area in areas), None)
+
+
+def snake_case(name: str) -> str:
+    """Aula's name of an event type in snake case, such as `new_media` for `NewMedia`."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+EVENT_TYPES: list[str] = list(dict.fromkeys(snake_case(event_type.value) for event_type in NotificationEventType))
+"""Every event type Aula's web app knows, in snake case."""
+
+
+def event_type_of(notification: AulaNotification) -> str | None:
+    """The notification's event type in snake case; None for one not known."""
+    event_type = notification.event_type
+    return None if event_type is None else snake_case(event_type.value)
+
+
+def things(notifications: Iterable[AulaNotification], kind: Kind | None = None) -> dict[str, list[AulaNotification]]:
+    """The items the notifications tell are unread, of `kind` or of every kind, each by what its
+    badge and its alert share, with its notifications, in Aula's order."""
+    found: dict[str, list[AulaNotification]] = {}
+    for notification in notifications:
+        if kind is None or kind_of(notification) is kind:
+            found.setdefault(notification.twin_key, []).append(notification)
+    return found
+
+
+_INVITATIONS = (
+    AulaInvitedToEventResponseRequiredNotification,
+    AulaInvitedToRepeatingEventNotification,
+    AulaEventChangedResponseRequiredNotification,
+    AulaInvitedToExceptionEventNotification,
+    AulaInvitedToSingleOccurrenceOfEventNotification,
+)
+_MEETINGS = (
+    AulaEventChangedNoResponseRequiredNotification,
+    AulaInvitedToParentalMeetingNotification,
+    AulaInvitedToSchoolHomeMeetingNotification,
+    AulaInvitedToPerformanceMeetingNotification,
+    AulaLostRoomBecauseOfExternalSchedulingNotification,
+)
+_CANCELLED = (
+    AulaEventCancelledNoReasonNotification,
+    AulaEventCancelledBySomeoneElseNotification,
+    AulaSingleOccurrenceEventCancelledNoReasonNotification,
+)
+_ABOUT_AN_EVENT = (
+    AulaSubstituteAddedNotification,
+    AulaLessonNoteChangedNotification,
+    AulaSomeoneElseRespondedToEventNotification,
+    AulaSomeoneElseRemovedYourResponseToEventNotification,
+    AulaEventChangedBySomeoneElseNotification,
+    AulaResourceReservationDeclinedNotification,
+    AulaFileScanFailedEventNotification,
+    AulaFileScanFailedEventOccurrenceExceptionNotification,
+)
+
+
+@dataclass(frozen=True)
+class NotifiedIds:
+    """Aula's ids of what an item's notifications are about, each None where none of them names one."""
+
+    child_id: int | None = None
+    """The child's institution profile id."""
+    event_id: int | None = None
+    response_id: int | None = None
+    """The id of the guardian's answer to a vacation request."""
+    post_id: int | None = None
+    thread_id: int | None = None
+    album_id: int | None = None
+    media_ids: tuple[int, ...] = field(default_factory=tuple[int, ...])
+    common_file_id: int | None = None
+    document_id: int | None = None
+
+
+def _event_id(note: AulaNotification) -> int | None:
+    if isinstance(note, _INVITATIONS) or isinstance(note, _MEETINGS) or isinstance(note, _ABOUT_AN_EVENT):
+        return note.event_id
     return None
 
 
-def post_title(notification: AulaNotification) -> str | None:
-    """The title of the post a notification is about, where Aula sent one."""
-    if isinstance(notification, AulaPostNotification):
-        return notification.title
-    return field_of(notification, "post_title", str)
+def _post_id(note: AulaNotification) -> int | None:
+    if isinstance(note, AulaPostNotification | AulaAdministrationNotification | AulaPostWasReportedNotification | AulaFileScanFailedPostNotification):
+        return note.post_id
+    return None
+
+
+def _thread_id(note: AulaNotification) -> int | None:
+    if isinstance(note, AulaMessageNotification | AulaFileScanFailedPrivateInboxMessageNotification | AulaFileScanFailedCommonInboxMessageNotification):
+        return note.thread_id
+    return None
+
+
+def _album_id(note: AulaNotification) -> int | None:
+    if isinstance(note, AulaAlbumNotification | AulaGalleryNotification | AulaAlbumSharedNotification | AulaFileScanFailedAlbumNotification):
+        return note.album_id
+    return None
+
+
+def _media_ids(note: AulaNotification) -> list[int]:
+    if isinstance(note, AulaGalleryNotification):
+        return list(note.media_ids or [])
+    media_id: int | None = None
+    if isinstance(note, AulaTaggedInMediaNotification):
+        media_id = note.tagged_media_id
+    elif isinstance(note, AulaAlbumNotification | AulaAdministrationNotification | AulaMediaWasReportedNotification):
+        media_id = note.media_id
+    return [] if media_id is None else [media_id]
+
+
+def _common_file_id(note: AulaNotification) -> int | None:
+    if isinstance(note, AulaDocumentNotification | AulaFileScanFailedCommonFileNotification):
+        return note.common_file_id
+    return None
+
+
+def _document_id(note: AulaNotification) -> int | None:
+    if isinstance(
+        note,
+        AulaNewOrUpdatedSecureDocumentNotification
+        | AulaFileScanFailedInternalSecureDocumentNotification
+        | AulaFileScanFailedExternalSecureFileNotification,
+    ):
+        return note.document_id
+    return None
+
+
+def _response_id(note: AulaNotification) -> int | None:
+    return note.vacation_registration_response_id if isinstance(note, AulaVacationResponseRequiredNotification) else None
+
+
+def _first[T](notes: Sequence[AulaNotification], read: Callable[[AulaNotification], T | None]) -> T | None:
+    return next((found for note in notes if (found := read(note)) is not None), None)
+
+
+def _child_id(note: AulaNotification) -> int | None:
+    return note.related_child_institution_profile_id
+
+
+def ids_of(notes: Sequence[AulaNotification]) -> NotifiedIds:
+    """Aula's ids of what the notifications of one or more items are about: of each kind the first
+    any of them names, and every picture or video any of them names."""
+    return NotifiedIds(
+        child_id=_first(notes, _child_id),
+        event_id=_first(notes, _event_id),
+        response_id=_first(notes, _response_id),
+        post_id=_first(notes, _post_id),
+        thread_id=_first(notes, _thread_id),
+        album_id=_first(notes, _album_id),
+        media_ids=tuple(dict.fromkeys(media_id for note in notes for media_id in _media_ids(note))),
+        common_file_id=_first(notes, _common_file_id),
+        document_id=_first(notes, _document_id),
+    )
+
+
+def unread_posts(notifications: Iterable[AulaNotification]) -> frozenset[int]:
+    """The ids of the posts the notifications leave unread."""
+    return frozenset(
+        post_id for notes in things(notifications, Kind.POSTS).values() if (post_id := ids_of(notes).post_id) is not None
+    )
+
+
+@dataclass(frozen=True)
+class UnreadPictures:
+    """The pictures and videos the notifications leave unseen, and the albums they are in."""
+
+    media: frozenset[int]
+    """Every picture and video unseen, by its id."""
+    albums: Mapping[int, frozenset[int]]
+    """Each album the notifications name, with its pictures and videos unseen; an album notified
+    without them has none."""
+
+
+def unread_pictures(notifications: Iterable[AulaNotification]) -> UnreadPictures:
+    """The pictures and videos the notifications of Aula's gallery and albums leave unseen."""
+    media = set[int]()
+    albums: dict[int, set[int]] = {}
+    for notes in things(notifications, Kind.PICTURES).values():
+        ids = ids_of(notes)
+        media.update(ids.media_ids)
+        if ids.album_id is not None:
+            albums.setdefault(ids.album_id, set[int]()).update(ids.media_ids)
+    return UnreadPictures(frozenset(media), {album: frozenset(found) for album, found in albums.items()})
+
+
+def unread_vacation_requests(notifications: Iterable[AulaNotification]) -> frozenset[int]:
+    """The ids of the guardian's answers to vacation requests the notifications leave unread."""
+    return frozenset(
+        response_id
+        for notes in things(notifications, Kind.PRESENCE).values()
+        if (response_id := ids_of(notes).response_id) is not None
+    )
+
+
+def notified_threads(notifications: Iterable[AulaNotification]) -> frozenset[int]:
+    """The ids of the threads Aula has a notification of a message in; whether a thread is unread is
+    its own read mark's to tell."""
+    return frozenset(
+        thread_id for notes in things(notifications, Kind.MESSAGES).values() if (thread_id := ids_of(notes).thread_id) is not None
+    )
+
+
+def unread_threads(threads: Iterable[AulaMessageThread]) -> frozenset[int]:
+    """The ids of the threads unread by their own read mark."""
+    return frozenset(thread.id for thread in threads if not thread.read)
+
+
+def first_thing(notifications: Iterable[AulaNotification], kind: Kind) -> list[AulaNotification] | None:
+    """The notifications of the first item of `kind` unread, an alert's before a badge's; None where
+    there is none."""
+    found = list(things(notifications, kind).values())
+    return next((notes for notes in found if alerted(notes)), found[0] if found else None)
+
+
+def alerted(notes: Iterable[AulaNotification]) -> bool:
+    """Whether any of an item's notifications is an alert."""
+    return any(note.notification_type == NotificationType.ALERT for note in notes)
+
+
+@dataclass(frozen=True)
+class EventNotified:
+    """What the notifications of a calendar event tell of it, each None where none of them does."""
+
+    title: str | None = None
+    start: datetime | None = None
+    end: datetime | None = None
+    all_day: bool | None = None
+
+
+def _event_notified(note: AulaNotification) -> EventNotified | None:
+    if isinstance(note, _INVITATIONS):
+        return EventNotified(note.title, note.start_datetime, note.end_datetime, note.is_all_day_event)
+    if isinstance(note, _MEETINGS):
+        return EventNotified(note.title, note.start_datetime, note.end_datetime)
+    if isinstance(note, _CANCELLED) or isinstance(note, AulaResourceReservationDeclinedNotification):
+        return EventNotified(note.title, note.start_datetime)
+    if isinstance(note, _ABOUT_AN_EVENT):
+        return EventNotified(note.title)
+    return None
+
+
+def event_notified(notes: Sequence[AulaNotification]) -> EventNotified:
+    """What an item's notifications tell of the calendar event it is about."""
+    return _first(notes, _event_notified) or EventNotified()
+
+
+def _post_title(note: AulaNotification) -> str | None:
+    if isinstance(note, AulaPostNotification):
+        return note.title
+    if isinstance(note, AulaPostWasDeletedNotification | AulaPostWasRemovedFromGroupByAdminNotification):
+        return note.post_title
+    return None
+
+
+def post_title(notes: Sequence[AulaNotification]) -> str | None:
+    """The title of the post an item's notifications are about, where Aula sent one."""
+    return _first(notes, _post_title)
+
+
+def vacation_request(notes: Sequence[AulaNotification]) -> AulaVacationResponseRequiredNotification | None:
+    """The notification of a vacation request to answer among an item's; None where it is none."""
+    return next((note for note in notes if isinstance(note, AulaVacationResponseRequiredNotification)), None)
+
+
+def about_post(notifications: Iterable[AulaNotification], post_id: int) -> list[AulaNotification]:
+    """The notifications that leave the post `post_id` unread."""
+    return [note for notes in things(notifications, Kind.POSTS).values() if ids_of(notes).post_id == post_id for note in notes]
+
+
+def about_album(notifications: Iterable[AulaNotification], album_id: int) -> list[AulaNotification]:
+    """The notifications that leave the album `album_id`, or pictures in it, unseen."""
+    return [note for notes in things(notifications, Kind.PICTURES).values() if ids_of(notes).album_id == album_id for note in notes]
+
+
+def about_thread(notifications: Iterable[AulaNotification], thread_id: int) -> list[AulaNotification]:
+    """The notifications of messages in the thread `thread_id`."""
+    return [note for notes in things(notifications, Kind.MESSAGES).values() if ids_of(notes).thread_id == thread_id for note in notes]

@@ -43,7 +43,7 @@ from aula_connect.widget_probe import WidgetProbeReport
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -483,8 +483,8 @@ def _report() -> WidgetProbeReport:
     return WidgetProbeReport(widgets=())
 
 
-async def test_only_an_administrator_may_probe_the_widgets_whose_report_is_in_the_diagnostics(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_admin_user: MockUser, hass_read_only_user: MockUser
+async def test_a_user_who_is_no_administrator_probes_the_widgets_whose_report_is_in_the_diagnostics(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_read_only_user: MockUser
 ) -> None:
     entry_id = await _entry(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
@@ -493,12 +493,10 @@ async def test_only_an_administrator_may_probe_the_widgets_whose_report_is_in_th
     ):
         assert (await async_get_config_entry_diagnostics(hass, entry))["widget_probe"] is None
         aula.probe = _report()
-        with pytest.raises(Unauthorized):
-            await _call(hass, "probe_widgets", {"config_entry_id": entry_id}, Context(user_id=hass_read_only_user.id))
-        answer = await _call(hass, "probe_widgets", {"config_entry_id": entry_id}, Context(user_id=hass_admin_user.id))
+        answer = await _call(hass, "probe_widgets", {"config_entry_id": entry_id}, Context(user_id=hass_read_only_user.id))
         assert (answer, aula.probe_reads) == (_report().as_dict(), ())
         reads = {"config_entry_id": entry_id, "reads": ["/api/children", "https://foraeldre.tabulex.net/api/fravaer"]}
-        await _call(hass, "probe_widgets", reads, Context(user_id=hass_admin_user.id))
+        await _call(hass, "probe_widgets", reads, Context(user_id=hass_read_only_user.id))
         assert aula.probe_reads == ("/api/children", "https://foraeldre.tabulex.net/api/fravaer")
         assert (await async_get_config_entry_diagnostics(hass, entry))["widget_probe"] == _report().as_dict()
 
@@ -669,7 +667,7 @@ async def test_the_diagnostics_tell_what_reporting_each_child_sick_would_do_as_y
         assert diagnostics["sick_report_checks"] == [{"error": "sick_report_unprepared"}]
 
 
-async def test_the_news_feed_s_newest_posts_say_which_are_new_to_the_guardian(
+async def test_the_news_feed_s_newest_posts_say_which_are_unread_to_the_guardian(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     file = AulaPostAttachment("seddel.pdf", "https://files.example.org/seddel.pdf", None, False)
@@ -685,7 +683,7 @@ async def test_the_news_feed_s_newest_posts_say_which_are_new_to_the_guardian(
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
     assert "last_seen" not in answer
-    assert [(post["id"], post["new"], post["important"], post["important_from"]) for post in answer["posts"]] == [
+    assert [(post["id"], post["unread"], post["important"], post["important_from"]) for post in answer["posts"]] == [
         (2, True, True, "2026-12-27"),
         (1, False, False, None),
     ]
@@ -696,7 +694,7 @@ async def test_the_news_feed_s_newest_posts_say_which_are_new_to_the_guardian(
     assert len(answer["posts"]) == 2 and aula.reads.count("get_posts") == 1
     freezer.tick(timedelta(minutes=15))
     answer = await _result(client, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
-    assert [post["new"] for post in answer["posts"]] == [False]
+    assert [post["unread"] for post in answer["posts"]] == [False]
     assert [post["children"] for post in answer["posts"]] == [[CHILD.id, 13]]
     assert aula.reads.count("get_posts") == 2
     assert aula.writes == []
@@ -717,7 +715,7 @@ def post_note(post_id: int, notification_id: str | None = None) -> AulaPostNotif
     )
 
 
-async def test_a_post_marked_seen_has_its_notifications_deleted_in_aula_once_and_is_new_no_more(
+async def test_a_post_marked_seen_has_its_notifications_deleted_in_aula_once_and_is_unread_no_more(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.posts = AulaPosts([AulaPost(2, "Juleklip", "", at(27, 8), None, None, None, False, None, None, None, None, [], [], 0)], None, False)
@@ -728,7 +726,7 @@ async def test_a_post_marked_seen_has_its_notifications_deleted_in_aula_once_and
     assert aula.writes == [("delete_notifications", (["PostSharedWithMe:2", "PostSharedWithMe:2:again"],))]
     await hass.async_block_till_done()
     answer = await _result(client, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
-    assert [post["new"] for post in answer["posts"]] == [False]
+    assert [post["unread"] for post in answer["posts"]] == [False]
     again = await hass.services.async_call(
         DOMAIN, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2}, blocking=True, return_response=True
     )
@@ -768,7 +766,7 @@ def album_note(album_id: int, media_id: int) -> AulaAlbumNotification:
 TRIP = AulaAlbum(7, "Udflugt", "Turen til skoven", at(24, 9), "Karen Lund", ["https://media.example/7.jpg"])
 
 
-async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_new(
+async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_unseen(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.albums = [TRIP, AulaAlbum(8, "Juleklip", "", None, None, [])]
@@ -783,14 +781,14 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_ne
             "time": at(24, 9).isoformat(),
             "creator": "Karen Lund",
             "thumbnails": ["https://media.example/7.jpg"],
-            "new": 2,
+            "unread": 2,
         },
-        {"id": 8, "title": "Juleklip", "description": "", "time": None, "creator": None, "thumbnails": [], "new": 0},
+        {"id": 8, "title": "Juleklip", "description": "", "time": None, "creator": None, "thumbnails": [], "unread": 0},
     ]
     assert aula.writes == []
 
 
-async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_children_are_tagged(
+async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s_children_are_tagged(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     picture = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/m.jpg", "https://media.example/71/l.jpg", "https://media.example/71.jpg", [CHILD.id, 99], "Karen Lund", "employee", ["Alma Example", "Bo Sample"])
@@ -800,7 +798,7 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 60})
-    assert (answer["album"]["title"], answer["album"]["new"], answer["total"], answer["index"]) == ("Udflugt", 1, 140, 60)
+    assert (answer["album"]["title"], answer["album"]["unread"], answer["total"], answer["index"]) == ("Udflugt", 1, 140, 60)
     assert answer["media"][2]["by"] == PARENT.name
     assert answer["media"][:2] == [
         {
@@ -813,7 +811,7 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
             "large": "https://media.example/71/l.jpg",
             "url": "https://media.example/71.jpg",
             "children": [CHILD.id],
-            "new": True,
+            "unread": True,
             "by": "Karen Lund",
             "tagged": ["Alma Example", "Bo Sample"],
         },
@@ -827,7 +825,7 @@ async def test_an_album_s_pictures_say_which_are_new_and_which_of_the_entry_s_ch
             "large": None,
             "url": None,
             "children": [],
-            "new": False,
+            "unread": False,
             "by": "Mor til Bo",
             "tagged": [],
         },
@@ -847,7 +845,7 @@ async def test_an_album_marked_seen_has_its_notifications_deleted_in_aula_once_w
     assert aula.writes == [("delete_notifications", (["NewMedia:71", "NewMedia:72"],))]
     await hass.async_block_till_done()
     answer = await _result(client, {"type": "aula_connect/albums", "entry_id": _entry_id(hass)})
-    assert [album["new"] for album in answer["albums"]] == [0]
+    assert [album["unread"] for album in answer["albums"]] == [0]
     again = await _result(client, {"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
     assert again == {"marked": 0}
     assert len(aula.writes) == 1
@@ -1161,7 +1159,7 @@ async def test_a_login_that_belongs_to_no_one_gives_everyone_what_it_shares_read
     hass_read_only_access_token: str,
 ) -> None:
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={}, minor_version=4)
+    await set_up(hass, freezer, options={}, minor_version=5)
     [child] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
     assert (child["own"], child["reads"], child["allowed"]) == (True, READING, [])
     assert (await _error(wall, _child(hass, "sick/report")))["code"] == "not_allowed"
@@ -1198,8 +1196,8 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
     assert (shared["own"], shared["reads"], shared["allowed"]) == (False, ["day", "news"], [])
 
     posts = await _result(wall, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
-    assert [(post["id"], post["new"]) for post in posts["posts"]] == [(2, False)]
-    assert [post["new"] for post in (await _result(own, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)}))["posts"]] == [True]
+    assert [(post["id"], post["unread"]) for post in posts["posts"]] == [(2, False)]
+    assert [post["unread"] for post in (await _result(own, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)}))["posts"]] == [True]
     for message in (
         {"type": "aula_connect/messages", "entry_id": _entry_id(hass)},
         {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2},
@@ -1268,7 +1266,7 @@ async def test_everyone_else_may_be_let_do_what_the_owner_may_not(
     assert [method for method, _ in aula.writes] == ["report_sick", "undo_sick"]
 
 
-async def test_what_is_new_is_shown_only_to_whom_may_see_what_is_unread(
+async def test_what_is_unread_is_shown_only_to_whom_may_see_it(
     hass: HomeAssistant,
     aula: FakeAula,
     freezer: FrozenDateTimeFactory,
@@ -1289,9 +1287,10 @@ async def test_what_is_new_is_shown_only_to_whom_may_see_what_is_unread(
     entry_id = _entry_id(hass)
     for client, unread in ((wall, True), (own, False)):
         albums = await _result(client, {"type": "aula_connect/albums", "entry_id": entry_id})
-        assert [(album["id"], album["new"]) for album in albums["albums"]] == [(7, 1 if unread else 0)]
+        assert [(album["id"], album["unread"]) for album in albums["albums"]] == [(7, 1 if unread else 0)]
         album = await _result(client, {"type": "aula_connect/album", "entry_id": entry_id, "album_id": 7})
-        assert [(media["id"], media["new"]) for media in album["media"]] == [(71, unread)]
+        assert [(media["id"], media["unread"]) for media in album["media"]] == [(71, unread)]
+        assert album["album"]["unread"] == (1 if unread else 0)
         threads = await _result(client, {"type": "aula_connect/messages", "entry_id": entry_id})
         assert [(thread["id"], thread["read"]) for thread in threads["threads"]] == [(2, not unread)]
 
@@ -1306,7 +1305,7 @@ async def test_a_login_shares_the_news_pictures_and_contact_lists_until_chosen(
 ) -> None:
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     wall = await hass_ws_client(hass, hass_read_only_access_token)
-    await set_up(hass, freezer, options={"person": "person.pat"}, minor_version=4)
+    await set_up(hass, freezer, options={"person": "person.pat"}, minor_version=5)
     [shared] = (await _result(wall, {"type": "aula_connect/children"}))["children"]
     assert (shared["own"], shared["reads"], shared["allowed"]) == (False, READING, [])
 
@@ -1361,11 +1360,11 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
     assert owner["step_id"] == "owner_rights"
     assert {str(key): key.default() for key in owner["data_schema"].schema} == {"owner_rights": ["news_read"]}
     refused = await options.async_configure(form["flow_id"], {"owner_rights": ["news_read", "news_seen"]})
-    assert refused["errors"] == {"base": "seen_needs_unread"}
+    assert refused["errors"] == {"base": "needs_unread"}
     sharing = await options.async_configure(form["flow_id"], {"owner_rights": ["news_read", "tools"]})
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}
     refused = await options.async_configure(form["flow_id"], {"shared_rights": ["gallery_seen"]})
-    assert refused["errors"] == {"base": "seen_needs_unread"}
+    assert refused["errors"] == {"base": "needs_unread"}
     saved = await options.async_configure(form["flow_id"], {"shared_rights": ["contacts"]})
     assert saved["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()

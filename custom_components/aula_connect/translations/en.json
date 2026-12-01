@@ -15,7 +15,7 @@
       "invalid_id": "Invalid ID.",
       "invalid_response": "Invalid response from API, please try again later.",
       "account_in_use": "This MitID account is already set up in another Aula login.",
-      "seen_needs_unread": "Marking seen or read needs \"What is unread\" too, as only what is new can be marked."
+      "needs_unread": "Marking seen or read, and clearing notifications, need \"What is unread\" too, as they act only on what is unread."
     },
     "step": {
       "user": {
@@ -61,7 +61,7 @@
       },
       "owner": {
         "title": "Whose login is this?",
-        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen, administrators and automations - does only what you share after that. Leave it empty for a login everyone in the home uses alike.",
+        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen and automations - does only what you share after that. A script or an assistant does what the user who starts it or speaks to it may. Leave it empty for a login everyone in the home uses alike.",
         "data": {
           "person": "Belongs to"
         },
@@ -71,7 +71,7 @@
       },
       "sharing": {
         "title": "What is shared",
-        "description": "What everyone else may do: other users, administrators, automations and assistants - every user, where the login belongs to no one. The children's days are always read, and become sensors and calendars for every child whose device is enabled. What is unread becomes sensors and events only where it is shared, as every user and every card can read them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
+        "description": "What everyone else may do: other users, wall screens and automations - every user, where the login belongs to no one. A script or an assistant does what the user who starts it or speaks to it may. The children's days are always read, and become sensors and calendars for every child whose device is enabled. What is unread becomes sensors and events only where it is shared, as every user and every card can read them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
         "data": {
           "shared_rights": "Everyone else may"
         }
@@ -355,82 +355,372 @@
       }
     },
     "event": {
-      "new_message": {
-        "name": "New Message",
+      "calendar": {
+        "name": "Calendar",
         "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_message": "New message"
-            }
+          "config_entry_id": {
+            "name": "Aula account"
           },
-          "thread_id": {
-            "name": "Thread ID"
-          },
-          "subject": {
-            "name": "Subject"
-          },
-          "sensitive": {
-            "name": "Sensitive"
-          },
-          "children": {
-            "name": "Children"
-          }
-        }
-      },
-      "new_post": {
-        "name": "New Post",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_post": "New post"
-            }
-          },
-          "post_id": {
-            "name": "Post ID"
-          },
-          "title": {
-            "name": "Title"
-          }
-        }
-      },
-      "new_photo": {
-        "name": "New Photo",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_photo": "New photo"
-            }
-          },
-          "album_id": {
-            "name": "Album ID"
-          },
-          "count": {
-            "name": "Count"
-          }
-        }
-      },
-      "new_event": {
-        "name": "New Event",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_event": "New event"
-            }
+          "child_id": {
+            "name": "Child ID"
           },
           "event_id": {
             "name": "Event ID"
           },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
           "title": {
             "name": "Title"
+          }
+        }
+      },
+      "schedule": {
+        "name": "Schedule",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
           },
-          "start": {
-            "name": "Start"
+          "child_id": {
+            "name": "Child ID"
           },
-          "end": {
-            "name": "End"
+          "event_id": {
+            "name": "Event ID"
           },
-          "all_day": {
-            "name": "All Day"
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
+      "presence": {
+        "name": "Presence",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
+          },
+          "child_id": {
+            "name": "Child ID"
+          },
+          "event_id": {
+            "name": "Event ID"
+          },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
+      "messages": {
+        "name": "Messages",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
+          },
+          "child_id": {
+            "name": "Child ID"
+          },
+          "event_id": {
+            "name": "Event ID"
+          },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
+      "posts": {
+        "name": "Posts",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
+          },
+          "child_id": {
+            "name": "Child ID"
+          },
+          "event_id": {
+            "name": "Event ID"
+          },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
+      "pictures": {
+        "name": "Pictures",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
+          },
+          "child_id": {
+            "name": "Child ID"
+          },
+          "event_id": {
+            "name": "Event ID"
+          },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
+      "documents": {
+        "name": "Documents",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
+          },
+          "child_id": {
+            "name": "Child ID"
+          },
+          "event_id": {
+            "name": "Event ID"
+          },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
+      "administration": {
+        "name": "Administration",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
+          },
+          "child_id": {
+            "name": "Child ID"
+          },
+          "event_id": {
+            "name": "Event ID"
+          },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
+          }
+        }
+      },
+      "file_scanning": {
+        "name": "File scanning",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula account"
+          },
+          "child_id": {
+            "name": "Child ID"
+          },
+          "event_id": {
+            "name": "Event ID"
+          },
+          "response_id": {
+            "name": "Response ID"
+          },
+          "post_id": {
+            "name": "Post ID"
+          },
+          "thread_id": {
+            "name": "Thread ID"
+          },
+          "album_id": {
+            "name": "Album ID"
+          },
+          "media_ids": {
+            "name": "Picture IDs"
+          },
+          "common_file_id": {
+            "name": "File ID"
+          },
+          "document_id": {
+            "name": "Document ID"
+          },
+          "subject": {
+            "name": "Subject"
+          },
+          "title": {
+            "name": "Title"
           }
         }
       }
@@ -513,7 +803,7 @@
   "services": {
     "read": {
       "name": "Read from Aula",
-      "description": "Reads one method of Aula's API that only gets, with GET or with a body by POST, and answers with who someone is replaced, as the diagnostics do. Only an administrator may use it. What is revealed with Reveal is no longer anonymous.",
+      "description": "Reads one method of Aula's API that only gets, with GET or with a body by POST, and answers with who someone is replaced, as the diagnostics do. What is revealed with Reveal is no longer anonymous.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -655,7 +945,7 @@
     },
     "probe_widgets": {
       "name": "Probe widget services",
-      "description": "Follows once, as a browser does, how each Aula widget with a login of its own (such as IST's into Tabulex) logs the guardian in, reads its service's scripts and the addresses they name, and answers with how each step, page and answer is built: JSON pseudonymised, never a value of a token, cookie or field. It never reads an address that names a change. Only an administrator may use it.",
+      "description": "Follows once, as a browser does, how each Aula widget with a login of its own (such as IST's into Tabulex) logs the guardian in, reads its service's scripts and the addresses they name, and answers with how each step, page and answer is built: JSON pseudonymised, never a value of a token, cookie or field. It never reads an address that names a change.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -700,7 +990,7 @@
     "step": {
       "init": {
         "title": "Whose login is this?",
-        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen, administrators and automations - does only what you share after that. Leave it empty for a login everyone in the home uses alike.",
+        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen and automations - does only what you share after that. A script or an assistant does what the user who starts it or speaks to it may. Leave it empty for a login everyone in the home uses alike.",
         "data": {
           "person": "Belongs to"
         },
@@ -717,14 +1007,14 @@
       },
       "sharing": {
         "title": "What is shared",
-        "description": "What everyone else may do: other users, administrators, automations and assistants - every user, where the login belongs to no one. The children's days are always read, and become sensors and calendars for every child whose device is enabled. What is unread becomes sensors and events only where it is shared, as every user and every card can read them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
+        "description": "What everyone else may do: other users, wall screens and automations - every user, where the login belongs to no one. A script or an assistant does what the user who starts it or speaks to it may. The children's days are always read, and become sensors and calendars for every child whose device is enabled. What is unread becomes sensors and events only where it is shared, as every user and every card can read them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
         "data": {
           "shared_rights": "Everyone else may"
         }
       }
     },
     "error": {
-      "seen_needs_unread": "Marking seen or read needs \"What is unread\" too, as only what is new can be marked."
+      "needs_unread": "Marking seen or read, and clearing notifications, need \"What is unread\" too, as they act only on what is unread."
     }
   },
   "selector": {
@@ -742,7 +1032,8 @@
         "sick_reports": "Report sick",
         "vacations": "Register and delete vacations",
         "vacation_requests": "Answer vacation requests",
-        "tools": "Read Aula as it answers, to find faults (administrators)"
+        "clear_notifications": "Clear notifications",
+        "tools": "Read Aula as it answers, to find faults"
       }
     }
   }

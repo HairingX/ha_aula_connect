@@ -15,7 +15,7 @@
       "invalid_id": "Ugyldigt ID.",
       "invalid_response": "Ugyldigt svar fra API, prøv venligst igen senere.",
       "account_in_use": "Denne MitID-konto er allerede sat op i et andet Aula-login.",
-      "seen_needs_unread": "At markere som set eller læst kræver også \"Det ulæste\", da kun det nye kan markeres."
+      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver også \"Det ulæste\", da de kun handler på det ulæste."
     },
     "step": {
       "user": {
@@ -61,7 +61,7 @@
       },
       "owner": {
         "title": "Hvis login er det?",
-        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm, administratorer og automationer - gør kun det, du deler derefter. Lad den stå tom for et login, alle i hjemmet bruger ens.",
+        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm og automationer - gør kun det, du deler derefter. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Lad den stå tom for et login, alle i hjemmet bruger ens.",
         "data": {
           "person": "Tilhører"
         },
@@ -71,7 +71,7 @@
       },
       "sharing": {
         "title": "Hvad der deles",
-        "description": "Hvad alle andre må: andre brugere, administratorer, automationer og assistenter - alle brugere, hvis loginet ikke tilhører nogen. Børnenes dag hentes altid og bliver til sensorer og kalendere for hvert barn, hvis enhed er slået til. Det ulæste bliver kun til sensorer og hændelser, hvis det deles, da alle brugere og alle kort kan læse dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
+        "description": "Hvad alle andre må: andre brugere, vægskærme og automationer - alle brugere, hvis loginet ikke tilhører nogen. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Børnenes dag hentes altid og bliver til sensorer og kalendere for hvert barn, hvis enhed er slået til. Det ulæste bliver kun til sensorer og hændelser, hvis det deles, da alle brugere og alle kort kan læse dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
         "data": {
           "shared_rights": "Alle andre må"
         }
@@ -355,82 +355,372 @@
       }
     },
     "event": {
-      "new_message": {
-        "name": "Ny Besked",
+      "calendar": {
+        "name": "Kalender",
         "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_message": "Ny besked"
-            }
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
           },
           "thread_id": {
-            "name": "Tråd-id"
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
           },
           "subject": {
             "name": "Emne"
           },
-          "sensitive": {
-            "name": "Følsom"
-          },
-          "children": {
-            "name": "Børn"
-          }
-        }
-      },
-      "new_post": {
-        "name": "Nyt opslag",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_post": "Nyt opslag"
-            }
-          },
-          "post_id": {
-            "name": "Opslags-id"
-          },
           "title": {
             "name": "Titel"
           }
         }
       },
-      "new_photo": {
-        "name": "Nyt Billede",
+      "schedule": {
+        "name": "Skema",
         "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_photo": "Nyt billede"
-            }
+          "config_entry_id": {
+            "name": "Aula-konto"
           },
-          "album_id": {
-            "name": "Album-id"
-          },
-          "count": {
-            "name": "Antal"
-          }
-        }
-      },
-      "new_event": {
-        "name": "Ny Begivenhed",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "new_event": "Ny begivenhed"
-            }
+          "child_id": {
+            "name": "Barnets id"
           },
           "event_id": {
-            "name": "Begivenheds-id"
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
           },
           "title": {
             "name": "Titel"
+          }
+        }
+      },
+      "presence": {
+        "name": "Komme/gå",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
           },
-          "start": {
-            "name": "Start"
+          "child_id": {
+            "name": "Barnets id"
           },
-          "end": {
-            "name": "Slut"
+          "event_id": {
+            "name": "Begivenhedens id"
           },
-          "all_day": {
-            "name": "Heldag"
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "messages": {
+        "name": "Beskeder",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "posts": {
+        "name": "Opslag",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "pictures": {
+        "name": "Billeder",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "documents": {
+        "name": "Dokumenter",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "administration": {
+        "name": "Administration",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "file_scanning": {
+        "name": "Filscanning",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
           }
         }
       }
@@ -513,7 +803,7 @@
   "services": {
     "read": {
       "name": "Læs fra Aula",
-      "description": "Læser én metode i Aulas API, der kun henter, med GET eller med indhold via POST, og svarer med navne og id'er erstattet, som diagnostikken gør. Kun en administrator kan bruge den. Det, der vises med Vis, er ikke længere anonymt.",
+      "description": "Læser én metode i Aulas API, der kun henter, med GET eller med indhold via POST, og svarer med navne og id'er erstattet, som diagnostikken gør. Det, der vises med Vis, er ikke længere anonymt.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -655,7 +945,7 @@
     },
     "probe_widgets": {
       "name": "Undersøg widgettjenester",
-      "description": "Følger én gang, som en browser, hvordan hver Aula-widget med sit eget login (fx IST's til Tabulex) logger forælderen ind, læser tjenestens scripts og de adresser, de nævner, og svarer med, hvordan hvert trin, hver side og hvert svar er bygget: JSON pseudonymiseret, aldrig en værdi af et token, en cookie eller et felt. Den læser aldrig en adresse, der nævner en ændring. Kun en administrator kan bruge den.",
+      "description": "Følger én gang, som en browser, hvordan hver Aula-widget med sit eget login (fx IST's til Tabulex) logger forælderen ind, læser tjenestens scripts og de adresser, de nævner, og svarer med, hvordan hvert trin, hver side og hvert svar er bygget: JSON pseudonymiseret, aldrig en værdi af et token, en cookie eller et felt. Den læser aldrig en adresse, der nævner en ændring.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -700,7 +990,7 @@
     "step": {
       "init": {
         "title": "Hvis login er det?",
-        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm, administratorer og automationer - gør kun det, du deler derefter. Lad den stå tom for et login, alle i hjemmet bruger ens.",
+        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm og automationer - gør kun det, du deler derefter. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Lad den stå tom for et login, alle i hjemmet bruger ens.",
         "data": {
           "person": "Tilhører"
         },
@@ -717,14 +1007,14 @@
       },
       "sharing": {
         "title": "Hvad der deles",
-        "description": "Hvad alle andre må: andre brugere, administratorer, automationer og assistenter - alle brugere, hvis loginet ikke tilhører nogen. Børnenes dag hentes altid og bliver til sensorer og kalendere for hvert barn, hvis enhed er slået til. Det ulæste bliver kun til sensorer og hændelser, hvis det deles, da alle brugere og alle kort kan læse dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
+        "description": "Hvad alle andre må: andre brugere, vægskærme og automationer - alle brugere, hvis loginet ikke tilhører nogen. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Børnenes dag hentes altid og bliver til sensorer og kalendere for hvert barn, hvis enhed er slået til. Det ulæste bliver kun til sensorer og hændelser, hvis det deles, da alle brugere og alle kort kan læse dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
         "data": {
           "shared_rights": "Alle andre må"
         }
       }
     },
     "error": {
-      "seen_needs_unread": "At markere som set eller læst kræver også \"Det ulæste\", da kun det nye kan markeres."
+      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver også \"Det ulæste\", da de kun handler på det ulæste."
     }
   },
   "selector": {
@@ -742,7 +1032,8 @@
         "sick_reports": "Sygemelde",
         "vacations": "Registrere og slette ferie",
         "vacation_requests": "Besvare ferieanmodninger",
-        "tools": "Læse Aula, som Aula svarer, for at finde fejl (administratorer)"
+        "clear_notifications": "Ryd notifikationer",
+        "tools": "Læse Aula, som Aula svarer, for at finde fejl"
       }
     }
   }

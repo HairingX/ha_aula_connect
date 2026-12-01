@@ -83,20 +83,28 @@ async def test_each_child_at_each_institution_is_a_device_under_the_login(
         "binary_sensor.aula_unread_post",
         "binary_sensor.aula_unread_presence",
         "calendar.aula_events_pat_school",
-        "event.aula_new_event",
-        "event.aula_new_message",
-        "event.aula_new_photo",
-        "event.aula_new_post",
+        "event.aula_administration",
+        "event.aula_calendar",
+        "event.aula_documents",
+        "event.aula_file_scanning",
+        "event.aula_messages",
+        "event.aula_pictures",
+        "event.aula_posts",
+        "event.aula_presence",
+        "event.aula_schedule",
     ]
 
 
-async def test_an_installation_keeps_every_entity_id_and_unique_id_on_the_childs_device(
+async def test_an_installation_keeps_every_entity_id_and_unique_id_on_the_childs_device_but_the_events_replaced(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
     registry = er.async_get(hass)
     child_device = _device(hass, CHILD)
     for entity_id, unique_id in MIGRATED.items():
+        if entity_id.startswith("event.aula_new_"):
+            assert registry.async_get(entity_id) is None
+            continue
         entity = registry.async_get(entity_id)
         assert entity is not None and entity.unique_id == unique_id, entity_id
         on_child = unique_id.endswith("_Alma_School")
@@ -155,10 +163,15 @@ LOGIN_IDS = {
         "binary_sensor.aula_unread_post",
         "binary_sensor.aula_unread_presence",
         "calendar.aula_events_pat_school",
-        "event.aula_new_event",
-        "event.aula_new_message",
-        "event.aula_new_photo",
-        "event.aula_new_post",
+        "event.aula_administration",
+        "event.aula_calendar",
+        "event.aula_documents",
+        "event.aula_file_scanning",
+        "event.aula_messages",
+        "event.aula_pictures",
+        "event.aula_posts",
+        "event.aula_presence",
+        "event.aula_schedule",
     ],
     "da": [
         "binary_sensor.aula_ulaest_besked",
@@ -167,10 +180,15 @@ LOGIN_IDS = {
         "binary_sensor.aula_ulaest_opslag",
         "binary_sensor.aula_ulaest_tilstedevaerelse",
         "calendar.aula_begivenheder_pat_school",
-        "event.aula_ny_begivenhed",
-        "event.aula_ny_besked",
-        "event.aula_nyt_billede",
-        "event.aula_nyt_opslag",
+        "event.aula_administration",
+        "event.aula_beskeder",
+        "event.aula_billeder",
+        "event.aula_dokumenter",
+        "event.aula_filscanning",
+        "event.aula_kalender",
+        "event.aula_komme_ga",
+        "event.aula_opslag",
+        "event.aula_skema",
     ],
 }
 """A new installation's entity ids of the login's own device, by language."""

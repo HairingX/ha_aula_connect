@@ -341,7 +341,7 @@ async def test_a_login_is_asked_whose_it_is_the_user_offered_what_its_owner_and_
     assert done["options"] == {"person": "person.pat", "owner_rights": own, "shared_rights": ["unread", "messages_read"]}
 
 
-async def test_marking_seen_without_seeing_what_is_unread_is_refused_and_kept_to_be_put_right(
+async def test_marking_seen_or_clearing_without_seeing_what_is_unread_is_refused_and_kept_to_be_put_right(
     hass: HomeAssistant, login: Any
 ) -> None:
     flow_id = await _start(hass)
@@ -354,13 +354,13 @@ async def test_marking_seen_without_seeing_what_is_unread_is_refused_and_kept_to
         result = dict(await flow.async_configure(flow_id))
     owner = await flow.async_configure(flow_id, {"person": "person.pat"})
     refused = await flow.async_configure(flow_id, {"owner_rights": ["news_read", "news_seen"]})
-    assert (refused["step_id"], refused["errors"]) == ("owner_rights", {"base": "seen_needs_unread"})
+    assert (refused["step_id"], refused["errors"]) == ("owner_rights", {"base": "needs_unread"})
     assert {str(key): key.default() for key in refused["data_schema"].schema} == {"owner_rights": ["news_read", "news_seen"]}
     assert owner["errors"] == {}
     sharing = await flow.async_configure(flow_id, {"owner_rights": ["unread", "news_seen"]})
-    for chosen in (["gallery_seen"], ["messages_mark_read"]):
+    for chosen in (["gallery_seen"], ["messages_mark_read"], ["clear_notifications"]):
         refused = await flow.async_configure(flow_id, {"shared_rights": chosen})
-        assert (refused["step_id"], refused["errors"]) == ("sharing", {"base": "seen_needs_unread"})
+        assert (refused["step_id"], refused["errors"]) == ("sharing", {"base": "needs_unread"})
         assert {str(key): key.default() for key in refused["data_schema"].schema} == {"shared_rights": chosen}
     assert sharing["errors"] == {}
     done = await flow.async_configure(flow_id, {"shared_rights": ["unread", "gallery_seen"]})

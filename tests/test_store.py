@@ -8,7 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from aula_connect.api.models.module import AulaPost, AulaPostNotification, AulaPosts
+from aula_connect.api.models.module import AulaPost, AulaPosts
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
@@ -19,7 +19,7 @@ from custom_components.aula_connect.const import DOMAIN
 
 from .fake_aula import FakeAula
 from .test_calendars import at, set_up
-from .test_entities import notification, thread
+from .test_entities import thread
 from .test_family_actions import TRIP, album_note, post_note
 
 ALL_POSTS = AulaPosts(
@@ -51,7 +51,7 @@ async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[s
 
 async def _posts(hass: HomeAssistant, client: MockHAClientWebSocket) -> list[tuple[int, bool]]:
     answer = await _ask(client, {"type": "aula_connect/posts", "entry_id": _entry_id(hass)})
-    return [(post["id"], post["new"]) for post in answer["result"]["posts"]]
+    return [(post["id"], post["unread"]) for post in answer["result"]["posts"]]
 
 
 async def _tick(hass: HomeAssistant, freezer: FrozenDateTimeFactory, minutes: int) -> None:
@@ -86,10 +86,7 @@ async def test_posts_watched_are_read_again_once_old_and_the_watchers_told(
     await _tick(hass, freezer, 15)
     assert await client.receive_json() == {"id": watch, "type": "event", "event": {"changed": "posts"}}
     assert aula.reads.count("get_posts") == 2
-    # Appeared since the read before, it is new until the notifications are read again.
-    assert await _posts(hass, client) == [(2, True), (1, False)]
-    await _tick(hass, freezer, 5)
-    assert await client.receive_json() == {"id": watch, "type": "event", "event": {"changed": "posts"}}
+    # A post that comes into the feed is unread only as Aula's notifications say.
     assert await _posts(hass, client) == [(2, False), (1, False)]
 
 
@@ -116,7 +113,7 @@ async def test_a_notification_of_a_post_reads_the_posts_watched_at_once(
     aula.posts = ALL_POSTS
     aula.notifications = [post_note(2)]
     await _tick(hass, freezer, 5)
-    # Told once that what is new changed, and once the posts read again.
+    # Told once that what is unread changed, and once the posts read again.
     for _ in range(2):
         assert await client.receive_json() == {"id": watch, "type": "event", "event": {"changed": "posts"}}
     assert aula.reads.count("get_posts") == 2
@@ -220,17 +217,6 @@ async def test_watching_stops_once_unsubscribed(
     assert (await client.receive_json())["success"]
     await _tick(hass, freezer, 15)
     assert aula.reads.count("get_posts") == 1
-
-
-@pytest.mark.parametrize(("shared", "title"), [(["unread", "news_read"], "Juleklip"), (["unread"], None)])
-async def test_a_new_post_is_told_by_its_id_and_its_title_where_the_news_is_shared(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, shared: list[str], title: str | None
-) -> None:
-    await set_up(hass, freezer, options={"shared_rights": shared})
-    aula.notifications = [notification(AulaPostNotification, notification_id="p2", title="Juleklip", post_id=2)]
-    await _tick(hass, freezer, 5)
-    state = hass.states.get("event.aula_new_post")
-    assert state is not None and (state.attributes["post_id"], state.attributes["title"]) == (2, title)
 
 
 async def test_callers_at_the_same_time_share_one_read(

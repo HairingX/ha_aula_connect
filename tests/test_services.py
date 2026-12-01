@@ -17,7 +17,7 @@ from aula_connect.methods import METHODS
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
@@ -31,7 +31,7 @@ from .test_init import DATA
 
 async def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": RIGHTS}, version=2, minor_version=4
+        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": RIGHTS}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -114,16 +114,11 @@ async def test_the_action_refuses_an_entry_not_loaded_and_a_method_that_does_not
 
 
 @pytest.mark.usefixtures("aula_without_children")
-async def test_only_an_administrator_may_read_aula(
-    hass: HomeAssistant, hass_admin_user: MockUser, hass_read_only_user: MockUser
+async def test_a_user_who_is_no_administrator_reads_aula_with_the_right_to_find_faults(
+    hass: HomeAssistant, hass_read_only_user: MockUser
 ) -> None:
     entry = await _entry(hass)
-    assert await _read(hass, entry.entry_id, context=Context(user_id=hass_admin_user.id)) is not None
-    with pytest.raises(Unauthorized) as refused:
-        await _read(hass, entry.entry_id, context=Context(user_id=hass_read_only_user.id))
-    assert not isinstance(refused.value, UnknownUser)
-    with pytest.raises(UnknownUser):
-        await _read(hass, entry.entry_id, context=Context(user_id="no-such-user"))
+    assert await _read(hass, entry.entry_id, context=Context(user_id=hass_read_only_user.id)) is not None
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -131,7 +126,7 @@ async def test_aula_is_read_as_it_answers_only_where_the_login_lets_its_tools_be
     hass: HomeAssistant, hass_admin_user: MockUser
 ) -> None:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": []}, version=2, minor_version=4
+        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": []}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

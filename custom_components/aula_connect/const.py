@@ -27,9 +27,9 @@ CONF_PERSON = "person"
 CONF_OWNER_RIGHTS = "owner_rights"
 """The option naming what the user the login belongs to may do through it."""
 CONF_SHARED_RIGHTS = "shared_rights"
-"""The option naming what everyone else may do through the login - other users, administrators,
+"""The option naming what everyone else may do through the login - other users, wall screens and
 automations - and what of it becomes entities, which every user reads; everyone where the login
-belongs to no one."""
+belongs to no one. A script or an assistant acts as the user who starts it or speaks to it."""
 
 RIGHTS = [
     "unread",
@@ -44,19 +44,21 @@ RIGHTS = [
     "sick_reports",
     "vacations",
     "vacation_requests",
+    "clear_notifications",
     "tools",
 ]
 """What may be done through a login, besides reading the children's days, which is always
-allowed: see what is new or unread; read the news and mark it seen; see the pictures and mark
-them seen; read the messages, mark them read and reply; read the contact lists; report sick;
-register vacations; answer vacation requests; and read Aula as it answers, to find faults."""
+allowed: see what is unread; read the news and mark it seen; see the pictures and mark them seen;
+read the messages, mark them read and reply; read the contact lists; report sick; register
+vacations; answer vacation requests; clear Aula's notifications; and read Aula as it answers, to
+find faults."""
 DEFAULT_SHARED_RIGHTS = ["news_read", "gallery_read", "contacts"]
 """What everyone but the user a login belongs to may do until its options say otherwise, whether
 it belongs to someone or not: read the news, the pictures and the contact lists, and nothing that
-is new or unread, nor any change, as those are the guardian's own."""
-SEEN_NEEDS_UNREAD = ["news_seen", "gallery_seen", "messages_mark_read"]
-"""The rights that mark what is new as seen, which only what is shown as new can be: each is of no
-use without the right to see what is unread."""
+is unread, nor any change, as those are the guardian's own."""
+NEEDS_UNREAD = ["news_seen", "gallery_seen", "messages_mark_read", "clear_notifications"]
+"""The rights that mark what is unread as seen or clear Aula's notifications of it, which act only
+on what is shown as unread: each is of no use without the right to see what is unread."""
 
 
 def account_id(mitid_username: str) -> str:

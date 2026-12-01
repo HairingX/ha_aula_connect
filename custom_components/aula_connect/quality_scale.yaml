@@ -113,7 +113,7 @@ rules:
     comment: >-
       Sensors use the enum, duration and timestamp device classes; no binary sensor device class
       fits an unread item, a school day or a vacation request, and no event device class fits a
-      message, photo or calendar event.
+      notification of Aula's.
   entity-disabled-by-default:
     status: todo
     comment: No entity is disabled by default, and which are rarely used has not been assessed.
