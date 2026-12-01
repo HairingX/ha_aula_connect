@@ -9,16 +9,20 @@ from typing import Any, TypeVar
 from unittest.mock import patch
 
 import pytest
+from aula_connect.api.models.aula_notification_models import (
+    AulaInvitedToEventResponseRequiredNotification,
+    AulaMediaAddedToAlbumNotification,
+    AulaNewMediaNotification,
+    AulaPostWasDeletedNotification,
+    AulaVacationResponseRequiredNotification,
+)
 from aula_connect.api.models.module import (
-    AulaAlbumNotification,
-    AulaCalendarEventNotification,
+    AulaNotification,
     AulaDailyOverview,
-    AulaGalleryNotification,
     AulaLocation,
     AulaMessageText,
     AulaMessageThread,
     AulaPostNotification,
-    AulaPresenceNotification,
     AulaThreadRecipient,
     NotificationType,
 )
@@ -31,7 +35,7 @@ from homeassistant.setup import async_setup_component
 from .fake_aula import SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 
-NOTIFICATION = TypeVar("NOTIFICATION")
+NOTIFICATION = TypeVar("NOTIFICATION", bound=AulaNotification)
 
 TRANSLATIONS = Path(__file__).parent.parent / "custom_components" / "aula_connect" / "translations"
 COMMON_ATTRIBUTES = {"friendly_name", "icon", "device_class", "unit_of_measurement", "state_class", "options"}
@@ -192,7 +196,7 @@ def recipient(name: str) -> AulaThreadRecipient:
 
 def notification(kind: type[NOTIFICATION], badge: bool = True, **fields: Any) -> NOTIFICATION:
     values: dict[str, Any] = {
-        "notification_area": "",
+        "notification_area": str(kind.NOTIFICATION_AREA or ""),
         "notification_event_type": "",
         "notification_id": str(len(fields)),
         "notification_type": NotificationType.BADGE if badge else NotificationType.ALERT,
@@ -252,7 +256,8 @@ async def test_the_unread_message_says_nothing_of_a_thread_where_its_login_belon
     aula.notifications = [
         notification(AulaPostNotification, title="Juleklip"),
         notification(
-            AulaPresenceNotification,
+            AulaVacationResponseRequiredNotification,
+            notification_area="Presence",
             end_datetime=at(31, 0),
             is_presence_times_required=False,
             message_text="Will Alma be there?",
@@ -264,7 +269,7 @@ async def test_the_unread_message_says_nothing_of_a_thread_where_its_login_belon
             vacation_request_name="Christmas",
         ),
         notification(
-            AulaCalendarEventNotification, event_id=1, title="Meeting", is_all_day_event=True, start_datetime=at(30, 0), end_datetime=at(31, 0)
+            AulaInvitedToEventResponseRequiredNotification, notification_area="Calendar", event_id=1, title="Meeting", is_all_day_event=True, start_datetime=at(30, 0), end_datetime=at(31, 0)
         ),
     ]
     await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": ["day", "unread"]})
@@ -317,8 +322,8 @@ async def test_photos_and_albums_are_counted_as_unseen(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.notifications = [
-        notification(AulaGalleryNotification, album_id=1, media_ids=[1, 2, 3], related_institution="School"),
-        notification(AulaAlbumNotification, album_id=2, media_id=4, related_institution="School"),
+        notification(AulaMediaAddedToAlbumNotification, album_id=1, media_ids=[1, 2, 3]),
+        notification(AulaNewMediaNotification, album_id=2, media_id=4),
         notification(AulaPostNotification, title="Not a photo"),
     ]
     await set_up(hass, freezer)
@@ -328,10 +333,11 @@ async def test_photos_and_albums_are_counted_as_unseen(
 async def test_an_unread_calendar_event_prefers_an_alert_and_counts_the_badges(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    def invitation(title: str, badge: bool) -> AulaCalendarEventNotification:
+    def invitation(title: str, badge: bool) -> AulaInvitedToEventResponseRequiredNotification:
         return notification(
-            AulaCalendarEventNotification,
+            AulaInvitedToEventResponseRequiredNotification,
             badge,
+            notification_area="Calendar",
             event_id=len(title),
             title=title,
             is_all_day_event=True,
@@ -371,13 +377,25 @@ async def test_an_unread_post_prefers_an_alert_and_counts_the_badges(
     )
 
 
+async def test_a_post_s_title_is_told_from_any_notification_of_the_posts_that_names_one(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.notifications = [notification(AulaPostWasDeletedNotification, False, notification_area="Posts", title="Slettet", post_title="Juleklip")]
+    await set_up(hass, freezer)
+    assert _attributes(hass, "binary_sensor.aula_unread_post", "total", "alert", "title") == (
+        "off",
+        {"total": 0, "alert": True, "title": "Juleklip"},
+    )
+
+
 async def test_an_unanswered_presence_request_prefers_an_alert_and_counts_the_badges(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    def request(name: str, badge: bool) -> AulaPresenceNotification:
+    def request(name: str, badge: bool) -> AulaVacationResponseRequiredNotification:
         return notification(
-            AulaPresenceNotification,
+            AulaVacationResponseRequiredNotification,
             badge,
+            notification_area="Presence",
             end_datetime=at(31, 0),
             is_presence_times_required=False,
             message_text=f"Will {name} be there?",

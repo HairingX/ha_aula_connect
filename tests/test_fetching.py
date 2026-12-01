@@ -8,11 +8,11 @@ from typing import Any
 from unittest.mock import patch
 
 from aula_connect.api.aula_errors import AulaCredentialError
+from aula_connect.api.models.aula_notification_models import AulaVacationResponseRequiredNotification
 from aula_connect.api.models.module import (
     AulaDailyOverview,
     AulaMessageNotification,
     AulaOpeningDay,
-    AulaPresenceNotification,
     AulaPresenceStatus,
 )
 from freezegun.api import FrozenDateTimeFactory
@@ -50,9 +50,10 @@ def _message(thread_id: int) -> AulaMessageNotification:
     )
 
 
-def _request(response_id: int) -> AulaPresenceNotification:
+def _request(response_id: int) -> AulaVacationResponseRequiredNotification:
     return notification(
-        AulaPresenceNotification,
+        AulaVacationResponseRequiredNotification,
+        notification_area="Presence",
         notification_id=f"p{response_id}",
         end_datetime=at(31, 0),
         is_presence_times_required=False,

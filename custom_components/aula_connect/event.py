@@ -4,9 +4,10 @@ each read of Aula with the one before it."""
 from __future__ import annotations
 
 from abc import abstractmethod
+from datetime import datetime
 from typing import Any
 
-from aula_connect.api.module import AulaAlbumNotification, AulaCalendarEventNotification, AulaGalleryNotification, AulaPostNotification
+from .notifications import CALENDAR, POSTS, field_of, pictures, post_title
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -122,11 +123,11 @@ class AulaNewPostEvent(_AulaNewEvent):
     def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
         return {
             notification.notification_id: {
-                "post_id": notification.post_id,
-                "title": notification.title if told(self.coordinator, "news_read") else None,
+                "post_id": field_of(notification, "post_id", int),
+                "title": post_title(notification) if told(self.coordinator, "news_read") else None,
             }
             for notification in data.notifications
-            if isinstance(notification, AulaPostNotification)
+            if notification.notification_area == POSTS
         }
 
 
@@ -141,10 +142,9 @@ class AulaNewPhotoEvent(_AulaNewEvent):
     def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
         found = dict[str, dict[str, Any]]()
         for notification in data.notifications:
-            if isinstance(notification, AulaGalleryNotification):
-                found[notification.notification_id] = {"album_id": notification.album_id, "count": len(notification.media_ids)}
-            elif isinstance(notification, AulaAlbumNotification):
-                found[notification.notification_id] = {"album_id": notification.album_id, "count": 1}
+            count = pictures(notification)
+            if count is not None:
+                found[notification.notification_id] = {"album_id": field_of(notification, "album_id", int), "count": count}
         return found
 
 
@@ -157,14 +157,15 @@ class AulaNewCalendarEvent(_AulaNewEvent):
         super().__init__(coordinator, NEW_EVENT)
 
     def _found(self, data: AulaDataCoordinatorData) -> dict[str, dict[str, Any]]:
-        return {
-            notification.notification_id: {
-                "event_id": notification.event_id,
-                "title": notification.title,
-                "start": notification.start_datetime.isoformat(),
-                "end": notification.end_datetime.isoformat(),
-                "all_day": notification.is_all_day_event,
-            }
-            for notification in data.notifications
-            if isinstance(notification, AulaCalendarEventNotification)
-        }
+        found = dict[str, dict[str, Any]]()
+        for notification in data.notifications:
+            if notification.notification_area == CALENDAR:
+                start, end = field_of(notification, "start_datetime", datetime), field_of(notification, "end_datetime", datetime)
+                found[notification.notification_id] = {
+                    "event_id": field_of(notification, "event_id", int),
+                    "title": field_of(notification, "title", str),
+                    "start": start.isoformat() if start else None,
+                    "end": end.isoformat() if end else None,
+                    "all_day": field_of(notification, "is_all_day_event", bool),
+                }
+        return found

@@ -11,9 +11,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
+from aula_connect.api.models.aula_notification_models import (
+    AulaInvitedToEventResponseRequiredNotification,
+    AulaMediaAddedToAlbumNotification,
+    AulaNewMessagePrivateInboxNotification,
+    AulaVacationResponseRequiredNotification,
+)
 from aula_connect.api.models.module import (
     AulaAlbumNotification,
-    AulaCalendarEventNotification,
     AulaDailyPlan,
     AulaDailyPlanTask,
     AulaGalleryNotification,
@@ -361,10 +366,11 @@ def photo_and_event() -> list[Any]:
         "institution_profile_id": 21,
     }
     calendar: dict[str, Any] = {**notification, "notification_area": "Calendar"}
+    album: dict[str, Any] = {**notification, "notification_area": "Album"}
     return [
-        AulaGalleryNotification(**notification, notification_id="n1", album_id=7, media_ids=[1, 2], related_institution="School"),
-        AulaAlbumNotification(**notification, notification_id="n2", album_id=8, media_id=3, related_institution="School"),
-        AulaCalendarEventNotification(
+        AulaGalleryNotification(**notification, notification_id="n1", album_id=7, media_ids=[1, 2]),
+        AulaAlbumNotification(**album, notification_id="n2", album_id=8, media_id=3),
+        AulaInvitedToEventResponseRequiredNotification(
             **calendar,
             notification_id="n3",
             event_id=5,
@@ -431,6 +437,34 @@ async def test_a_new_message_names_no_subject_where_the_messages_are_not_shared_
     await _read_again(hass)
     assert _state(hass, "event.aula_new_message").attributes["subject"] is None
     assert _state(hass, "event.aula_new_event").attributes["title"] == "Play"
+
+
+async def test_notifications_without_their_ids_and_times_break_nothing_and_tell_or_count_no_value(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    common: dict[str, Any] = {"notification_type": "Badge", "institution_profile_id": 21}
+    aula.notifications = [
+        AulaNewMessagePrivateInboxNotification(**common, notification_id="m", notification_area="Messages"),
+        AulaMediaAddedToAlbumNotification(**common, notification_id="g", notification_area="Gallery"),
+        AulaInvitedToEventResponseRequiredNotification(**common, notification_id="c", notification_area="Calendar"),
+        AulaVacationResponseRequiredNotification(**common, notification_id="p", notification_area="Presence"),
+    ]
+    aula.reads.clear()
+    fired = _fired(hass)
+    await _poll(hass, freezer, at(28, 10, 5))
+
+    assert "get_notifications" in aula.reads
+    assert "get_message_threads" not in aula.reads and "get_vacation_requests" not in aula.reads
+    gallery = _state(hass, "binary_sensor.aula_unread_gallery")
+    assert (gallery.state, gallery.attributes["total"]) == ("off", 0)
+    calendar = _state(hass, "binary_sensor.aula_unread_calendar")
+    assert (calendar.attributes["start_datetime"], calendar.attributes["end_datetime"], calendar.attributes["title"]) == (None, None, None)
+    photo = _state(hass, "event.aula_new_photo")
+    assert (photo.attributes["album_id"], photo.attributes["count"]) == (None, 0)
+    event = _state(hass, "event.aula_new_event")
+    assert (event.attributes["event_id"], event.attributes["start"], event.attributes["end"]) == (None, None, None)
+    assert {found.entity_id for found in fired} == {"event.aula_new_photo", "event.aula_new_event"}
 
 
 async def test_a_new_message_counts_each_one_and_not_the_reply_sent_from_home_assistant(

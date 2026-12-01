@@ -1,7 +1,7 @@
 """The binary sensors of an Aula login: unread messages, media, calendar events, posts and presence,
 and for each child whether it has school today and tomorrow, and a vacation request to answer."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -16,7 +16,8 @@ from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQU
 from .rights import shares
 from .aula_data import AulaConfigEntry
 from .school_day import school_day
-from aula_connect.api.module import AulaChildProfile, AulaMessageThread, AulaAlbumNotification, AulaCalendarEventNotification, AulaGalleryNotification, AulaPostNotification, AulaPresenceNotification, NotificationType
+from .notifications import CALENDAR, POSTS, PRESENCE, field_of, pictures, post_title
+from aula_connect.api.module import AulaChildProfile, AulaMessageThread, AulaNotification, NotificationType
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,10 +99,7 @@ class AulaUnreadGalleryBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         notifications = data.notifications
         total = 0
         for notification in notifications:
-            if  isinstance(notification, AulaGalleryNotification):
-                total += len(notification.media_ids)
-            elif isinstance(notification, AulaAlbumNotification):
-                total += 1
+            total += pictures(notification) or 0
 
         self._attr_is_on = total > 0
         self._attr_icon = 'mdi:image-album'
@@ -122,9 +120,9 @@ class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEnti
         self._attr_is_on = False
         notifications = data.notifications
         total = 0
-        first: AulaCalendarEventNotification|None = None
+        first: AulaNotification|None = None
         for notification in notifications:
-            if  isinstance(notification, AulaCalendarEventNotification):
+            if notification.notification_area == CALENDAR:
                 if notification.notification_type == NotificationType.BADGE:
                     total += 1
                 if not first:
@@ -143,10 +141,10 @@ class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEnti
         attributes["title"] = None
         if first:
             attributes["alert"] = first.notification_type == NotificationType.ALERT
-            attributes["all_day"] = first.is_all_day_event
-            attributes["end_datetime"] = first.end_datetime
-            attributes["start_datetime"] = first.start_datetime
-            attributes["title"] = first.title
+            attributes["all_day"] = field_of(first, "is_all_day_event", bool)
+            attributes["end_datetime"] = field_of(first, "end_datetime", datetime)
+            attributes["start_datetime"] = field_of(first, "start_datetime", datetime)
+            attributes["title"] = field_of(first, "title", str)
         self._attr_extra_state_attributes = attributes
 
 class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
@@ -216,9 +214,9 @@ class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         self._attr_is_on = False
         notifications = data.notifications
         total = 0
-        first: AulaPostNotification|None = None
+        first: AulaNotification|None = None
         for notification in notifications:
-            if  isinstance(notification, AulaPostNotification):
+            if notification.notification_area == POSTS:
                 if notification.notification_type == NotificationType.BADGE:
                     total += 1
                 if not first:
@@ -234,7 +232,7 @@ class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["title"] = None
         if first and self._shares("news_read"):
             attributes["alert"] = first.notification_type == NotificationType.ALERT
-            attributes["title"] = first.title
+            attributes["title"] = post_title(first)
         self._attr_extra_state_attributes = attributes
 
 class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
@@ -250,9 +248,9 @@ class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         self._attr_is_on = False
         notifications = data.notifications
         total = 0
-        first: AulaPresenceNotification|None = None
+        first: AulaNotification|None = None
         for notification in notifications:
-            if  isinstance(notification, AulaPresenceNotification):
+            if notification.notification_area == PRESENCE:
                 if notification.notification_type == NotificationType.BADGE:
                     total += 1
                 if not first:
@@ -271,8 +269,8 @@ class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["end_datetime"] = None
         if first:
             attributes["alert"] = first.notification_type == NotificationType.ALERT
-            attributes["title"] = first.vacation_request_name
-            attributes["text"] = first.message_text
-            attributes["start_datetime"] = first.start_datetime
-            attributes["end_datetime"] = first.end_datetime
+            attributes["title"] = field_of(first, "vacation_request_name", str)
+            attributes["text"] = field_of(first, "message_text", str)
+            attributes["start_datetime"] = field_of(first, "start_datetime", datetime)
+            attributes["end_datetime"] = field_of(first, "end_datetime", datetime)
         self._attr_extra_state_attributes = attributes

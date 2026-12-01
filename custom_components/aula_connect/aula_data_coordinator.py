@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .devices import async_tidy_child_devices, disabled_children
 from .family import FamilyMemory
 from .redact import error_text
+from .notifications import MESSAGES as MESSAGE_AREA, PRESENCE as PRESENCE_AREA, field_of
 from .rights import used
 from .schedule import LOOK_AHEAD, presence_due
 from .const import ANOMALY_HELP, ANOMALY_WINDOW, DOMAIN, anomaly_issue_id
@@ -25,10 +26,8 @@ from aula_connect.api.models.constants import AulaWidgetId
 from aula_connect.api.models.module import (
     AulaChildProfile,
     AulaDailyOverview,
-    AulaMessageNotification,
     AulaMessageThread,
     AulaOpeningDay,
-    AulaPresenceNotification,
     AulaPresenceStatus,
     AulaProfile,
     AulaSickReportRoute,
@@ -294,9 +293,15 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             return all(child.id in present for child in children)
 
         notifications, _ = await part(NOTIFICATIONS, lambda: self._client.get_notifications(children), before.notifications if before else [])
-        about_messages = frozenset(found.thread_id for found in notifications if isinstance(found, AulaMessageNotification))
+        about_messages = frozenset(
+            thread_id
+            for found in notifications
+            if found.notification_area == MESSAGE_AREA and (thread_id := field_of(found, "thread_id", int)) is not None
+        )
         about_requests = frozenset(
-            found.vacation_registration_response_id for found in notifications if isinstance(found, AulaPresenceNotification)
+            response_id
+            for found in notifications
+            if found.notification_area == PRESENCE_AREA and (response_id := field_of(found, "vacation_registration_response_id", int)) is not None
         )
 
         message_threads = before.message_threads if before else []

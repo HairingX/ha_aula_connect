@@ -762,7 +762,6 @@ def album_note(album_id: int, media_id: int) -> AulaAlbumNotification:
         institution_code="S1",
         institution_profile_id=21,
         media_id=media_id,
-        related_institution="",
     )
 
 

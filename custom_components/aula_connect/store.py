@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from aula_connect.api.models.module import AulaAlbumNotification, AulaGalleryNotification, AulaPostNotification
+from .notifications import ALBUM, GALLERY, POSTS as POST_AREA, field_of
 from aula_connect.client import AulaClient
 from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.util import dt as dt_util
@@ -128,9 +128,13 @@ class AulaStore:
         # The notifications are read anew: they tell what is new, and what appeared no longer does.
         appeared, self._appeared = self._appeared, {}
         notified = {
-            POSTS: frozenset(note.post_id for note in data.notifications if isinstance(note, AulaPostNotification) and note.post_id is not None),
+            POSTS: frozenset(
+                post_id for note in data.notifications if note.notification_area == POST_AREA and (post_id := field_of(note, "post_id", int)) is not None
+            ),
             ALBUMS: frozenset(
-                note.album_id for note in data.notifications if isinstance(note, AulaAlbumNotification | AulaGalleryNotification)
+                album_id
+                for note in data.notifications
+                if note.notification_area in (ALBUM, GALLERY) and (album_id := field_of(note, "album_id", int)) is not None
             ),
         }
         due = {kind_of(key) for key, kept in self._kept.items() if self._watchers.get(kind_of(key)) and self._old(key, kept)}
