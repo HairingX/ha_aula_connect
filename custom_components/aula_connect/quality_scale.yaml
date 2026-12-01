@@ -3,8 +3,9 @@ rules:
   action-setup:
     status: done
     comment: >-
-      The actions are registered in async_setup, and each checks that its entry is loaded. Those
-      that change Aula are sent once, on the call only.
+      The actions are registered in async_setup, and each checks that its entry is loaded and
+      takes the right of the user calling, an automation the shared one. Those that read respond
+      with what the cards read; those that change Aula are sent once, on the call only.
   appropriate-polling:
     status: done
     comment: >-

@@ -49,12 +49,19 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   the user confirms: reporting a child sick and taking it back,
   registering and deleting a vacation, answering a vacation request, replying in a thread -
   which marks it read to the reply and deletes the notifications of its messages, once the reply
-  has gone - marking a post or an album's pictures seen, and marking a thread read. Each is
+  has gone - marking a post or an album's pictures seen, marking a thread read, and clearing the
+  notifications of a part of Aula. The one exception is the pictures, marked as Aula marks them:
+  a picture opened in a card is marked seen, and an album opened has its own notifications
+  deleted. Each is
   sent once, never from a coordinator's poll and never retried; where it
   fails, the error says Aula may or may not have done it. Nothing is sent without an explicit
   thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
   right of their own, no administrator, and only read: a probe never reads an address
   whose name tells of a change.
+- Everything the cards read, an action responds with too, with the same right. A post is read
+  alone (`posts.getById`), which may tell Aula it was read, only by the action `get_post` a user
+  calls; nothing automatic reads one - no coordinator, no window opened, not the overview of what
+  is unread.
 - The messages are read only for a user with the right to read them, and a thread marked
   sensitive never: Aula asks for it to be read in Aula alone. Everything is shown as Aula's own app
   shows it to the family, names of other guardians and children included: in the messages, the

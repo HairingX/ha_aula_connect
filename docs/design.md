@@ -215,9 +215,10 @@ Assistant's:
 ## The card's API
 
 A dashboard card shows each child's weeks, the news feed and the institutions' hours through
-these websocket commands. They only read: they
-mark nothing read and write nothing to Aula. Any user may call them, as a dashboard's viewers
-need not be administrators; they send no token, no MitID user ID and no UNI-login.
+these websocket commands. Those that read mark nothing read and write nothing to Aula; those that
+change Aula say so below. Any user may call them, as a dashboard's viewers need not be
+administrators, each with the right it takes; they send no token, no MitID user ID and no
+UNI-login.
 
 What a card shows of a list is sent by a subscription, Home Assistant's own pattern (as
 `todo/item/subscribe`): it answers, sends the data at once, and then only when it differs from
@@ -235,9 +236,12 @@ an older card.
   included, `end` not), answers, and then sends the period's lessons, other events, Meebook
   tasks and birthdays, each sorted by time. A malformed period is refused as `invalid_format`, an
   entry or child not loaded as `not_found`.
-- `aula_connect/event` takes an entry, a child and an event's id, reads what Aula tells of the
-  event alone (`calendar.getEventById`), and answers with it as it concerns the child and its
-  guardian: the description as Aula has it, HTML included; the place; who created it, with their
+- `aula_connect/event` takes an entry, an event's id and, where the card knows it, a child, reads
+  what Aula tells of the event alone (`calendar.getEventById`), and answers with it as it concerns
+  the guardian, the entry's children it invites and the child asked for: `children`, those of the
+  entry's children Aula lists among the event's invitees, matched by their institution profile
+  ids, each with the time booked for it, and empty where Aula lists none, as a notification of an
+  event names no child and none is guessed; `booked`, the time booked for the child asked for; the description as Aula has it, HTML included; the place; who created it, with their
   role, and who organises it too; the groups invited; how many were invited and how many
   answered, never who; the guardian's own answer and when it was given; the deadline and whether
   it passed; the time booked for the child and where; how many attachments; and whether it is
@@ -262,9 +266,39 @@ an older card.
   `index`th, the newest first: each a picture or a `video`, a picture of it at two sizes, its
   file, the entry's `children` tagged in it by id and every child `tagged` by name, whether it is
   `unread`, and `by` whom it was put there. It is read when it is asked for.
-- `aula_connect/album/seen` takes an entry and an album's id and, with `gallery_seen`, deletes Aula's notifications of the album and its pictures, read anew first, as
-  Aula's portal does when they are shown. It answers with how many were marked, and sends
-  nothing where there are none. The notifications are read again after, in the background.
+- The pictures are marked seen as Aula's portal marks them (`removeGalleryNotification`,
+  `clearNewMediaIndicators`), each with `gallery_seen`, once, and the notifications are read
+  again after, in the background, where any went. `aula_connect/media/shown` takes an entry and
+  a picture's id, which the card sends when it opens the picture, and deletes the badges that
+  the picture is new or that the guardian is tagged in it, not their alerts.
+  `aula_connect/album/opened` takes an album's id, which the card sends when it opens the album,
+  and deletes the album's own notifications, that it was shared or had pictures added. Both look
+  among the notifications last read, and send nothing where none is found: opening a picture or
+  an album asks Aula nothing more. `aula_connect/album/seen` ("Markér som set") deletes the
+  badges of every unseen picture of the album, by the notifications read anew first; a
+  notification that the guardian is tagged in a picture names no album, so where there is one,
+  the album's pictures are read, 60 at a time, to know whether it is in it. Each answers with how
+  many notifications were deleted.
+- `aula_connect/notifications/items` takes an entry and a kind and, with `unread`, answers with
+  that kind's unread items one by one, in Aula's order, for the overview of what is unread: each
+  with its key, event type, when it was notified, Aula's ids of what it is about and its title,
+  from the notification itself; an `event`, read alone from Aula (`calendar.getEventById`) once
+  for every item naming it and told as `aula_connect/event` tells it, or None where it cannot be
+  read; an `album`, from the album list, read where showing it would read it, and only with
+  `gallery_read`; a vacation `request`, from those read; and of the messages, the threads unread
+  by their own read mark with the `thread`, only with `messages_read`. A post's title is told only
+  with `news_read`. A post is never read alone (`posts.getById`), as that may tell Aula it was
+  read: it is told by its notification's title, and opened through the news. `clearable` says
+  whether Aula clears the kind's notifications at once.
+- `aula_connect/notifications/clear` takes an entry and a kind, or none for all, and, with
+  `clear_notifications`, tells Aula once to clear the guardian's badges of the part of Aula the
+  kind is in, as Aula's "Ryd notifikationer fra" does (`notifications.deleteBadgeNotificationByModule`):
+  the calendar, Komme/gå, the messages, the documents, the posts with the file scanning (Aula's
+  Overblik), or the pictures (Aula's Galleri, which is Aula's Gallery area alone: the badges of
+  new pictures, in its Album area, stay). The schedule and the administration Aula clears with no
+  part; asking for them is `not_supported`. It answers `cleared`, how many unread items of each
+  kind it cleared among the notifications last read, and the notifications are read again after,
+  in the background. Clearing the messages leaves each thread's own read mark as it is.
 - `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
   that can be written about it in: those of the newest page, and the one remembered for it and
   those `thread_ids` names from further back, the list read a page at a time as Aula's portal does
@@ -370,6 +404,29 @@ their offset; an all-day event is sent as the local days it covers, its `end` th
 last. A lesson's `teachers` are full names, and its `status` is Aula's own (`normal` and
 `substitute` are the ones known). `week_plan` says whether the institution has the weekly plan
 widget, without which there are no tasks or birthdays to send.
+
+## Actions with responses
+
+Everything the cards read, an automation or a script reads through an action that responds
+(`SupportsResponse.ONLY`), as `calendar.get_events` does, with the same right as the card's
+command: the user calling's, a script's or an assistant's that of the user it runs for, and an
+automation's the shared set (`access.rights`). `get_event`, `get_opening_hours`, `get_vacations`
+and `get_vacation_requests` take no right, as the children's days are no right; `get_posts`,
+`get_post` take `news_read`; `get_albums`, `get_album`, `get_media` `gallery_read`;
+`get_threads`, `get_thread` `messages_read`; `get_contacts` `contacts`; `get_notifications`
+`unread`; and `clear_notifications`, which changes Aula, `clear_notifications`, and responds with
+what it cleared. What is unread is in an answer only for whom may see it.
+
+They answer from what the coordinators hold, and read only where the coordinator's own rule
+would read on showing it (`async_fresh`): the news where no card shows it, the albums once 45
+minutes old, the contact groups once a week old. The threads, the vacation requests and the
+notifications are the data coordinator's, as last read. An event, a vacation request's days, an
+album's pictures, a thread's messages, a contact list, the opening hours and the vacations are
+read as the cards read them. `get_post` reads one post alone (`posts.getById`), which may tell
+Aula the post was read; nothing else does, and its description says so. `get_media` reads one
+picture alone (`gallery.getMediaById`). `get_contacts` without a group lists the groups, as the
+card's subscription does. Home Assistant keeps what an action responds with in an automation's
+trace; the integration writes none of it to disk itself.
 
 ## Tests
 

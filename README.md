@@ -264,6 +264,9 @@ can, and lets Aula's notifications say when to ask for more.
   it is unread or not as Aula has it. A contact list is forgotten a week after it was read, and
   when Aula Connect is reloaded.
 - What is unread is counted from the notifications alone: no list is read to count it.
+- The cards' overview of what is unread reads, when it shows the unread of a kind, each event
+  they are about alone from Aula, once for each; the rest it tells from the notifications and from
+  what is read already. It never reads a post alone.
 - Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
   made in Aula through Aula Connect - a sick report, a post or an album seen, a thread read, a
   reply - reads again only what it touched, after it has answered: the presence, the
@@ -375,7 +378,9 @@ entities:
 Aula Connect changes something in Aula only where its [options](#options) give whoever asks the
 right to that kind of change, and only when they ask for it: an action called by hand,
 by a script or an automation, or a tap in the Aula Connect cards, which ask for confirmation
-first. Nothing is sent by the regular reads. Each is sent once and never again by itself: where
+first. The one exception is the pictures: as in Aula, a picture opened in the cards is marked
+seen, and an album opened has its own notifications - that it was shared, or had pictures added -
+deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself: where
 it fails, Aula may or may not have done it, and the error says to look in Aula before trying
 again. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
@@ -392,6 +397,7 @@ shared ones.
 | `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
 | `aula_connect.send_message` | Replies in one of the child's threads, to everyone in it, as plain text. Nothing is sent without a thread. |
 | `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer unread. Where Aula has none, nothing is sent. Responds with how many were marked. |
+| `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as "Ryd notifikationer fra" in Aula does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's Overblik), or `pictures` (Aula's Galleri, which clears the notifications of new albums but not those of the new pictures in them). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,
 `child_id`, which is the attribute `child_id` of the child's picture entity. Where the
@@ -421,6 +427,44 @@ What a sick report needs to remember - the days each child was sick, as reported
 Assistant or seen in the presence, the thread the family last wrote to the
 teachers in, and the days it wrote - is kept in Home Assistant's storage for 60 days, and
 deleted with the entry. So is what is important ticked.
+
+## Reading Aula in automations
+
+Everything the cards read, an automation or a script reads with an action that responds, as
+`calendar.get_events` does. A user calls them with their own rights, a script or an assistant
+with those of the user who starts it or speaks to it, and an automation with the shared ones;
+what is unread is told only to whom may see it. Each takes `config_entry_id`.
+
+| Action | Responds with |
+|--------|---------------|
+| `aula_connect.get_event` | What Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered, the guardian's answer and the deadline, and `children`, those of the login's children Aula lists as invited, each with the time booked for it - empty where Aula lists none. With `child_id`, `booked` is that child's time. Any user. |
+| `aula_connect.get_posts` | The newest 20 posts of the news, as the news card shows them. They are read when no card shows the news, as reading them is what showing them does. Takes the right to read the news. |
+| `aula_connect.get_post` | One post by `post_id`, read alone from Aula. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
+| `aula_connect.get_albums` | The newest 20 albums, as the pictures card shows them; read again once 45 minutes old. Takes the right to see the pictures. |
+| `aula_connect.get_album` | An album and 60 of its pictures and videos from `index`, the newest first. Takes the right to see the pictures. |
+| `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
+| `aula_connect.get_threads` | The newest threads as last read, as the messages card shows them; a sensitive one without its text. Takes the right to read the messages. |
+| `aula_connect.get_thread` | A thread's newest messages by `thread_id`. A sensitive thread is never read. Takes the right to read the messages. |
+| `aula_connect.get_contacts` | The groups the children are in, or with `group_id` the guardians of that group's contact list. Takes the right to the contact lists. |
+| `aula_connect.get_opening_hours` | The child's institution's closed days and its hours from `start` to `end`, at most 62 days. Any user. |
+| `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
+| `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
+| `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
+
+```yaml
+actions:
+  - action: aula_connect.get_event
+    data:
+      config_entry_id: "{{ trigger.to_state.attributes.config_entry_id }}"
+      event_id: "{{ trigger.to_state.attributes.event_id }}"
+    response_variable: invitation
+  - action: notify.notify
+    data:
+      message: "{{ invitation.title }}, answer by {{ invitation.response_deadline }}"
+```
+
+What an action responds with is the user's: Home Assistant keeps it in an automation's or a
+script's trace.
 
 ## Actions
 
