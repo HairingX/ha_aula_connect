@@ -327,7 +327,9 @@ an older card.
   and role, and whether it was the guardian, and the `thread` itself, read to a user who may not
   see what is unread. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
-  the newest is `not_found`. Reading leaves a thread as Aula has it.
+  the newest is looked for further back in Aula's list of threads, ten pages at most, as a window
+  an address opens names one, and one not there is `not_found`. Reading leaves a thread as Aula
+  has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, with
   `messages_reply`, sends it to everyone in the thread, once, as Aula's portal does. A thread
   marked sensitive is `not_supported`; one closed or not among the newest is `not_found`. Once

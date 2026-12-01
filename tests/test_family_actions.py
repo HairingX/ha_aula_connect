@@ -964,6 +964,23 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
     assert aula.writes == []
 
 
+async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2)]
+    aula.older_threads = [thread_of(7), thread_of(8, sensitive=True)]
+    aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8), text=AulaMessageText("<p>Før</p>"))]}
+    await set_up(hass, freezer)
+    answer = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 7})
+    assert answer["thread"]["id"] == 7
+    assert [message["html"] for message in answer["messages"]] == ["<p>Før</p>"]
+    for thread_id, code in ((8, "not_supported"), (9, "not_found")):
+        await client.send_json_auto_id({"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        assert (await client.receive_json())["error"]["code"] == code
+    assert aula.reads.count("get_messages") == 1
+    assert aula.writes == []
+
+
 async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_refused(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
