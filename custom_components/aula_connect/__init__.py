@@ -29,7 +29,7 @@ from .event import has_events
 from .family import FamilyMemory
 from .notification_events import NotificationEvents, async_forget as async_forget_notifications
 from .notifications import Kind
-from .store import AulaStore
+from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 from .rights import shares
 from .const import (
     CONF_ACCESS_TOKEN,
@@ -119,13 +119,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     await data_coordinator.async_config_entry_first_refresh()
     await calendar_coordinator.async_config_entry_first_refresh()
 
-    store = AulaStore(
-        client, data_coordinator, lambda work: entry.async_create_background_task(hass, work, "aula_connect store read", eager_start=False)
-    )
-    entry.async_on_unload(store.async_follow())
+    posts = AulaPostsCoordinator(hass, entry, client, data_coordinator)
+    albums = AulaAlbumsCoordinator(hass, entry, client, data_coordinator)
+    contacts = AulaContactsCoordinator(hass, entry, client, data_coordinator)
+    entry.async_on_unload(posts.async_follow())
+    entry.async_on_unload(albums.async_follow())
     notification_events = NotificationEvents(hass, entry.entry_id, data_coordinator)
     await notification_events.async_load()
-    entry.runtime_data = AulaRuntimeData(client, data_coordinator, calendar_coordinator, memory, store, notification_events)
+    entry.runtime_data = AulaRuntimeData(
+        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts
+    )
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))
 

@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import List
+from typing import Any, List
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -46,6 +46,8 @@ THREADS_INTERVAL = timedelta(hours=1)
 """How often the threads are read at the least; a notification of a message read them sooner."""
 VACATION_REQUESTS_INTERVAL = timedelta(hours=1)
 """How often the vacation requests are read at the least; a notification of one reads them sooner."""
+SHOWN_INTERVAL = timedelta(minutes=15)
+"""How old the threads and the vacation requests may be while they are shown."""
 
 UPDATE_TIMEOUT = timedelta(minutes=4)
 """How long one refresh may take, each part read twice at the most."""
@@ -129,6 +131,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._presence_due: datetime | None = None
         self._opening = list[AulaOpeningDay]()
         self._opening_read: date | None = None
+        self._asked = set[str]()
+        self._shown = dict[str, int]()
+        # A round and a read of parts apart from it each build on what the other read.
+        self._lock = asyncio.Lock()
         self.mismatches = 0
         """How many times the unread threads read did not match the notifications of messages."""
 
@@ -149,7 +155,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
     async def _async_update_data(self) -> AulaDataCoordinatorData:
         """Read the login's data from Aula, a part it cannot read left empty."""
         try:
-            async with asyncio.timeout(UPDATE_TIMEOUT.total_seconds()):
+            async with self._lock, asyncio.timeout(UPDATE_TIMEOUT.total_seconds()):
                 data = await self._fetch_data()
                 if isinstance(data, Exception):
                     raise data
@@ -205,9 +211,106 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._forced = True
         await self.async_refresh()
 
-    def read_at(self, what: str) -> datetime | None:
-        """When `what` was last read from Aula; None where it has not been."""
-        return self._read_at.get(what)
+    async def async_request_read(self, *parts: str) -> None:
+        """Read `parts` in a round asked for now, besides the notifications and what is due; asked
+        again within the cooldown, once at its end."""
+        self._asked.update(parts)
+        await super().async_request_refresh()
+
+    @callback
+    def async_show(self, what: str) -> CALLBACK_TYPE:
+        """Count the threads or the vacation requests as shown until the returned callback is
+        called; while shown, they are read once older than SHOWN_INTERVAL, and now where they are."""
+        self._shown[what] = self._shown.get(what, 0) + 1
+        self.async_read_soon(what, older_than=SHOWN_INTERVAL)
+
+        @callback
+        def hide() -> None:
+            self._shown[what] -= 1
+
+        return hide
+
+    @callback
+    def async_read_soon(self, *parts: str, older_than: timedelta = timedelta(0)) -> None:
+        """Read `parts` apart from a round, in the background."""
+        entry = self.config_entry
+        assert entry is not None
+        entry.async_create_background_task(self.hass, self.async_read(*parts, older_than=older_than), "aula_connect read", eager_start=False)
+
+    async def async_read(self, *parts: str, older_than: timedelta = timedelta(0)) -> None:
+        """Read now those of `parts` read longer than `older_than` ago, apart from a round and
+        without its login check, and what notifications that came or went have read.
+
+        A part that cannot be read keeps what was read of it before; a login Aula no longer
+        accepts is asked for again. It never raises.
+        """
+        async with self._lock:
+            data = self.data
+            now = dt_util.now()
+            due = {part for part in parts if (read_at := self._read_at.get(part)) is None or now - read_at >= older_than}
+            if not due:
+                return
+            try:
+                found = await self._read_parts(data, due, now)
+            except AulaCredentialError:
+                entry = self.config_entry
+                assert entry is not None
+                entry.async_start_reauth(self.hass)
+                return
+            self.data = replace(data, **found)
+        self.async_update_listeners()
+
+    async def _read_parts(self, data: AulaDataCoordinatorData, parts: set[str], now: datetime) -> dict[str, Any]:
+        """The fields of `data` read anew of `parts`, and of what the notifications read have made due."""
+        entry = self.config_entry
+        assert entry is not None
+        wanted = used(entry)
+        children = data.children
+        found = dict[str, Any]()
+
+        async def part[T](what: str, read: Callable[[], Awaitable[T]]) -> T | None:
+            try:
+                value = await read()
+            except AulaCredentialError:
+                raise
+            except Exception as err:
+                # Not raised, so that no traceback logs the access token its text may hold.
+                _LOGGER.warning("Aula could not be read for %s: %s", what, error_text(err))
+                return None
+            self._read_at[what] = now
+            return value
+
+        if NOTIFICATIONS in parts:
+            notifications = await part(NOTIFICATIONS, lambda: self._client.get_notifications(children))
+            if notifications is not None:
+                found["notifications"] = notifications
+                if self._notified.get(MESSAGE_THREADS, notified_threads(notifications)) != notified_threads(notifications):
+                    parts = {*parts, MESSAGE_THREADS}
+                if self._notified.get(VACATION_REQUESTS, unread_vacation_requests(notifications)) != unread_vacation_requests(notifications):
+                    parts = {*parts, VACATION_REQUESTS}
+        notifications = found.get("notifications", data.notifications)
+        if MESSAGE_THREADS in parts and wanted & {"unread", "messages_read"}:
+            threads = await part(MESSAGE_THREADS, self._client.get_message_threads)
+            if threads is not None:
+                found["message_threads"] = threads
+                self._notified[MESSAGE_THREADS] = notified_threads(notifications)
+        if VACATION_REQUESTS in parts and children:
+            requests = await part(VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children))
+            if requests is not None:
+                found["vacation_requests"] = requests
+                self._notified[VACATION_REQUESTS] = unread_vacation_requests(notifications)
+        if DAILY_OVERVIEWS in parts and children:
+            overviews = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(data.profiles))
+            if overviews is not None:
+                found["daily_overviews"] = overviews
+                self._presence_due = self._next_presence(now, children, overviews)
+        return found
+
+    def _next_presence(self, now: datetime, children: List[AulaChildProfile], overviews: List[AulaDailyOverview]) -> datetime:
+        return min(
+            presence_due(now, child, next((found for found in overviews if found.institution_profile.id == child.id), None), self._opening)
+            for child in children
+        )
 
     def weekly_plans_supported(self) -> bool:
         """Whether the login's institutions offer weekly plans."""
@@ -252,6 +355,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         failures = dict[str, str]()
         now = dt_util.now()
         forced, self._forced = self._forced, False
+        asked, self._asked = self._asked, set[str]()
 
         entry = self.config_entry
         assert entry is not None
@@ -261,7 +365,11 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             # Read where asked, where it is not yet, where its interval passed, or where the
             # notifications of it changed: one came, or one went as it was seen in Aula.
             read_at = self._read_at.get(what)
-            return forced or read_at is None or now - read_at >= interval or self._notified.get(what) != notified
+            if self._shown.get(what):
+                interval = min(interval, SHOWN_INTERVAL)
+            return (
+                forced or what in asked or read_at is None or now - read_at >= interval or self._notified.get(what) != notified
+            )
 
         async def part[T](
             what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], complete: Callable[[List[T]], bool] = lambda _: True
@@ -303,13 +411,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
 
         await self._read_opening_hours(children, now.date(), failures)
         daily_overviews = before.daily_overviews if before else []
-        if children and (forced or self._presence_due is None or now >= self._presence_due):
+        if children and (forced or DAILY_OVERVIEWS in asked or self._presence_due is None or now >= self._presence_due):
             daily_overviews, read = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), daily_overviews, every_child)
             if read:
-                self._presence_due = min(
-                    presence_due(now, child, next((found for found in daily_overviews if found.institution_profile.id == child.id), None), self._opening)
-                    for child in children
-                )
+                self._presence_due = self._next_presence(now, children, daily_overviews)
 
         sick_routes = await self._sick_routes(children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 

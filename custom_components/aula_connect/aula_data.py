@@ -11,20 +11,22 @@ from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data_coordinator import AulaDataCoordinator
 from .family import FamilyMemory
 from .notification_events import NotificationEvents
-from .store import AulaStore
+from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 
 
 @dataclass
 class AulaRuntimeData:
-    """The Aula client of an entry, the coordinators that read Aula with it, what it reads when it is
-    looked at, what it remembers, and what Aula notified of anew."""
+    """The Aula client of an entry, the coordinators that read Aula with it, those that read it only
+    while it is shown, what it remembers, and what Aula notified of anew."""
 
     client: AulaClient
     data_coordinator: AulaDataCoordinator
     calendar_coordinator: AulaCalendarCoordinator
     memory: FamilyMemory
-    store: AulaStore
     notification_events: NotificationEvents
+    posts_coordinator: AulaPostsCoordinator
+    albums_coordinator: AulaAlbumsCoordinator
+    contacts_coordinator: AulaContactsCoordinator
 
 
 type AulaConfigEntry = ConfigEntry[AulaRuntimeData]

@@ -571,25 +571,22 @@ async def test_reloading_the_entry_ends_the_subscription_and_a_new_one_follows_t
     assert [lesson["title"] for lesson in message["event"]["lessons"]] == ["Math", "Gym"]
 
 
-async def test_a_child_gone_from_aula_ends_its_subscription(
+async def test_a_child_gone_from_aula_is_sent_no_more_until_the_subscription_ends(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
     await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-11")
-    coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    coordinator = entry.runtime_data.data_coordinator
 
-    # A refresh that fails says nothing of the children.
-    with patch.object(aula, "login", side_effect=ConnectionError("down")):
-        await coordinator.async_refresh()
-    await coordinator.async_refresh()
     aula.parent = replace(PARENT, children=[])
     await coordinator.async_refresh()
+    aula.events[SCHOOL.id] = [_lesson(1, "Math", at(29, 9), at(29, 10))]
+    await entry.runtime_data.calendar_coordinator.async_refresh()
     await hass.async_block_till_done()
 
-    assert await client.receive_json() == {"id": 1, "type": "event", "event": {"ended": True}}
     await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": 1})
     assert (await client.receive_json())["success"]
-    await coordinator.async_refresh()
     await client.send_json_auto_id({"type": "aula_connect/children"})
     assert (await client.receive_json())["result"] == {"children": []}
 

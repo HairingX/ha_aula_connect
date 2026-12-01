@@ -84,7 +84,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | News: read / mark seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
 | Pictures: see / mark seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
 | Messages: read / mark read / reply | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a day, never on disk nor in the diagnostics; the household's own guardians are left out. |
+| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week, never on disk nor in the diagnostics; the household's own guardians are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Register and delete vacations | Registering a vacation for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
@@ -240,25 +240,34 @@ can, and lets Aula's notifications say when to ask for more.
 
 - The notifications are read every 5 minutes.
 - The threads and the vacation requests are read once an hour, and at once when the notifications
-  of them change: a new one comes, or one goes as it was seen in Aula.
+  of them change: a new one comes, or one goes as it was seen in Aula. While a card shows them,
+  they are read once they are a quarter of an hour old, when the card starts showing them too.
 - A child's presence is read by its institution's hours and its own day: every 5 minutes while it
   is expected to arrive or to leave, every 15 while it is there, every hour while it is sick, and
   not at all once it has gone home, or on a day off, until the institution opens again. A child
-  still checked in after the institution closed is read every hour until midnight, as Aula checks
-  it out by itself. The hours are read once a day; an institution that tells none in Aula is taken
+  still checked in while the institution is closed - after closing, at night, on a weekend or a
+  closed day - is read every hour until it is checked out, as Aula checks it out by itself, late at
+  night or early in the morning. The hours are read once a day; an institution that tells none in Aula is taken
   as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
 - The way each child is reported sick is read once an hour, where someone may report sick.
 - The calendars are looked at every 10 minutes. Events, weekly plans, EasyIQ plans and
   newsletters are read again every 2 hours, birthdays once a day, two weeks ahead.
 - Looking further ahead or back in a calendar asks Aula for that period there and then.
-- The news, the albums, the threads and the contact lists the cards show are read only when a card
-  shows them, and kept in memory for every screen alike - the news and threads 15 minutes, the
-  albums an hour as Aula's links to their pictures expire, the contact lists a day - never on
-  disk. While a card shows them they are read again once old, and at once when a notification says
-  they changed.
-- Updating any of the entities (`homeassistant.update_entity`) reads everything now, and so does
-  a change made in Aula through Aula Connect for what it changed. **Opdater** in a card reads what
-  the card shows now.
+- The news, the albums and the contact lists are read only while a card shows them, kept in
+  memory for every screen alike, never on disk. The news is read when a card starts showing it,
+  and again only when a notification of a post comes while it is shown: never at an interval, as
+  reading it moves Aula's mark of when the news was last seen. The albums are read when a card
+  starts showing them and they are 45 minutes old, every 45 minutes while it shows them, as Aula's
+  links to their pictures expire within the hour, and when a notification of a picture comes while
+  they are shown. Where a post or an album appears and the notifications are over a minute old,
+  the notifications are read first, so that it is unread or not as Aula has it. The contact
+  lists are kept a week, and forgotten when Aula Connect is reloaded.
+- What is unread is counted from the notifications alone: no list is read to count it.
+- Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
+  made in Aula through Aula Connect - a sick report, a post or an album seen, a thread read, a
+  reply - reads again only what it touched, after it has answered: the presence, the
+  notifications, the threads or the vacation requests. **Opdater** in a card reads what the card
+  shows now.
 
 A single read that fails does not change anything: Aula Connect waits 10 seconds and reads that
 part once more - the login, presence, messages, notifications, or one kind of calendar, such as

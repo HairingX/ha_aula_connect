@@ -9,8 +9,6 @@ alone, for everyone. What becomes an entity, which every user reads, is what is 
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import Any
 
 from homeassistant.auth.models import User
 from homeassistant.core import HomeAssistant
@@ -60,9 +58,3 @@ def require(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None, righ
     """
     if right not in rights(hass, entry, user):
         raise NotAllowedError("not_allowed", f"The login's options do not allow {right.replace('_', ' ')} for this user")
-
-
-def shown(items: Iterable[dict[str, Any]], unread: bool, personal: dict[str, Any]) -> list[dict[str, Any]]:
-    """The items as a user is shown them: without the right to see what is unread, nothing is
-    unread to them, as `personal` sets it."""
-    return [item if unread else {**item, **personal} for item in items]

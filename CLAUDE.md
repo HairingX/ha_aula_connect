@@ -18,8 +18,15 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   agreed with the user first.
 - The README names every entity and attribute, and a test holds it to them.
 - Aula is asked as little as it can be: its notifications, read every 5 minutes, say when to
-  read the rest, and what is read only when looked at is kept in memory for every screen alike.
-  The children's presence is read by their institution's hours and their own day.
+  read the rest, and what is read only when looked at - the news, the albums, the contact lists -
+  has a coordinator of its own that reads only while a card's subscription listens, kept in
+  memory for every screen alike. The children's presence is read by their institution's hours
+  and their own day. After a change made in Aula, only what it touched is read again, in the
+  background, and the answer does not wait for it.
+- The cards' data is sent by subscriptions, Home Assistant's own pattern: at once, then only what
+  changed, shaped by the rights of the user subscribing, checked anew at each subscription; each
+  ends with `{"ended": true}` when the entry is unloaded, and none outlives a reload. There are no
+  commands kept for an older card.
 - Unread is the only concept: an item is unread while Aula has a badge of it, as Aula counts
   only badges, its badge and alert one item, and one function per kind of notification makes them into the ids of what
   is unread, for the entities, the events, the websocket commands and the counts alike; Aula's
@@ -53,8 +60,8 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   shows it to the family, names of other guardians and children included: in the messages, the
   pictures, the news and the contact lists. Only the diagnostics, which are handed to others, take
   out every name, id, contact detail and text. The contact lists are read when asked, with what
-  each guardian lets Aula show, and kept in memory a day at the most: never on disk, logged or
-  in the diagnostics.
+  each guardian lets Aula show, and kept in memory a week at the most, forgotten at a reload: never
+  on disk, logged or in the diagnostics.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked - is in a private Store per entry, kept 60 days and removed
   with the entry. A tick is never told to Aula. The ids of the notifications seen, never their

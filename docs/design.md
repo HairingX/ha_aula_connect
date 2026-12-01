@@ -79,33 +79,53 @@ more, as Aula's own app has push notifications to say so and the integration non
 - **The data coordinator** refreshes every 5 minutes. It logs in - a check that the session still
   holds, which also tells a new API version and keeps Aula's session for the widgets alive - and
   reads the notifications. The threads and the vacation requests it reads once an hour, and at
-  once when the notifications of them change: one comes, or one goes as it was seen in Aula. Where
+  once when the notifications of them change: one comes, or one goes as it was seen in Aula. While
+  a subscription shows them (the threads' own, or a child's day for the vacation requests), they
+  are read once a quarter of an hour old, at its start too (`async_show`). Where
   the unread threads it read do not match the notifications of messages, it counts it for the
   diagnostics (`threads_not_as_notified`): Aula notifies each message, a thread may be muted, and
   a thread may be read between two reads, so a difference is no fault in itself. The daily
   overviews (presence) it reads when they are worth reading (`schedule.py`): every 5 minutes
   while a child is expected to arrive or leave, by its expected times, every 15 while it is there,
-  hourly while it is sick, hourly until midnight while it is still checked in after closing, and
-  not at all once it has gone home, until its institution opens again. The institutions' hours
+  hourly while it is sick, hourly while it is still checked in and the institution is closed -
+  after closing, at night, at weekends and on closed days, with no limit at midnight, as Aula
+  checks children out by itself late at night or early in the morning - and not at all once it
+  has gone home, until its institution opens again. The institutions' hours
   for the next two weeks are read once a day for this; a weekday Aula tells no hours for is 6 to
   18, a weekend day closed. The sick-report routes it reads hourly, where someone may report sick.
-  `homeassistant.update_entity`, and each change made in Aula, reads everything at once
-  (`async_request_refresh` is forced).
+  `homeassistant.update_entity` reads everything at once (`async_request_refresh` is forced).
+  Apart from its rounds, it reads parts alone (`async_read`), without the login check and
+  sharing a lock with the rounds so that neither overwrites what the other read: after a change
+  made in Aula, in the background, only what the change touched - the presence after a sick
+  report or taking it back, the notifications after a post or an album seen, the threads after a
+  thread read, both after a reply, the vacation requests and the notifications after an answer
+  to a request - so that the answer to the user does not wait; and the notifications first, where
+  they are over a minute old, when a post or an album appears. Notifications read this way that
+  came or went read the threads or the vacation requests too. **Opdater** of the threads or the
+  notifications asks for a round (`async_request_read`), which Home Assistant's debouncer runs at
+  once and at most once more after 10 seconds.
 - **The calendar coordinator**, every 10 minutes: birthdays, events, weekly plans, EasyIQ plans
   and newsletters, two weeks ahead. It does not log in: the data coordinator, which refreshes
   first, does so for both. Each calendar registers what it needs - an institution or a child - and
   each kind is read again only when it is older than its interval: a day for birthdays, two hours
   for the rest. A calendar is redrawn only when its own data was read. Periods outside the two
   weeks are read from Aula when the calendar asks for them.
-- **The store** (`store.py`) holds what is read only when it is looked at: the news, the albums,
-  the threads and the contact lists, in memory, never on disk, the same for every screen. A card
-  asks for one, and it is read where it is older than its kind may be - 15 minutes for the news
-  and the threads, an hour for the albums, whose pictures Aula links to by addresses that expire
-  within the hour, a day for the contact lists - once for every caller at the same time. The
-  threads the data coordinator reads are put in it. While a card watches a kind
-  (`aula_connect/changes/subscribe`), it is read again once old and at once when the
-  notifications of it change, and the card is told each change; `aula_connect/refresh` reads it
-  now.
+- **The coordinators of what is shown** (`shown_coordinators.py`): Home Assistant
+  `DataUpdateCoordinator`s for the news, the albums and the groups of the contact lists. No
+  entity listens to them, only the cards' subscriptions, so they read only while one does. Home
+  Assistant schedules a coordinator's first read one interval after its first listener
+  (`helpers/update_coordinator.py`, `async_add_listener`), so the first to show one reads it
+  itself (`async_show`), where nothing is read or what is read is older than its interval; the
+  other screens are sent what it read. The news has no interval: it is read when it is first
+  shown, and again only when a notification of a post comes while it is shown, or on
+  **Opdater** - never at an interval, as reading the feed moves Aula's mark of when the posts
+  were last seen (`aula-behaviour.md` in the library). The albums are read every 45 minutes while
+  shown, as Aula's links to their pictures expire within the hour, and when a notification of a
+  picture comes while they are shown, a new picture in an album already known too. The contact
+  groups are read weekly, and each group's contact list is kept in memory a week, read again on
+  **Opdater** and forgotten at a reload: never on disk. **Opdater** is the coordinator's
+  `async_request_refresh`. Where a post or an album appears that the list before did not have, and
+  the notifications are over a minute old, the notifications are read first.
 - **What is unread** (`notifications.py`) is what Aula's notifications say, and nothing else:
   there is no "new", no timer and nothing that "appeared". The notifications of one item - a
   badge and an alert, twins sharing the first two `:`-parts of their ids, as Aula's portal pairs
@@ -115,7 +135,7 @@ more, as Aula's own app has push notifications to say so and the integration non
   what is unread, read from the library's model of each event type, never a field by its name:
   the posts, the pictures and videos with their albums (Aula's Gallery and Album areas are one
   kind, so that no picture counts twice), the vacation requests' answers, and the threads Aula
-  notifies of. The entities, the events, the websocket commands, the counts and the store all use
+  notifies of. The entities, the events, the websocket commands and the counts all use
   them. A thread is the one exception: it is unread by its own read mark, which "Markér som ulæst"
   in Aula sets too; a notification of a message only has the threads read again.
 - **The events** (`notification_events.py`) follow the data coordinator's reads of the
@@ -196,6 +216,15 @@ these websocket commands. They only read: they
 mark nothing read and write nothing to Aula. Any user may call them, as a dashboard's viewers
 need not be administrators; they send no token, no MitID user ID and no UNI-login.
 
+What a card shows of a list is sent by a subscription, Home Assistant's own pattern (as
+`todo/item/subscribe`): it answers, sends the data at once, and then only when it differs from
+what it sent last, shaped by the rights of the user subscribing, which are checked anew at each
+subscription. When the entry is unloaded - reloaded, as when its options change, or removed - it
+sends `{"ended": true}` once and nothing after; none outlives a reload, so none keeps the rights
+it began with, and the card subscribes again when Home Assistant's `config_entries/subscribe`
+tells that the entry is loaded. There are no one-shot commands for the lists, and none kept for
+an older card.
+
 - `aula_connect/children` answers with the children of every loaded entry, but those whose
   device is disabled, each with its entry's id and the id its calendars are kept under
   (`child_id`), its names and its institution's name.
@@ -212,36 +241,37 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   private or deleted. An entry, child or event not found is `not_found`; an event Aula cannot be
   read for is `home_assistant_error`, with no token in its message. It is read when it is asked
   for, not polled.
-- `aula_connect/posts` takes an entry and answers with the newest 20 posts of its news feed:
-  each one's title, text as Aula's HTML, when it was written, whether it is important and from
-  when to when, its author and institution, the groups it is shared with, how many comments it
-  has, what is attached with links Aula lets expire, the `children` Aula relates it to, and whether it is `unread`: whether Aula has a notification of
-  it. Reading the feed moves when Aula says the posts were last
-  seen, which Aula shows nowhere, and leaves the notifications as they are; it is read when it is
-  asked for, not polled.
+- `aula_connect/posts/subscribe` takes an entry and, with `news_read`, sends the newest 20 posts
+  of its news feed: each one's title, text as Aula's HTML, when it was written, whether it is
+  important and from when to when, its author and institution, the groups it is shared with, how
+  many comments it has, what is attached with links Aula lets expire, the `children` Aula relates
+  it to, and whether it is `unread`: whether Aula has a badge of it. Reading the feed moves when
+  Aula says the posts were last seen, which Aula shows nowhere, and leaves the notifications as
+  they are; it is read as the coordinator of the news says, never at an interval.
 - `aula_connect/post/seen` takes an entry and a post's id and, with `news_seen`, deletes Aula's notifications of the post, read anew first, as Aula's portal does when a
   post is shown: it is no longer unread, in Aula as on the cards. It answers with how many were
-  marked, and sends nothing where there are none.
-- `aula_connect/albums` takes an entry and answers with the newest 20 albums of its gallery:
-  each one's title, description, when and by whom it was made, small pictures of it with links
-  Aula lets expire, and `unread`, how many of its pictures and videos Aula has a notification of. `aula_connect/album` takes an entry, an album's id and an
-  `index`, and answers with the album, how many pictures and videos it has in all, and 60 of them
-  from the `index`th, the newest first: each a picture or a `video`, a picture of it at two
-  sizes, its file, the entry's `children` tagged in it by id and every child `tagged` by name,
-  whether it is `unread`, and `by` whom it was put there. Both are read
-  when they are asked for, not polled.
+  marked, and sends nothing where there are none. The notifications are read again after, in the background.
+- `aula_connect/albums/subscribe` takes an entry and, with `gallery_read`, sends the newest 20
+  albums of its gallery: each one's title, description, when and by whom it was made, small
+  pictures of it with links Aula lets expire, and `unread`, how many of its pictures and videos
+  Aula has a badge of. `aula_connect/album` takes an entry, an album's id and an `index`, and
+  answers with the album, how many pictures and videos it has in all, and 60 of them from the
+  `index`th, the newest first: each a picture or a `video`, a picture of it at two sizes, its
+  file, the entry's `children` tagged in it by id and every child `tagged` by name, whether it is
+  `unread`, and `by` whom it was put there. It is read when it is asked for.
 - `aula_connect/album/seen` takes an entry and an album's id and, with `gallery_seen`, deletes Aula's notifications of the album and its pictures, read anew first, as
   Aula's portal does when they are shown. It answers with how many were marked, and sends
-  nothing where there are none.
+  nothing where there are none. The notifications are read again after, in the background.
 - `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
   that can be written about it in: those of the newest page, and the one remembered for it and
   those `thread_ids` names from further back, the list read a page at a time as Aula's portal does
   when it is scrolled - where they are about the child. A reply is taken in such a thread too.
-- `aula_connect/messages` takes an entry and, with `messages_read`, answers
-  with the newest page of its threads, the one with the newest message first: each one's subject,
+- `aula_connect/messages/subscribe` takes an entry and, with `messages_read`, sends
+  the newest page of its threads as the data coordinator last read them, the one with the newest message first: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the
   entry's `children` it is about, and who started it. A thread marked
-  sensitive says so and holds no text. `aula_connect/thread` takes an entry and a thread's id and
+  sensitive says so and holds no text; to a user who may not see what is unread, every thread is
+  read. `aula_connect/thread` takes an entry and a thread's id and
   answers with its newest page of messages: each one's kind, time, text, and who wrote it, by name
   and role, and whether it was the guardian. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
@@ -286,17 +316,28 @@ need not be administrators; they send no token, no MitID user ID and no UNI-logi
   and a post's title only where `news_read` is. What neither set has is not read from Aula: the
   threads only for `unread` or `messages_read`, and the sick-report routes only for
   `sick_reports`.
-- `aula_connect/contact_groups` takes an entry and, with `contacts`,
-  answers with the groups its children are in - each once, with the children in it, and `default`
+- `aula_connect/contact_groups/subscribe` takes an entry and, with `contacts`,
+  sends the groups its children are in - each once, with the children in it, and `default`
   for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id
   and answers with the guardians of that group's contact list by name, each with their children
   and their relation to them and what they let Aula show of how to reach them; the household's
   own guardians are left out, and a group none of the children is in is `not_found`. They are
-  other families' personal data: read when asked, kept in memory for a day, never on disk,
+  other families' personal data: read when asked, kept in memory for a week, never on disk,
   logged or in the diagnostics.
+- `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's
+  notifications leave unread to its guardian, by kind - Aula's areas, Gallery and Album as one -
+  each item by what its badge and alert share of their ids, with its event type and Aula's ids of
+  what it is about, as the events tell them. The cards count from it, with no list read.
+- The subscriptions of the lists answer `not_found` for an entry not loaded, `not_allowed` without
+  their right, and `home_assistant_error` where what they send could not be read at their start;
+  what is read again later and cannot be leaves what was sent in place. `aula_connect/refresh`
+  takes an entry and a `kind` - `posts`, `albums`, `threads`, `contacts` or `notifications`, each
+  with its right to read, `unread` for the notifications - and reads it now, as **Opdater** asks;
+  the subscriptions send what changed.
 - `aula_connect/thread/read` takes an entry and a thread's id and, with
   `messages_mark_read`, tells Aula the thread has been read to its newest message, as Aula's portal does when
-  it is opened, once. It answers whether there was a message to mark.
+  it is opened, once. It answers whether there was a message to mark, and the threads are read
+  again after, in the background.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
@@ -308,11 +349,12 @@ February outside a leap year. What the calendar coordinator last read covers the
 read for; days outside them are read from Aula, as a calendar reads a period: a part that cannot
 be read is left out and logged, and a login Aula no longer accepts starts logging in again. The
 days are sent again each time the coordinator reads the child's events, weekly plans or
-birthdays anew - not at every poll, which mostly reads nothing - until the subscription ends.
-When the entry is unloaded (as it is to reload it or remove it), or Aula no longer lists the
-child, the subscription sends `{"ended": true}` once and sends nothing more; unsubscribing
-afterwards is still answered as a success. The card then asks for the children again and
-subscribes anew.
+birthdays anew - not at every poll, which mostly reads nothing - and only where they differ from
+what was sent last, until the subscription ends. While the child is gone from the entry, as when
+its device is disabled, nothing is sent of it. When the entry is unloaded (as it is to reload it
+or remove it), the subscription sends `{"ended": true}` once and sends nothing more;
+unsubscribing afterwards is still answered as a success. A child's day today follows the same
+rules, and while one is subscribed, the vacation requests are read once a quarter of an hour old.
 A Meebook task's content is sent as Meebook has it, HTML included. Times are ISO 8601 with
 their offset; an all-day event is sent as the local days it covers, its `end` the day after the
 last. A lesson's `teachers` are full names, and its `status` is Aula's own (`normal` and

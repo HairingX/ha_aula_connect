@@ -9,12 +9,15 @@ rules:
     status: done
     comment: >-
       The data coordinator reads Aula's notifications every 5 minutes, and the rest only when it
-      is due: the threads and vacation requests hourly and when their notifications change, the
-      children's presence by their institutions' hours and their own day, not at all once they
-      have gone home, and the way each child is reported sick hourly. The calendar coordinator
-      reads every 10 minutes what is due: birthdays daily, events, weekly plans and newsletters
-      every 2 hours. The news, albums and contact lists are read only while a card shows them.
-      A write to Aula is never sent from a poll, and never retried.
+      is due: the threads and vacation requests hourly, a quarter of an hour while a card shows
+      them, and when their notifications change, the children's presence by their institutions'
+      hours and their own day, not at all once they have gone home, and the way each child is
+      reported sick hourly. The calendar coordinator reads every 10 minutes what is due: birthdays
+      daily, events, weekly plans and newsletters every 2 hours. The news, the albums and the
+      contact groups have coordinators of their own, which no entity listens to, so they read only
+      while a card's subscription does: the news never at an interval, the albums every 45
+      minutes, the contact groups weekly. A write to Aula is never sent from a poll, and never
+      retried; after one, only what it touched is read again.
   brands:
     status: done
     comment: Its own icon and logo, shipped in brand/, which Home Assistant serves for custom integrations.

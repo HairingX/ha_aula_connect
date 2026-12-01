@@ -1,7 +1,8 @@
 """The websocket API of the entries' children: their days - lessons, events, weekly plan tasks and
-birthdays - and what Aula tells of one event alone; their day today; and what a guardian does in
-Aula for them, each on the user's explicit action: report sick, register a vacation, answer a
-vacation request, and reply in a thread."""
+birthdays - and what Aula tells of one event alone; their day today; the news, the albums, the
+threads, the contact lists and what is unread, each sent at once and again when it changes; and
+what a guardian does in Aula for them, each on the user's explicit action: report sick, register a
+vacation, answer a vacation request, and reply in a thread."""
 
 from __future__ import annotations
 
@@ -31,10 +32,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import VolDictType
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from . import access, family_actions
 from .aula_data import AulaConfigEntry
+from .aula_data_coordinator import MESSAGE_THREADS, VACATION_REQUESTS
+from .shown_coordinators import ShownCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import DOMAIN
 from .entity import child_unique_id
@@ -79,23 +83,23 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_threads)
     _async_register_command(hass, ws_reply)
     _async_register_command(hass, ws_vacations)
-    _async_register_command(hass, ws_posts)
+    _async_register_command(hass, ws_subscribe_posts)
     _async_register_command(hass, ws_opening_hours)
     _async_register_command(hass, ws_add_vacation)
     _async_register_command(hass, ws_delete_vacation)
     _async_register_command(hass, ws_post_seen)
-    _async_register_command(hass, ws_albums)
+    _async_register_command(hass, ws_subscribe_albums)
     _async_register_command(hass, ws_album)
     _async_register_command(hass, ws_album_seen)
-    _async_register_command(hass, ws_messages)
+    _async_register_command(hass, ws_subscribe_messages)
     _async_register_command(hass, ws_thread)
     _async_register_command(hass, ws_thread_read)
     _async_register_command(hass, ws_thread_reply)
-    _async_register_command(hass, ws_contact_groups)
+    _async_register_command(hass, ws_subscribe_contact_groups)
     _async_register_command(hass, ws_contacts)
     _async_register_command(hass, ws_vacation_requests)
     _async_register_command(hass, ws_answer_vacation_request)
-    _async_register_command(hass, ws_subscribe_changes)
+    _async_register_command(hass, ws_subscribe_unread)
     _async_register_command(hass, ws_refresh)
 
 
@@ -140,7 +144,6 @@ THREADS_SCHEMA: VolDictType = {
 }
 REPLY_SCHEMA = _child_schema("aula_connect/message/reply", thread_id=int, text=str)
 VACATIONS_SCHEMA = _child_schema("aula_connect/vacations")
-POSTS_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/posts", probatio.Required("entry_id"): str}
 OPENING_HOURS_SCHEMA = _child_schema("aula_connect/opening_hours", start=cv.date, end=cv.date)
 ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/vacation/add",
@@ -161,7 +164,6 @@ POST_SEEN_SCHEMA: VolDictType = {
     probatio.Required("entry_id"): str,
     probatio.Required("post_id"): int,
 }
-ALBUMS_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/albums", probatio.Required("entry_id"): str}
 ALBUM_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album",
     probatio.Required("entry_id"): str,
@@ -173,25 +175,28 @@ ALBUM_SEEN_SCHEMA: VolDictType = {
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): int,
 }
-MESSAGES_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/messages", probatio.Required("entry_id"): str}
 THREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
 }
-FEEDS = {"posts": "news_read", "albums": "gallery_read", "threads": "messages_read", "contacts": "contacts"}
-"""What an entry reads when it is looked at, by the right that lets it be read."""
-CHANGES_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/changes/subscribe",
-    probatio.Required("entry_id"): str,
-    probatio.Required("kinds"): [probatio.In(list(FEEDS))],
-}
 REFRESH_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/refresh",
     probatio.Required("entry_id"): str,
-    probatio.Required("kind"): probatio.In(list(FEEDS)),
+    probatio.Required("kind"): probatio.In(list(family_actions.REFRESHED)),
 }
-CONTACT_GROUPS_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/contact_groups", probatio.Required("entry_id"): str}
+
+
+def _entry_schema(command: str) -> VolDictType:
+    """The schema of a command about one entry."""
+    return {probatio.Required("type"): command, probatio.Required("entry_id"): str}
+
+
+POSTS_SCHEMA = _entry_schema("aula_connect/posts/subscribe")
+ALBUMS_SCHEMA = _entry_schema("aula_connect/albums/subscribe")
+MESSAGES_SCHEMA = _entry_schema("aula_connect/messages/subscribe")
+CONTACT_GROUPS_SCHEMA = _entry_schema("aula_connect/contact_groups/subscribe")
+UNREAD_SCHEMA = _entry_schema("aula_connect/unread/subscribe")
 CONTACTS_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/contacts",
     probatio.Required("entry_id"): str,
@@ -273,14 +278,6 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
                 "allowed": changes,
             })
     connection.send_result(msg["id"], {"children": children})
-
-
-def _shown(
-    hass: HomeAssistant, entry: AulaConfigEntry, connection: ActiveConnection, items: list[dict[str, Any]], personal: dict[str, Any]
-) -> list[dict[str, Any]]:
-    """The items as the user is shown them through the entry."""
-    user = connection.user
-    return access.shown(items, access.sees_unread(hass, entry, user), personal)
 
 
 async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Callable[[], Awaitable[dict[str, Any]]]) -> None:
@@ -373,20 +370,6 @@ async def ws_reply(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     await _respond(connection, msg, work)
 
 
-@_websocket_command(POSTS_SCHEMA)
-@_async_response
-async def ws_posts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with the newest posts of the entry's news feed."""
-
-    async def work() -> dict[str, Any]:
-        entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require(hass, entry, connection.user, "news_read")
-        found = await family_actions.posts(hass, entry)
-        return {"posts": _shown(hass, entry, connection, found["posts"], {"unread": False})}
-
-    await _respond(connection, msg, work)
-
-
 @_websocket_command(OPENING_HOURS_SCHEMA)
 @_async_response
 async def ws_opening_hours(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
@@ -443,20 +426,6 @@ async def ws_post_seen(hass: HomeAssistant, connection: ActiveConnection, msg: d
     await _respond(connection, msg, work)
 
 
-@_websocket_command(ALBUMS_SCHEMA)
-@_async_response
-async def ws_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with the newest albums of the entry's gallery."""
-
-    async def work() -> dict[str, Any]:
-        entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require(hass, entry, connection.user, "gallery_read")
-        found = await family_actions.albums(hass, entry)
-        return {"albums": _shown(hass, entry, connection, found["albums"], {"unread": 0})}
-
-    await _respond(connection, msg, work)
-
-
 @_websocket_command(ALBUM_SCHEMA)
 @_async_response
 async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
@@ -487,20 +456,6 @@ async def ws_album_seen(hass: HomeAssistant, connection: ActiveConnection, msg: 
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "gallery_seen")
         return await family_actions.mark_album_seen(hass, entry, msg["album_id"])
-
-    await _respond(connection, msg, work)
-
-
-@_websocket_command(MESSAGES_SCHEMA)
-@_async_response
-async def ws_messages(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with the newest threads of the entry's messages."""
-
-    async def work() -> dict[str, Any]:
-        entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require(hass, entry, connection.user, "messages_read")
-        found = await family_actions.message_threads(hass, entry)
-        return {"threads": _shown(hass, entry, connection, found["threads"], {"read": True})}
 
     await _respond(connection, msg, work)
 
@@ -544,26 +499,6 @@ async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg
     await _respond(connection, msg, work)
 
 
-@_websocket_command(CHANGES_SCHEMA)
-@callback
-def ws_subscribe_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Tell, as `{"changed": kind}`, each time what the entry reads when it is looked at changes,
-    or what of it is unread, for each of `kinds`; while told, it is read again once it is old."""
-    try:
-        entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        for kind in msg["kinds"]:
-            access.require(hass, entry, connection.user, FEEDS[kind])
-    except NotFoundError as err:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, str(err))
-        return
-    except NotAllowedError as err:
-        connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
-        return
-    subscription = _ChangesSubscription(hass, connection, msg["id"], entry, msg["kinds"])
-    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
-    connection.send_result(msg["id"])
-
-
 @_websocket_command(REFRESH_SCHEMA)
 @_async_response
 async def ws_refresh(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
@@ -571,60 +506,155 @@ async def ws_refresh(hass: HomeAssistant, connection: ActiveConnection, msg: dic
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require(hass, entry, connection.user, FEEDS[msg["kind"]])
+        access.require(hass, entry, connection.user, family_actions.REFRESHED[msg["kind"]])
         await family_actions.refresh(hass, entry, msg["kind"])
         return {}
 
     await _respond(connection, msg, work)
 
 
-class _ChangesSubscription:
-    """Tells a connection each time what an entry reads when it is looked at changes, until the
+class _EntrySubscription:
+    """Sends what `payload` makes of an entry's data at once and each time it changes, until the
     entry is no longer loaded; then it sends `{"ended": true}` once and stops."""
 
-    def __init__(self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, kinds: list[str]) -> None:
+    def __init__(
+        self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, payload: Callable[[], dict[str, Any]]
+    ) -> None:
         self._connection = connection
         self._msg_id = msg_id
         self._entry_id = entry.entry_id
-        self._ended = False
-        self._stops = [entry.runtime_data.store.async_watch(kind, self._changed(kind)) for kind in kinds]
-        self._stops.append(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed))
+        self._payload = payload
+        self._sent: dict[str, Any] | None = None
+        self._answered = False
+        self.ended = False
+        self._stops = [async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed)]
 
-    def _changed(self, kind: str) -> Callable[[], None]:
-        @callback
-        def changed() -> None:
-            self._connection.send_message(event_message(self._msg_id, {"changed": kind}))
+    @callback
+    def async_answer(self) -> None:
+        """Answer the subscription, and send the payload as it is now."""
+        self._answered = True
+        self._connection.subscriptions[self._msg_id] = self.async_unsubscribe
+        self._connection.send_result(self._msg_id)
+        self.async_send()
 
-        return changed
+    @callback
+    def async_follow(self, stop: Callable[[], None]) -> None:
+        """Call `stop` once the subscription stops."""
+        self._stops.append(stop)
+
+    @callback
+    def async_send(self) -> None:
+        """Send the payload as it is now, where it differs from what was sent last."""
+        payload = self._payload()
+        if payload != self._sent and self._answered and not self.ended:
+            self._sent = payload
+            self._connection.send_message(event_message(self._msg_id, payload))
 
     @callback
     def async_unsubscribe(self) -> None:
-        """Stop telling; nothing more once stopped."""
-        if self._ended:
+        """Stop sending; nothing more once stopped."""
+        if self.ended:
             return
-        self._ended = True
+        self.ended = True
         for stop in self._stops:
             stop()
 
     @callback
     def _async_entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
         # An entry is unloaded before it is removed or reloaded.
-        if entry.entry_id == self._entry_id and entry.state is not ConfigEntryState.LOADED and not self._ended:
-            self._connection.send_message(event_message(self._msg_id, {"ended": True}))
+        if entry.entry_id == self._entry_id and entry.state is not ConfigEntryState.LOADED and not self.ended:
+            # Before it is answered, the answer says that the entry is gone.
+            if self._answered:
+                self._connection.send_message(event_message(self._msg_id, {"ended": True}))
             self.async_unsubscribe()
+
+
+async def _async_subscribe(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+    right: str,
+    payload: Callable[[AulaConfigEntry, bool], dict[str, Any]],
+    coordinator: Callable[[AulaConfigEntry], ShownCoordinator[Any]] | None = None,
+    part: str | None = None,
+) -> None:
+    """Subscribe the connection to what `payload` makes of an entry's data, as a user with or without
+    the right to see what is unread is shown it, where they have `right`.
+
+    Where the data comes from a `coordinator` of what is read only while shown, it is read first
+    where it is not fresh; a `part` of the data coordinator's is counted as shown.
+    """
+    try:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, right)
+    except NotFoundError as err:
+        connection.send_error(msg["id"], ERR_NOT_FOUND, str(err))
+        return
+    except NotAllowedError as err:
+        connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
+        return
+    unread = access.sees_unread(hass, entry, connection.user)
+    subscription = _EntrySubscription(hass, connection, msg["id"], entry, lambda: payload(entry, unread))
+    data_coordinator = entry.runtime_data.data_coordinator
+    if coordinator is not None:
+        try:
+            subscription.async_follow(await coordinator(entry).async_show(subscription.async_send))
+        except UpdateFailed as err:
+            subscription.async_unsubscribe()
+            connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
+            return
+        if subscription.ended:
+            connection.send_error(msg["id"], ERR_NOT_FOUND, "The Aula Connect entry is not loaded")
+            return
+    if part is not None:
+        subscription.async_follow(data_coordinator.async_show(part))
+    # What is unread follows the notifications, which the data coordinator reads.
+    subscription.async_follow(data_coordinator.async_add_listener(subscription.async_send))
+    subscription.async_answer()
+
+
+@_websocket_command(POSTS_SCHEMA)
+@_async_response
+async def ws_subscribe_posts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the newest posts of the entry's news feed, and again when they, or what of them is
+    unread, change."""
+    await _async_subscribe(hass, connection, msg, "news_read", family_actions.posts, lambda entry: entry.runtime_data.posts_coordinator)
+
+
+@_websocket_command(ALBUMS_SCHEMA)
+@_async_response
+async def ws_subscribe_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the newest albums of the entry's gallery, and again when they, or what of them is
+    unseen, change."""
+    await _async_subscribe(hass, connection, msg, "gallery_read", family_actions.albums, lambda entry: entry.runtime_data.albums_coordinator)
 
 
 @_websocket_command(CONTACT_GROUPS_SCHEMA)
 @_async_response
-async def ws_contact_groups(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Send the groups an entry's children are in, for their contact lists."""
+async def ws_subscribe_contact_groups(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the groups the entry's children are in, for their contact lists, and again when they change."""
+    await _async_subscribe(
+        hass,
+        connection,
+        msg,
+        "contacts",
+        lambda entry, _: family_actions.contact_groups(entry),
+        lambda entry: entry.runtime_data.contacts_coordinator,
+    )
 
-    async def work() -> dict[str, Any]:
-        entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        access.require(hass, entry, connection.user, "contacts")
-        return await family_actions.contact_groups(hass, entry)
 
-    await _respond(connection, msg, work)
+@_websocket_command(MESSAGES_SCHEMA)
+@_async_response
+async def ws_subscribe_messages(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the newest threads of the entry's messages, and again when they change."""
+    await _async_subscribe(hass, connection, msg, "messages_read", family_actions.message_threads, part=MESSAGE_THREADS)
+
+
+@_websocket_command(UNREAD_SCHEMA)
+@_async_response
+async def ws_subscribe_unread(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send what Aula's notifications leave unread to the entry's guardian, by kind, and again when it changes."""
+    await _async_subscribe(hass, connection, msg, "unread", lambda entry, _: family_actions.unread_items(entry))
 
 
 @_websocket_command(CONTACTS_SCHEMA)
@@ -782,9 +812,9 @@ def event_details(detail: AulaEventDetail, child: AulaChildProfile, own: list[in
 
 
 class _ChildSubscription(ABC):
-    """Sends what concerns a child to a connection, until the entry is no longer loaded or the child is gone from it.
-
-    Then it sends `{"ended": true}` once and stops.
+    """Sends what concerns a child to a connection where it differs from what was sent last, until
+    the entry is no longer loaded; then it sends `{"ended": true}` once and stops. Nothing is sent
+    while the child is gone from the entry, as when its device is disabled.
     """
 
     def __init__(
@@ -802,6 +832,7 @@ class _ChildSubscription(ABC):
         self._child = child
         self._task: asyncio.Task[None] | None = None
         self._ended = False
+        self._sent: dict[str, Any] | None = None
         self._remove_listeners = [
             entry.runtime_data.data_coordinator.async_add_listener(self._async_children_updated),
             async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed),
@@ -840,18 +871,19 @@ class _ChildSubscription(ABC):
 
     @callback
     def _async_children_updated(self) -> None:
-        coordinator = self._entry.runtime_data.data_coordinator
-        if coordinator.last_update_success and all(child.id != self._child.id for child in coordinator.data.children):
-            self._async_end()
-        else:
-            self._async_data_updated()
+        self._async_data_updated()
 
     @callback
     def _async_data_updated(self) -> None:
         """Take in a read of the entry's data coordinator."""
 
     async def _send(self) -> None:
-        self._connection.send_message(event_message(self._msg_id, await self._payload()))
+        if all(child.id != self._child.id for child in self._entry.runtime_data.data_coordinator.data.children):
+            return
+        payload = await self._payload()
+        if payload != self._sent:
+            self._sent = payload
+            self._connection.send_message(event_message(self._msg_id, payload))
 
     @abstractmethod
     async def _payload(self) -> dict[str, Any]:
@@ -859,7 +891,14 @@ class _ChildSubscription(ABC):
 
 
 class _TodaySubscription(_ChildSubscription):
-    """Sends a child's day today each time the entry's data is read anew."""
+    """Sends a child's day today each time the entry's data is read anew; while sent, the vacation
+    requests are read again once a quarter of an hour old."""
+
+    def __init__(
+        self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, child: AulaChildProfile
+    ) -> None:
+        super().__init__(hass, connection, msg_id, entry, child)
+        self._remove_listeners.append(entry.runtime_data.data_coordinator.async_show(VACATION_REQUESTS))
 
     @callback
     def _async_data_updated(self) -> None:

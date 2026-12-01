@@ -26,7 +26,6 @@ from aula_connect.api.models.module import (
     AulaMessageThread,
     AulaNotification,
     AulaThreadRecipient,
-    AulaPosts,
     AulaPresenceStatus,
     AulaSickReportRoute,
     AulaVacationDay,
@@ -36,21 +35,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry
-from . import store as kept
-from .aula_data_coordinator import pending_vacation_requests
+from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, pending_vacation_requests
 from .const import DOMAIN
 from .family import previous_school_day, school_year_start
 from .redact import error_text
-from .notifications import about_album, about_post, about_thread, unread_pictures, unread_posts
+from .notifications import AREAS, about_album, about_post, about_thread, event_type_of, ids_of, unread, unread_pictures, unread_posts
 
 
 _LOGGER = logging.getLogger(__name__)
-
-POSTS = 20
-"""How many of the news feed's newest posts are read."""
-
-ALBUMS = 20
-"""How many of the gallery's newest albums are read."""
 
 MEDIA = 60
 """How many of an album's pictures and videos are read at a time."""
@@ -185,7 +177,7 @@ async def report_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaCh
     runtime = entry.runtime_data
     route = await _aula(hass, entry, lambda: runtime.client.report_sick(child), write=True)
     runtime.memory.note_sick(child.id, dt_util.now().date())
-    await runtime.data_coordinator.async_request_refresh()
+    runtime.data_coordinator.async_read_soon(DAILY_OVERVIEWS)
     return route.value
 
 
@@ -206,7 +198,7 @@ async def undo_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChil
     runtime = entry.runtime_data
     await _aula(hass, entry, lambda: runtime.client.undo_sick(child), write=True)
     runtime.memory.forget_sick(child.id, dt_util.now().date())
-    await runtime.data_coordinator.async_request_refresh()
+    runtime.data_coordinator.async_read_soon(DAILY_OVERVIEWS)
     return AulaSickReportRoute.AULA.value
 
 
@@ -302,23 +294,25 @@ async def _read_after_reply(entry: AulaConfigEntry, thread: AulaMessageThread, s
     """Mark a thread just replied in read to the reply, and delete Aula's notifications of its
     messages, as writing in it in Aula's portal leaves nothing in it unread; whether it was marked.
 
-    The reply has gone: nothing here fails it, so that it is never sent again.
+    The reply has gone: nothing here fails it, so that it is never sent again. The threads and the
+    notifications are read again after, in the background.
     """
-    if thread.sensitive:
-        return False
     client = entry.runtime_data.client
     coordinator = entry.runtime_data.data_coordinator
+    if thread.sensitive:
+        coordinator.async_read_soon(MESSAGE_THREADS)
+        return False
     try:
         if sent is not None:
             await client.mark_read_to(thread.id, sent)
-        children = coordinator.data.children if coordinator.data else []
-        notes = about_thread(await client.get_notifications(children), thread.id)
+        notes = about_thread(await client.get_notifications(coordinator.data.children), thread.id)
         if notes:
             await client.delete_notifications(list(notes))
     except Exception as err:
         _LOGGER.warning("A reply was sent, but its thread could not be marked read: %s", error_text(err))
         return False
-    await coordinator.async_request_refresh()
+    finally:
+        coordinator.async_read_soon(NOTIFICATIONS, MESSAGE_THREADS)
     return sent is not None
 
 
@@ -337,15 +331,14 @@ def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[s
     return {"name": recipient.full_name or None, "role": recipient.role, "own": own}
 
 
-async def _thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> AulaMessageThread:
-    """The thread `thread_id` among the newest page of the entry's threads.
+def _thread(entry: AulaConfigEntry, thread_id: int) -> AulaMessageThread:
+    """The thread `thread_id` among the newest page of the entry's threads, as last read.
 
     Raises:
         NotFoundError: It is not there.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
-    runtime = entry.runtime_data
-    found = await _aula(hass, entry, lambda: runtime.store.get(kept.THREADS, runtime.client.get_message_threads), write=False)
+    found = entry.runtime_data.data_coordinator.data.message_threads
     thread = next((item for item in found if item.id == thread_id), None)
     if thread is None:
         raise NotFoundError("thread_not_found", "No such thread among the newest", {"thread_id": str(thread_id)})
@@ -354,11 +347,11 @@ async def _thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -
     return thread
 
 
-async def message_threads(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
-    """The newest page of the entry's message threads, the one with the newest message first. A
-    thread marked sensitive says so, and nothing of what it holds."""
-    runtime = entry.runtime_data
-    found = await _aula(hass, entry, lambda: runtime.store.get(kept.THREADS, runtime.client.get_message_threads), write=False)
+def message_threads(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
+    """The newest page of the entry's message threads as last read, the one with the newest
+    message first; without `unread`, each is read. A thread marked sensitive says so, and nothing
+    of what it holds."""
+    found = entry.runtime_data.data_coordinator.data.message_threads
     guardian, children = _own(entry)
     return {
         "threads": [
@@ -367,7 +360,7 @@ async def message_threads(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[s
                 "subject": thread.subject,
                 "time": _last_activity(thread).isoformat(),
                 "text": None if thread.sensitive or thread.latest_message is None or thread.latest_message.text is None else thread.latest_message.text.html,
-                "read": thread.read,
+                "read": thread.read or not unread,
                 "sensitive": thread.sensitive,
                 "children": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
                 "from": _sender(thread.creator, guardian)["name"],
@@ -381,7 +374,7 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
     """A thread's newest page of messages, the newest first. Reading them leaves the thread as Aula
     has it, read or not."""
     client = entry.runtime_data.client
-    thread = await _thread(hass, entry, thread_id)
+    thread = _thread(entry, thread_id)
     messages = await _aula(hass, entry, lambda: client.get_messages(thread), write=False)
     guardian, children = _own(entry)
     return {
@@ -413,7 +406,7 @@ async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int,
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
     runtime = entry.runtime_data
-    thread = await _thread(hass, entry, thread_id)
+    thread = _thread(entry, thread_id)
     if not _can_reply(thread):
         raise NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
     sent = await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
@@ -422,11 +415,12 @@ async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int,
 
 async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
     """Tell Aula the guardian has read the thread to its newest message, as opening it in Aula
-    does, once; whether there was a message to read."""
+    does, once; whether there was a message to read. The threads are read again after, in the
+    background."""
     runtime = entry.runtime_data
-    thread = await _thread(hass, entry, thread_id)
+    thread = _thread(entry, thread_id)
     marked = await _aula(hass, entry, lambda: runtime.client.mark_thread_read(thread), write=True)
-    await _aula(hass, entry, lambda: runtime.store.async_refresh(kept.THREADS), write=False)
+    runtime.data_coordinator.async_read_soon(MESSAGE_THREADS)
     return {"marked": marked is not None}
 
 
@@ -436,16 +430,11 @@ def _notifications(entry: AulaConfigEntry) -> list[AulaNotification]:
     return data.notifications if data else []
 
 
-async def posts(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
-    """The newest posts of the entry's news feed, each saying whether it is unread: while Aula has a
-    notification of it."""
-    runtime = entry.runtime_data
-
-    async def read() -> AulaPosts:
-        return await runtime.client.get_posts(runtime.data_coordinator.data.profiles, POSTS)
-
-    found = await _aula(hass, entry, lambda: runtime.store.get(kept.POSTS, read), write=False)
-    unread = unread_posts(_notifications(entry))
+def posts(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
+    """The newest posts of the entry's news feed as last read, each saying whether it is unread:
+    while Aula has a notification of it, and only with `unread`."""
+    found = entry.runtime_data.posts_coordinator.data
+    unread_ids = unread_posts(_notifications(entry)) if unread else frozenset[int]()
     return {
         "posts": [
             {
@@ -453,7 +442,7 @@ async def posts(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
                 "title": post.title,
                 "html": post.html,
                 "time": post.timestamp.isoformat(),
-                "unread": post.id in unread,
+                "unread": post.id in unread_ids,
                 "important": post.is_important,
                 "important_from": post.important_from.isoformat() if post.important_from else None,
                 "important_to": post.important_to.isoformat() if post.important_to else None,
@@ -485,7 +474,7 @@ async def mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: i
     seen = about_post(notes, post_id)
     if seen:
         await _aula(hass, entry, lambda: client.delete_notifications(list(seen)), write=True)
-        await coordinator.async_request_refresh()
+        coordinator.async_read_soon(NOTIFICATIONS)
     return {"marked": len(seen)}
 
 
@@ -501,16 +490,11 @@ def _album(album: AulaAlbum, unread: int) -> dict[str, Any]:
     }
 
 
-async def albums(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
-    """The newest albums of the entry's gallery, each with how many of its pictures and videos are
-    unseen: while Aula has a notification of them."""
-    runtime = entry.runtime_data
-
-    async def read() -> list[AulaAlbum]:
-        return await runtime.client.get_albums(runtime.data_coordinator.data.profiles, ALBUMS)
-
-    found = await _aula(hass, entry, lambda: runtime.store.get(kept.ALBUMS, read), write=False)
-    unseen = unread_pictures(_notifications(entry)).albums
+def albums(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
+    """The newest albums of the entry's gallery as last read, each with how many of its pictures and
+    videos are unseen: while Aula has a notification of them, and only with `unread`."""
+    found = entry.runtime_data.albums_coordinator.data
+    unseen = unread_pictures(_notifications(entry)).albums if unread else dict[int, frozenset[int]]()
     return {"albums": [_album(album, len(unseen.get(album.id, frozenset[int]()))) for album in found]}
 
 
@@ -563,7 +547,7 @@ async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id:
     seen = about_album(notes, album_id)
     if seen:
         await _aula(hass, entry, lambda: client.delete_notifications(list(seen)), write=True)
-        await coordinator.async_request_refresh()
+        coordinator.async_read_soon(NOTIFICATIONS)
     return {"marked": len(seen)}
 
 
@@ -628,9 +612,10 @@ def _weekdays(start: date, end: date) -> list[date]:
 
 
 async def vacation_requests(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
-    """The child's vacation requests, each with every weekday of its period as answered, or not yet."""
+    """The child's vacation requests as last read, each with every weekday of its period as
+    answered, or not yet, read now."""
     client = entry.runtime_data.client
-    found = await _aula(hass, entry, lambda: client.get_vacation_requests([child]), write=False)
+    found = entry.runtime_data.data_coordinator.data.vacation_requests
     requests = list[dict[str, Any]]()
     for request in found:
         if request.child_id != child.id:
@@ -680,7 +665,7 @@ async def answer_vacation_request(
     if detail is None or detail.child_id != child.id:
         raise NotFoundError("request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
     await _aula(hass, entry, lambda: client.answer_vacation_request(response_id, days, comment), write=True)
-    await entry.runtime_data.data_coordinator.async_request_refresh()
+    entry.runtime_data.data_coordinator.async_read_soon(VACATION_REQUESTS, NOTIFICATIONS)
 
 
 async def probe_widgets(hass: HomeAssistant, entry: AulaConfigEntry, reads: list[str]) -> dict[str, Any]:
@@ -690,19 +675,37 @@ async def probe_widgets(hass: HomeAssistant, entry: AulaConfigEntry, reads: list
     return report.as_dict()
 
 
+REFRESHED = {
+    "posts": "news_read",
+    "albums": "gallery_read",
+    "threads": "messages_read",
+    "contacts": "contacts",
+    "notifications": "unread",
+}
+"""What a user may have read again now, by the right that lets them."""
+
+
 async def refresh(hass: HomeAssistant, entry: AulaConfigEntry, kind: str) -> None:
-    """Read again now what the entry keeps of `kind`, where it has been read before."""
-    await _aula(hass, entry, lambda: entry.runtime_data.store.async_refresh(kind), write=False)
-
-
-async def contact_groups(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
-    """The groups the entry's children are in, each once with the children in it, the one Aula's
-    portal shows first marked default."""
+    """Read `kind` again now, as a user asked; asked again within the cooldown, once at its end."""
     runtime = entry.runtime_data
-    children = runtime.data_coordinator.data.children
-    found = await _aula(hass, entry, lambda: runtime.store.get(f"{kept.CONTACTS}:groups", lambda: runtime.client.get_groups(children)), write=False)
+    if kind == "posts":
+        await runtime.posts_coordinator.async_request_refresh()
+    elif kind == "albums":
+        await runtime.albums_coordinator.async_request_refresh()
+    elif kind == "contacts":
+        await runtime.contacts_coordinator.async_read_again()
+    else:
+        # The notifications are read in every round.
+        await runtime.data_coordinator.async_request_read(MESSAGE_THREADS if kind == "threads" else NOTIFICATIONS)
+
+
+def contact_groups(entry: AulaConfigEntry) -> dict[str, Any]:
+    """The groups the entry's children are in as last read, each once with the children in it, the
+    one Aula's portal shows first marked default."""
+    runtime = entry.runtime_data
+    found = runtime.contacts_coordinator.data
     groups: dict[int, dict[str, Any]] = {}
-    for child in children:
+    for child in runtime.data_coordinator.data.children:
         for group in found.get(child.id, []):
             item = groups.setdefault(group.id, {"id": group.id, "name": group.name, "default": False, "children": []})
             item["children"].append(child.id)
@@ -713,18 +716,20 @@ async def contact_groups(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[st
 async def contacts(hass: HomeAssistant, entry: AulaConfigEntry, group_id: int) -> dict[str, Any]:
     """The guardians of a group of the entry's children, by name, with their children and what they
     let Aula show of how to reach them. The household's own guardians are left out. It is kept in
-    memory a day at the most, never on disk.
+    memory a week at the most, never on disk.
 
     Raises:
         NotFoundError: None of the entry's children is in the group.
     """
-    groups = (await contact_groups(hass, entry))["groups"]
-    if not any(group["id"] == group_id for group in groups):
+    coordinator = entry.runtime_data.contacts_coordinator
+    if coordinator.read_at is None:
+        await coordinator.async_refresh()
+        if coordinator.read_at is None:
+            text = error_text(coordinator.last_exception) if coordinator.last_exception is not None else ""
+            raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text})
+    if not any(group["id"] == group_id for group in contact_groups(entry)["groups"]):
         raise NotFoundError("group_not_found", "None of the children is in that group", {"group_id": str(group_id)})
-    runtime = entry.runtime_data
-    found = await _aula(
-        hass, entry, lambda: runtime.store.get(f"{kept.CONTACTS}:{group_id}", lambda: runtime.client.get_contacts(group_id)), write=False
-    )
+    found = await _aula(hass, entry, lambda: coordinator.async_contacts(group_id), write=False)
     household = _household(hass)
     return {
         "contacts": [
@@ -745,4 +750,34 @@ async def contacts(hass: HomeAssistant, entry: AulaConfigEntry, group_id: int) -
             for contact in found
             if contact.id not in household
         ],
+    }
+
+
+def unread_items(entry: AulaConfigEntry) -> dict[str, Any]:
+    """What Aula's notifications leave unread to the entry's guardian, by kind: each item by what
+    its badge and alert share, with its event type and Aula's ids of what it is about."""
+    notifications = _notifications(entry)
+    return {
+        "unread": {
+            kind.value: [
+                {"id": key, "event_type": event_type_of(notes[0]), **_ids(notes)}
+                for key, notes in unread(notifications, kind).items()
+            ]
+            for kind in AREAS
+        }
+    }
+
+
+def _ids(notes: list[AulaNotification]) -> dict[str, Any]:
+    ids = ids_of(notes)
+    return {
+        "child_id": ids.child_id,
+        "event_id": ids.event_id,
+        "response_id": ids.response_id,
+        "post_id": ids.post_id,
+        "thread_id": ids.thread_id,
+        "album_id": ids.album_id,
+        "media_ids": list(ids.media_ids),
+        "common_file_id": ids.common_file_id,
+        "document_id": ids.document_id,
     }

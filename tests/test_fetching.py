@@ -38,7 +38,7 @@ async def _at(hass: HomeAssistant, freezer: FrozenDateTimeFactory, when: datetim
     return list(aula.reads)
 
 
-def _message(thread_id: int) -> AulaMessageNotification:
+def message_note(thread_id: int) -> AulaMessageNotification:
     return notification(
         AulaMessageNotification,
         notification_id=f"m{thread_id}",
@@ -50,7 +50,7 @@ def _message(thread_id: int) -> AulaMessageNotification:
     )
 
 
-def _request(response_id: int) -> AulaVacationResponseRequiredNotification:
+def request_note(response_id: int) -> AulaVacationResponseRequiredNotification:
     return notification(
         AulaVacationResponseRequiredNotification,
         notification_area="Presence",
@@ -86,7 +86,7 @@ async def test_the_threads_are_read_when_a_notification_of_a_message_comes_or_go
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
-    aula.notifications = [_message(2)]
+    aula.notifications = [message_note(2)]
     aula.message_threads = [thread("Trip", id=2, read=False)]
     assert "get_message_threads" in await _at(hass, freezer, at(28, 10, 5))
     assert "get_message_threads" not in await _at(hass, freezer, at(28, 10, 10))
@@ -110,7 +110,7 @@ async def test_the_vacation_requests_are_read_when_a_notification_of_one_comes(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
-    aula.notifications = [_request(7)]
+    aula.notifications = [request_note(7)]
     assert "get_vacation_requests" in await _at(hass, freezer, at(28, 10, 5))
     assert "get_vacation_requests" not in await _at(hass, freezer, at(28, 10, 10))
 
@@ -119,7 +119,7 @@ async def test_the_threads_are_never_read_where_no_one_may_see_them(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer, options={"shared_rights": []})
-    aula.notifications = [_message(2)]
+    aula.notifications = [message_note(2)]
     assert "get_message_threads" not in await _at(hass, freezer, at(28, 11, 5))
 
 
