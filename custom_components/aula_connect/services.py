@@ -1,6 +1,9 @@
-"""The integration's actions: read one method of Aula's API, with who someone is replaced; what a
-guardian does in Aula - report a child sick, register a vacation, answer a vacation request,
-reply in a thread - each sent once, when it is called; and a probe of the services Aula's widgets log in to."""
+"""The integration's actions: read one method of Aula's API, with who someone is replaced; what the
+cards read - an event, the news, the pictures, the messages, the contact lists, the opening hours,
+the vacations and vacation requests and what is unread - answered as the user calling may see it;
+what a guardian does in Aula - report a child sick, register a vacation, answer a vacation
+request, reply in a thread, clear notifications - each sent once, when it is called; and a probe
+of the services Aula's widgets log in to."""
 
 from __future__ import annotations
 
@@ -16,13 +19,14 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError,
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import VolDictType
 
-from . import access, family_actions
+from . import access, family_actions, overview
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .diagnostics import pseudonym_key
 from .family_actions import AulaError, FamilyActionError
 from .redact import error_text
-from .websocket_api import vacation_days
+from .notifications import Kind
+from .websocket_api import KINDS, vacation_days
 
 SERVICE_READ = "read"
 SERVICE_REPORT_SICK = "report_sick"
@@ -34,6 +38,7 @@ SERVICE_ANSWER_VACATION_REQUEST = "answer_vacation_request"
 SERVICE_SEND_MESSAGE = "send_message"
 SERVICE_PROBE_WIDGETS = "probe_widgets"
 SERVICE_MARK_POST_SEEN = "mark_post_seen"
+SERVICE_CLEAR_NOTIFICATIONS = "clear_notifications"
 
 READ_SCHEMA = probatio.Schema(
     {
@@ -85,6 +90,17 @@ SEND_MESSAGE_SCHEMA = _schema(
     }
 )
 PROBE_SCHEMA = _schema({probatio.Optional("reads", default=list): [cv.string]})
+ENTRY_SCHEMA = _schema({})
+EVENT_SCHEMA = _schema({probatio.Required("event_id"): cv.positive_int, probatio.Optional("child_id"): cv.positive_int})
+POST_SCHEMA = _schema({probatio.Required("post_id"): cv.positive_int})
+ALBUM_SCHEMA = _schema({probatio.Required("album_id"): cv.positive_int, probatio.Optional("index", default=0): cv.positive_int})
+MEDIA_SCHEMA = _schema({probatio.Required("media_id"): cv.positive_int})
+THREAD_SCHEMA = _schema({probatio.Required("thread_id"): cv.positive_int})
+CONTACTS_SCHEMA = _schema({probatio.Optional("group_id"): cv.positive_int})
+OPENING_HOURS_SCHEMA = _schema(
+    {probatio.Required("child_id"): cv.positive_int, probatio.Required("start"): cv.date, probatio.Required("end"): cv.date}
+)
+CLEAR_SCHEMA = _schema({probatio.Optional("kind"): probatio.In(KINDS)})
 
 
 class _Actions(Protocol):
@@ -158,57 +174,109 @@ def async_register_services(hass: HomeAssistant) -> None:
         return answer
 
     def family(
-        work: Callable[[ServiceCall, AulaConfigEntry], Coroutine[Any, Any, ServiceResponse]],
-        right: str,
+        work: Callable[[ServiceCall, AulaConfigEntry, User | None], Coroutine[Any, Any, ServiceResponse]],
+        right: str | None,
     ) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
+        """The action doing `work` as the user calling, where `right` is theirs; any user without one."""
+
         async def handle(call: ServiceCall) -> ServiceResponse:
             try:
                 entry = family_actions.loaded_entry(hass, call.data["config_entry_id"])
                 user = await _caller(hass, call)
-                access.require(hass, entry, user, right)
-                return await work(call, entry)
+                if right is not None:
+                    access.require(hass, entry, user, right)
+                return await work(call, entry, user)
             except FamilyActionError as err:
                 raise _raised(err) from None
 
         return handle
 
-    async def report_sick(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def report_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(entry, call.data["child_id"])
         return {"route": await family_actions.report_sick(hass, entry, child)}
 
-    async def check_sick_report(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def check_sick_report(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(entry, call.data["child_id"])
         return await family_actions.check_sick_report(hass, entry, child)
 
-    async def undo_sick(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def undo_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(entry, call.data["child_id"])
         return {"route": await family_actions.undo_sick(hass, entry, child)}
 
-    async def add_vacation(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def add_vacation(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         children = [family_actions.entry_child(entry, child_id) for child_id in call.data["child_ids"]]
         await family_actions.add_vacation(hass, entry, children, call.data["start"], call.data["end"], call.data["comment"])
         return None
 
-    async def delete_vacation(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def delete_vacation(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         await family_actions.delete_vacation(hass, entry, call.data["vacation_id"])
         return None
 
-    async def answer_vacation_request(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def answer_vacation_request(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(entry, call.data["child_id"])
         days = vacation_days(call.data["days"])
         await family_actions.answer_vacation_request(hass, entry, child, call.data["request_id"], days, call.data["comment"])
         return None
 
-    async def mark_post_seen(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def mark_post_seen(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return await family_actions.mark_post_seen(hass, entry, call.data["post_id"])
 
-    async def send_message(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def send_message(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(entry, call.data["child_id"])
         await family_actions.reply(hass, entry, child, call.data["thread_id"], call.data["text"])
         return None
 
-    async def probe_widgets(call: ServiceCall, entry: AulaConfigEntry) -> ServiceResponse:
+    async def probe_widgets(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return await family_actions.probe_widgets(hass, entry, call.data["reads"])
+
+    def unread(entry: AulaConfigEntry, user: User | None) -> bool:
+        return access.sees_unread(hass, entry, user)
+
+    async def get_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(entry, call.data["child_id"]) if "child_id" in call.data else None
+        return await family_actions.event(hass, entry, call.data["event_id"], child)
+
+    async def get_posts(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        return await family_actions.fresh_posts(entry, unread(entry, user))
+
+    async def get_post(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        return await family_actions.post(hass, entry, call.data["post_id"], unread(entry, user))
+
+    async def get_albums(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        return await family_actions.fresh_albums(entry, unread(entry, user))
+
+    async def get_album(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        return await family_actions.album(hass, entry, call.data["album_id"], call.data["index"], unread(entry, user))
+
+    async def get_media(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        return await family_actions.media(hass, entry, call.data["media_id"], unread(entry, user))
+
+    async def get_threads(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        return family_actions.message_threads(entry, unread(entry, user))
+
+    async def get_thread(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        return await family_actions.thread_messages(hass, entry, call.data["thread_id"])
+
+    async def get_contacts(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        if "group_id" in call.data:
+            return await family_actions.contacts(hass, entry, call.data["group_id"])
+        return await family_actions.fresh_contact_groups(entry)
+
+    async def get_opening_hours(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(entry, call.data["child_id"])
+        return await family_actions.opening_hours(hass, entry, child, call.data["start"], call.data["end"])
+
+    async def get_vacations(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        return await family_actions.vacations(hass, entry, family_actions.entry_child(entry, call.data["child_id"]))
+
+    async def get_vacation_requests(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        return await family_actions.vacation_requests(hass, entry, family_actions.entry_child(entry, call.data["child_id"]))
+
+    async def get_notifications(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        return family_actions.unread_items(entry)
+
+    async def clear_notifications(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        return await overview.clear(hass, entry, Kind(call.data["kind"]) if "kind" in call.data else None)
 
     actions = _actions(hass)
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
@@ -223,6 +291,26 @@ def async_register_services(hass: HomeAssistant) -> None:
     actions.async_register(DOMAIN, SERVICE_SEND_MESSAGE, family(send_message, "messages_reply"), SEND_MESSAGE_SCHEMA, SupportsResponse.NONE)
     actions.async_register(DOMAIN, SERVICE_MARK_POST_SEEN, family(mark_post_seen, "news_seen"), MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL)
     actions.async_register(DOMAIN, SERVICE_PROBE_WIDGETS, family(probe_widgets, "tools"), PROBE_SCHEMA, SupportsResponse.ONLY)
+    actions.async_register(
+        DOMAIN, SERVICE_CLEAR_NOTIFICATIONS, family(clear_notifications, "clear_notifications"), CLEAR_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    reads: list[tuple[str, Callable[[ServiceCall, AulaConfigEntry, User | None], Coroutine[Any, Any, ServiceResponse]], str | None, probatio.Schema]] = [
+        ("get_event", get_event, None, EVENT_SCHEMA),
+        ("get_posts", get_posts, "news_read", ENTRY_SCHEMA),
+        ("get_post", get_post, "news_read", POST_SCHEMA),
+        ("get_albums", get_albums, "gallery_read", ENTRY_SCHEMA),
+        ("get_album", get_album, "gallery_read", ALBUM_SCHEMA),
+        ("get_media", get_media, "gallery_read", MEDIA_SCHEMA),
+        ("get_threads", get_threads, "messages_read", ENTRY_SCHEMA),
+        ("get_thread", get_thread, "messages_read", THREAD_SCHEMA),
+        ("get_contacts", get_contacts, "contacts", CONTACTS_SCHEMA),
+        ("get_opening_hours", get_opening_hours, None, OPENING_HOURS_SCHEMA),
+        ("get_vacations", get_vacations, None, CHILD_SCHEMA),
+        ("get_vacation_requests", get_vacation_requests, None, CHILD_SCHEMA),
+        ("get_notifications", get_notifications, "unread", ENTRY_SCHEMA),
+    ]
+    for service, work, right, schema in reads:
+        actions.async_register(DOMAIN, service, family(work, right), schema, SupportsResponse.ONLY)
 
 
 def _actions(hass: HomeAssistant) -> _Actions:

@@ -133,7 +133,7 @@ async def test_the_children_of_every_loaded_entry_are_listed(
     await client.send_json_auto_id({"type": "aula_connect/children"})
     result = await client.receive_json()
     alma: dict[str, Any] = {"child_id": 11, "first_name": "Alma", "name": "Alma Example", "institution_name": "School", "guardian": "Pat Example", "own": True}
-    every = ["sick_reports", "vacations", "vacation_requests", "messages", "read_messages", "news_seen", "gallery_seen"]
+    every = ["sick_reports", "vacations", "vacation_requests", "messages", "read_messages", "news_seen", "gallery_seen", "clear_notifications"]
     reads = ["day", "unread", "news", "gallery", "messages", "contacts"]
     # The second is from before its rights, and shares what is unread besides the reading.
     before = ["day", "unread", "news", "gallery", "contacts"]
@@ -608,7 +608,7 @@ async def test_an_all_day_event_covers_whole_local_days(
     assert all_day_dates(start, end) == days
 
 
-def _detail(**fields: Any) -> AulaEventDetail:
+def event_detail(**fields: Any) -> AulaEventDetail:
     values: dict[str, Any] = {
         "id": 3,
         "title": "Meeting",
@@ -651,7 +651,7 @@ async def _event(client: MockHAClientWebSocket, entry_id: str, event_id: int = 3
 async def test_an_event_tells_its_details_the_guardian_s_answer_and_the_child_s_time_but_no_one_else_s(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.event_details[3] = _detail()
+    aula.event_details[3] = event_detail()
     await set_up(hass, freezer)
     result = await _event(client, _entry_id(hass))
     assert result["success"], result
@@ -676,6 +676,7 @@ async def test_an_event_tells_its_details_the_guardian_s_answer_and_the_child_s_
         "answer": "accepted",
         "answered_at": at(20, 10).isoformat(),
         "booked": {"start": at(29, 14, 15).isoformat(), "end": at(29, 14, 30).isoformat(), "location": "Room 4"},
+        "children": [],
         "attachments": 2,
         "private": False,
         "deleted": False,
@@ -683,10 +684,25 @@ async def test_an_event_tells_its_details_the_guardian_s_answer_and_the_child_s_
     assert "Room 1" not in json.dumps(result)
 
 
+async def test_an_event_tells_which_of_the_entry_s_children_aula_lists_as_invited_without_a_child_asked_for(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    detail = event_detail()
+    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    aula.event_details[4] = event_detail(id=4)
+    await set_up(hass, freezer)
+    await client.send_json_auto_id({"type": "aula_connect/event", "entry_id": _entry_id(hass), "event_id": 3})
+    result = (await client.receive_json())["result"]
+    booked = {"start": at(29, 14, 15).isoformat(), "end": at(29, 14, 30).isoformat(), "location": "Room 4"}
+    assert (result["booked"], result["children"]) == (None, [{"id": CHILD.id, "booked": booked}])
+    await client.send_json_auto_id({"type": "aula_connect/event", "entry_id": _entry_id(hass), "event_id": 4})
+    assert (await client.receive_json())["result"]["children"] == []
+
+
 async def test_an_all_day_event_without_a_creator_answer_or_time_tells_its_days(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.event_details[3] = _detail(
+    aula.event_details[3] = event_detail(
         all_day=True, start_datetime=at(30, 0), end_datetime=at(31, 0), creator_name="", invitations=[], bookings=[], response_deadline=None
     )
     await set_up(hass, freezer)

@@ -86,14 +86,7 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
             UpdateFailed: Nothing has been read, and it could not be.
         """
         async with self._first:
-            if self._read_at is None or (self._old() and (self.update_interval is not None or not self.shown)):
-                await self.async_refresh()
-                if self._read_at is None:
-                    raise UpdateFailed(
-                        translation_domain=DOMAIN,
-                        translation_key="cannot_connect",
-                        translation_placeholders={"error": error_text(self.last_exception) if self.last_exception else ""},
-                    )
+            await self._async_read_where_due()
             self._viewers += 1
             remove = self.async_add_listener(update_callback)
             self._async_read_when_due()
@@ -106,6 +99,26 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
                 self._async_cancel_due()
 
         return hide
+
+    async def async_fresh(self) -> T:
+        """What is read, read first where showing it would read it; it is not shown by this.
+
+        Raises:
+            UpdateFailed: Nothing has been read, and it could not be.
+        """
+        async with self._first:
+            await self._async_read_where_due()
+        return self.data
+
+    async def _async_read_where_due(self) -> None:
+        if self._read_at is None or (self._old() and (self.update_interval is not None or not self.shown)):
+            await self.async_refresh()
+            if self._read_at is None:
+                raise UpdateFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="cannot_connect",
+                    translation_placeholders={"error": error_text(self.last_exception) if self.last_exception else ""},
+                )
 
     @callback
     def _async_read_when_due(self) -> None:

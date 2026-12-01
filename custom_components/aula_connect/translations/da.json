@@ -780,6 +780,21 @@
     },
     "not_allowed": {
       "message": "Dette logins indstillinger lader dig ikke gøre det. Gør det som den person, loginet tilhører, eller ændr det, der deles."
+    },
+    "event_not_found": {
+      "message": "Aula har ingen begivenhed {event_id}."
+    },
+    "post_not_found": {
+      "message": "Aula har intet opslag {post_id}."
+    },
+    "media_not_found": {
+      "message": "Aula har intet billede eller video {media_id}."
+    },
+    "invalid_period": {
+      "message": "Perioden skal gå fremad og være højst {days} dage."
+    },
+    "not_cleared": {
+      "message": "Aula rydder ikke notifikationer for {kind} samlet."
     }
   },
   "issues": {
@@ -984,6 +999,202 @@
           "description": "Opslagets id, som kortet viser det."
         }
       }
+    },
+    "clear_notifications": {
+      "name": "Ryd notifikationer",
+      "description": "Rydder forælderens notifikationer for én del af Aula, eller for alle, som \"Ryd notifikationer fra\" i Aula gør: bagefter kan det ikke ses, hvad der var ulæst. Sendes én gang. Svarer med, hvor mange ulæste ting af hver slags der blev ryddet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "kind": {
+          "name": "Del af Aula",
+          "description": "Dens notifikationer ryddes med dem, Aula rydder sammen med dem: opslagene med filscanningen, som Aulas Overblik. Uden en, alle dele."
+        }
+      }
+    },
+    "get_event": {
+      "name": "Hent begivenhed",
+      "description": "Svarer med det, Aula fortæller om én begivenhed eller indkaldelse: beskrivelse, sted, arrangører, forælderens svar, svarfristen, og hvilke af loginets børn den inviterer, hver med den tid, der er booket til barnet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "event_id": {
+          "name": "Begivenhed",
+          "description": "Begivenhedens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Det barn, den bookede tid fortælles for: attributten child_id på barnets billede. Valgfrit."
+        }
+      }
+    },
+    "get_posts": {
+      "name": "Hent opslag",
+      "description": "Svarer med de nyeste opslag fra nyhederne, som nyhedskortet viser dem.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        }
+      }
+    },
+    "get_post": {
+      "name": "Hent opslag alene",
+      "description": "Svarer med ét opslag, læst alene fra Aula. At læse et opslag alene kan fortælle Aula, at opslaget er læst.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "post_id": {
+          "name": "Opslag",
+          "description": "Opslagets id, som opslagenes hændelse fortæller det."
+        }
+      }
+    },
+    "get_albums": {
+      "name": "Hent album",
+      "description": "Svarer med de nyeste album i galleriet, som billedkortet viser dem.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        }
+      }
+    },
+    "get_album": {
+      "name": "Hent et album",
+      "description": "Svarer med et album og 60 af dets billeder og videoer, de nyeste først.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "album_id": {
+          "name": "Album",
+          "description": "Albummets id, som billedernes hændelse fortæller det."
+        },
+        "index": {
+          "name": "Fra",
+          "description": "Det første billede, der svares med, talt fra 0."
+        }
+      }
+    },
+    "get_media": {
+      "name": "Hent billede",
+      "description": "Svarer med ét billede eller én video, læst alene fra Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "media_id": {
+          "name": "Billede",
+          "description": "Billedets id, et af de media_ids, billedernes hændelse fortæller."
+        }
+      }
+    },
+    "get_threads": {
+      "name": "Hent tråde",
+      "description": "Svarer med de nyeste beskedtråde, som beskedkortet viser dem; en følsom tråd uden sin tekst.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        }
+      }
+    },
+    "get_thread": {
+      "name": "Hent tråd",
+      "description": "Svarer med en tråds nyeste beskeder. En følsom tråd læses aldrig: læs den i Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "thread_id": {
+          "name": "Tråd",
+          "description": "Trådens id, som beskedernes hændelse fortæller det."
+        }
+      }
+    },
+    "get_contacts": {
+      "name": "Hent kontakter",
+      "description": "Svarer med de grupper, børnene er i, eller med forældrene på én gruppes kontaktliste.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "group_id": {
+          "name": "Gruppe",
+          "description": "Gruppens id; uden et vises grupperne."
+        }
+      }
+    },
+    "get_opening_hours": {
+      "name": "Hent åbningstider",
+      "description": "Svarer med de dage, barnets institution har lukket, og dens åbningstider dag for dag, for en periode på højst 62 dage.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Den første dag."
+        },
+        "end": {
+          "name": "Slut",
+          "description": "Den sidste dag."
+        }
+      }
+    },
+    "get_vacations": {
+      "name": "Hent ferie",
+      "description": "Svarer med den ferie og fri, der er meldt for barnet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "get_vacation_requests": {
+      "name": "Hent ferieanmodninger",
+      "description": "Svarer med barnets ferieanmodninger dag for dag, med de svar, Aula har.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "get_notifications": {
+      "name": "Hent notifikationer",
+      "description": "Svarer med det, Aulas notifikationer lader stå ulæst, efter slags, hver ting med Aulas id'er for det, den handler om.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        }
+      }
     }
   },
   "options": {
@@ -1034,6 +1245,17 @@
         "vacation_requests": "Besvare ferieanmodninger",
         "clear_notifications": "Ryd notifikationer",
         "tools": "Læse Aula, som Aula svarer, for at finde fejl"
+      }
+    },
+    "kind": {
+      "options": {
+        "calendar": "Kalender",
+        "presence": "Komme/gå",
+        "messages": "Beskeder",
+        "posts": "Opslag",
+        "pictures": "Billeder",
+        "documents": "Dokumenter",
+        "file_scanning": "Filscanning"
       }
     }
   }

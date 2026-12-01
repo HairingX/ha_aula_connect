@@ -184,3 +184,118 @@ mark_post_seen:
         number:
           min: 1
           mode: box
+clear_notifications:
+  fields:
+    config_entry_id: *entry
+    kind: &kind
+      required: false
+      selector:
+        select:
+          translation_key: kind
+          options:
+            - calendar
+            - presence
+            - messages
+            - posts
+            - pictures
+            - documents
+            - file_scanning
+get_event:
+  fields:
+    config_entry_id: *entry
+    event_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    child_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
+get_posts:
+  fields:
+    config_entry_id: *entry
+get_post:
+  fields:
+    config_entry_id: *entry
+    post_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+get_albums:
+  fields:
+    config_entry_id: *entry
+get_album:
+  fields:
+    config_entry_id: *entry
+    album_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    index:
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          mode: box
+get_media:
+  fields:
+    config_entry_id: *entry
+    media_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+get_threads:
+  fields:
+    config_entry_id: *entry
+get_thread:
+  fields:
+    config_entry_id: *entry
+    thread_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+get_contacts:
+  fields:
+    config_entry_id: *entry
+    group_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
+get_opening_hours:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    start:
+      required: true
+      selector:
+        date:
+    end:
+      required: true
+      selector:
+        date:
+get_vacations:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+get_vacation_requests:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+get_notifications:
+  fields:
+    config_entry_id: *entry

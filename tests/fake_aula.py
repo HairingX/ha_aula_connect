@@ -9,6 +9,13 @@ from typing import Any
 from aula_connect import Anomaly
 from aula_connect.api.aula_errors import NoSickReportRouteError, SickReportFinalError
 from aula_connect.widget_probe import WidgetProbeReport
+from aula_connect.api.models.aula_notification_models import (
+    MODULE_AREAS,
+    NotificationModule,
+    NotificationType,
+    opened_album,
+    shown_media,
+)
 from aula_connect.api.models.module import (
     AulaContact,
     AulaGroup,
@@ -25,6 +32,8 @@ from aula_connect.api.models.module import (
     AulaInstitutionGroup,
     AulaInstitutionProfile,
     AulaLoginData,
+    AulaMedia,
+    AulaPost,
     AulaMessage,
     AulaMessageThread,
     AulaOpeningDay,
@@ -101,6 +110,10 @@ class FakeAula:
         self.posts = AulaPosts([], None, False)
         self.albums: list[AulaAlbum] = []
         self.album_media: dict[int, AulaAlbumMedia] = {}
+        self.media: dict[int, AulaMedia] = {}
+        """Each picture or video read alone, by its id."""
+        self.post: dict[int, AulaPost] = {}
+        """Each post read alone, by its id."""
         self.closed_days: list[AulaClosedDay] = []
         self.opening_days: list[AulaOpeningDay] = []
         self.routes: dict[int, AulaSickReportRoute] = {}
@@ -174,7 +187,8 @@ class FakeAula:
 
     async def get_album_media(self, profiles: list[AulaProfile], album_id: int, index: int = 0, limit: int = 60) -> AulaAlbumMedia:
         self._call("get_album_media", album_id, index, write=False)
-        return self.album_media.get(album_id, AulaAlbumMedia(None, [], 0))
+        found = self.album_media.get(album_id, AulaAlbumMedia(None, [], 0))
+        return AulaAlbumMedia(found.album, found.media[index:index + limit], found.total) if index < len(found.media) else found
 
     async def get_closed_days(self, children: list[AulaChildProfile]) -> list[AulaClosedDay]:
         self._call("get_closed_days", write=False)
@@ -194,6 +208,33 @@ class FakeAula:
     async def delete_notifications(self, notifications: list[AULA_NOTIFICATION_TYPES]) -> None:
         self._call("delete_notifications", [note.notification_id for note in notifications])
         self.notifications = [note for note in self.notifications if note not in notifications]
+
+    async def mark_media_shown(self, media_ids: Sequence[int], notifications: Sequence[AULA_NOTIFICATION_TYPES] | None = None) -> list[AULA_NOTIFICATION_TYPES]:
+        found = shown_media(self.notifications if notifications is None else notifications, media_ids)
+        if found:
+            self._call("mark_media_shown", sorted(media_ids))
+            self.notifications = [note for note in self.notifications if note not in found]
+        return found
+
+    async def mark_album_opened(self, album_id: int, notifications: Sequence[AULA_NOTIFICATION_TYPES] | None = None) -> list[AULA_NOTIFICATION_TYPES]:
+        found = opened_album(self.notifications if notifications is None else notifications, album_id)
+        if found:
+            self._call("mark_album_opened", album_id)
+            self.notifications = [note for note in self.notifications if note not in found]
+        return found
+
+    async def clear_notifications(self, modules: Sequence[NotificationModule]) -> None:
+        self._call("clear_notifications", [str(module) for module in modules])
+        areas = {area for module in modules for area in MODULE_AREAS[module]}
+        self.notifications = [note for note in self.notifications if not (note.area in areas and note.notification_type == NotificationType.BADGE)]
+
+    async def get_post(self, post_id: int) -> AulaPost | None:
+        self._call("get_post", post_id, write=False)
+        return self.post.get(post_id)
+
+    async def get_media(self, media_id: int) -> AulaMedia | None:
+        self._call("get_media", media_id, write=False)
+        return self.media.get(media_id)
 
     async def delete_vacation(self, vacation_id: int) -> None:
         self._call("delete_vacation", vacation_id)
@@ -291,6 +332,7 @@ class FakeAula:
         return [item for institution in institutions for item in self.events.get(institution.id, [])]
 
     async def get_event(self, event_id: int) -> AulaEventDetail | None:
+        self.reads.append("get_event")
         if self.event_error is not None:
             raise self.event_error
         return self.event_details.get(event_id)

@@ -23,6 +23,9 @@ from aula_connect.api.models.module import (
     AulaAlbum,
     AulaAlbumMedia,
     AulaChildProfile,
+    AulaEventDetail,
+    AulaMedia,
+    AulaPost,
     AulaMessageThread,
     AulaNotification,
     AulaThreadRecipient,
@@ -32,6 +35,8 @@ from aula_connect.api.models.module import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry
@@ -39,13 +44,30 @@ from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIO
 from .const import DOMAIN
 from .family import previous_school_day, school_year_start
 from .redact import error_text
-from .notifications import AREAS, Kind, NotifiedIds, unread_threads, about_album, about_post, about_thread, event_type_of, ids_of, unread, unread_pictures, unread_posts
+from .notifications import (
+    AREAS,
+    Kind,
+    NotifiedIds,
+    UnreadPictures,
+    about_post,
+    about_thread,
+    event_type_of,
+    ids_of,
+    unread,
+    unread_pictures,
+    unread_posts,
+    unread_threads,
+)
+from .shown_coordinators import ShownCoordinator
 
 
 _LOGGER = logging.getLogger(__name__)
 
 MEDIA = 60
 """How many of an album's pictures and videos are read at a time."""
+
+MAX_HOURS_DAYS = 62
+"""The most days the opening hours are read for at once."""
 
 class FamilyActionError(Exception):
     """An action that could not be done, with the translation that tells why.
@@ -139,6 +161,16 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         if write:
             raise AulaError("write_failed", f"Aula did not confirm it, and may or may not have done it: {text}", {"error": text}) from None
         raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
+
+
+async def call_aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[], Awaitable[T]], write: bool) -> T:
+    """What `call` gives, its errors told as the actions tell them: a write's as one Aula may or
+    may not have done.
+
+    Raises:
+        FamilyActionError: It could not be done, with the reason.
+    """
+    return await _aula(hass, entry, call, write)
 
 
 def _clock(value: time | None) -> str | None:
@@ -352,21 +384,22 @@ def message_threads(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
     message first; without `unread`, each is read. A thread marked sensitive says so, and nothing
     of what it holds."""
     found = entry.runtime_data.data_coordinator.data.message_threads
+    return {"threads": [thread_answer(entry, thread, unread) for thread in sorted(found, key=_last_activity, reverse=True)]}
+
+
+def thread_answer(entry: AulaConfigEntry, thread: AulaMessageThread, unread: bool) -> dict[str, Any]:
+    """A thread as it is listed; without `unread`, it is read. One marked sensitive says so, and
+    nothing of what it holds."""
     guardian, children = _own(entry)
     return {
-        "threads": [
-            {
-                "id": thread.id,
-                "subject": thread.subject,
-                "time": _last_activity(thread).isoformat(),
-                "text": None if thread.sensitive or thread.latest_message is None or thread.latest_message.text is None else thread.latest_message.text.html,
-                "read": thread.read or not unread,
-                "sensitive": thread.sensitive,
-                "children": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
-                "from": _sender(thread.creator, guardian)["name"],
-            }
-            for thread in sorted(found, key=_last_activity, reverse=True)
-        ],
+        "id": thread.id,
+        "subject": thread.subject,
+        "time": _last_activity(thread).isoformat(),
+        "text": None if thread.sensitive or thread.latest_message is None or thread.latest_message.text is None else thread.latest_message.text.html,
+        "read": thread.read or not unread,
+        "sensitive": thread.sensitive,
+        "children": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
+        "from": _sender(thread.creator, guardian)["name"],
     }
 
 
@@ -430,35 +463,73 @@ def _notifications(entry: AulaConfigEntry) -> list[AulaNotification]:
     return data.notifications if data else []
 
 
+def _post(post: AulaPost, unread: frozenset[int]) -> dict[str, Any]:
+    """A post as it is told, unread where its id is among `unread`."""
+    return {
+        "id": post.id,
+        "title": post.title,
+        "html": post.html,
+        "time": post.timestamp.isoformat(),
+        "unread": post.id in unread,
+        "important": post.is_important,
+        "important_from": post.important_from.isoformat() if post.important_from else None,
+        "important_to": post.important_to.isoformat() if post.important_to else None,
+        "author": post.author,
+        "institution": post.institution,
+        "groups": post.groups,
+        "comments": post.comment_count,
+        "children": post.children,
+        "attachments": [
+            {"name": attachment.name, "url": attachment.url, "thumbnail": attachment.thumbnail_url, "media": attachment.is_media}
+            for attachment in post.attachments
+        ],
+    }
+
+
+def _unread_posts(entry: AulaConfigEntry, unread: bool) -> frozenset[int]:
+    return unread_posts(_notifications(entry)) if unread else frozenset[int]()
+
+
 def posts(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
     """The newest posts of the entry's news feed as last read, each saying whether it is unread:
     while Aula has a notification of it, and only with `unread`."""
     found = entry.runtime_data.posts_coordinator.data
-    unread_ids = unread_posts(_notifications(entry)) if unread else frozenset[int]()
-    return {
-        "posts": [
-            {
-                "id": post.id,
-                "title": post.title,
-                "html": post.html,
-                "time": post.timestamp.isoformat(),
-                "unread": post.id in unread_ids,
-                "important": post.is_important,
-                "important_from": post.important_from.isoformat() if post.important_from else None,
-                "important_to": post.important_to.isoformat() if post.important_to else None,
-                "author": post.author,
-                "institution": post.institution,
-                "groups": post.groups,
-                "comments": post.comment_count,
-                "children": post.children,
-                "attachments": [
-                    {"name": attachment.name, "url": attachment.url, "thumbnail": attachment.thumbnail_url, "media": attachment.is_media}
-                    for attachment in post.attachments
-                ],
-            }
-            for post in found.posts
-        ],
-    }
+    unread_ids = _unread_posts(entry, unread)
+    return {"posts": [_post(post, unread_ids) for post in found.posts]}
+
+
+async def fresh[T](coordinator: ShownCoordinator[T]) -> T:
+    """What a coordinator of what is shown holds, read first where showing it would read it.
+
+    Raises:
+        AulaError: Nothing has been read, and it could not be.
+    """
+    try:
+        return await coordinator.async_fresh()
+    except UpdateFailed:
+        failed = coordinator.last_exception
+        if isinstance(failed, ConfigEntryAuthFailed):
+            raise AulaError("login_expired", "The login to Aula has expired. Log in with MitID again.") from None
+        text = (failed.translation_placeholders or {}).get("error", "") if isinstance(failed, UpdateFailed) else ""
+        raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
+
+
+async def fresh_posts(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
+    """The newest posts of the entry's news feed, read where showing them would read them; as `posts`."""
+    await fresh(entry.runtime_data.posts_coordinator)
+    return posts(entry, unread)
+
+
+async def post(hass: HomeAssistant, entry: AulaConfigEntry, post_id: int, unread: bool) -> dict[str, Any]:
+    """The post `post_id` as Aula tells it alone, read now; reading it may tell Aula the post was read.
+
+    Raises:
+        NotFoundError: Aula has no such post for the guardian.
+    """
+    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_post(post_id), write=False)
+    if found is None:
+        raise NotFoundError("post_not_found", "No such post", {"post_id": str(post_id)})
+    return {"post": _post(found, _unread_posts(entry, unread))}
 
 
 async def mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: int) -> dict[str, Any]:
@@ -478,7 +549,8 @@ async def mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: i
     return {"marked": len(seen)}
 
 
-def _album(album: AulaAlbum, unread: int) -> dict[str, Any]:
+def album_answer(album: AulaAlbum, unread: int) -> dict[str, Any]:
+    """An album as it is told, with how many of its pictures and videos are unseen."""
     return {
         "id": album.id,
         "title": album.title,
@@ -495,64 +567,151 @@ def albums(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
     videos are unseen: while Aula has a notification of them, and only with `unread`."""
     found = entry.runtime_data.albums_coordinator.data
     unseen = unread_pictures(_notifications(entry)).albums if unread else dict[int, frozenset[int]]()
-    return {"albums": [_album(album, len(unseen.get(album.id, frozenset[int]()))) for album in found]}
+    return {"albums": [album_answer(album, len(unseen.get(album.id, frozenset[int]()))) for album in found]}
 
 
-async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, index: int) -> dict[str, Any]:
+async def fresh_albums(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
+    """The newest albums of the entry's gallery, read where showing them would read them; as `albums`."""
+    await fresh(entry.runtime_data.albums_coordinator)
+    return albums(entry, unread)
+
+
+def _media(media: AulaMedia, own: set[int], unseen: frozenset[int]) -> dict[str, Any]:
+    """A picture or video as it is told, with the entry's children `own` tagged in it, unseen where
+    its id is among `unseen`."""
+    return {
+        "id": media.id,
+        "video": media.is_video,
+        "title": media.title,
+        "description": media.description,
+        "time": media.created.isoformat() if media.created else None,
+        "thumbnail": media.thumbnail_url,
+        "large": media.large_url,
+        "url": media.url,
+        "children": [child for child in media.children if child in own],
+        "unread": media.id in unseen,
+        "by": media.creator,
+        "tagged": media.tagged,
+    }
+
+
+def _own_children(entry: AulaConfigEntry) -> set[int]:
+    coordinator = entry.runtime_data.data_coordinator
+    return {child.id for child in (coordinator.data.children if coordinator.data else [])}
+
+
+def _unseen(entry: AulaConfigEntry, unread: bool) -> UnreadPictures:
+    return unread_pictures(_notifications(entry) if unread else [])
+
+
+async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, index: int, unread: bool) -> dict[str, Any]:
     """An album of the entry's gallery and its pictures and videos, the newest first, from the
-    `index`th; each says the entry's children tagged in it, and whether it is unseen."""
+    `index`th; each says the entry's children tagged in it, and whether it is unseen, only with
+    `unread`."""
     client = entry.runtime_data.client
     coordinator = entry.runtime_data.data_coordinator
-    own = {child.id for child in (coordinator.data.children if coordinator.data else [])}
 
     async def read() -> AulaAlbumMedia:
         return await client.get_album_media(coordinator.data.profiles, album_id, index, MEDIA)
 
     page = await _aula(hass, entry, read, write=False)
-    unseen = unread_pictures(_notifications(entry))
+    unseen = _unseen(entry, unread)
+    own = _own_children(entry)
     return {
-        "album": _album(page.album, len(unseen.albums.get(album_id, frozenset[int]()))) if page.album else None,
+        "album": album_answer(page.album, len(unseen.albums.get(album_id, frozenset[int]()))) if page.album else None,
         "total": page.total,
         "index": index,
-        "media": [
-            {
-                "id": media.id,
-                "video": media.is_video,
-                "title": media.title,
-                "description": media.description,
-                "time": media.created.isoformat() if media.created else None,
-                "thumbnail": media.thumbnail_url,
-                "large": media.large_url,
-                "url": media.url,
-                "children": [child for child in media.children if child in own],
-                "unread": media.id in unseen.media,
-                "by": media.creator,
-                "tagged": media.tagged,
-            }
-            for media in page.media
-        ],
+        "media": [_media(media, own, unseen.media) for media in page.media],
     }
 
 
-async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> dict[str, Any]:
-    """Tell Aula the guardian has seen the album and its unseen pictures, as showing them in Aula does, once.
+async def media(hass: HomeAssistant, entry: AulaConfigEntry, media_id: int, unread: bool) -> dict[str, Any]:
+    """The picture or video `media_id` as Aula tells it alone, read now; as an album's, and whether
+    it is unseen only with `unread`.
 
-    Aula's notifications of the album are deleted, read anew first; where there are none, nothing
-    is sent. The entry reads its notifications again after.
+    Raises:
+        NotFoundError: Aula has no such picture or video for the guardian, or has deleted it.
+    """
+    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_media(media_id), write=False)
+    if found is None:
+        raise NotFoundError("media_not_found", "No such picture or video", {"media_id": str(media_id)})
+    return {"media": _media(found, _own_children(entry), _unseen(entry, unread).media)}
+
+
+async def _album_media_ids(entry: AulaConfigEntry, album_id: int) -> set[int]:
+    """The ids of every picture and video of the album, read a page at a time."""
+    client = entry.runtime_data.client
+    profiles = entry.runtime_data.data_coordinator.data.profiles
+    found = set[int]()
+    index = 0
+    while True:
+        page = await client.get_album_media(profiles, album_id, index, MEDIA)
+        found.update(media.id for media in page.media)
+        index += len(page.media)
+        if not page.media or index >= page.total:
+            return found
+
+
+async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> dict[str, Any]:
+    """Tell Aula the guardian has seen every unseen picture and video of the album, as showing them
+    in Aula does, once: the badges of those new and of those the guardian is tagged in are deleted.
+
+    The notifications are read anew first. A notification that the guardian is tagged in a picture
+    names no album, so where there is one, the album's pictures are read to know whether it is
+    one of them. Where there is nothing to mark, nothing is sent. The entry reads its notifications
+    again after.
     """
     client = entry.runtime_data.client
     coordinator = entry.runtime_data.data_coordinator
     children = coordinator.data.children if coordinator.data else []
     notes = await _aula(hass, entry, lambda: client.get_notifications(children), write=False)
-    seen = about_album(notes, album_id)
-    if seen:
-        await _aula(hass, entry, lambda: client.delete_notifications(list(seen)), write=True)
+    unseen = unread_pictures(notes)
+    shown = set(unseen.albums.get(album_id, frozenset[int]()))
+    loose = unseen.media.difference(*unseen.albums.values())
+    if loose:
+        shown |= loose & await _aula(hass, entry, lambda: _album_media_ids(entry, album_id), write=False)
+    if not shown:
+        return {"marked": 0}
+    marked = await _aula(hass, entry, lambda: client.mark_media_shown(sorted(shown), notes), write=True)
+    if marked:
         coordinator.async_read_soon(NOTIFICATIONS)
-    return {"marked": len(seen)}
+    return {"marked": len(marked)}
+
+
+async def mark_media_shown(hass: HomeAssistant, entry: AulaConfigEntry, media_id: int) -> dict[str, Any]:
+    """Tell Aula the guardian has seen the picture or video `media_id`, as showing it in Aula does,
+    once: the badges that it is new or that the guardian is tagged in it are deleted, found among
+    the notifications last read. Where there are none, nothing is sent. The entry reads its
+    notifications again after one is deleted."""
+    coordinator = entry.runtime_data.data_coordinator
+    notes = _notifications(entry)
+    marked = await _aula(hass, entry, lambda: entry.runtime_data.client.mark_media_shown([media_id], notes), write=True)
+    if marked:
+        coordinator.async_read_soon(NOTIFICATIONS)
+    return {"marked": len(marked)}
+
+
+async def mark_album_opened(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> dict[str, Any]:
+    """Tell Aula the guardian has opened the album `album_id`, as opening it in Aula does, once: the
+    notifications that it was shared or had pictures added are deleted, found among the
+    notifications last read. Where there are none, nothing is sent. The entry reads its
+    notifications again after one is deleted."""
+    coordinator = entry.runtime_data.data_coordinator
+    notes = _notifications(entry)
+    marked = await _aula(hass, entry, lambda: entry.runtime_data.client.mark_album_opened(album_id, notes), write=True)
+    if marked:
+        coordinator.async_read_soon(NOTIFICATIONS)
+    return {"marked": len(marked)}
 
 
 async def opening_hours(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
-    """The days the child's institution is closed, by name, and its hours from `start` to `end`."""
+    """The days the child's institution is closed, by name, and its hours from `start` to `end`.
+
+    Raises:
+        InvalidError: The period runs backward, or is longer than MAX_HOURS_DAYS.
+    """
+    if end < start or (end - start).days > MAX_HOURS_DAYS:
+        raise InvalidError("invalid_period", f"The period must run forward and be at most {MAX_HOURS_DAYS} days", {"days": str(MAX_HOURS_DAYS)})
     client = entry.runtime_data.client
     closed = await _aula(hass, entry, lambda: client.get_closed_days([child]), write=False)
     days = await _aula(hass, entry, lambda: client.get_opening_hours([child], start, end), write=False)
@@ -713,6 +872,12 @@ def contact_groups(entry: AulaConfigEntry) -> dict[str, Any]:
     return {"groups": list(groups.values())}
 
 
+async def fresh_contact_groups(entry: AulaConfigEntry) -> dict[str, Any]:
+    """The groups the entry's children are in, read where showing them would read them; as `contact_groups`."""
+    await fresh(entry.runtime_data.contacts_coordinator)
+    return contact_groups(entry)
+
+
 async def contacts(hass: HomeAssistant, entry: AulaConfigEntry, group_id: int) -> dict[str, Any]:
     """The guardians of a group of the entry's children, by name, with their children and what they
     let Aula show of how to reach them. The household's own guardians are left out. It is kept in
@@ -760,19 +925,20 @@ def unread_items(entry: AulaConfigEntry) -> dict[str, Any]:
     data = entry.runtime_data.data_coordinator.data
     found = {
         kind.value: [
-            {"id": key, "event_type": event_type_of(notes[0]), **_ids(ids_of(notes))}
+            {"id": key, "event_type": event_type_of(notes[0]), **ids_answer(ids_of(notes))}
             for key, notes in unread(data.notifications, kind).items()
         ]
         for kind in AREAS
     }
     found[Kind.MESSAGES.value] = [
-        {"id": thread_id, "event_type": None, **_ids(NotifiedIds(thread_id=thread_id))}
+        {"id": thread_id, "event_type": None, **ids_answer(NotifiedIds(thread_id=thread_id))}
         for thread_id in sorted(unread_threads(data.message_threads))
     ]
     return {"unread": found}
 
 
-def _ids(ids: NotifiedIds) -> dict[str, Any]:
+def ids_answer(ids: NotifiedIds) -> dict[str, Any]:
+    """Aula's ids of what an item is about, each None, or empty, where none is named."""
     return {
         "child_id": ids.child_id,
         "event_id": ids.event_id,
@@ -784,3 +950,74 @@ def _ids(ids: NotifiedIds) -> dict[str, Any]:
         "common_file_id": ids.common_file_id,
         "document_id": ids.document_id,
     }
+
+
+def all_day_dates(start: datetime, end: datetime) -> tuple[date, date]:
+    """The local days an all-day event covers: the first, and the day after the last."""
+    first = dt_util.as_local(start).date()
+    last = dt_util.as_local(end)
+    after = last.date() if last.time() == time(0) else last.date() + timedelta(days=1)
+    return first, max(after, first + timedelta(days=1))
+
+
+def _booked(detail: AulaEventDetail, child_id: int) -> dict[str, Any] | None:
+    booking = detail.booking_for(child_id)
+    if booking is None:
+        return None
+    return {"start": booking.time.start_datetime.isoformat(), "end": booking.time.end_datetime.isoformat(), "location": booking.location}
+
+
+def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile], own: list[int], child: AulaChildProfile | None) -> dict[str, Any]:
+    """What the event tells, as it concerns the guardian's institution profiles `own`, the
+    `children` it invites, each with the time booked for it, and `child` where one is asked.
+
+    Of those invited, only how many there are and how many answered are told, not who; a child
+    is invited where Aula lists it among those invited, and none is taken to be otherwise.
+    """
+    first, after = all_day_dates(detail.start_datetime, detail.end_datetime) if detail.all_day else (detail.start_datetime, detail.end_datetime)
+    invitation = detail.invitation_of(own)
+    return {
+        "id": str(detail.id),
+        "title": detail.title,
+        "type": detail.type,
+        "all_day": detail.all_day,
+        "start": first.isoformat(),
+        "end": after.isoformat(),
+        "description": detail.description_html,
+        "location": detail.location,
+        "institution_name": detail.institution_name,
+        "creator": {"name": detail.creator_name, "role": detail.creator_role} if detail.creator_name else None,
+        "co_organizers": detail.co_organizer_names,
+        "invited_groups": detail.invited_group_names,
+        "invited": len(detail.invitations),
+        "answered": sum(1 for invitation in detail.invitations if invitation.response != "waiting"),
+        "response_required": detail.response_required,
+        "response_deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
+        "deadline_passed": detail.deadline_exceeded,
+        "answer": invitation.response if invitation else None,
+        "answered_at": invitation.answered_at.isoformat() if invitation and invitation.answered_at else None,
+        "booked": None if child is None else _booked(detail, child.id),
+        "children": [
+            {"id": invited.id, "booked": _booked(detail, invited.id)}
+            for invited in children
+            if detail.invitation_of([invited.id]) is not None
+        ],
+        "attachments": detail.attachment_count,
+        "private": detail.private,
+        "deleted": detail.deleted,
+    }
+
+
+async def event(hass: HomeAssistant, entry: AulaConfigEntry, event_id: int, child: AulaChildProfile | None) -> dict[str, Any]:
+    """What Aula tells of the event `event_id` alone, read now, as it concerns the guardian, the
+    entry's children it invites, and `child` where one is asked.
+
+    Raises:
+        NotFoundError: Aula has no such event.
+    """
+    detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_event(event_id), write=False)
+    if detail is None:
+        raise NotFoundError("event_not_found", "No such event", {"event_id": str(event_id)})
+    data = entry.runtime_data.data_coordinator.data
+    own = [institution.id for profile in data.profiles for institution in profile.institution_profiles]
+    return event_details(detail, data.children, own, child)

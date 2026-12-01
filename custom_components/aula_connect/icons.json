@@ -89,6 +89,48 @@
     },
     "mark_post_seen": {
       "service": "mdi:newspaper-check"
+    },
+    "clear_notifications": {
+      "service": "mdi:notification-clear-all"
+    },
+    "get_event": {
+      "service": "mdi:calendar-search"
+    },
+    "get_posts": {
+      "service": "mdi:newspaper-variant-multiple-outline"
+    },
+    "get_post": {
+      "service": "mdi:newspaper-variant-outline"
+    },
+    "get_albums": {
+      "service": "mdi:image-multiple-outline"
+    },
+    "get_album": {
+      "service": "mdi:image-album"
+    },
+    "get_media": {
+      "service": "mdi:image-search-outline"
+    },
+    "get_threads": {
+      "service": "mdi:forum-outline"
+    },
+    "get_thread": {
+      "service": "mdi:message-text-outline"
+    },
+    "get_contacts": {
+      "service": "mdi:card-account-phone-outline"
+    },
+    "get_opening_hours": {
+      "service": "mdi:clock-outline"
+    },
+    "get_vacations": {
+      "service": "mdi:beach"
+    },
+    "get_vacation_requests": {
+      "service": "mdi:calendar-question"
+    },
+    "get_notifications": {
+      "service": "mdi:bell-badge-outline"
     }
   }
 }

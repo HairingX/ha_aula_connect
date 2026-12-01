@@ -780,6 +780,21 @@
     },
     "not_allowed": {
       "message": "This login's options do not let you do it. Do it as the person the login belongs to, or change what it shares."
+    },
+    "event_not_found": {
+      "message": "Aula has no event {event_id}."
+    },
+    "post_not_found": {
+      "message": "Aula has no post {post_id}."
+    },
+    "media_not_found": {
+      "message": "Aula has no picture or video {media_id}."
+    },
+    "invalid_period": {
+      "message": "The period must run forward and be at most {days} days."
+    },
+    "not_cleared": {
+      "message": "Aula clears no notifications of {kind} at once."
     }
   },
   "issues": {
@@ -984,6 +999,202 @@
           "description": "The post's id, as the card lists it."
         }
       }
+    },
+    "clear_notifications": {
+      "name": "Clear notifications",
+      "description": "Clears the guardian's notifications of one part of Aula, or of every part, as \"Ryd notifikationer fra\" in Aula does: what was unread there can no longer be seen to be. Sent once. Responds with how many unread items of each kind it cleared.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "kind": {
+          "name": "Part of Aula",
+          "description": "Its notifications are cleared with those Aula clears with them: the posts with the file scanning, as Aula's Overblik. Without one, every part."
+        }
+      }
+    },
+    "get_event": {
+      "name": "Get event",
+      "description": "Responds with what Aula tells of one event or invitation alone: its description, place, organisers, the guardian's answer, the deadline, and which of the login's children it invites, each with the time booked for it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "event_id": {
+          "name": "Event",
+          "description": "The event's id, as the event entity of the calendar tells it."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child the booked time is told for: the attribute child_id of its picture entity. Optional."
+        }
+      }
+    },
+    "get_posts": {
+      "name": "Get posts",
+      "description": "Responds with the newest posts of the news feed, as the news card shows them.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        }
+      }
+    },
+    "get_post": {
+      "name": "Get post",
+      "description": "Responds with one post, read alone from Aula. Reading a post alone may tell Aula that the post was read.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "post_id": {
+          "name": "Post",
+          "description": "The post's id, as the event entity of the posts tells it."
+        }
+      }
+    },
+    "get_albums": {
+      "name": "Get albums",
+      "description": "Responds with the newest albums of the gallery, as the pictures card shows them.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        }
+      }
+    },
+    "get_album": {
+      "name": "Get album",
+      "description": "Responds with an album and 60 of its pictures and videos, the newest first.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "album_id": {
+          "name": "Album",
+          "description": "The album's id, as the event entity of the pictures tells it."
+        },
+        "index": {
+          "name": "From",
+          "description": "The first picture to respond with, counted from 0."
+        }
+      }
+    },
+    "get_media": {
+      "name": "Get picture",
+      "description": "Responds with one picture or video, read alone from Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "media_id": {
+          "name": "Picture",
+          "description": "The picture's id, one of the media_ids the event entity of the pictures tells."
+        }
+      }
+    },
+    "get_threads": {
+      "name": "Get threads",
+      "description": "Responds with the newest message threads, as the messages card shows them; a sensitive one without its text.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        }
+      }
+    },
+    "get_thread": {
+      "name": "Get thread",
+      "description": "Responds with a thread's newest messages. A sensitive thread is never read: read it in Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "thread_id": {
+          "name": "Thread",
+          "description": "The thread's id, as the event entity of the messages tells it."
+        }
+      }
+    },
+    "get_contacts": {
+      "name": "Get contacts",
+      "description": "Responds with the groups the children are in, or with the guardians of one group's contact list.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "group_id": {
+          "name": "Group",
+          "description": "The group's id; without one, the groups are listed."
+        }
+      }
+    },
+    "get_opening_hours": {
+      "name": "Get opening hours",
+      "description": "Responds with the days the child's institution is closed and its hours, day by day, for a period of at most 62 days.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "start": {
+          "name": "Start",
+          "description": "The first day."
+        },
+        "end": {
+          "name": "End",
+          "description": "The last day."
+        }
+      }
+    },
+    "get_vacations": {
+      "name": "Get vacations",
+      "description": "Responds with the vacations and time off registered for the child.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        }
+      }
+    },
+    "get_vacation_requests": {
+      "name": "Get vacation requests",
+      "description": "Responds with the child's vacation requests, day by day, with the answers Aula has.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        }
+      }
+    },
+    "get_notifications": {
+      "name": "Get notifications",
+      "description": "Responds with what Aula's notifications leave unread, by kind, each item with Aula's ids of what it is about.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        }
+      }
     }
   },
   "options": {
@@ -1034,6 +1245,17 @@
         "vacation_requests": "Answer vacation requests",
         "clear_notifications": "Clear notifications",
         "tools": "Read Aula as it answers, to find faults"
+      }
+    },
+    "kind": {
+      "options": {
+        "calendar": "Calendar",
+        "presence": "Presence",
+        "messages": "Messages",
+        "posts": "Posts",
+        "pictures": "Pictures",
+        "documents": "Documents",
+        "file_scanning": "File scanning"
       }
     }
   }

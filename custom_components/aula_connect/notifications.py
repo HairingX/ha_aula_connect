@@ -364,6 +364,20 @@ def post_title(notes: Sequence[AulaNotification]) -> str | None:
     return _first(notes, _post_title)
 
 
+def _album_name(note: AulaNotification) -> str | None:
+    return note.album_name if isinstance(note, AulaGalleryNotification) else None
+
+
+def _request_name(note: AulaNotification) -> str | None:
+    return note.vacation_request_name if isinstance(note, AulaVacationResponseRequiredNotification) else None
+
+
+def title_of(notes: Sequence[AulaNotification]) -> str | None:
+    """What an item's notifications call what it is about, where Aula sent it: a post's or an
+    event's title, an album's name or a vacation request's."""
+    return _first(notes, _post_title) or event_notified(notes).title or _first(notes, _album_name) or _first(notes, _request_name)
+
+
 def vacation_request(notes: Sequence[AulaNotification]) -> AulaVacationResponseRequiredNotification | None:
     """The notification of a vacation request to answer among an item's; None where it is none."""
     return next((note for note in notes if isinstance(note, AulaVacationResponseRequiredNotification)), None)
@@ -372,11 +386,6 @@ def vacation_request(notes: Sequence[AulaNotification]) -> AulaVacationResponseR
 def about_post(notifications: Iterable[AulaNotification], post_id: int) -> list[AulaNotification]:
     """The notifications that leave the post `post_id` unread."""
     return [note for notes in things(notifications, Kind.POSTS).values() if ids_of(notes).post_id == post_id for note in notes]
-
-
-def about_album(notifications: Iterable[AulaNotification], album_id: int) -> list[AulaNotification]:
-    """The notifications that leave the album `album_id`, or pictures in it, unseen."""
-    return [note for notes in things(notifications, Kind.PICTURES).values() if ids_of(notes).album_id == album_id for note in notes]
 
 
 def about_thread(notifications: Iterable[AulaNotification], thread_id: int) -> list[AulaNotification]:

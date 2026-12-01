@@ -1,20 +1,21 @@
 """The websocket API of the entries' children: their days - lessons, events, weekly plan tasks and
 birthdays - and what Aula tells of one event alone; their day today; the news, the albums, the
-threads, the contact lists and what is unread, each sent at once and again when it changes; and
-what a guardian does in Aula for them, each on the user's explicit action: report sick, register a
-vacation, answer a vacation request, and reply in a thread."""
+threads, the contact lists and what is unread, each sent at once and again when it changes; the
+unread items of one kind, one by one; and what a guardian does in Aula for them, each on the
+user's explicit action: report sick, register a vacation, answer a vacation request, reply in a
+thread, mark what is unread seen or read, and clear notifications."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 import probatio
 from aula_connect.api.models.constants import AulaCalendarEventType
-from aula_connect.api.models.module import AulaCalendarEvent, AulaChildProfile, AulaEventDetail, AulaVacationDay
+from aula_connect.api.models.module import AulaCalendarEvent, AulaChildProfile, AulaVacationDay
 from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.const import (
@@ -44,14 +45,12 @@ from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import DOMAIN
 from .devices import child_identifier
 from .entity import child_unique_id
-from .family_actions import AulaError, FamilyActionError, InvalidError, NotAllowedError, NotFoundError, NotSupportedError
-from .redact import error_text
+from .family_actions import AulaError, FamilyActionError, InvalidError, NotAllowedError, NotFoundError, NotSupportedError, all_day_dates
+from .notifications import Kind
+from . import overview
 
 MAX_DAYS = 21
 """The most days one subscription covers."""
-
-MAX_HOURS_DAYS = 62
-"""The most days the opening hours are asked for at once."""
 
 type Days = tuple[date, date]
 """A first day and the day after the last."""
@@ -103,6 +102,10 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_answer_vacation_request)
     _async_register_command(hass, ws_subscribe_unread)
     _async_register_command(hass, ws_refresh)
+    _async_register_command(hass, ws_album_opened)
+    _async_register_command(hass, ws_media_shown)
+    _async_register_command(hass, ws_notification_items)
+    _async_register_command(hass, ws_clear_notifications)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
@@ -121,7 +124,7 @@ WEEK_SCHEMA: VolDictType = {
 EVENT_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/event",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_id"): int,
+    probatio.Optional("child_id"): int,
     probatio.Required("event_id"): int,
 }
 
@@ -181,6 +184,28 @@ THREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
+}
+MEDIA_SHOWN_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/media/shown",
+    probatio.Required("entry_id"): str,
+    probatio.Required("media_id"): int,
+}
+ALBUM_OPENED_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/album/opened",
+    probatio.Required("entry_id"): str,
+    probatio.Required("album_id"): int,
+}
+KINDS = [kind.value for kind in Kind]
+"""The kinds of what Aula notifies of, by their names."""
+NOTIFICATION_ITEMS_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/notifications/items",
+    probatio.Required("entry_id"): str,
+    probatio.Required("kind"): probatio.In(KINDS),
+}
+CLEAR_NOTIFICATIONS_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/notifications/clear",
+    probatio.Required("entry_id"): str,
+    probatio.Optional("kind"): probatio.In(KINDS),
 }
 REFRESH_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/refresh",
@@ -245,6 +270,7 @@ CARD_CHANGES = {
     "messages_mark_read": "read_messages",
     "news_seen": "news_seen",
     "gallery_seen": "gallery_seen",
+    "clear_notifications": "clear_notifications",
 }
 """What may be changed in Aula through an entry, by the cards' names, by the right that lets it."""
 
@@ -379,11 +405,7 @@ async def ws_opening_hours(hass: HomeAssistant, connection: ActiveConnection, ms
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        start, end = msg["start"], msg["end"]
-        if end < start or (end - start).days > MAX_HOURS_DAYS:
-            reason = f"the period must run forward and be at most {MAX_HOURS_DAYS} days"
-            raise InvalidError("invalid_request", f"Not read: {reason}", {"reason": reason})
-        return await family_actions.opening_hours(hass, entry, child, start, end)
+        return await family_actions.opening_hours(hass, entry, child, msg["start"], msg["end"])
 
     await _respond(connection, msg, work)
 
@@ -436,15 +458,61 @@ async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "gallery_read")
-        found = await family_actions.album(hass, entry, msg["album_id"], msg["index"])
-        if access.sees_unread(hass, entry, connection.user):
-            return found
-        album = found["album"]
-        return {
-            **found,
-            "album": None if album is None else {**album, "unread": 0},
-            "media": [{**media, "unread": False} for media in found["media"]],
-        }
+        unread = access.sees_unread(hass, entry, connection.user)
+        return await family_actions.album(hass, entry, msg["album_id"], msg["index"], unread)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(ALBUM_OPENED_SCHEMA)
+@_async_response
+async def ws_album_opened(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell Aula an album of the entry's gallery has been opened, as opening it in Aula does."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "gallery_seen")
+        return await family_actions.mark_album_opened(hass, entry, msg["album_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(MEDIA_SHOWN_SCHEMA)
+@_async_response
+async def ws_media_shown(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell Aula a picture or video of the entry's gallery has been shown, as showing it in Aula does."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "gallery_seen")
+        return await family_actions.mark_media_shown(hass, entry, msg["media_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(NOTIFICATION_ITEMS_SCHEMA)
+@_async_response
+async def ws_notification_items(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the items of a kind Aula's notifications leave unread to the entry's guardian,
+    one by one, each as far as the user may see it."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "unread")
+        return await overview.items(hass, entry, Kind(msg["kind"]), access.rights(hass, entry, connection.user))
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(CLEAR_NOTIFICATIONS_SCHEMA)
+@_async_response
+async def ws_clear_notifications(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Clear the guardian's notifications of the part of Aula a kind is in, or of every part."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "clear_notifications")
+        return await overview.clear(hass, entry, Kind(msg["kind"]) if "kind" in msg else None)
 
     await _respond(connection, msg, work)
 
@@ -762,62 +830,15 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
 @_websocket_command(EVENT_SCHEMA)
 @_async_response
 async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with what Aula tells of one event alone, as it concerns the child and its guardian.
+    """Answer with what Aula tells of one event alone, as it concerns the guardian, the entry's
+    children it invites, and the child asked for, where one is."""
 
-    Of those invited, only how many there are and how many answered are told, not who.
-    """
-    entry = next((entry for entry in _loaded_entries(hass) if entry.entry_id == msg["entry_id"]), None)
-    data = None if entry is None else entry.runtime_data.data_coordinator.data
-    child = None if data is None else next((child for child in data.children if child.id == msg["child_id"]), None)
-    if entry is None or data is None or child is None:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
-        return
-    try:
-        detail = await entry.runtime_data.client.get_event(msg["event_id"])
-    except Exception as err:
-        connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, f"The event could not be read: {error_text(err)}")
-        return
-    if detail is None:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such event")
-        return
-    own = [institution.id for profile in data.profiles for institution in profile.institution_profiles]
-    connection.send_result(msg["id"], event_details(detail, child, own))
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        child = family_actions.entry_child(entry, msg["child_id"]) if "child_id" in msg else None
+        return await family_actions.event(hass, entry, msg["event_id"], child)
 
-
-def event_details(detail: AulaEventDetail, child: AulaChildProfile, own: list[int]) -> dict[str, Any]:
-    """What the event tells, as it concerns the child and the guardian's institution profiles `own`."""
-    first, after = all_day_dates(detail.start_datetime, detail.end_datetime) if detail.all_day else (detail.start_datetime, detail.end_datetime)
-    invitation = detail.invitation_of(own)
-    booking = detail.booking_for(child.id)
-    return {
-        "id": str(detail.id),
-        "title": detail.title,
-        "type": detail.type,
-        "all_day": detail.all_day,
-        "start": first.isoformat(),
-        "end": after.isoformat(),
-        "description": detail.description_html,
-        "location": detail.location,
-        "institution_name": detail.institution_name,
-        "creator": {"name": detail.creator_name, "role": detail.creator_role} if detail.creator_name else None,
-        "co_organizers": detail.co_organizer_names,
-        "invited_groups": detail.invited_group_names,
-        "invited": len(detail.invitations),
-        "answered": sum(1 for invitation in detail.invitations if invitation.response != "waiting"),
-        "response_required": detail.response_required,
-        "response_deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
-        "deadline_passed": detail.deadline_exceeded,
-        "answer": invitation.response if invitation else None,
-        "answered_at": invitation.answered_at.isoformat() if invitation and invitation.answered_at else None,
-        "booked": {
-            "start": booking.time.start_datetime.isoformat(),
-            "end": booking.time.end_datetime.isoformat(),
-            "location": booking.location,
-        } if booking else None,
-        "attachments": detail.attachment_count,
-        "private": detail.private,
-        "deleted": detail.deleted,
-    }
+    await _respond(connection, msg, work)
 
 
 @callback
@@ -1025,14 +1046,6 @@ async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days
         "tasks": tasks,
         "birthdays": birthdays,
     }
-
-
-def all_day_dates(start: datetime, end: datetime) -> tuple[date, date]:
-    """The local days an all-day event covers: the first, and the day after the last."""
-    first = dt_util.as_local(start).date()
-    last = dt_util.as_local(end)
-    after = last.date() if last.time() == time(0) else last.date() + timedelta(days=1)
-    return first, max(after, first + timedelta(days=1))
 
 
 def _times(child: AulaChildProfile, event: AulaCalendarEvent) -> tuple[datetime, datetime, bool]:
