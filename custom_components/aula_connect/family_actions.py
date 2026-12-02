@@ -424,7 +424,8 @@ async def _found_thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: 
 async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, unread: bool) -> dict[str, Any]:
     """A thread's newest page of messages, the newest first, found further back than the newest
     page of threads too; without `unread`, the thread is read. Reading them leaves the thread as
-    Aula has it, read or not."""
+    Aula has it, read or not. An unread thread names the newest message it was read to, as its
+    read mark was before the messages were read; null where none was."""
     client = entry.runtime_data.client
     thread = await _found_thread(hass, entry, thread_id)
     messages = await _aula(hass, entry, lambda: client.get_messages(thread), write=False)
@@ -434,6 +435,7 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
             "id": thread.id,
             "subject": thread.subject,
             "read": thread.read or not unread,
+            "last_read": None if thread.read or not unread else thread.last_read_message_id,
             "children": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
         },
         "messages": [

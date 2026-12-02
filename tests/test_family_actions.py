@@ -943,7 +943,7 @@ async def test_the_threads_are_listed_newest_first_a_sensitive_one_without_its_t
 async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian_wrote(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.message_threads = [thread_of(2)]
+    aula.message_threads = [thread_of(2, last_read_message_id="m1"), thread_of(3, read=True, last_read_message_id="m9")]
     aula.thread_messages = {
         2: [
             AulaMessage("m3", "Message", at(27, 9), sender=_person("Pat Example", "guardian", 21), text=AulaMessageText("<p>Tak</p>")),
@@ -954,13 +954,15 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
     }
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2})
-    assert answer["thread"] == {"id": 2, "subject": "Tråd 2", "read": False, "children": [CHILD.id]}
+    assert answer["thread"] == {"id": 2, "subject": "Tråd 2", "read": False, "last_read": "m1", "children": [CHILD.id]}
     assert [(message["id"], message["html"], message["from"]) for message in answer["messages"]] == [
         ("m3", "<p>Tak</p>", {"name": "Pat Example", "role": "guardian", "own": True}),
         ("m2", "<p>Også os</p>", {"name": "Mor til Bo", "role": "guardian", "own": False}),
         ("m1", "", {"name": "Karen Lund", "role": "employee", "own": False}),
         ("m0", "", {"name": None, "role": "", "own": False}),
     ]
+    read = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 3})
+    assert (read["thread"]["read"], read["thread"]["last_read"]) == (True, None)
     assert aula.writes == []
 
 
@@ -1347,7 +1349,7 @@ async def test_what_is_unread_is_shown_only_to_whom_may_see_it(
     aula.album_media = {7: AulaAlbumMedia(TRIP, [picture], 1)}
     aula.albums = [TRIP]
     aula.notifications = [album_note(7, 71)]
-    aula.message_threads = [thread_of(2)]
+    aula.message_threads = [thread_of(2, last_read_message_id="m1")]
     hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
     own = await hass_ws_client(hass)
     wall = await hass_ws_client(hass, hass_read_only_access_token)
@@ -1362,6 +1364,8 @@ async def test_what_is_unread_is_shown_only_to_whom_may_see_it(
         assert album["album"]["unread"] == (1 if unread else 0)
         threads = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": entry_id})
         assert [(thread["id"], thread["read"]) for thread in threads["threads"]] == [(2, not unread)]
+        opened = await _result(client, {"type": "aula_connect/thread", "entry_id": entry_id, "thread_id": 2})
+        assert opened["thread"]["last_read"] == ("m1" if unread else None)
 
 
 async def test_a_login_shares_the_news_pictures_and_contact_lists_until_chosen(
