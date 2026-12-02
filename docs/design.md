@@ -302,9 +302,8 @@ an older card.
   kind is in, as Aula's "Ryd notifikationer fra" does (`notifications.deleteBadgeNotificationByModule`):
   the calendar, Komme/gå, the messages, the documents, the posts with the file scanning (Aula's
   Overblik), or the pictures (Aula's Galleri). Aula's portal counts its Gallery area alone under
-  Galleri, so the badges of new pictures, in its Album area, may stay after it is cleared; that is
-  how the portal counts, not proven of what Aula's server deletes, and awaits the owner's test of
-  clearing Galleri in Aula between two diagnostics. Without a kind, only the parts with something
+  Galleri, but clearing it deletes the badges of new pictures, in its Album area, too, as the
+  owner's test showed. Without a kind, only the parts with something
   unread among the notifications last read are sent, as Aula's portal offers only the parts a
   profile has and a part not known might make Aula refuse the whole call; where none has, nothing
   is sent. The schedule and the administration Aula clears with no part; asking for them is
