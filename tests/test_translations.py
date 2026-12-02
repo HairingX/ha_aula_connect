@@ -37,3 +37,32 @@ def test_every_action_and_its_every_field_is_named_and_has_an_icon(language: str
     assert set(texts) == set(actions) == set(icons)
     for action, described in actions.items():
         assert set(texts[action]["fields"]) == set(described["fields"]), action
+
+
+SETUP_STEPS = [
+    ("config", "user"),
+    ("config", "authenticate"),
+    ("config", "owner"),
+    ("config", "owner_rights"),
+    ("config", "sharing"),
+    ("config", "everyone"),
+    ("options", "init"),
+    ("options", "owner_rights"),
+    ("options", "sharing"),
+    ("options", "everyone"),
+]
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+@pytest.mark.parametrize(("flow", "step"), SETUP_STEPS)
+def test_each_page_of_the_setup_says_what_it_asks_in_one_or_two_sentences(language: str, flow: str, step: str) -> None:
+    texts = json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))[flow]["step"][step]
+    assert texts["title"] and len(texts["description"].rstrip(".").split(". ")) <= 2
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+def test_the_options_ask_as_the_setup_does(language: str) -> None:
+    texts = json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))
+    assert texts["options"]["step"]["init"] == texts["config"]["step"]["owner"]
+    for step in ("owner_rights", "sharing", "everyone"):
+        assert texts["options"]["step"][step] == texts["config"]["step"][step]

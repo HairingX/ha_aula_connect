@@ -207,7 +207,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         form = await options.async_init(entry.entry_id)
         assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "init")
         sharing = await options.async_configure(form["flow_id"], {})
-        assert sharing["step_id"] == "sharing"
+        assert sharing["step_id"] == "everyone"
         defaults = {str(key): key.default() for key in sharing["data_schema"].schema if callable(key.default)}
         assert defaults == {"shared_rights": RIGHTS}
         chosen = [right for right in RIGHTS if right != "sick_reports"]

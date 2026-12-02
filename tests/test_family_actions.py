@@ -1441,7 +1441,7 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
 
     form = await options.async_init(entry.entry_id)
     sharing = await options.async_configure(form["flow_id"], {})
-    assert sharing["step_id"] == "sharing"
+    assert sharing["step_id"] == "everyone"
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}
     await options.async_configure(form["flow_id"], {})
     await hass.async_block_till_done()

@@ -98,8 +98,9 @@ async def run_flow(
             break
         await hass.async_block_till_done()
         result = dict(await flow.async_configure(flow_id))
-    while result.get("step_id") in ("owner", "owner_rights", "sharing"):
-        answer = {"owner": owner or {}, "sharing": {} if shared is None else {"shared_rights": shared}}
+    while result.get("step_id") in ("owner", "owner_rights", "sharing", "everyone"):
+        chosen = {} if shared is None else {"shared_rights": shared}
+        answer = {"owner": owner or {}, "sharing": chosen, "everyone": chosen}
         result = dict(await flow.async_configure(flow_id, answer.get(result["step_id"], {})))
     await hass.async_block_till_done()
     return result
@@ -312,7 +313,7 @@ async def test_a_flow_closed_while_the_user_chooses_an_identity_stops_waiting(ha
 async def test_a_login_is_asked_whose_it_is_the_user_offered_what_its_owner_and_the_others_may_do(
     hass: HomeAssistant, login: Any, hass_admin_user: MockUser
 ) -> None:
-    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
+    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id, "friendly_name": "Pat"})
     hass.states.async_set("person.other", "home", {"user_id": "someone-else"})
     assert await async_setup_component(hass, "http", {})
     flow: Any = hass.config_entries.flow
@@ -329,6 +330,7 @@ async def test_a_login_is_asked_whose_it_is_the_user_offered_what_its_owner_and_
     assert offered == {"person": {"suggested_value": "person.pat"}}
     owner = await flow.async_configure(flow_id, {"person": "person.pat"})
     assert owner["step_id"] == "owner_rights"
+    assert owner["description_placeholders"] == {"person": "Pat"}
     assert {str(key): key.default() for key in owner["data_schema"].schema} == {"owner_rights": RIGHTS}
     own = [right for right in RIGHTS if right != "tools"]
     sharing = await flow.async_configure(flow_id, {"owner_rights": own})
@@ -355,6 +357,7 @@ async def test_marking_seen_or_clearing_without_seeing_what_is_unread_is_refused
     owner = await flow.async_configure(flow_id, {"person": "person.pat"})
     refused = await flow.async_configure(flow_id, {"owner_rights": ["news_read", "news_seen"]})
     assert (refused["step_id"], refused["errors"]) == ("owner_rights", {"base": "needs_unread"})
+    assert refused["description_placeholders"] == {"person": "person.pat"}
     assert {str(key): key.default() for key in refused["data_schema"].schema} == {"owner_rights": ["news_read", "news_seen"]}
     assert owner["errors"] == {}
     sharing = await flow.async_configure(flow_id, {"owner_rights": ["unread", "news_seen"]})
@@ -380,7 +383,7 @@ async def test_a_login_set_up_by_no_person_offers_no_one(hass: HomeAssistant, lo
     assert result["step_id"] == "owner"
     assert {str(key): key.description for key in result["data_schema"].schema} == {"person": None}
     sharing = await flow.async_configure(flow_id, {})
-    assert sharing["step_id"] == "sharing"
+    assert sharing["step_id"] == "everyone"
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": DEFAULT_SHARED_RIGHTS}
     done = await flow.async_configure(flow_id, {})
     await hass.async_block_till_done()

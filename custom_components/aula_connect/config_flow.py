@@ -95,6 +95,12 @@ def users_person(hass: HomeAssistant, user: str | None) -> str | None:
     )
 
 
+def person_name(hass: HomeAssistant, person: str) -> str:
+    """The name `person` is shown by, or its entity id where it is gone."""
+    state = hass.states.get(person)
+    return state.name if state else person
+
+
 class _RightsSteps:
     """The steps that ask whom a login belongs to and what may be done through it: the owner's
     rights where it is someone's, then the shared ones, which every other user and an automation
@@ -106,6 +112,11 @@ class _RightsSteps:
 
     def _shared_default(self) -> list[str]:
         return DEFAULT_SHARED_RIGHTS if self._shared_rights is None else self._shared_rights
+
+    def _sharing_step_id(self) -> str:
+        """The step asking for the shared rights: everyone else's where the login is someone's,
+        else everyone's."""
+        return "sharing" if self._person else "everyone"
 
     def _rights_options(self, shared: list[str]) -> dict[str, Any]:
         if not self._person:
@@ -143,7 +154,10 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
             if not errors:
                 return await self.async_step_sharing()
         return self.async_show_form(
-            step_id="owner_rights", data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights), errors=errors
+            step_id="owner_rights",
+            data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights),
+            errors=errors,
+            description_placeholders={"person": person_name(self.hass, self._person or "")},
         )
 
     async def async_step_sharing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -155,8 +169,14 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
             if not errors:
                 return self.async_create_entry(data=self._rights_options(self._shared_rights))
         return self.async_show_form(
-            step_id="sharing", data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()), errors=errors
+            step_id=self._sharing_step_id(),
+            data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()),
+            errors=errors,
         )
+
+    async def async_step_everyone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what everyone may do, where the login is no one's."""
+        return await self.async_step_sharing(user_input)
 
 
 class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
@@ -298,7 +318,10 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
             if not errors:
                 return await self.async_step_sharing()
         return self.async_show_form(
-            step_id="owner_rights", data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights), errors=errors
+            step_id="owner_rights",
+            data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights),
+            errors=errors,
+            description_placeholders={"person": person_name(self.hass, self._person or "")},
         )
 
     async def async_step_sharing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -311,8 +334,14 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
                 options = self._rights_options(self._shared_rights)
                 return self.async_create_entry(title=self._entry_id, data=self._data, options=options)
         return self.async_show_form(
-            step_id="sharing", data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()), errors=errors
+            step_id=self._sharing_step_id(),
+            data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()),
+            errors=errors,
         )
+
+    async def async_step_everyone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what everyone may do, where the login is no one's."""
+        return await self.async_step_sharing(user_input)
 
     async def async_step_auth_error(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Say the login failed, and try again when the user asks to."""

@@ -15,24 +15,24 @@
       "invalid_id": "Invalid ID.",
       "invalid_response": "Invalid response from API, please try again later.",
       "account_in_use": "This MitID account is already set up in another Aula login.",
-      "needs_unread": "Marking seen or read, and clearing notifications, need \"What is unread\" too, as they act only on what is unread."
+      "needs_unread": "Marking seen or read and clearing notifications need \"See what is unread\"."
     },
     "step": {
       "user": {
         "title": "Log in to Aula with MitID",
-        "description": "Aula Connect logs in to Aula with your MitID, as you do on aula.dk. You approve by scanning a QR code with the MitID app on your phone.",
+        "description": "You approve with the MitID app on your phone.",
         "data": {
-          "id": "Name",
+          "id": "Name in Home Assistant",
           "mitid_username": "MitID user ID"
         },
         "data_description": {
-          "id": "What this Aula login is called in Home Assistant, such as the family's name.",
-          "mitid_username": "The user ID you log in to MitID with."
+          "id": "Such as the family's name.",
+          "mitid_username": "What you log in to MitID with."
         }
       },
       "authenticate": {
-        "title": "Log in with MitID",
-        "description": "Approve the login by scanning the QR code with the MitID app on your phone. If no page opens, open the [MitID login]({login_path}) yourself."
+        "title": "Approve with MitID",
+        "description": "Scan the QR code with the MitID app. If no page opens, open the [MitID login]({login_path})."
       },
       "auth_error": {
         "title": "Login failed",
@@ -60,27 +60,31 @@
         "description": "Aula no longer accepts the login of MitID user ID {username}. Select Next, and approve with MitID."
       },
       "owner": {
-        "title": "Whose login is this?",
-        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen and automations - does only what you share after that. A script or an assistant does what the user who starts it or speaks to it may. Leave it empty for a login everyone in the home uses alike.",
+        "title": "Who uses this login?",
+        "description": "Choose a person to give them their own rights. Without one, what you share applies to everyone.",
         "data": {
-          "person": "Belongs to"
-        },
-        "data_description": {
-          "person": "You are offered, where you are a person in Home Assistant."
+          "person": "Person"
         }
       },
       "sharing": {
-        "title": "What is shared",
-        "description": "What everyone else may do: other users, wall screens and automations - every user, where the login belongs to no one. A script or an assistant does what the user who starts it or speaks to it may. The children's days are always read, and become sensors and calendars for every child whose device is enabled. What is unread becomes sensors and events only where it is shared, as every user and every card can read them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
+        "title": "What may everyone else do?",
+        "description": "Other users, wall screens and automations get what you choose here.",
         "data": {
-          "shared_rights": "Everyone else may"
+          "shared_rights": "Rights"
         }
       },
       "owner_rights": {
-        "title": "What the owner may do",
-        "description": "What the person the login belongs to may do through Home Assistant: in the cards, and in the actions they call themselves.",
+        "title": "What may {person} do?",
+        "description": "This applies on the dashboard and in the actions {person} runs themselves.",
         "data": {
-          "owner_rights": "The owner may"
+          "owner_rights": "Rights"
+        }
+      },
+      "everyone": {
+        "title": "What may everyone do?",
+        "description": "Every user, wall screen and automation gets what you choose here.",
+        "data": {
+          "shared_rights": "Rights"
         }
       }
     }
@@ -1200,51 +1204,55 @@
   "options": {
     "step": {
       "init": {
-        "title": "Whose login is this?",
-        "description": "The person this Aula login belongs to: their user does what you choose next, in their name in Aula. Everyone else - the other guardian, a wall screen and automations - does only what you share after that. A script or an assistant does what the user who starts it or speaks to it may. Leave it empty for a login everyone in the home uses alike.",
+        "title": "Who uses this login?",
+        "description": "Choose a person to give them their own rights. Without one, what you share applies to everyone.",
         "data": {
-          "person": "Belongs to"
-        },
-        "data_description": {
-          "person": "You are offered, where you are a person in Home Assistant."
+          "person": "Person"
         }
       },
       "owner_rights": {
-        "title": "What the owner may do",
-        "description": "What the person the login belongs to may do through Home Assistant: in the cards, and in the actions they call themselves.",
+        "title": "What may {person} do?",
+        "description": "This applies on the dashboard and in the actions {person} runs themselves.",
         "data": {
-          "owner_rights": "The owner may"
+          "owner_rights": "Rights"
         }
       },
       "sharing": {
-        "title": "What is shared",
-        "description": "What everyone else may do: other users, wall screens and automations - every user, where the login belongs to no one. A script or an assistant does what the user who starts it or speaks to it may. The children's days are always read, and become sensors and calendars for every child whose device is enabled. What is unread becomes sensors and events only where it is shared, as every user and every card can read them. The rights apply to all that goes through Aula Connect; whoever reaches Home Assistant's files or backups reaches the login too.",
+        "title": "What may everyone else do?",
+        "description": "Other users, wall screens and automations get what you choose here.",
         "data": {
-          "shared_rights": "Everyone else may"
+          "shared_rights": "Rights"
+        }
+      },
+      "everyone": {
+        "title": "What may everyone do?",
+        "description": "Every user, wall screen and automation gets what you choose here.",
+        "data": {
+          "shared_rights": "Rights"
         }
       }
     },
     "error": {
-      "needs_unread": "Marking seen or read, and clearing notifications, need \"What is unread\" too, as they act only on what is unread."
+      "needs_unread": "Marking seen or read and clearing notifications need \"See what is unread\"."
     }
   },
   "selector": {
     "rights": {
       "options": {
-        "unread": "What is unread: how many messages, posts, pictures and notifications",
-        "news_read": "News: read",
-        "news_seen": "News: mark seen",
-        "gallery_read": "Pictures: see",
-        "gallery_seen": "Pictures: mark seen",
-        "messages_read": "Messages: read",
-        "messages_mark_read": "Messages: mark read",
-        "messages_reply": "Messages: reply",
-        "contacts": "The class's contact lists",
+        "unread": "See what is unread",
+        "news_read": "Read news",
+        "news_seen": "Mark news seen",
+        "gallery_read": "See pictures",
+        "gallery_seen": "Mark pictures seen",
+        "messages_read": "Read messages",
+        "messages_mark_read": "Mark messages read",
+        "messages_reply": "Reply to messages",
+        "contacts": "See the class's contact lists",
         "sick_reports": "Report sick",
-        "vacations": "Register and delete vacations",
+        "vacations": "Report vacations and days off",
         "vacation_requests": "Answer vacation requests",
         "clear_notifications": "Clear notifications",
-        "tools": "Read Aula as it answers, to find faults"
+        "tools": "Troubleshooting: read everything in Aula"
       }
     },
     "kind": {

@@ -44,9 +44,9 @@ Aula itself, the login and the API, is reached through the library
    use the link in the dialog.
 5. In the MitID app on your phone, scan the QR code and approve. If your MitID has more than one
    identity, choose it on the page.
-6. Choose whose login this is - you are offered - or leave it empty for one everyone in the home
-   uses alike. Where it is someone's, choose what its owner may do, then what everyone else may
-   do. The [options](#options) change it later.
+6. Choose the person who uses this login - you are offered - or leave it empty for one everyone
+   in the home uses alike. Where you choose one, choose what they may do, then what everyone else
+   may do. The [options](#options) change it later.
 
 The QR code must be scanned from another screen than the phone with the MitID app on it: open
 the setup on a computer or tablet, or open the link on one.
@@ -55,7 +55,7 @@ the setup on a computer or tablet, or open the link on one.
 
 | Field | What it is |
 |-------|------------|
-| Name | What this Aula login is called in Home Assistant, `Aula` unless you change it. The entity ids start with it, such as `sensor.aula_alma_school_presence`. Each login needs its own name. |
+| Name in Home Assistant | What this Aula login is called in Home Assistant, `Aula` unless you change it. The entity ids start with it, such as `sensor.aula_alma_school_presence`. Each login needs its own name. |
 | MitID user ID | The user ID you log in to MitID with. It is used only to start the MitID login. |
 
 Each MitID account can be set up once. Two parents with their own MitID can each set up their
@@ -66,7 +66,7 @@ own login under different names.
 Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose whose
 login this is, and what may be done through it.
 
-**Belongs to** names the person the login belongs to. Their user - its owner - has the owner's
+**Person** names the person the login belongs to. Their user - its owner - has the owner's
 rights; everyone else has the shared ones: the other users, a wall screen's, and an automation,
 which Home Assistant runs without a user. A script or an assistant acts as the user who starts
 it or speaks to it, as Home Assistant gives it that user's context: a script the owner starts may
@@ -80,29 +80,29 @@ whose device is enabled, and every user sees them. The rest takes a right:
 
 | Right | What it lets be done |
 |-------|----------------------|
-| What is unread | Seeing what is unread - posts, pictures, threads, notifications - and its counts. |
-| News: read / mark seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
-| Pictures: see / mark seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
-| Messages: read / mark read / reply | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| The class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk nor in the diagnostics; the household's own guardians are left out. |
+| See what is unread | Seeing what is unread - posts, pictures, threads, notifications - and its counts. |
+| Read news / Mark news seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
+| See pictures / Mark pictures seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
+| Read messages / Mark messages read / Reply to messages | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
+| See the class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk nor in the diagnostics; the household's own guardians are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
-| Register and delete vacations | Registering a vacation for the children, and deleting one. |
+| Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
 | Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as "Ryd notifikationer fra" in Aula does. |
-| Read Aula as it answers | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
+| Troubleshooting: read everything in Aula | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
 
 The owner may do all of it until you take some off. Everyone else, whether the login belongs to
 someone or not, may read the news, the pictures and the contact lists until you choose otherwise:
 nothing that is unread, not the messages, and no change in Aula, as what is done is done in the
 guardian's name. Anything can be shared. Marking seen or read, and clearing notifications, take
-"What is unread" in the same set too, as they act only on what is unread: the options refuse it
+"See what is unread" in the same set too, as they act only on what is unread: the options refuse it
 otherwise.
 
-A user without "What is unread" sees everything as read. A vacation request waiting for an answer
+A user without "See what is unread" sees everything as read. A vacation request waiting for an answer
 is the children's, and is shown with their days.
 
 The entities are every user's in Home Assistant, so they tell only what is shared: the children's
-entities are always there, the login's entities of what is unread only where "What is unread" is
+entities are always there, the login's entities of what is unread only where "See what is unread" is
 shared, and they are removed once it is not. The events of the messages, the posts and the pictures
 are there only where reading them is shared too. An unread message's subject, text and
 recipients, and an unread post's title, are told only where the messages and the news are shared
@@ -216,7 +216,7 @@ gallery and the albums are one. A
 thread is the one exception: it is unread by its own read mark in Aula, which "Markér som ulæst"
 in Aula sets too.
 
-The events are there only where "What is unread" is shared. Each event type is one of Aula's own
+The events are there only where "See what is unread" is shared. Each event type is one of Aula's own
 kinds of notification in snake case, such as `invited_to_parental_meeting`,
 `vacation_response_required`, `substitute_added`, `new_message_private_inbox` or `new_media`;
 an automation picks the ones it wants by `event_type`. An event fires once for each item Aula

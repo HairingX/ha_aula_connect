@@ -15,24 +15,24 @@
       "invalid_id": "Ugyldigt ID.",
       "invalid_response": "Ugyldigt svar fra API, prøv venligst igen senere.",
       "account_in_use": "Denne MitID-konto er allerede sat op i et andet Aula-login.",
-      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver også \"Det ulæste\", da de kun handler på det ulæste."
+      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver \"Se, hvad der er ulæst\"."
     },
     "step": {
       "user": {
         "title": "Log ind på Aula med MitID",
-        "description": "Aula Connect logger ind på Aula med dit MitID, som du gør på aula.dk. Du godkender ved at scanne en QR-kode med MitID-appen på din telefon.",
+        "description": "Du godkender med MitID-appen på din telefon.",
         "data": {
-          "id": "Navn",
+          "id": "Navn i Home Assistant",
           "mitid_username": "MitID bruger-ID"
         },
         "data_description": {
-          "id": "Hvad dette Aula-login hedder i Home Assistant, fx familiens navn.",
-          "mitid_username": "Det bruger-ID, du logger ind på MitID med."
+          "id": "Fx familiens navn.",
+          "mitid_username": "Det, du logger ind på MitID med."
         }
       },
       "authenticate": {
-        "title": "Log ind med MitID",
-        "description": "Godkend login ved at scanne QR-koden med MitID-appen på din telefon. Åbner der ingen side, så åbn selv [MitID-login]({login_path})."
+        "title": "Godkend med MitID",
+        "description": "Scan QR-koden med MitID-appen. Åbner der ingen side, så åbn [MitID-login]({login_path})."
       },
       "auth_error": {
         "title": "Login mislykkedes",
@@ -60,27 +60,31 @@
         "description": "Aula accepterer ikke længere login for MitID-bruger-id {username}. Vælg Næste, og godkend med MitID."
       },
       "owner": {
-        "title": "Hvis login er det?",
-        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm og automationer - gør kun det, du deler derefter. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Lad den stå tom for et login, alle i hjemmet bruger ens.",
+        "title": "Hvem bruger dette login?",
+        "description": "Vælg en person for at give dem egne rettigheder. Uden en person gælder det, du deler, for alle.",
         "data": {
-          "person": "Tilhører"
-        },
-        "data_description": {
-          "person": "Du er foreslået, hvis du er en person i Home Assistant."
+          "person": "Person"
         }
       },
       "sharing": {
-        "title": "Hvad der deles",
-        "description": "Hvad alle andre må: andre brugere, vægskærme og automationer - alle brugere, hvis loginet ikke tilhører nogen. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Børnenes dag hentes altid og bliver til sensorer og kalendere for hvert barn, hvis enhed er slået til. Det ulæste bliver kun til sensorer og hændelser, hvis det deles, da alle brugere og alle kort kan læse dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
+        "title": "Hvad må alle andre?",
+        "description": "Andre brugere, vægskærme og automationer får det, du vælger her.",
         "data": {
-          "shared_rights": "Alle andre må"
+          "shared_rights": "Rettigheder"
         }
       },
       "owner_rights": {
-        "title": "Hvad ejeren må",
-        "description": "Hvad personen, loginet tilhører, må gøre gennem Home Assistant: i kortene og i de handlinger, de selv kalder.",
+        "title": "Hvad må {person}?",
+        "description": "Det gælder på dashboardet og i de handlinger, {person} selv kører.",
         "data": {
-          "owner_rights": "Ejeren må"
+          "owner_rights": "Rettigheder"
+        }
+      },
+      "everyone": {
+        "title": "Hvad må alle?",
+        "description": "Alle brugere, vægskærme og automationer får det, du vælger her.",
+        "data": {
+          "shared_rights": "Rettigheder"
         }
       }
     }
@@ -1200,51 +1204,55 @@
   "options": {
     "step": {
       "init": {
-        "title": "Hvis login er det?",
-        "description": "Den person, dette Aula-login tilhører: deres bruger gør det, du vælger på næste side, i deres navn i Aula. Alle andre - den anden forælder, en vægskærm og automationer - gør kun det, du deler derefter. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Lad den stå tom for et login, alle i hjemmet bruger ens.",
+        "title": "Hvem bruger dette login?",
+        "description": "Vælg en person for at give dem egne rettigheder. Uden en person gælder det, du deler, for alle.",
         "data": {
-          "person": "Tilhører"
-        },
-        "data_description": {
-          "person": "Du er foreslået, hvis du er en person i Home Assistant."
+          "person": "Person"
         }
       },
       "owner_rights": {
-        "title": "Hvad ejeren må",
-        "description": "Hvad personen, loginet tilhører, må gøre gennem Home Assistant: i kortene og i de handlinger, de selv kalder.",
+        "title": "Hvad må {person}?",
+        "description": "Det gælder på dashboardet og i de handlinger, {person} selv kører.",
         "data": {
-          "owner_rights": "Ejeren må"
+          "owner_rights": "Rettigheder"
         }
       },
       "sharing": {
-        "title": "Hvad der deles",
-        "description": "Hvad alle andre må: andre brugere, vægskærme og automationer - alle brugere, hvis loginet ikke tilhører nogen. Et script eller en assistent gør det, den bruger må, der starter scriptet eller taler til assistenten. Børnenes dag hentes altid og bliver til sensorer og kalendere for hvert barn, hvis enhed er slået til. Det ulæste bliver kun til sensorer og hændelser, hvis det deles, da alle brugere og alle kort kan læse dem. Rettighederne gælder alt, der går gennem Aula Connect; den, der kan nå Home Assistants filer eller backup, kan også nå loginet.",
+        "title": "Hvad må alle andre?",
+        "description": "Andre brugere, vægskærme og automationer får det, du vælger her.",
         "data": {
-          "shared_rights": "Alle andre må"
+          "shared_rights": "Rettigheder"
+        }
+      },
+      "everyone": {
+        "title": "Hvad må alle?",
+        "description": "Alle brugere, vægskærme og automationer får det, du vælger her.",
+        "data": {
+          "shared_rights": "Rettigheder"
         }
       }
     },
     "error": {
-      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver også \"Det ulæste\", da de kun handler på det ulæste."
+      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver \"Se, hvad der er ulæst\"."
     }
   },
   "selector": {
     "rights": {
       "options": {
-        "unread": "Det ulæste: hvor mange beskeder, opslag, billeder og notifikationer",
-        "news_read": "Nyheder: læse",
-        "news_seen": "Nyheder: markere som set",
-        "gallery_read": "Billeder: se",
-        "gallery_seen": "Billeder: markere som set",
-        "messages_read": "Beskeder: læse",
-        "messages_mark_read": "Beskeder: markere som læst",
-        "messages_reply": "Beskeder: svare",
-        "contacts": "Klassens kontaktlister",
+        "unread": "Se, hvad der er ulæst",
+        "news_read": "Læse nyheder",
+        "news_seen": "Markere nyheder som set",
+        "gallery_read": "Se billeder",
+        "gallery_seen": "Markere billeder som set",
+        "messages_read": "Læse beskeder",
+        "messages_mark_read": "Markere beskeder som læst",
+        "messages_reply": "Svare på beskeder",
+        "contacts": "Se klassens kontaktlister",
         "sick_reports": "Sygemelde",
-        "vacations": "Registrere og slette ferie",
-        "vacation_requests": "Besvare ferieanmodninger",
-        "clear_notifications": "Ryd notifikationer",
-        "tools": "Læse Aula, som Aula svarer, for at finde fejl"
+        "vacations": "Melde ferie og fri",
+        "vacation_requests": "Svare på ferieanmodninger",
+        "clear_notifications": "Rydde notifikationer",
+        "tools": "Fejlfinding: læse alt i Aula"
       }
     },
     "kind": {
