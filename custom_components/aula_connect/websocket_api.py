@@ -95,6 +95,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_subscribe_messages)
     _async_register_command(hass, ws_thread)
     _async_register_command(hass, ws_thread_read)
+    _async_register_command(hass, ws_thread_unread)
     _async_register_command(hass, ws_thread_reply)
     _async_register_command(hass, ws_subscribe_contact_groups)
     _async_register_command(hass, ws_contacts)
@@ -231,6 +232,11 @@ CONTACTS_SCHEMA: VolDictType = {
 }
 THREAD_READ_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/read",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
+}
+THREAD_UNREAD_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread/unread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
 }
@@ -553,6 +559,19 @@ async def ws_thread_read(hass: HomeAssistant, connection: ActiveConnection, msg:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_mark_read")
         return await family_actions.mark_thread_read(hass, entry, msg["thread_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREAD_UNREAD_SCHEMA)
+@_async_response
+async def ws_thread_unread(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell Aula a thread has not been read."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "messages_mark_read")
+        return await family_actions.mark_thread_unread(hass, entry, msg["thread_id"])
 
     await _respond(connection, msg, work)
 

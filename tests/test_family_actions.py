@@ -1021,6 +1021,23 @@ async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_re
     assert aula.reads.count("get_messages") == 0
 
 
+async def test_a_thread_is_marked_unread_once_by_its_subscription_and_a_sensitive_or_unknown_one_is_refused(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2, read=True, subscription_id=20), thread_of(4, read=True), thread_of(3, sensitive=True)]
+    await set_up(hass, freezer)
+    unread = {"type": "aula_connect/thread/unread", "entry_id": _entry_id(hass)}
+    reads = len(aula.reads)
+    assert await _result(client, {**unread, "thread_id": 2}) == {"marked": True}
+    assert await _result(client, {**unread, "thread_id": 4}) == {"marked": False}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert aula.writes == [("mark_thread_unread", (2,)), ("mark_thread_unread", (4,))]
+    assert {"get_message_threads", "get_notifications"} <= set(aula.reads[reads:])
+    for thread_id, code in ((3, "not_supported"), (9, "not_found")):
+        assert (await _error(client, {**unread, "thread_id": thread_id}))["code"] == code
+    assert len(aula.writes) == 2
+
+
 async def test_a_reply_goes_to_everyone_in_a_thread_once_and_never_in_a_sensitive_or_closed_one(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -1121,6 +1138,7 @@ async def test_messages_are_neither_read_nor_marked_where_the_options_do_not_all
         {"type": "aula_connect/messages/subscribe"},
         {"type": "aula_connect/thread", "thread_id": 2},
         {"type": "aula_connect/thread/read", "thread_id": 2},
+        {"type": "aula_connect/thread/unread", "thread_id": 2},
     ):
         await client.send_json_auto_id({**message, "entry_id": _entry_id(hass)})
         answer = await client.receive_json()
@@ -1299,6 +1317,7 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
         _child(hass, "sick/report"),
         _child(hass, "sick/check"),
         {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2},
+        {"type": "aula_connect/thread/unread", "entry_id": _entry_id(hass), "thread_id": 2},
         {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Hej"},
         {"type": "aula_connect/post/seen", "entry_id": _entry_id(hass), "post_id": 2},
     ):

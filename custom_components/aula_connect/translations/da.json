@@ -1245,7 +1245,7 @@
         "gallery_read": "Se billeder",
         "gallery_seen": "Markere billeder som set",
         "messages_read": "Læse beskeder",
-        "messages_mark_read": "Markere beskeder som læst",
+        "messages_mark_read": "Markere beskeder som læst eller ulæst",
         "messages_reply": "Svare på beskeder",
         "contacts": "Se klassens kontaktlister",
         "sick_reports": "Sygemelde",

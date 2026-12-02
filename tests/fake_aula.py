@@ -308,6 +308,10 @@ class FakeAula:
         self._call("get_messages", write=False)
         return list(self.thread_messages.get(thread.id, []))
 
+    async def mark_thread_unread(self, thread: AulaMessageThread) -> bool:
+        self._call("mark_thread_unread", thread.id)
+        return thread.subscription_id is not None
+
     async def mark_thread_read(self, thread: AulaMessageThread) -> str | None:
         messages = self.thread_messages.get(thread.id, [])
         self._call("mark_thread_read", thread.id)

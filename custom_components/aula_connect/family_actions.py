@@ -487,6 +487,23 @@ async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_i
     return {"marked": marked is not None}
 
 
+async def mark_thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
+    """Tell Aula the guardian has not read the thread, as "Markér som ulæst" in Aula does, once,
+    found further back than the newest page of threads too; whether it was sent, which it is not
+    where Aula told no subscription to the thread. The threads and the notifications, to which
+    Aula adds one of the thread, are read again after, in the background.
+
+    Raises:
+        NotFoundError: Aula's list has no such thread.
+        NotSupportedError: It is marked sensitive, to be read in Aula alone.
+    """
+    runtime = entry.runtime_data
+    thread = await _found_thread(hass, entry, thread_id)
+    marked = await _aula(hass, entry, lambda: runtime.client.mark_thread_unread(thread), write=True)
+    runtime.data_coordinator.async_read_soon(MESSAGE_THREADS, NOTIFICATIONS)
+    return {"marked": marked}
+
+
 async def clear_notifications(hass: HomeAssistant, entry: AulaConfigEntry, modules: Sequence[NotificationModule]) -> None:
     """Tell Aula once to clear the guardian's badge notifications of `modules`, parts of Aula, as
     its "Ryd notifikationer fra" does; the entry reads its notifications again after."""

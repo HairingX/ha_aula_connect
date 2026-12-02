@@ -403,6 +403,12 @@ an older card.
   `aula_connect/thread` looks for it; one marked sensitive is `not_supported`, and one not there
   `not_found`. It answers whether there was a message to mark, and the threads are read again
   after, in the background.
+- `aula_connect/thread/unread` takes an entry and a thread's id and, with the same right, tells
+  Aula once that the thread has not been read, as Aula's "Markér som ulæst" does
+  (`messaging.updateSubscriptionStatus` with the thread's subscription). It finds a thread as
+  `aula_connect/thread/read` does, answers whether it was sent - not where Aula told no
+  subscription to the thread - and the threads and the notifications are read again after, as
+  Aula adds a notification of the thread.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
