@@ -1,7 +1,7 @@
 """Who may do what through an entry.
 
 A login that belongs to a person has two sets of rights: its owner's, for that person's user, and
-the shared ones, for everyone else - other users, wall screens, and an automation, which Home
+the shared ones, for everyone else - other users and an automation, which Home
 Assistant runs without a user. A script or an assistant acts with the context, and so the rights,
 of the user who starts it or speaks to it. A login that belongs to no one has the shared ones
 alone, for everyone. What becomes an entity, which every user reads, is what is shared.

@@ -341,7 +341,7 @@ an older card.
   reply about a child's illness does the same, but in a thread marked sensitive.
 - Whose a login is, and what may be done through it. An entry's options name the `person` its
   login belongs to, the rights of that person's user, its owner (`owner_rights`), and the shared
-  rights (`shared_rights`) of everyone else: the other users, wall screens, and an automation,
+  rights (`shared_rights`) of everyone else: the other users and an automation,
   which Home Assistant runs without a user. A script or an assistant acts with the rights of the
   user who starts it or speaks to it, as Home Assistant runs a script with its caller's context
   (`script/entity.py`, `helpers/script.py`) and calls an assistant's tools with the speaking

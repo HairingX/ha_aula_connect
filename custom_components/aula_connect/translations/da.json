@@ -68,7 +68,7 @@
       },
       "sharing": {
         "title": "Hvad må alle andre?",
-        "description": "Andre brugere, vægskærme og automationer får det, du vælger her.",
+        "description": "Andre brugere og automationer får det, du vælger her.",
         "data": {
           "shared_rights": "Rettigheder"
         }
@@ -82,7 +82,7 @@
       },
       "everyone": {
         "title": "Hvad må alle?",
-        "description": "Alle brugere, vægskærme og automationer får det, du vælger her.",
+        "description": "Alle brugere og automationer får det, du vælger her.",
         "data": {
           "shared_rights": "Rettigheder"
         }
@@ -1219,14 +1219,14 @@
       },
       "sharing": {
         "title": "Hvad må alle andre?",
-        "description": "Andre brugere, vægskærme og automationer får det, du vælger her.",
+        "description": "Andre brugere og automationer får det, du vælger her.",
         "data": {
           "shared_rights": "Rettigheder"
         }
       },
       "everyone": {
         "title": "Hvad må alle?",
-        "description": "Alle brugere, vægskærme og automationer får det, du vælger her.",
+        "description": "Alle brugere og automationer får det, du vælger her.",
         "data": {
           "shared_rights": "Rettigheder"
         }

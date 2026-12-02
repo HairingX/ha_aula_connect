@@ -67,7 +67,7 @@ Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, 
 login this is, and what may be done through it.
 
 **Person** names the person the login belongs to. Their user - its owner - has the owner's
-rights; everyone else has the shared ones: the other users, a wall screen's, and an automation,
+rights; everyone else has the shared ones: the other users and an automation,
 which Home Assistant runs without a user. A script or an assistant acts as the user who starts
 it or speaks to it, as Home Assistant gives it that user's context: a script the owner starts may
 do all the owner may. Leave it empty for a login everyone in the home uses alike: then everyone

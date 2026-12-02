@@ -66,3 +66,10 @@ def test_the_options_ask_as_the_setup_does(language: str) -> None:
     assert texts["options"]["step"]["init"] == texts["config"]["step"]["owner"]
     for step in ("owner_rights", "sharing", "everyone"):
         assert texts["options"]["step"][step] == texts["config"]["step"][step]
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+def test_the_setup_names_only_what_home_assistant_has_users_and_automations(language: str) -> None:
+    """A wall screen is only a user of its own in Home Assistant."""
+    text = (TRANSLATIONS / f"{language}.json").read_text("utf-8").lower()
+    assert "wall screen" not in text and "vægskærm" not in text

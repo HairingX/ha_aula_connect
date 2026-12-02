@@ -68,7 +68,7 @@
       },
       "sharing": {
         "title": "What may everyone else do?",
-        "description": "Other users, wall screens and automations get what you choose here.",
+        "description": "Other users and automations get what you choose here.",
         "data": {
           "shared_rights": "Rights"
         }
@@ -82,7 +82,7 @@
       },
       "everyone": {
         "title": "What may everyone do?",
-        "description": "Every user, wall screen and automation gets what you choose here.",
+        "description": "Every user and automation gets what you choose here.",
         "data": {
           "shared_rights": "Rights"
         }
@@ -1219,14 +1219,14 @@
       },
       "sharing": {
         "title": "What may everyone else do?",
-        "description": "Other users, wall screens and automations get what you choose here.",
+        "description": "Other users and automations get what you choose here.",
         "data": {
           "shared_rights": "Rights"
         }
       },
       "everyone": {
         "title": "What may everyone do?",
-        "description": "Every user, wall screen and automation gets what you choose here.",
+        "description": "Every user and automation gets what you choose here.",
         "data": {
           "shared_rights": "Rights"
         }

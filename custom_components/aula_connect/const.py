@@ -27,7 +27,7 @@ CONF_PERSON = "person"
 CONF_OWNER_RIGHTS = "owner_rights"
 """The option naming what the user the login belongs to may do through it."""
 CONF_SHARED_RIGHTS = "shared_rights"
-"""The option naming what everyone else may do through the login - other users, wall screens and
+"""The option naming what everyone else may do through the login - other users and
 automations - and what of it becomes entities, which every user reads; everyone where the login
 belongs to no one. A script or an assistant acts as the user who starts it or speaks to it."""
 
