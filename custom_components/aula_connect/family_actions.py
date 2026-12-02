@@ -445,6 +445,10 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
                 "time": _aware(message.send_datetime).isoformat(),
                 "html": message.text.html if message.text else "",
                 "from": _sender(message.sender, guardian),
+                "attachments": [
+                    {"name": attachment.name, "kind": str(attachment.kind), "url": attachment.url, "thumbnail": attachment.thumbnail_url}
+                    for attachment in message.attachments
+                ],
             }
             for message in messages
         ],

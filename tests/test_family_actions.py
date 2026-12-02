@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
-from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
+from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessageAttachment, AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import AulaNewMediaNotification, AulaTaggedInMediaNotification
 from aula_connect.api.models.module import (
     AulaMessage,
@@ -961,9 +961,29 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
         ("m1", "", {"name": "Karen Lund", "role": "employee", "own": False}),
         ("m0", "", {"name": None, "role": "", "own": False}),
     ]
+    assert [message["attachments"] for message in answer["messages"]] == [[], [], [], []]
     read = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 3})
     assert (read["thread"]["read"], read["thread"]["last_read"]) == (True, None)
     assert aula.writes == []
+
+
+async def test_a_message_tells_what_is_attached_and_where_it_opens(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    attached = [
+        AulaMessageAttachment("Brev.pdf", AulaAttachmentKind.FILE, "https://files.example/brev"),
+        AulaMessageAttachment("Tur.jpg", AulaAttachmentKind.MEDIA, "https://files.example/tur", "https://files.example/small"),
+        AulaMessageAttachment("Referat", AulaAttachmentKind.DOCUMENT, None),
+    ]
+    aula.message_threads = [thread_of(2)]
+    aula.thread_messages = {2: [AulaMessage("m1", "Message", at(26, 8), sender=_person("Karen Lund", "employee", 31), attachments=attached)]}
+    await set_up(hass, freezer)
+    answer = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2})
+    assert answer["messages"][0]["attachments"] == [
+        {"name": "Brev.pdf", "kind": "file", "url": "https://files.example/brev", "thumbnail": None},
+        {"name": "Tur.jpg", "kind": "media", "url": "https://files.example/tur", "thumbnail": "https://files.example/small"},
+        {"name": "Referat", "kind": "document", "url": None, "thumbnail": None},
+    ]
 
 
 async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(

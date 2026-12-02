@@ -324,7 +324,9 @@ an older card.
   sensitive says so and holds no text; to a user who may not see what is unread, every thread is
   read. `aula_connect/thread` takes an entry and a thread's id and
   answers with its newest page of messages: each one's kind, time, text, and who wrote it, by name
-  and role, and whether it was the guardian, and the `thread` itself, read to a user who may not
+  and role, and whether it was the guardian, and what is attached to it - a file, a picture or a
+  video, a link, or a document of Aula's own - each with its name and, while Aula has it
+  available, where it opens, a document only in Aula; and the `thread` itself, read to a user who may not
   see what is unread. An unread thread names in `last_read` the newest message its read mark says
   was read, from the list of threads as last read, so before its messages are; null where none
   was, or the thread is read. A thread
