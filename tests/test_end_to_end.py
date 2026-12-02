@@ -211,7 +211,9 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         defaults = {str(key): key.default() for key in sharing["data_schema"].schema if callable(key.default)}
         assert defaults == {"shared_rights": RIGHTS}
         chosen = [right for right in RIGHTS if right != "sick_reports"]
-        saved = await options.async_configure(sharing["flow_id"], {"shared_rights": chosen})
+        development = await options.async_configure(sharing["flow_id"], {"shared_rights": chosen})
+        assert development["step_id"] == "development"
+        saved = await options.async_configure(sharing["flow_id"], {})
         assert saved["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
         [entry] = hass.config_entries.async_entries(DOMAIN)

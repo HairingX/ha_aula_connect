@@ -25,7 +25,7 @@ from pytest_homeassistant.common import MockConfigEntry, MockUser
 from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN, RIGHTS
 
 from .fake_aula import FakeAula
-from .test_calendars import set_up
+from .test_calendars import ALL_ALLOWED, set_up
 from .test_init import DATA
 
 
@@ -173,10 +173,32 @@ async def test_the_action_says_why_aula_could_not_be_read_without_its_token(hass
     assert not isinstance(invalid.value, ServiceValidationError)
 
 
+REPORTING = {**ALL_ALLOWED, "report_new": True}
+
+
+async def test_what_aula_sends_that_is_not_known_is_only_logged_unless_the_options_ask_to_be_told(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula, caplog: pytest.LogCaptureFixture
+) -> None:
+    issues = ir.async_get(hass)
+    await set_up(hass, freezer, options=REPORTING)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    aula.found = [Anomaly(AnomalyKind.UNKNOWN_SHAPE, "GET calendar.x: data.new (bool)", dt_util.utcnow())]
+    await entry.runtime_data.data_coordinator.async_refresh()
+    issue = f"unknown_shape_{entry.entry_id}"
+    assert issues.async_get_issue(DOMAIN, issue) is not None
+    hass.config_entries.async_update_entry(entry, options=ALL_ALLOWED)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    caplog.set_level("DEBUG", "custom_components.aula_connect")
+    await entry.runtime_data.data_coordinator.async_refresh()
+    assert issues.async_get_issue(DOMAIN, issue) is None
+    assert "Aula sent what is not known (unknown_shape): GET calendar.x: data.new (bool)" in caplog.text
+
+
 async def test_aula_sending_what_is_not_known_asks_for_the_diagnostics_a_kind_an_issue_until_it_stops(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula
 ) -> None:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     coordinator = entry.runtime_data.data_coordinator
     issues = ir.async_get(hass)
@@ -201,7 +223,7 @@ async def test_aula_sending_what_is_not_known_asks_for_the_diagnostics_a_kind_an
 
 
 async def _ignored_issue_after_a_reload(hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula) -> str:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     aula.found = [Anomaly(AnomalyKind.UNREADABLE_RESPONSE, "weekly plans", dt_util.utcnow())]
     await entry.runtime_data.data_coordinator.async_refresh()
@@ -238,7 +260,7 @@ async def test_an_issue_from_before_a_reload_goes_once_a_whole_window_passed_wit
 async def test_an_issue_names_ten_details_and_how_many_more(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula
 ) -> None:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     aula.found = [Anomaly(AnomalyKind.UNKNOWN_NOTIFICATION_AREA, f"Area{n:02}", dt_util.utcnow()) for n in range(12)]
     await entry.runtime_data.data_coordinator.async_refresh()
@@ -250,7 +272,7 @@ async def test_an_issue_names_ten_details_and_how_many_more(
 async def test_what_aula_sent_is_reported_when_the_login_fails_too(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula
 ) -> None:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     aula.found = [Anomaly(AnomalyKind.UNREADABLE_RESPONSE, "profiles", dt_util.utcnow())]
     aula.login_error = ParseError("Aula's answer of profiles could not be read")

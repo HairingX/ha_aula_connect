@@ -1230,6 +1230,13 @@
         "data": {
           "shared_rights": "Rettigheder"
         }
+      },
+      "development": {
+        "title": "Hjælp med at udvikle Aula Connect",
+        "description": "Til dig, der tester og hjælper med at udvikle Aula Connect: en reparationsbesked, når Aula sender noget, Aula Connect ikke kender, så du kan sende en diagnostik.",
+        "data": {
+          "report_new": "Sig til, når Aula sender noget nyt"
+        }
       }
     },
     "error": {

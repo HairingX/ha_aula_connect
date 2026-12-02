@@ -64,7 +64,8 @@ own login under different names.
 ### Options
 
 Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose whose
-login this is, and what may be done through it.
+login this is, and what may be done through it; the last page, **Help develop Aula Connect**,
+asks whether to be told when Aula sends something new, which is off unless chosen.
 
 **Person** names the person the login belongs to. Their user - its owner - has the owner's
 rights; everyone else has the shared ones: the other users and an automation,
@@ -525,8 +526,10 @@ response_variable: answer
 - **The login fails.** Select **Next** on the error to start a new login.
 - **The entities are unavailable.** Aula could not be read; the log says why. Aula Connect tries
   again by itself.
-- **Aula sends something Aula Connect does not know.** A notice under Settings > System >
-  Repairs names what - a notification of an unknown kind, an answer that could not be read, a new
+- **Aula sends something Aula Connect does not know.** Nothing is said of it, but in the log at
+  debug level and in the diagnostics, unless **Tell me when Aula sends something new** is chosen
+  under **Configure**, for those who test and help develop Aula Connect. Then a notice under
+  Settings > System > Repairs names what - a notification of an unknown kind, an answer that could not be read, a new
   version of Aula's API, one notice for each - and asks for the diagnostics; its **Learn more**
   leads to [how to report it](CONTRIBUTING.md). A notice goes away by
   itself once Aula has not sent it again for a day, a restart or a reload counted in. A notice

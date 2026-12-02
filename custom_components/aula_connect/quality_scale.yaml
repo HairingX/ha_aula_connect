@@ -130,7 +130,12 @@ rules:
       actions take their icons from icons.json; the older sensors and binary sensors still set
       theirs in code through _attr_icon, as it follows their state.
   reconfiguration-flow: done
-  repair-issues: done
+  repair-issues:
+    status: done
+    comment: >-
+      A repair issue asks for the diagnostics when Aula sends what Aula Connect does not know, only
+      where the entry's options ask to be told, for those who test and help develop it, who can
+      act on it by sending them; for everyone else it is only logged, as no one else can.
   stale-devices:
     status: done
     comment: >-

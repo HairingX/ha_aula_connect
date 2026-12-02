@@ -26,6 +26,10 @@ CONF_PERSON = "person"
 """The option naming the `person` the entry's login belongs to; none for a login everyone uses."""
 CONF_OWNER_RIGHTS = "owner_rights"
 """The option naming what the user the login belongs to may do through it."""
+CONF_REPORT_NEW = "report_new"
+"""The option asking for a repair issue whenever Aula sends what Aula Connect does not know, for
+those who help develop it; off unless chosen."""
+
 CONF_SHARED_RIGHTS = "shared_rights"
 """The option naming what everyone else may do through the login - other users and
 automations - and what of it becomes entities, which every user reads; everyone where the login

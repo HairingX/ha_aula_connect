@@ -16,7 +16,7 @@ from .redact import error_text
 from .notifications import notified_threads, unread_threads, unread_vacation_requests
 from .rights import used
 from .schedule import LOOK_AHEAD, presence_due
-from .const import ANOMALY_HELP, ANOMALY_WINDOW, DOMAIN, anomaly_issue_id
+from .const import ANOMALY_HELP, ANOMALY_WINDOW, CONF_REPORT_NEW, DOMAIN, anomaly_issue_id
 from .retry import read_twice
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -123,6 +123,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._routes_read: datetime | None = None
         self.device_id = device_id
         self._entry_id = config_entry.entry_id
+        self._report_new = config_entry.options.get(CONF_REPORT_NEW) is True
         self._watching_since = dt_util.utcnow()
         self.aula_version = client.aula_version
         self._forced = False
@@ -171,7 +172,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             self._report_anomalies()
 
     def _report_anomalies(self) -> None:
-        """Ask for the diagnostics, one issue a kind, while Aula sends what is not known.
+        """Ask for the diagnostics, one issue a kind, while Aula sends what is not known, where
+        the options ask to be told; else only log it, and take away an issue left from before.
 
         An issue goes once nothing of its kind was met within the window; an issue left from
         before the client was made stays until the client has watched a whole window, as deleting
@@ -181,6 +183,13 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         found: dict[AnomalyKind, list[str]] = {}
         for anomaly in self._client.anomalies(since=now - ANOMALY_WINDOW):
             found.setdefault(anomaly.kind, []).append(anomaly.detail)
+        # Only those who help develop Aula Connect are asked: no one else can act on it.
+        if not self._report_new:
+            for kind in AnomalyKind:
+                ir.async_delete_issue(self.hass, DOMAIN, anomaly_issue_id(kind, self._entry_id))
+            for kind, details in found.items():
+                _LOGGER.debug("Aula sent what is not known (%s): %s", kind.value, _listed(sorted(details)))
+            return
         watched_a_window = now - self._watching_since >= ANOMALY_WINDOW
         for kind in AnomalyKind:
             issue = anomaly_issue_id(kind, self._entry_id)

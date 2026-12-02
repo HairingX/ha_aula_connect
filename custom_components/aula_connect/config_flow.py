@@ -31,6 +31,7 @@ from .const import (
     CONF_ENTITY_PREFIX,
     CONF_MITID_USERNAME,
     CONF_PERSON,
+    CONF_REPORT_NEW,
     CONF_REFRESH_TOKEN,
     CONF_OWNER_RIGHTS,
     CONF_SHARED_RIGHTS,
@@ -167,7 +168,7 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
             self._shared_rights = list(user_input.get(CONF_SHARED_RIGHTS, []))
             errors = rights_errors(self._shared_rights)
             if not errors:
-                return self.async_create_entry(data=self._rights_options(self._shared_rights))
+                return await self.async_step_development()
         return self.async_show_form(
             step_id=self._sharing_step_id(),
             data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()),
@@ -177,6 +178,17 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
     async def async_step_everyone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what everyone may do, where the login is no one's."""
         return await self.async_step_sharing(user_input)
+
+    async def async_step_development(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask whether to be told when Aula sends something new, and keep the options."""
+        if user_input is not None:
+            report = {CONF_REPORT_NEW: True} if user_input.get(CONF_REPORT_NEW) else {}
+            return self.async_create_entry(data={**self._rights_options(self._shared_default()), **report})
+        reporting = self.config_entry.options.get(CONF_REPORT_NEW) is True
+        return self.async_show_form(
+            step_id="development",
+            data_schema=probatio.Schema({probatio.Optional(CONF_REPORT_NEW, default=reporting): cv.boolean}),
+        )
 
 
 class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):

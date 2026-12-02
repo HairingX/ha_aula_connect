@@ -1230,6 +1230,13 @@
         "data": {
           "shared_rights": "Rights"
         }
+      },
+      "development": {
+        "title": "Help develop Aula Connect",
+        "description": "For you who test and help develop Aula Connect: a repair issue when Aula sends something Aula Connect does not know, so that you can send a diagnostics file.",
+        "data": {
+          "report_new": "Tell me when Aula sends something new"
+        }
       }
     },
     "error": {

@@ -1477,16 +1477,26 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}
     refused = await options.async_configure(form["flow_id"], {"shared_rights": ["gallery_seen"]})
     assert refused["errors"] == {"base": "needs_unread"}
-    saved = await options.async_configure(form["flow_id"], {"shared_rights": ["contacts"]})
+    development = await options.async_configure(form["flow_id"], {"shared_rights": ["contacts"]})
+    assert development["step_id"] == "development"
+    assert {str(key): key.default() for key in development["data_schema"].schema} == {"report_new": False}
+    saved = await options.async_configure(form["flow_id"], {"report_new": True})
     assert saved["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert dict(entry.options) == {"person": "person.pat", "owner_rights": ["news_read", "tools"], "shared_rights": ["contacts"]}
+    assert dict(entry.options) == {
+        "person": "person.pat",
+        "owner_rights": ["news_read", "tools"],
+        "shared_rights": ["contacts"],
+        "report_new": True,
+    }
 
     form = await options.async_init(entry.entry_id)
     sharing = await options.async_configure(form["flow_id"], {})
     assert sharing["step_id"] == "everyone"
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}
-    await options.async_configure(form["flow_id"], {})
+    development = await options.async_configure(form["flow_id"], {})
+    assert {str(key): key.default() for key in development["data_schema"].schema} == {"report_new": True}
+    await options.async_configure(form["flow_id"], {"report_new": False})
     await hass.async_block_till_done()
     assert dict(entry.options) == {"shared_rights": ["contacts"]}
 
