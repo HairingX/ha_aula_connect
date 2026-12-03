@@ -15,7 +15,7 @@ from .notification_events import NotificationEvents
 from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 
 if TYPE_CHECKING:
-    # The store raises the family's errors, whose module needs this one.
+    # Imported for the type check alone, as importing it here would be circular.
     from .packing_store import PackingStore
 
 
