@@ -1,6 +1,6 @@
 """What a guardian does in Aula through Home Assistant - report a child sick, register a vacation,
-answer a vacation request, plan when a child comes and goes and who fetches it, reply in a
-thread - and what is read for it.
+answer a vacation request, plan when a child comes and goes and who fetches it, answer an
+invitation and book a meeting's time, reply in a thread - and what is read for it.
 
 Each write is sent once, on the user's explicit action only, and never again by itself: where it
 fails, it may or may not have been done, and the error says so.
@@ -18,6 +18,7 @@ from aula_connect.api.aula_errors import (
     AulaCredentialError,
     NoSickReportRouteError,
     SickReportFinalError,
+    TimeSlotTakenError,
 )
 from aula_connect.tabulex import TabulexError
 from aula_connect.api.models.aula_notification_models import NotificationModule
@@ -26,6 +27,7 @@ from aula_connect.api.models.module import (
     AulaAlbumMedia,
     AulaChildProfile,
     AulaEventDetail,
+    AulaEventInvitation,
     AulaMedia,
     AulaPost,
     AulaMessageThread,
@@ -37,6 +39,7 @@ from aula_connect.api.models.module import (
     AulaRepeatPattern,
     AulaSickReportRoute,
     AulaVacationDay,
+    EVENT_ANSWERS,
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -110,6 +113,10 @@ class AulaError(FamilyActionError):
     """Aula refused, or could not be reached; a write may or may not have been done."""
 
 
+class SlotTakenError(FamilyActionError):
+    """The meeting time chosen is taken, as read or as Aula answered; it was not booked."""
+
+
 def loaded_entry(hass: HomeAssistant, entry_id: str) -> AulaConfigEntry:
     """The loaded Aula Connect entry `entry_id`.
 
@@ -148,6 +155,7 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         InvalidError: The library refused it before sending anything.
         NotSupportedError: Aula offers no way to report the child sick, or its report cannot be
             taken back.
+        SlotTakenError: The meeting time chosen is taken, as read or as Aula answered.
         AulaError: Aula or Tabulex refused it or could not be reached; a login is asked for
             where Aula refused it.
     """
@@ -164,6 +172,8 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         raise AulaError("sick_report_unprepared", f"Tabulex could not be read: {text}") from None
     except NoSickReportRouteError:
         raise NotSupportedError("no_sick_route", "Aula offers no way to report the child sick") from None
+    except TimeSlotTakenError:
+        raise SlotTakenError("slot_taken", "The time is taken, and was not booked; choose another") from None
     except AulaCredentialError:
         entry.async_start_reauth(hass)
         raise AulaError("login_expired", "The login to Aula has expired. Log in with MitID again.") from None
@@ -1230,12 +1240,73 @@ def _booked(detail: AulaEventDetail, child_id: int) -> dict[str, Any] | None:
     return {"start": booking.time.start_datetime.isoformat(), "end": booking.time.end_datetime.isoformat(), "location": booking.location}
 
 
+def _open(detail: AulaEventDetail) -> bool:
+    """Whether the event may still be answered or booked, as Aula's portal lets it be."""
+    return not detail.deadline_exceeded and not detail.deleted
+
+
+def _participants(detail: AulaEventDetail, invitation: AulaEventInvitation | None) -> dict[str, Any] | None:
+    """How many may come and have said they come, and the guardian's own numbers, where the event asks."""
+    if not detail.asks_participants:
+        return None
+    most = detail.max_participants or None
+    taken = detail.actual_participants
+    earlier = 0
+    if invitation is not None and invitation.response == "accepted":
+        earlier = (invitation.adults or 0) + (invitation.children or 0)
+    return {
+        "max": most,
+        "taken": taken,
+        "free": None if most is None else max(min(most, most - (taken or 0) + earlier), 0),
+        "adults": None if invitation is None else invitation.adults,
+        "children": None if invitation is None else invitation.children,
+    }
+
+
+def _series(detail: AulaEventDetail) -> dict[str, Any] | None:
+    """The occurrence of a repeating event read, by the day Aula's portal answers it by, and
+    whether the whole series may be answered at once; None for an event that does not repeat."""
+    if not detail.repeating:
+        return None
+    return {"occurrence": detail.start_datetime.date().isoformat(), "can_answer_series": detail.can_answer_for_series}
+
+
+def _meeting(detail: AulaEventDetail, invitation: AulaEventInvitation | None, child: AulaChildProfile | None) -> dict[str, Any] | None:
+    """A meeting's times, each as it concerns `child`, and whether the guardian may book one for
+    it; None for an event that is no meeting."""
+    if not detail.has_time_slots:
+        return None
+    books = invitation is not None and invitation.role != "child"
+    can_book = child is not None and books and _open(detail) and detail.invitation_of([child.id]) is not None
+    return {
+        "can_book": can_book,
+        "per_time": detail.participants_per_time,
+        "times": [
+            {
+                "slot_id": slot.id,
+                "index": each.index,
+                "start": each.start_datetime.isoformat(),
+                "end": each.end_datetime.isoformat(),
+                "location": slot.location,
+                "free": each.free,
+                "blocked": each.blocked,
+                "own": child is not None and child.id in each.booked_for,
+            }
+            for slot in detail.time_slots
+            for each in slot.times
+        ],
+    }
+
+
 def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile], own: list[int], child: AulaChildProfile | None) -> dict[str, Any]:
     """What the event tells, as it concerns the guardian's institution profiles `own`, the
     `children` it invites, each with the time booked for it, and `child` where one is asked.
 
     Of those invited, only how many there are and how many answered are told, not who; a child
-    is invited where Aula lists it among those invited, and none is taken to be otherwise.
+    is invited where Aula lists it among those invited, and none is taken to be otherwise. The
+    guardian may answer an invitation to an event that is no meeting while its deadline has not
+    passed, and book a meeting's time for `child` where both are invited, the guardian not as a
+    child.
     """
     first, after = all_day_dates(detail.start_datetime, detail.end_datetime) if detail.all_day else (detail.start_datetime, detail.end_datetime)
     invitation = detail.invitation_of(own)
@@ -1259,6 +1330,11 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "deadline_passed": detail.deadline_exceeded,
         "answer": invitation.response if invitation else None,
         "answered_at": invitation.answered_at.isoformat() if invitation and invitation.answered_at else None,
+        "can_answer": invitation is not None and not detail.has_time_slots and _open(detail),
+        "answer_options": list(EVENT_ANSWERS),
+        "participants": _participants(detail, invitation),
+        "series": _series(detail),
+        "meeting": _meeting(detail, invitation, child),
         "booked": None if child is None else _booked(detail, child.id),
         "children": [
             {"id": invited.id, "booked": _booked(detail, invited.id)}
@@ -1271,16 +1347,119 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
     }
 
 
-async def event(hass: HomeAssistant, entry: AulaConfigEntry, event_id: int, child: AulaChildProfile | None) -> dict[str, Any]:
-    """What Aula tells of the event `event_id` alone, read now, as it concerns the guardian, the
-    entry's children it invites whose device is enabled, and `child` where one is asked.
+def _guardian(entry: AulaConfigEntry) -> list[int]:
+    """The institution profile ids of the entry's guardian."""
+    data = entry.runtime_data.data_coordinator.data
+    return [institution.id for profile in data.profiles for institution in profile.institution_profiles]
+
+
+async def _read_event(hass: HomeAssistant, entry: AulaConfigEntry, event_id: int, occurrence: date | None) -> AulaEventDetail:
+    """The event `event_id` as Aula tells it alone, read now, of the occurrence on `occurrence`.
 
     Raises:
         NotFoundError: Aula has no such event.
     """
-    detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_event(event_id), write=False)
+    detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_event(event_id, occurrence), write=False)
     if detail is None:
         raise NotFoundError("event_not_found", "No such event", {"event_id": str(event_id)})
-    data = entry.runtime_data.data_coordinator.data
-    own = [institution.id for profile in data.profiles for institution in profile.institution_profiles]
-    return event_details(detail, enabled_children(hass, entry), own, child)
+    return detail
+
+
+async def event(
+    hass: HomeAssistant, entry: AulaConfigEntry, event_id: int, child: AulaChildProfile | None, occurrence: date | None = None
+) -> dict[str, Any]:
+    """What Aula tells of the event `event_id` alone, of the occurrence on `occurrence` where it
+    repeats, read now, as it concerns the guardian, the entry's children it invites whose device is
+    enabled, and `child` where one is asked.
+
+    Raises:
+        NotFoundError: Aula has no such event.
+    """
+    detail = await _read_event(hass, entry, event_id, occurrence)
+    return event_details(detail, enabled_children(hass, entry), _guardian(entry), child)
+
+
+def _event_changed(entry: AulaConfigEntry, event_id: int) -> None:
+    """Forget the event `event_id` kept for the overview, so that it is read anew, and read the
+    calendar's events and the notifications again, in the background."""
+    runtime = entry.runtime_data
+    runtime.unread_events.pop(event_id, None)
+    runtime.calendar_coordinator.async_read_events_soon()
+    runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
+
+
+async def answer_event(
+    hass: HomeAssistant,
+    entry: AulaConfigEntry,
+    event_id: int,
+    answer: str,
+    occurrence: date | None,
+    adults: int | None,
+    children: int | None,
+) -> dict[str, Any]:
+    """Answer the guardian's invitation to the event `event_id`, once, as Aula's portal does: for
+    the occurrence on `occurrence` of a repeating event, or for the whole event, with how many
+    adults and children come where it asks.
+
+    Raises:
+        InvalidError: The event cannot be answered so, as Aula's portal holds it; nothing was sent.
+    """
+    client = entry.runtime_data.client
+    await _aula(hass, entry, lambda: client.answer_event(event_id, answer, occurrence, adults, children), write=True)
+    _event_changed(entry, event_id)
+    return {"answered": True}
+
+
+async def book_meeting_time(
+    hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, event_id: int, slot_id: int, index: int
+) -> dict[str, Any]:
+    """Book the time `index` of the slot `slot_id` of the meeting `event_id` for the child, once.
+
+    Raises:
+        InvalidError: The time cannot be booked for the child, as Aula's portal holds it.
+        SlotTakenError: The time is taken.
+    """
+    client = entry.runtime_data.client
+    await _aula(hass, entry, lambda: client.book_meeting_time(event_id, child, slot_id, index), write=True)
+    _event_changed(entry, event_id)
+    return {"booked": True}
+
+
+async def move_meeting_time(
+    hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, event_id: int, slot_id: int, index: int
+) -> dict[str, Any]:
+    """Move the child's time booked in the meeting `event_id` to the time `index` of the slot
+    `slot_id`, once.
+
+    Raises:
+        InvalidError: The child has no time booked, or the time cannot be booked, as Aula's portal holds it.
+        SlotTakenError: The time is taken.
+    """
+    client = entry.runtime_data.client
+    await _aula(hass, entry, lambda: client.move_meeting_time(event_id, child, slot_id, index), write=True)
+    _event_changed(entry, event_id)
+    return {"moved": True}
+
+
+async def decline_meeting(
+    hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, event_id: int, slot_id: int | None, index: int | None
+) -> dict[str, Any]:
+    """Decline the meeting `event_id` for the child, by the time booked for it, once, as Aula's
+    portal's "Afslå samtale for mit barn" does: for every guardian of the child, after which no
+    time can be booked. Where `slot_id` or `index` is given, the meeting is read first, and they
+    must name the time booked.
+
+    Raises:
+        NotFoundError: Aula has no such event.
+        InvalidError: The time named is not the child's time booked, or the meeting cannot be
+            declined, as Aula's portal holds it.
+    """
+    client = entry.runtime_data.client
+    if slot_id is not None or index is not None:
+        booked = (await _read_event(hass, entry, event_id, None)).booked_time(child.id)
+        named = booked is not None and slot_id in (None, booked[0].id) and index in (None, booked[1].index)
+        if not named:
+            raise InvalidError("meeting_time_not_booked", "Not sent: the time named is not the one booked for the child")
+    await _aula(hass, entry, lambda: client.decline_meeting(event_id, child), write=True)
+    _event_changed(entry, event_id)
+    return {"declined": True}

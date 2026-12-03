@@ -257,7 +257,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
     """Set up an Aula login, logging in through MitID."""
 
     VERSION = 2
-    MINOR_VERSION = 7
+    MINOR_VERSION = 8
 
     @staticmethod
     @callback

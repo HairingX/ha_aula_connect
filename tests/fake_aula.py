@@ -119,6 +119,10 @@ class FakeAula:
         """What marking a thread read to a message raises."""
         self.event_details: dict[int, AulaEventDetail] = {}
         self.event_error: Exception | None = None
+        self.occurrences: list[date | None] = []
+        """The occurrence each event was read for, in order; None for none."""
+        self.calendar_reads = 0
+        """How many times the institutions' calendar events were read."""
         self.vacation_requests: list[AulaVacationRequest] = []
         self.vacation_request_details: dict[int, AulaVacationRequestDetail] = {}
         self.vacations: list[AulaVacation] = []
@@ -417,13 +421,29 @@ class FakeAula:
         self, institutions: list[AulaInstitutionProfile], start: datetime, end: datetime
     ) -> list[AulaCalendarEvent]:
         self.asked.extend(institution.id for institution in institutions)
+        self.calendar_reads += 1
         return [item for institution in institutions for item in self.events.get(institution.id, [])]
 
-    async def get_event(self, event_id: int) -> AulaEventDetail | None:
+    async def get_event(self, event_id: int, occurrence: date | None = None) -> AulaEventDetail | None:
         self.reads.append("get_event")
+        self.occurrences.append(occurrence)
         if self.event_error is not None:
             raise self.event_error
         return self.event_details.get(event_id)
+
+    async def answer_event(
+        self, event_id: int, answer: str, occurrence: date | None = None, adults: int | None = None, children: int | None = None
+    ) -> None:
+        self._call("answer_event", event_id, answer, occurrence, adults, children)
+
+    async def book_meeting_time(self, event_id: int, child: AulaChildProfile, slot_id: int, index: int) -> None:
+        self._call("book_meeting_time", event_id, child.id, slot_id, index)
+
+    async def move_meeting_time(self, event_id: int, child: AulaChildProfile, slot_id: int, index: int) -> None:
+        self._call("move_meeting_time", event_id, child.id, slot_id, index)
+
+    async def decline_meeting(self, event_id: int, child: AulaChildProfile) -> None:
+        self._call("decline_meeting", event_id, child.id)
 
     async def get_weekly_plans(self, profiles: list[AulaChildProfile], start: datetime, end: datetime) -> list[AulaWeeklyPlan]:
         self.asked.extend(profile.id for profile in profiles)

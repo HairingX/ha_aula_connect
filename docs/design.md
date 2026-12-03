@@ -298,9 +298,37 @@ an older card.
   role, and who organises it too; the groups invited; how many were invited and how many
   answered, never who; the guardian's own answer and when it was given; the deadline and whether
   it passed; the time booked for the child and where; how many attachments; and whether it is
-  private or deleted. An entry, child or event not found is `not_found`; an event Aula cannot be
-  read for is `home_assistant_error`, with no token in its message. It is read when it is asked
-  for, not polled.
+  private or deleted. It tells too whether the guardian may answer it: `can_answer`, where the
+  guardian is invited to an event that is no meeting, it is not deleted and its deadline has not
+  passed, with `answer_options` (the library's `EVENT_ANSWERS`, `accepted` and `declined`, as
+  Aula's portal never lets a guardian answer `tentative`); `participants`, where it asks how many
+  come, the most that may (`max`, null for no limit), how many have said they come (`taken`), the
+  room left for the guardian's answer with their own earlier acceptance counted back and never
+  above the most (`free`), and the guardian's own numbers; `series`, for a repeating event, the
+  day of the occurrence read as the library answers it (its start's day) and whether the series
+  may be answered at once; and `meeting`, for an event with time slots, the room for each time,
+  each time of each slot with its place, room left, whether it is blocked and whether it is the
+  child's own, and `can_book`, where the child asked for and the guardian are invited, the
+  guardian not as a child, and the meeting is open. With `occurrence`, a day, it reads that
+  occurrence of a repeating event. An entry, child or event not found is `not_found`; an event
+  Aula cannot be read for is `home_assistant_error`, with no token in its message. It is read
+  when it is asked for, not polled.
+- `aula_connect/event/answer` takes an entry, an event's id, `answer`, `occurrence` (a day, or
+  none for the whole event), `adults` and `children` (0 to 20, or none) and answers the guardian's
+  invitation (`calendar.respondToSimpleEvent`), answering `answered`. `aula_connect/meeting/book`
+  and `aula_connect/meeting/move` take an entry, a child, an event's id, `slot_id` and `index` and
+  book the child's time (`calendar.respondToTimeSlotEvent`) or move it
+  (`calendar.updateResponseToTimeSlotEvent`), answering `booked` and `moved`;
+  `aula_connect/meeting/decline` takes the same, `slot_id` and `index` optional, and declines the
+  meeting for the child and every guardian of it
+  (`calendar.removeBlockingOrResponseToTimeSlot`), answering `declined`: where a time is named,
+  the meeting is read first and the time must be the one booked for the child, or it is
+  `invalid_format` and nothing is sent. All take `event_answers`. The library reads the event
+  before each and refuses, before sending, what Aula's portal would not send (`invalid_format`);
+  a time taken, as read or as Aula answers 409, is `slot_taken`. Each is sent once; after it, the
+  event kept for the overview is forgotten, and the calendar's events (`async_read_events_soon`,
+  which makes them due) and the notifications are read again in the background. No notification
+  of Aula is deleted for it.
 - `aula_connect/posts/subscribe` takes an entry and, with `news_read`, sends the newest 20 posts
   of its news feed: each one's title, text as Aula's HTML, when it was written, whether it is
   important and from when to when, its author and institution, the groups it is shared with, how
@@ -336,7 +364,8 @@ an older card.
   that kind's unread items one by one, in Aula's order, for the overview of what is unread: each
   with its key, event type, when it was last notified, Aula's ids of what it is about and its
   title, from the notification itself; an item naming an event has the `event`, read alone from
-  Aula (`calendar.getEventById`) and told as `aula_connect/event` tells it, or None where it
+  Aula (`calendar.getEventById`), of the occurrence the invitation's notification names where it
+  names one (`occurrence_of`), and told as `aula_connect/event` tells it, or None where it
   cannot be read. Each event is read once while an unread notification names it, and kept in
   memory (`unread_events` of the entry's runtime data) until none does, so that asking again at
   each change of what is unread reads nothing again. The pictures of one album are one item, with
@@ -417,13 +446,13 @@ an older card.
   right: they are read for every child whose device is enabled, and every user may read them. The
   rights are `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`,
   `messages_read`, `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`,
-  `vacations`, `vacation_requests`, `presence_plans`, `clear_notifications`, `pack_changes` and `tools`. Until the
+  `vacations`, `vacation_requests`, `presence_plans`, `event_answers`, `clear_notifications`, `pack_changes` and `tools`. Until the
   options say otherwise, the owner has all of them, and everyone else - whether the login belongs
   to someone or not - `news_read`, `gallery_read`, `contacts` and `pack_changes`, which changes
   only what Home Assistant keeps. A right added after an entry's rights were chosen is added to
   both its sets (`NEW_RIGHTS`; the entry's minor version 6 added `pack_changes`), or, where it
-changes Aula, to the owner's alone (`NEW_OWNER_RIGHTS`; minor version 7 added `presence_plans`,
-which the shared set has only where chosen). `news_seen`, `gallery_seen`, `messages_mark_read` and
+changes Aula, to the owner's alone (`NEW_OWNER_RIGHTS`; minor version 7 added `presence_plans`
+and minor version 8 `event_answers`, which the shared set has only where chosen). `news_seen`, `gallery_seen`, `messages_mark_read` and
   `clear_notifications` act only on what is shown as unread, so a set that has one without
   `unread` is refused (`needs_unread`).
   The setup asks whose the login is, the user setting it up offered, then the owner's rights
@@ -605,7 +634,9 @@ or null for an automation; `add_pack_change` responds with the change where aske
 takes no right and answers as the plans' subscription sends, reading what is a quarter of an hour
 old; `get_plan_overlap` and `get_go_home_with` take `presence_plans`, as do `save_plan`,
 `delete_plan_repeat`, `add_pickup` and `delete_pickup`, which change Aula and respond as the
-card's commands answer. What is unread is in an answer only for whom may see it. `get_threads` with a
+card's commands answer. `answer_event`, `book_meeting_time`, `move_meeting_time` and
+`decline_meeting` take `event_answers` and respond as `aula_connect/event/answer` and the
+meeting's commands answer; `get_event` takes `occurrence` as `aula_connect/event` does. What is unread is in an answer only for whom may see it. `get_threads` with a
 `page` answers as `aula_connect/threads/page` does, and `get_thread` with a `page` looks for the
 thread as `aula_connect/thread` does with one.
 

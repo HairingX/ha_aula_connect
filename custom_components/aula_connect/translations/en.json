@@ -838,6 +838,12 @@
     },
     "pickup_not_found": {
       "message": "No name saved to fetch the children has the id {pickup_id}."
+    },
+    "slot_taken": {
+      "message": "The time is taken, and was not booked. Choose another."
+    },
+    "meeting_time_not_booked": {
+      "message": "Nothing was sent to Aula: the time named is not the one booked for the child."
     }
   },
   "issues": {
@@ -1072,6 +1078,10 @@
         "child_id": {
           "name": "Child",
           "description": "The child the booked time is told for: the attribute child_id of its picture entity. Optional."
+        },
+        "occurrence": {
+          "name": "Occurrence",
+          "description": "The day of the occurrence of a repeating event, as the notification of the invitation names it. Optional."
         }
       }
     },
@@ -1490,6 +1500,114 @@
           "description": "The child's id: the attribute child_id of its picture entity."
         }
       }
+    },
+    "answer_event": {
+      "name": "Answer an invitation",
+      "description": "Answers the guardian's invitation to an event in Aula, attending or not, as Aula's \"Deltag\" and \"Afvis\" do; sent once. Refused once the deadline has passed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "event_id": {
+          "name": "Event",
+          "description": "The event's id, as the event entity of the calendar tells it."
+        },
+        "answer": {
+          "name": "Answer",
+          "description": "Attending or not attending."
+        },
+        "occurrence": {
+          "name": "Occurrence",
+          "description": "The day of the occurrence answered for, \"this time\" only, as the event tells it; without one, the whole event, a series where Aula lets it be answered at once."
+        },
+        "adults": {
+          "name": "Adults",
+          "description": "How many adults come, 0 to 20, where the invitation asks."
+        },
+        "children": {
+          "name": "Children",
+          "description": "How many children come, 0 to 20, where the invitation asks."
+        }
+      }
+    },
+    "book_meeting_time": {
+      "name": "Book a meeting time",
+      "description": "Books a meeting's time in Aula for the child, such as a parents' meeting; sent once. A time taken meanwhile is told so, and not booked.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "event_id": {
+          "name": "Meeting",
+          "description": "The meeting's id, as the event entity of the calendar tells it."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "slot_id": {
+          "name": "Slot",
+          "description": "The id of the slot the time is in, as the meeting's times are given with it."
+        },
+        "index": {
+          "name": "Time",
+          "description": "The time's place in its slot, as the meeting's times are given with it."
+        }
+      }
+    },
+    "move_meeting_time": {
+      "name": "Move a meeting time",
+      "description": "Moves the child's time booked in a meeting in Aula to another; sent once. A time taken meanwhile is told so, and the booked time is kept.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "event_id": {
+          "name": "Meeting",
+          "description": "The meeting's id, as the event entity of the calendar tells it."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "slot_id": {
+          "name": "Slot",
+          "description": "The id of the slot the new time is in, as the meeting's times are given with it."
+        },
+        "index": {
+          "name": "Time",
+          "description": "The new time's place in its slot, as the meeting's times are given with it."
+        }
+      }
+    },
+    "decline_meeting": {
+      "name": "Decline a meeting",
+      "description": "Declines a meeting in Aula for the child, by its time booked, as Aula's \"Afslå samtale for mit barn\" does; sent once. It declines it for all the child's guardians, takes it from their calendars, and no other time can be booked after.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "event_id": {
+          "name": "Meeting",
+          "description": "The meeting's id, as the event entity of the calendar tells it."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "slot_id": {
+          "name": "Slot",
+          "description": "The slot of the time booked; where given, it must be the one booked. Optional."
+        },
+        "index": {
+          "name": "Time",
+          "description": "The place of the time booked in its slot; where given, it must be the one booked. Optional."
+        }
+      }
     }
   },
   "options": {
@@ -1585,6 +1703,7 @@
         "clear_notifications": "Clear notifications",
         "pack_changes": "Change what is to be packed",
         "presence_plans": "Plan coming and going",
+        "event_answers": "Answer invitations and book meetings",
         "tools": "Troubleshooting: read everything in Aula"
       }
     },
@@ -1671,6 +1790,12 @@
         "self_decider": "Decides itself",
         "send_home": "Sent home",
         "go_home_with": "Goes home with"
+      }
+    },
+    "event_answer": {
+      "options": {
+        "accepted": "Attending",
+        "declined": "Not attending"
       }
     }
   }

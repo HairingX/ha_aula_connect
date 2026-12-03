@@ -133,7 +133,7 @@ async def test_the_children_of_every_loaded_entry_are_listed(
     await client.send_json_auto_id({"type": "aula_connect/children"})
     result = await client.receive_json()
     alma: dict[str, Any] = {"child_id": 11, "first_name": "Alma", "name": "Alma Example", "institution_name": "School", "guardian": "Pat Example", "own": True}
-    every = ["sick_reports", "vacations", "vacation_requests", "messages", "read_messages", "news_seen", "gallery_seen", "clear_notifications", "pack_changes", "presence_plans"]
+    every = ["sick_reports", "vacations", "vacation_requests", "messages", "read_messages", "news_seen", "gallery_seen", "clear_notifications", "pack_changes", "presence_plans", "event_answers"]
     reads = ["day", "unread", "news", "gallery", "messages", "contacts"]
     # The second is from before its rights, and shares what is unread besides the reading, and
     # changing what is packed.
@@ -679,6 +679,11 @@ async def test_an_event_tells_its_details_the_guardian_s_answer_and_the_child_s_
         "deadline_passed": True,
         "answer": "accepted",
         "answered_at": at(20, 10).isoformat(),
+        "can_answer": False,
+        "answer_options": ["accepted", "declined"],
+        "participants": None,
+        "series": None,
+        "meeting": None,
         "booked": {"start": at(29, 14, 15).isoformat(), "end": at(29, 14, 30).isoformat(), "location": "Room 4"},
         "children": [],
         "attachments": 2,

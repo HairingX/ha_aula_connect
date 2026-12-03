@@ -203,7 +203,7 @@ clear_notifications:
 get_event:
   fields:
     config_entry_id: *entry
-    event_id:
+    event_id: &event
       required: true
       selector:
         number:
@@ -215,6 +215,9 @@ get_event:
         number:
           min: 1
           mode: box
+    occurrence: &occurrence
+      selector:
+        date:
 get_posts:
   fields:
     config_entry_id: *entry
@@ -480,3 +483,62 @@ get_go_home_with:
   fields:
     config_entry_id: *entry
     child_id: *child
+answer_event:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    answer:
+      required: true
+      selector:
+        select:
+          translation_key: event_answer
+          options:
+            - accepted
+            - declined
+    occurrence: *occurrence
+    adults: &participants
+      selector:
+        number:
+          min: 0
+          max: 20
+          mode: box
+    children: *participants
+book_meeting_time:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    child_id: *child
+    slot_id: &slot
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    index: &index
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+move_meeting_time:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    child_id: *child
+    slot_id: *slot
+    index: *index
+decline_meeting:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    child_id: *child
+    slot_id:
+      selector:
+        number:
+          min: 1
+          mode: box
+    index:
+      selector:
+        number:
+          min: 0
+          mode: box

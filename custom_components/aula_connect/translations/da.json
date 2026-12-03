@@ -838,6 +838,12 @@
     },
     "pickup_not_found": {
       "message": "Intet navn gemt til at hente børnene har id'et {pickup_id}."
+    },
+    "slot_taken": {
+      "message": "Tiden er taget og blev ikke booket. Vælg en anden."
+    },
+    "meeting_time_not_booked": {
+      "message": "Intet blev sendt til Aula: den tid, der er nævnt, er ikke den, der er booket til barnet."
     }
   },
   "issues": {
@@ -1072,6 +1078,10 @@
         "child_id": {
           "name": "Barn",
           "description": "Det barn, den bookede tid fortælles for: attributten child_id på barnets billede. Valgfrit."
+        },
+        "occurrence": {
+          "name": "Forekomst",
+          "description": "Dagen for forekomsten af en gentagen begivenhed, som notifikationen om invitationen nævner den. Valgfrit."
         }
       }
     },
@@ -1490,6 +1500,114 @@
           "description": "Barnets id: attributten child_id på barnets billede."
         }
       }
+    },
+    "answer_event": {
+      "name": "Svar på en invitation",
+      "description": "Svarer på forælderens invitation til en begivenhed i Aula, deltager eller deltager ikke, som Aulas \"Deltag\" og \"Afvis\" gør; sendes én gang. Afvises, når svarfristen er overskredet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Begivenhed",
+          "description": "Begivenhedens id, som kalenderens hændelse fortæller det."
+        },
+        "answer": {
+          "name": "Svar",
+          "description": "Deltager eller deltager ikke."
+        },
+        "occurrence": {
+          "name": "Forekomst",
+          "description": "Dagen for den forekomst, der svares for, \"kun denne gang\", som begivenheden fortæller den; uden den hele begivenheden, en serie, hvor Aula lader den besvare på én gang."
+        },
+        "adults": {
+          "name": "Voksne",
+          "description": "Hvor mange voksne der kommer, 0 til 20, hvor invitationen spørger."
+        },
+        "children": {
+          "name": "Børn",
+          "description": "Hvor mange børn der kommer, 0 til 20, hvor invitationen spørger."
+        }
+      }
+    },
+    "book_meeting_time": {
+      "name": "Book en samtaletid",
+      "description": "Booker en tid til en samtale i Aula for barnet, såsom en skole-hjem-samtale; sendes én gang. En tid, der er taget i mellemtiden, siges at være det og bookes ikke.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Samtale",
+          "description": "Samtalens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "slot_id": {
+          "name": "Tidsrum",
+          "description": "Id'et på det tidsrum, tiden er i, som samtalens tider gives med det."
+        },
+        "index": {
+          "name": "Tid",
+          "description": "Tidens plads i tidsrummet, som samtalens tider gives med den."
+        }
+      }
+    },
+    "move_meeting_time": {
+      "name": "Flyt en samtaletid",
+      "description": "Flytter barnets bookede tid til en samtale i Aula til en anden; sendes én gang. En tid, der er taget i mellemtiden, siges at være det, og den bookede tid beholdes.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Samtale",
+          "description": "Samtalens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "slot_id": {
+          "name": "Tidsrum",
+          "description": "Id'et på det tidsrum, den nye tid er i, som samtalens tider gives med det."
+        },
+        "index": {
+          "name": "Tid",
+          "description": "Den nye tids plads i tidsrummet, som samtalens tider gives med den."
+        }
+      }
+    },
+    "decline_meeting": {
+      "name": "Afslå en samtale",
+      "description": "Afslår en samtale i Aula for barnet ved dets bookede tid, som Aulas \"Afslå samtale for mit barn\" gør; sendes én gang. Den afslås for alle barnets forældre/kontaktpersoner, forsvinder fra deres kalendere, og der kan ikke bookes en anden tid bagefter.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Samtale",
+          "description": "Samtalens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "slot_id": {
+          "name": "Tidsrum",
+          "description": "Tidsrummet for den bookede tid; hvor det gives, skal det være det bookede. Valgfrit."
+        },
+        "index": {
+          "name": "Tid",
+          "description": "Pladsen for den bookede tid i tidsrummet; hvor den gives, skal den være den bookede. Valgfrit."
+        }
+      }
     }
   },
   "options": {
@@ -1585,6 +1703,7 @@
         "clear_notifications": "Rydde notifikationer",
         "pack_changes": "Rette hvad der skal pakkes",
         "presence_plans": "Planlægge komme/gå",
+        "event_answers": "Svare på invitationer og booke samtaler",
         "tools": "Fejlfinding: læse alt i Aula"
       }
     },
@@ -1671,6 +1790,12 @@
         "self_decider": "Selvbestemmer",
         "send_home": "Send hjem",
         "go_home_with": "Gå hjem med"
+      }
+    },
+    "event_answer": {
+      "options": {
+        "accepted": "Deltager",
+        "declined": "Deltager ikke"
       }
     }
   }

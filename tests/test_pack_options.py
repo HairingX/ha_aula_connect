@@ -83,7 +83,7 @@ def _names(*names: str) -> dict[str, Any]:
 async def test_the_things_are_chosen_first_from_the_childrens_names_and_the_things_saved(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     form = await _packing(hass)
     assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "packing")
     fields = _fields(form)
@@ -129,7 +129,7 @@ async def test_the_rules_are_chosen_then_from_the_things_just_given_and_the_time
         event(3, "musik", at(29, 9), at(29, 10), type="lesson"),
         event(4, "Trip", at(30, 9), at(30, 10)),
     ]
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     form = await _rules(hass, [*FORM_THINGS, {"name": "Badetøj", "contents": [{"thing": "Sæbe"}]}])
     assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "rules")
     fields = _fields(form)
@@ -169,7 +169,7 @@ async def test_the_forms_windows_are_labelled_in_home_assistants_language(
 async def test_the_things_to_bring_are_kept_after_the_rules_without_reading_aula_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={"shared_rights": RIGHTS}, minor_version=7)
+    await set_up(hass, freezer, options={"shared_rights": RIGHTS}, minor_version=8)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     runtime = entry.runtime_data
     reads = len(aula.reads)
@@ -202,7 +202,7 @@ async def test_the_things_to_bring_are_kept_after_the_rules_without_reading_aula
 async def test_a_standard_that_cannot_be_kept_is_refused_naming_the_list_and_the_row(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     form = await _packing(hass)
     refused = await _save(hass, form, {"things": [{"name": "Hue"}, {"name": "hue"}]})
     assert (refused["step_id"], refused["errors"], refused["description_placeholders"]) == ("packing", {"things": "thing_named_twice"}, {"row": "2", "name": "hue"})
@@ -223,7 +223,7 @@ RENAMED: list[dict[str, Any]] = [
 async def test_a_thing_renamed_is_renamed_where_the_rules_the_things_and_the_changes_name_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options={**STANDARD, "packing": [{"subject": "Idræt", "items": ["Idrætstaske", "HÅNDKLÆDE"], "for": "all", "children": []}]}, minor_version=7)
+    await set_up(hass, freezer, options={**STANDARD, "packing": [{"subject": "Idræt", "items": ["Idrætstaske", "HÅNDKLÆDE"], "for": "all", "children": []}]}, minor_version=8)
     packing = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing
     start = at(28, 0).date()
     added = packing.async_add([CHILD.id], start, None, "add", {"kind": "thing", "name": "håndklæde"}, "Sæbe", None, None)
@@ -249,7 +249,7 @@ async def test_a_thing_renamed_is_renamed_where_the_rules_the_things_and_the_cha
 async def test_things_moved_are_renamed_nowhere(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     rules = await _rules(hass, [FORM_THINGS[1], FORM_THINGS[0]])
     await _save(hass, rules, {"packing": [{"subject": "Idræt", "items": ["Håndklæde"]}]})
     options = hass.config_entries.async_entries(DOMAIN)[0].options
@@ -261,7 +261,7 @@ async def test_things_moved_are_renamed_nowhere(
 async def test_a_thing_renamed_while_the_login_is_not_loaded_is_renamed_in_the_changes_kept(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
 ) -> None:
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     made = entry.runtime_data.packing.async_add([CHILD.id], at(28, 0).date(), None, "remove", {"kind": "day"}, None, "Håndklæde", None)
     other = entry.runtime_data.packing.async_add([CHILD.id], at(28, 0).date(), None, "remove", {"kind": "day"}, None, "Sæbe", None)
@@ -273,7 +273,7 @@ async def test_a_thing_renamed_while_the_login_is_not_loaded_is_renamed_in_the_c
 async def test_nothing_is_renamed_in_the_changes_of_a_login_not_loaded_where_none_names_the_thing(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
 ) -> None:
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_unload(entry.entry_id)
     await _save(hass, await _rules(hass, RENAMED), {"packing": []})
@@ -283,7 +283,7 @@ async def test_nothing_is_renamed_in_the_changes_of_a_login_not_loaded_where_non
 async def test_choosing_who_may_do_what_keeps_the_things_to_bring(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     menu = await _menu(hass)
     options: Any = hass.config_entries.options
     owner = await options.async_configure(menu["flow_id"], {"next_step_id": "rights"})
@@ -298,7 +298,7 @@ async def test_the_things_to_bring_can_be_chosen_while_the_login_is_not_loaded(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     """Without the login, the children and the subjects are those the standard names."""
-    await set_up(hass, freezer, options=STANDARD, minor_version=7)
+    await set_up(hass, freezer, options=STANDARD, minor_version=8)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_unload(entry.entry_id)
     rules = _fields(await _rules(hass, FORM_THINGS))["packing"]["config"]["fields"]

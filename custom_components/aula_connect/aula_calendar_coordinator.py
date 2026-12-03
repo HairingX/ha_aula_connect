@@ -7,7 +7,7 @@ from collections.abc import Awaitable
 from typing import Dict, List, TypeVar
 from homeassistant.util.dt import now
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -356,6 +356,15 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         if len(meta.keys) == 0:
             self._event_listeners.pop(id)
             self._eventmap.pop(id)
+
+    @callback
+    def async_read_events_soon(self) -> None:
+        """Read the events followed again in the background, though they are not due."""
+        for meta in self._event_listeners.values():
+            meta.last_updated = None
+        entry = self.config_entry
+        assert entry is not None
+        entry.async_create_background_task(self.hass, self.async_request_refresh(), "aula_connect read events", eager_start=False)
 
     async def _fetch_events(self, listeners: Dict[int, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]]):
         request_data_institutions = list[AulaInstitutionProfile]()

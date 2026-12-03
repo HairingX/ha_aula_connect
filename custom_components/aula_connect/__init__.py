@@ -268,12 +268,13 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
             if key in options:
                 options[key] = [*options[key], *(right for right in NEW_RIGHTS if right not in options[key])]
         hass.config_entries.async_update_entry(entry, options=options, minor_version=6)
-    if entry.minor_version < 7:
-        options = dict(entry.options)
-        if CONF_OWNER_RIGHTS in options:
-            owner = options[CONF_OWNER_RIGHTS]
-            options[CONF_OWNER_RIGHTS] = [*owner, *(right for right in NEW_OWNER_RIGHTS if right not in owner)]
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=7)
+    for minor_version, added in NEW_OWNER_RIGHTS.items():
+        if entry.minor_version < minor_version:
+            options = dict(entry.options)
+            if CONF_OWNER_RIGHTS in options:
+                owner = options[CONF_OWNER_RIGHTS]
+                options[CONF_OWNER_RIGHTS] = [*owner, *(right for right in added if right not in owner)]
+            hass.config_entries.async_update_entry(entry, options=options, minor_version=minor_version)
     return True
 
 

@@ -50,7 +50,8 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   the user confirms: reporting a child sick and taking it back,
   registering and deleting a vacation, answering a vacation request, planning when a child comes
   and goes (`plan/save`, whose way home is `exit_type`, as `type` is the message's own) and
-  ending a repeat of it, adding and deleting a name to fetch the children, replying in a thread -
+  ending a repeat of it, adding and deleting a name to fetch the children, answering an
+  invitation and booking, moving and declining a meeting's time for a child, replying in a thread -
   which marks it read to the reply and deletes the notifications of its messages, once the reply
   has gone - marking a post or an album's pictures seen, marking a thread read, and clearing the
   notifications of a part of Aula. The one exception is the pictures, marked as Aula marks them:
@@ -65,6 +66,12 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   vacations: Aula Connect reads them anew before a plan is saved and refuses a day or a time
   they keep out, as Aula's portal does; the right `presence_plans`, added to an owner's chosen
   rights by the entry's migration, is the shared set's only where chosen.
+- An invitation is answered, and a meeting's time booked, moved or declined, as Aula's portal does
+  it, the library refusing before sending what the portal would not send; a time taken meanwhile is
+  `slot_taken`. The right `event_answers`, added to an owner's chosen rights by the migration to
+  minor version 8, is the shared set's only where chosen. After such a change the calendar's
+  events and the notifications are read again in the background, and the event the overview kept
+  is forgotten, to be read anew; none of Aula's notifications is deleted for it.
 - Everything the cards read, an action responds with too, with the same right. A post is read
   alone (`posts.getById`), which may tell Aula it was read, only by the action `get_post` a user
   calls; nothing automatic reads one - no coordinator, no window opened, not the overview of what

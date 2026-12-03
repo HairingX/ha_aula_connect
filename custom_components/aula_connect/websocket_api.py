@@ -3,9 +3,10 @@ birthdays - and what Aula tells of one event alone; their day today; the news, t
 threads, the contact lists and what is unread, each sent at once and again when it changes; the
 threads further back, a page at a time; the unread items of one kind, one by one; and what a
 guardian does in Aula for them, each on the user's explicit action: report sick, register a
-vacation, answer a vacation request, plan when a child comes and goes and who fetches it, reply in
-a thread, mark what is unread seen or read, and clear notifications; and the children's planned
-coming and going, sent at once and again when it changes."""
+vacation, answer a vacation request, plan when a child comes and goes and who fetches it, answer
+an invitation and book a meeting's time, reply in a thread, mark what is unread seen or read, and
+clear notifications; and the children's planned coming and going, sent at once and again when it
+changes."""
 
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ from aula_connect.api.models.module import (
     AulaRepeatPattern,
     AulaSpareTimeActivity,
     AulaVacationDay,
+    EVENT_ANSWERS,
+    PARTICIPANTS_MAX,
 )
 from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -54,7 +57,16 @@ from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import DOMAIN
 from .devices import child_identifier
 from .entity import child_unique_id
-from .family_actions import AulaError, FamilyActionError, InvalidError, NotAllowedError, NotFoundError, NotSupportedError, all_day_dates
+from .family_actions import (
+    AulaError,
+    FamilyActionError,
+    InvalidError,
+    NotAllowedError,
+    NotFoundError,
+    NotSupportedError,
+    SlotTakenError,
+    all_day_dates,
+)
 from .notifications import Kind
 from .packing import CHANGE_KINDS, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS, weeks_of
@@ -77,6 +89,8 @@ _async_register_command: Callable[[HomeAssistant, WebSocketCommandHandler], None
 
 ERR_NOT_ALLOWED = "not_allowed"
 """The error of a change in Aula the entry's options do not allow."""
+ERR_SLOT_TAKEN = "slot_taken"
+"""The error of a meeting's time that was taken, as read or meanwhile, and not booked."""
 _async_response: Callable[
     [Callable[[HomeAssistant, ActiveConnection, dict[str, Any]], Awaitable[None]]], WebSocketCommandHandler
 ] = getattr(websocket_api, "async_response")
@@ -128,6 +142,10 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_add_pickup)
     _async_register_command(hass, ws_delete_pickup)
     _async_register_command(hass, ws_go_home_with)
+    _async_register_command(hass, ws_answer_event)
+    _async_register_command(hass, ws_book_meeting_time)
+    _async_register_command(hass, ws_move_meeting_time)
+    _async_register_command(hass, ws_decline_meeting)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
@@ -148,6 +166,18 @@ EVENT_SCHEMA: VolDictType = {
     probatio.Required("entry_id"): str,
     probatio.Optional("child_id"): int,
     probatio.Required("event_id"): int,
+    probatio.Optional("occurrence"): probatio.Any(None, cv.date),
+}
+PARTICIPANTS = probatio.Any(None, probatio.All(int, probatio.Range(min=0, max=PARTICIPANTS_MAX)))
+"""How many adults, or children, an answer says come, or none."""
+EVENT_ANSWER_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/event/answer",
+    probatio.Required("entry_id"): str,
+    probatio.Required("event_id"): int,
+    probatio.Required("answer"): probatio.In(list(EVENT_ANSWERS)),
+    probatio.Optional("occurrence"): probatio.Any(None, cv.date),
+    probatio.Optional("adults"): PARTICIPANTS,
+    probatio.Optional("children"): PARTICIPANTS,
 }
 
 
@@ -350,6 +380,13 @@ PICKUP_DELETE_SCHEMA: VolDictType = {
     probatio.Required("pickup_id"): int,
 }
 GO_HOME_WITH_SCHEMA = _child_schema("aula_connect/go_home_with")
+MEETING_BOOK_SCHEMA = _child_schema("aula_connect/meeting/book", event_id=int, slot_id=int, index=int)
+MEETING_MOVE_SCHEMA = _child_schema("aula_connect/meeting/move", event_id=int, slot_id=int, index=int)
+MEETING_DECLINE_SCHEMA: VolDictType = {
+    **_child_schema("aula_connect/meeting/decline", event_id=int),
+    probatio.Optional("slot_id"): probatio.Any(None, int),
+    probatio.Optional("index"): probatio.Any(None, int),
+}
 
 
 def plan_change(day: date, fields: dict[str, Any]) -> AulaPresencePlanChange:
@@ -391,6 +428,7 @@ CARD_CHANGES = {
     "clear_notifications": "clear_notifications",
     "pack_changes": "pack_changes",
     "presence_plans": "presence_plans",
+    "event_answers": "event_answers",
 }
 """What may be changed through an entry - in Aula, and what is to be packed - by the cards' names,
 by the right that lets it."""
@@ -441,6 +479,8 @@ async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Call
         connection.send_error(msg["id"], ERR_NOT_SUPPORTED, str(err))
     except NotAllowedError as err:
         connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
+    except SlotTakenError as err:
+        connection.send_error(msg["id"], ERR_SLOT_TAKEN, str(err))
     except AulaError as err:
         connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
     else:
@@ -664,6 +704,60 @@ async def ws_go_home_with(hass: HomeAssistant, connection: ActiveConnection, msg
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "presence_plans")
         return await family_actions.go_home_with(hass, entry, child)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(EVENT_ANSWER_SCHEMA)
+@_async_response
+async def ws_answer_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer the guardian's invitation to an event, for one occurrence or the whole of it."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "event_answers")
+        return await family_actions.answer_event(
+            hass, entry, msg["event_id"], msg["answer"], msg.get("occurrence"), msg.get("adults"), msg.get("children")
+        )
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(MEETING_BOOK_SCHEMA)
+@_async_response
+async def ws_book_meeting_time(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Book a meeting's time for the child."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        access.require(hass, entry, connection.user, "event_answers")
+        return await family_actions.book_meeting_time(hass, entry, child, msg["event_id"], msg["slot_id"], msg["index"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(MEETING_MOVE_SCHEMA)
+@_async_response
+async def ws_move_meeting_time(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Move the child's time booked in a meeting to another."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        access.require(hass, entry, connection.user, "event_answers")
+        return await family_actions.move_meeting_time(hass, entry, child, msg["event_id"], msg["slot_id"], msg["index"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(MEETING_DECLINE_SCHEMA)
+@_async_response
+async def ws_decline_meeting(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Decline a meeting for the child, for all its guardians."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        access.require(hass, entry, connection.user, "event_answers")
+        return await family_actions.decline_meeting(hass, entry, child, msg["event_id"], msg.get("slot_id"), msg.get("index"))
 
     await _respond(connection, msg, work)
 
@@ -1127,7 +1221,7 @@ async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         child = family_actions.entry_child(hass, entry, msg["child_id"]) if "child_id" in msg else None
-        return await family_actions.event(hass, entry, msg["event_id"], child)
+        return await family_actions.event(hass, entry, msg["event_id"], child, msg.get("occurrence"))
 
     await _respond(connection, msg, work)
 

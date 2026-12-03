@@ -72,7 +72,7 @@ async def test_an_entry_from_before_becomes_unique_per_account_and_keeps_its_ent
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 7
+    assert entry.minor_version == 8
     assert entry.unique_id == account("parent")
     assert entry.data["entity_prefix"] == "Aula"
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
@@ -90,7 +90,7 @@ async def test_the_rights_a_test_build_chose_are_not_taken_over_but_chosen_again
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, dict(entry.options)) == (7, {})
+    assert (entry.minor_version, dict(entry.options)) == (8, {})
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -103,8 +103,8 @@ async def test_an_entry_whose_rights_were_chosen_gets_the_right_to_change_what_i
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert (entry.minor_version, dict(entry.options)) == (
-        7,
-        {"person": "person.pat", "owner_rights": ["unread", "pack_changes", "presence_plans"], "shared_rights": ["contacts", "pack_changes"]},
+        8,
+        {"person": "person.pat", "owner_rights": ["unread", "pack_changes", "presence_plans", "event_answers"], "shared_rights": ["contacts", "pack_changes"]},
     )
 
 
@@ -118,8 +118,8 @@ async def test_an_entry_whose_rights_were_chosen_gets_the_right_to_plan_coming_a
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert (entry.minor_version, dict(entry.options)) == (
-        7,
-        {"person": "person.pat", "owner_rights": ["unread", "presence_plans"], "shared_rights": ["contacts"]},
+        8,
+        {"person": "person.pat", "owner_rights": ["unread", "presence_plans", "event_answers"], "shared_rights": ["contacts"]},
     )
 
 
@@ -132,18 +132,45 @@ async def test_an_owner_who_already_plans_coming_and_going_is_given_it_once(hass
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, entry.options["owner_rights"]) == (7, ["presence_plans"])
+    assert (entry.minor_version, entry.options["owner_rights"]) == (8, ["presence_plans", "event_answers"])
 
 
 @pytest.mark.usefixtures("aula_without_children")
-async def test_a_login_that_belongs_to_no_one_is_not_given_the_right_to_plan_coming_and_going(hass: HomeAssistant) -> None:
+async def test_a_login_that_belongs_to_no_one_is_not_given_the_right_to_plan_coming_and_going_or_answer_invitations(hass: HomeAssistant) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=account("parent"), data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": ["contacts"]}, version=2, minor_version=6
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, dict(entry.options)) == (7, {"shared_rights": ["contacts"]})
+    assert (entry.minor_version, dict(entry.options)) == (8, {"shared_rights": ["contacts"]})
+
+
+@pytest.mark.usefixtures("aula_without_children")
+async def test_an_entry_whose_rights_were_chosen_gets_the_right_to_answer_invitations_for_its_owner_alone(hass: HomeAssistant) -> None:
+    options = {"person": "person.pat", "owner_rights": ["unread", "presence_plans"], "shared_rights": ["contacts"]}
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=account("parent"), data={**DATA, "entity_prefix": "Aula"}, options=options, version=2, minor_version=7
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (entry.minor_version, dict(entry.options)) == (
+        8,
+        {"person": "person.pat", "owner_rights": ["unread", "presence_plans", "event_answers"], "shared_rights": ["contacts"]},
+    )
+
+
+@pytest.mark.usefixtures("aula_without_children")
+async def test_an_owner_who_already_answers_invitations_is_given_it_once(hass: HomeAssistant) -> None:
+    options = {"person": "person.pat", "owner_rights": ["event_answers"], "shared_rights": []}
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=account("parent"), data={**DATA, "entity_prefix": "Aula"}, options=options, version=2, minor_version=7
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (entry.minor_version, entry.options["owner_rights"]) == (8, ["event_answers"])
 
 
 async def test_two_entries_from_before_for_one_account_keep_the_second_as_it_was(hass: HomeAssistant) -> None:
@@ -260,7 +287,7 @@ async def test_an_entry_from_before_renames_each_list_of_homework_to_what_is_imp
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 7
+    assert entry.minor_version == 8
 
     def unique_id_of(entity_id: str) -> str | None:
         entity = registry.async_get(entity_id)

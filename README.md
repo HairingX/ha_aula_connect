@@ -95,6 +95,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
 | Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as "Ryd notifikationer fra" in Aula does. |
 | Plan coming and going | Planning in Aula's Komme/gå when a child comes and goes, and how it goes home - fetched by someone, deciding itself within an interval, sent home, or going home with another child - for a day or repeating every week or every other week, and ending a repeat; adding and deleting the names of those who may fetch the children; and reading the children a child may go home with, which names other children. Aula lets only a guardian with custody of the child do it. |
+| Answer invitations and book meetings | Answering the guardian's invitations to events in Aula's calendar - attending or not, with how many adults and children come where the invitation asks, for one occurrence or the whole series where Aula lets it - and booking, moving and declining a time of a meeting, such as a school-home meeting, for a child. Declining a meeting declines it for every guardian of the child, and no time can be booked after. Aula's notifications of the invitation are left as Aula leaves them. |
 | Change what is to be packed | Changing what a child brings on some days - [the changes](#things-to-bring) to the things to bring. They are kept in Home Assistant alone; nothing is sent to Aula. |
 | Troubleshooting: read everything in Aula | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
 
@@ -103,7 +104,7 @@ someone or not, may read the news, the pictures and the contact lists, and chang
 packed, until you choose otherwise: nothing that is unread, not the messages, and no change in
 Aula, as what is done is done in the guardian's name. A login whose rights were chosen before
 "Change what is to be packed" came gets it in both sets; one whose rights were chosen before "Plan coming and
-going" came gets it for its owner alone. Anything can be shared. Marking seen or read, and clearing notifications, take
+going" or "Answer invitations and book meetings" came gets it for its owner alone. Anything can be shared. Marking seen or read, and clearing notifications, take
 "See what is unread" in the same set too, as they act only on what is unread: the options refuse it
 otherwise.
 
@@ -284,9 +285,10 @@ can, and lets Aula's notifications say when to ask for more.
   what is read already. It never reads a post alone.
 - Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
   made in Aula through Aula Connect - a sick report, a post or an album seen, a thread read, a
-  reply, a plan, a vacation, a name to fetch a child - reads again only what it touched, after it
-  has answered: the presence, the notifications, the threads, the vacation requests or the plans
-  shown. **Opdater** in a card reads what the card
+  reply, a plan, a vacation, a name to fetch a child, an invitation answered, a meeting's time -
+  reads again only what it touched, after it has answered: the presence, the notifications, the
+  threads, the vacation requests, the plans shown, or the calendar's events, and the event the
+  overview of what is unread holds is read anew when it is next shown. **Opdater** in a card reads what the card
   shows now.
 
 A single read that fails does not change anything: Aula Connect waits 10 seconds and reads that
@@ -423,6 +425,10 @@ shared ones.
 | `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "Slet gentagelsen" does. A plan that does not repeat is never deleted, only changed. Responds with `deleted`. |
 | `aula_connect.add_pickup` | Saves `name`, 2 to 100 characters, as one who may fetch the children `child_ids`. Responds with `added`. |
 | `aula_connect.delete_pickup` | Deletes the name `pickup_id` saved as one who may fetch a child; the people Aula relates to the child, such as its parents, are never deleted. Responds with `deleted`. |
+| `aula_connect.answer_event` | Answers the guardian's invitation to the event `event_id`: `answer` `accepted` or `declined`, with how many `adults` and `children` come (0 to 20 each) where the invitation asks, and at least one when accepting. For a repeating event, `occurrence` answers the occurrence on that day alone, the day `get_event` tells as `series.occurrence`; without it, the whole series, where Aula lets it be answered at once. A meeting is booked, not answered; an event past its deadline, or one the guardian is not invited to, is refused before anything is sent. Responds with `answered`. |
+| `aula_connect.book_meeting_time` | Books the time `index` of the slot `slot_id` of the meeting `event_id` for the child, as `get_event` with `child_id` lists them in `meeting.times`. A time with no room left is refused before anything is sent; one taken meanwhile is refused by Aula, and the error says to choose another. Responds with `booked`. |
+| `aula_connect.move_meeting_time` | Moves the child's time booked in the meeting `event_id` to the time `index` of the slot `slot_id`, as `book_meeting_time` books it. Responds with `moved`. |
+| `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "Afslå samtale for mit barn" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. Responds with `declined`. |
 | `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as "Ryd notifikationer fra" in Aula does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's Overblik), or `pictures` (Aula's Galleri, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,
@@ -463,7 +469,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 
 | Action | Responds with |
 |--------|---------------|
-| `aula_connect.get_event` | What Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered, the guardian's answer and the deadline, and `children`, those of the login's children Aula lists as invited, each with the time booked for it - empty where Aula lists none. With `child_id`, `booked` is that child's time. Any user. |
+| `aula_connect.get_event` | What Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered, the guardian's answer and the deadline, and `children`, those of the login's children Aula lists as invited, each with the time booked for it - empty where Aula lists none. With `child_id`, `booked` is that child's time. It tells too whether the guardian may answer it (`can_answer`) and with what (`answer_options`), how many may come and have said they come where it asks (`participants`), the occurrence read of a repeating event and whether the series may be answered at once (`series`), and a meeting's times, each as it concerns the child `child_id` (`meeting`). With `occurrence`, a day, it reads that occurrence of a repeating event. Any user. |
 | `aula_connect.get_posts` | The newest 20 posts of the news, as the news card shows them. They are read when no card shows the news, as reading them is what showing them does. Takes the right to read the news. |
 | `aula_connect.get_post` | One post by `post_id`, read alone from Aula. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
 | `aula_connect.get_albums` | The newest 20 albums, as the pictures card shows them; read again once 45 minutes old. Takes the right to see the pictures. |

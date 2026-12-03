@@ -1,0 +1,396 @@
+"""Tests of answering an invitation and booking, moving and declining a meeting's time, through the
+websocket API and the actions."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+import pytest
+from aula_connect.api.aula_errors import TimeSlotTakenError
+from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation, AulaEventTime, AulaEventTimeSlot
+from aula_connect.api.models.aula_notification_models import AulaPostSharedWithMeNotification
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
+
+from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.notifications import occurrence_of
+
+from .fake_aula import CHILD, PARENT_AT_SCHOOL, FakeAula
+from .test_calendars import at, set_up, without
+from .test_family_entities import invitation, note
+from .test_websocket_api import event_detail
+
+
+@pytest.fixture
+async def client(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> MockHAClientWebSocket:
+    """A websocket client, connected before a test moves the clock on."""
+    assert await async_setup_component(hass, "calendar", {})
+    return await hass_ws_client(hass)
+
+
+def _entry_id(hass: HomeAssistant) -> str:
+    return hass.config_entries.async_entries(DOMAIN)[0].entry_id
+
+
+async def _ask(client: MockHAClientWebSocket, hass: HomeAssistant, command: str, **fields: Any) -> dict[str, Any]:
+    await client.send_json_auto_id({"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), **fields})
+    return await client.receive_json()
+
+
+async def _result(client: MockHAClientWebSocket, hass: HomeAssistant, command: str, **fields: Any) -> Any:
+    answer = await _ask(client, hass, command, **fields)
+    assert answer["success"], answer
+    return answer["result"]
+
+
+async def _error(client: MockHAClientWebSocket, hass: HomeAssistant, command: str, **fields: Any) -> dict[str, str]:
+    answer = await _ask(client, hass, command, **fields)
+    assert not answer["success"], answer
+    return answer["error"]
+
+
+async def _call(hass: HomeAssistant, service: str, data: dict[str, Any]) -> Any:
+    return await hass.services.async_call(DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True, return_response=True)
+
+
+def _guardian(response: str = "waiting", **fields: Any) -> AulaEventInvitation:
+    return AulaEventInvitation(PARENT_AT_SCHOOL.id, response, None, role="guardian", **fields)
+
+
+def _party(**fields: Any) -> Any:
+    """An open invitation to a repeating event that asks how many come."""
+    values: dict[str, Any] = {
+        "type": "event",
+        "deadline_exceeded": False,
+        "bookings": [],
+        "invitations": [_guardian("accepted", adults=2, children=1)],
+        "asks_participants": True,
+        "max_participants": 30,
+        "actual_participants": 12,
+        "repeating": True,
+        "can_answer_for_series": True,
+    }
+    values.update(fields)
+    return event_detail(**values)
+
+
+def _meeting(**fields: Any) -> Any:
+    """An open meeting with two times, the first booked for the child."""
+    values: dict[str, Any] = {
+        "deadline_exceeded": False,
+        "bookings": [],
+        "invitations": [_guardian(), AulaEventInvitation(CHILD.id, "waiting", None, role="child")],
+        "has_time_slots": True,
+        "participants_per_time": 1,
+        "time_slots": [
+            AulaEventTimeSlot(
+                4,
+                [
+                    AulaEventTime(0, at(29, 14), at(29, 14, 15), 0, False, [CHILD.id]),
+                    AulaEventTime(1, at(29, 14, 15), at(29, 14, 30), 1, False),
+                    AulaEventTime(2, at(29, 14, 30), at(29, 14, 45), 0, True),
+                ],
+                "Room 4",
+            )
+        ],
+    }
+    values.update(fields)
+    return event_detail(**values)
+
+
+def _time(index: int, start: int, free: int, blocked: bool = False, own: bool = False) -> dict[str, Any]:
+    return {
+        "slot_id": 4,
+        "index": index,
+        "start": at(29, 14, start).isoformat(),
+        "end": at(29, 14, start + 15).isoformat(),
+        "location": "Room 4",
+        "free": free,
+        "blocked": blocked,
+        "own": own,
+    }
+
+
+async def test_an_invitation_tells_whether_it_may_be_answered_how_many_may_come_and_the_occurrence_read(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[3] = _party()
+    await set_up(hass, freezer)
+    result = await _result(client, hass, "event", event_id=3, occurrence="2026-12-29")
+    assert aula.occurrences == [date(2026, 12, 29)]
+    assert (result["can_answer"], result["answer_options"], result["meeting"]) == (True, ["accepted", "declined"], None)
+    assert result["participants"] == {"max": 30, "taken": 12, "free": 21, "adults": 2, "children": 1}
+    assert result["series"] == {"occurrence": "2026-12-29", "can_answer_series": True}
+    await _result(client, hass, "event", event_id=3)
+    assert aula.occurrences[-1] is None
+
+
+@pytest.mark.parametrize(
+    ("fields", "participants"),
+    [
+        ({"max_participants": None, "actual_participants": None, "invitations": []}, {"max": None, "taken": None, "free": None, "adults": None, "children": None}),
+        ({"max_participants": 0, "invitations": [_guardian()]}, {"max": None, "taken": 12, "free": None, "adults": None, "children": None}),
+        ({"max_participants": 10, "invitations": [_guardian("declined", adults=1)]}, {"max": 10, "taken": 12, "free": 0, "adults": 1, "children": None}),
+        ({"max_participants": 15, "actual_participants": None, "invitations": [_guardian("accepted", adults=1)]}, {"max": 15, "taken": None, "free": 15, "adults": 1, "children": None}),
+    ],
+)
+async def test_the_room_left_counts_back_the_guardian_s_own_acceptance_and_never_goes_below_none_or_above_the_most(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
+    fields: dict[str, Any], participants: dict[str, Any],
+) -> None:
+    aula.event_details[3] = _party(**fields)
+    await set_up(hass, freezer)
+    assert (await _result(client, hass, "event", event_id=3))["participants"] == participants
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"invitations": []},
+        {"deadline_exceeded": True},
+        {"deleted": True},
+    ],
+)
+async def test_an_invitation_not_the_guardian_s_past_its_deadline_or_deleted_cannot_be_answered(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any]
+) -> None:
+    aula.event_details[3] = _party(**fields)
+    await set_up(hass, freezer)
+    assert (await _result(client, hass, "event", event_id=3))["can_answer"] is False
+
+
+async def test_an_event_that_asks_nothing_and_does_not_repeat_tells_neither(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[3] = _party(asks_participants=False, repeating=False)
+    await set_up(hass, freezer)
+    result = await _result(client, hass, "event", event_id=3)
+    assert (result["participants"], result["series"]) == (None, None)
+
+
+async def test_a_meeting_tells_its_times_as_they_concern_the_child_and_is_booked_not_answered(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[3] = _meeting()
+    await set_up(hass, freezer)
+    result = await _result(client, hass, "event", event_id=3, child_id=CHILD.id)
+    assert result["can_answer"] is False
+    assert result["meeting"] == {
+        "can_book": True,
+        "per_time": 1,
+        "times": [_time(0, 0, 0, own=True), _time(1, 15, 1), _time(2, 30, 0, blocked=True)],
+    }
+    without_child = await _result(client, hass, "event", event_id=3)
+    assert without_child["meeting"] == {"can_book": False, "per_time": 1, "times": [_time(0, 0, 0), _time(1, 15, 1), _time(2, 30, 0, blocked=True)]}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"invitations": [AulaEventInvitation(CHILD.id, "waiting", None, role="child")]},
+        {"invitations": [AulaEventInvitation(PARENT_AT_SCHOOL.id, "waiting", None, role="child"), AulaEventInvitation(CHILD.id, "waiting", None, role="child")]},
+        {"invitations": [_guardian()]},
+        {"deadline_exceeded": True},
+        {"deleted": True},
+    ],
+)
+async def test_a_meeting_s_time_is_not_offered_for_a_child_not_invited_by_one_invited_as_a_child_or_once_closed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any]
+) -> None:
+    aula.event_details[3] = _meeting(**fields)
+    await set_up(hass, freezer)
+    assert (await _result(client, hass, "event", event_id=3, child_id=CHILD.id))["meeting"]["can_book"] is False
+
+
+async def test_an_invitation_is_answered_and_a_meeting_s_time_booked_moved_and_declined_once_each(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[3] = _meeting()
+    await set_up(hass, freezer)
+    answered = await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-29", adults=2, children=0)
+    assert answered == {"answered": True}
+    assert await _result(client, hass, "event/answer", event_id=5, answer="declined") == {"answered": True}
+    assert await _result(client, hass, "meeting/book", event_id=3, child_id=CHILD.id, slot_id=4, index=1) == {"booked": True}
+    assert await _result(client, hass, "meeting/move", event_id=3, child_id=CHILD.id, slot_id=4, index=1) == {"moved": True}
+    assert await _result(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, slot_id=4, index=0) == {"declined": True}
+    assert await _result(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id) == {"declined": True}
+    assert aula.writes == [
+        ("answer_event", (5, "accepted", date(2026, 12, 29), 2, 0)),
+        ("answer_event", (5, "declined", None, None, None)),
+        ("book_meeting_time", (3, CHILD.id, 4, 1)),
+        ("move_meeting_time", (3, CHILD.id, 4, 1)),
+        ("decline_meeting", (3, CHILD.id)),
+        ("decline_meeting", (3, CHILD.id)),
+    ]
+
+
+async def test_the_actions_answer_book_move_and_decline_as_the_card_does(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.event_details[3] = _meeting()
+    await set_up(hass, freezer)
+    answer = {"event_id": 5, "answer": "accepted", "occurrence": "2026-12-29", "adults": "1", "children": 2}
+    assert await _call(hass, "answer_event", answer) == {"answered": True}
+    time = {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 1}
+    assert await _call(hass, "book_meeting_time", time) == {"booked": True}
+    assert await _call(hass, "move_meeting_time", time) == {"moved": True}
+    assert await _call(hass, "decline_meeting", {"event_id": 3, "child_id": CHILD.id, "index": 0}) == {"declined": True}
+    assert aula.writes == [
+        ("answer_event", (5, "accepted", date(2026, 12, 29), 1, 2)),
+        ("book_meeting_time", (3, CHILD.id, 4, 1)),
+        ("move_meeting_time", (3, CHILD.id, 4, 1)),
+        ("decline_meeting", (3, CHILD.id)),
+    ]
+    with pytest.raises(ServiceValidationError) as missing:
+        await _call(hass, "book_meeting_time", {**time, "child_id": 99})
+    assert missing.value.translation_key == "child_not_found"
+    assert len(aula.writes) == 4
+
+
+@pytest.mark.parametrize(
+    ("named", "code"),
+    [
+        ({"slot_id": 4, "index": 1}, "invalid_format"),
+        ({"slot_id": 5}, "invalid_format"),
+        ({"slot_id": 4}, None),
+    ],
+)
+async def test_a_meeting_is_declined_only_by_the_time_booked_for_the_child_where_one_is_named(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
+    named: dict[str, int], code: str | None,
+) -> None:
+    aula.event_details[3] = _meeting()
+    await set_up(hass, freezer)
+    answer = await _ask(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, **named)
+    if code is None:
+        assert answer["result"] == {"declined": True}
+        assert aula.writes == [("decline_meeting", (3, CHILD.id))]
+    else:
+        assert (answer["success"], answer["error"]["code"]) == (False, code)
+        assert "may" not in answer["error"]["message"] and aula.writes == []
+
+
+async def test_a_meeting_not_booked_for_the_child_or_not_there_is_not_declined_by_a_time_named(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    detail = _meeting()
+    detail.time_slots[0].times[0].booked_for = []
+    aula.event_details[3] = detail
+    await set_up(hass, freezer)
+    assert (await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, slot_id=4, index=0))["code"] == "invalid_format"
+    assert (await _error(client, hass, "meeting/decline", event_id=8, child_id=CHILD.id, slot_id=4, index=0))["code"] == "not_found"
+    with pytest.raises(ServiceValidationError) as refused:
+        await _call(hass, "decline_meeting", {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 0})
+    assert refused.value.translation_key == "meeting_time_not_booked"
+    assert aula.writes == []
+
+
+async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_says_nothing_was_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    time = {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 1}
+    aula.error = TimeSlotTakenError("The time is taken")
+    assert await _error(client, hass, "meeting/book", **time) == {
+        "code": "slot_taken",
+        "message": "The time is taken, and was not booked; choose another",
+    }
+    with pytest.raises(ServiceValidationError) as taken:
+        await _call(hass, "move_meeting_time", time)
+    assert taken.value.translation_key == "slot_taken"
+    aula.error = ValueError("The deadline has passed")
+    assert await _error(client, hass, "event/answer", event_id=5, answer="accepted") == {
+        "code": "invalid_format",
+        "message": "Not sent: The deadline has passed",
+    }
+    aula.error = ConnectionError("down")
+    error = await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id)
+    assert error == {"code": "home_assistant_error", "message": "Aula did not confirm it, and may or may not have done it: down"}
+    with pytest.raises(HomeAssistantError) as failed:
+        await _call(hass, "answer_event", {"event_id": 5, "answer": "declined"})
+    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("write_failed", {"error": "down"})
+    assert [method for method, _ in aula.writes] == ["book_meeting_time", "move_meeting_time", "answer_event", "decline_meeting", "answer_event"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"answer": "tentative"},
+        {"answer": "accepted", "adults": 21},
+        {"answer": "accepted", "children": -1},
+        {"answer": "accepted", "occurrence": "29-12-2026"},
+    ],
+)
+async def test_an_answer_aula_s_portal_would_not_send_is_refused_before_anything_is_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer)
+    assert (await _error(client, hass, "event/answer", event_id=5, **fields))["code"] == "invalid_format"
+    assert aula.writes == []
+
+
+@pytest.mark.parametrize(
+    ("service", "command", "fields"),
+    [
+        ("answer_event", "event/answer", {"event_id": 5, "answer": "accepted"}),
+        ("book_meeting_time", "meeting/book", {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 1}),
+        ("move_meeting_time", "meeting/move", {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 1}),
+        ("decline_meeting", "meeting/decline", {"event_id": 3, "child_id": CHILD.id}),
+    ],
+)
+async def test_answering_and_booking_the_options_do_not_allow_is_refused_by_the_action_and_the_card_alike(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
+    service: str, command: str, fields: dict[str, Any],
+) -> None:
+    await set_up(hass, freezer, options=without("event_answers"))
+    with pytest.raises(ServiceValidationError) as refused:
+        await _call(hass, service, fields)
+    assert refused.value.translation_key == "not_allowed"
+    assert (await _error(client, hass, command, **fields))["code"] == "not_allowed"
+    assert aula.writes == []
+
+
+async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again_and_the_kept_event_anew(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[5] = _party(id=5)
+    aula.notifications = [invitation("5")]
+    await set_up(hass, freezer)
+    await _result(client, hass, "notifications/items", kind="calendar")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert set(entry.runtime_data.unread_events) == {5}
+    calendar_reads = aula.calendar_reads
+    aula.reads.clear()
+    await _result(client, hass, "event/answer", event_id=5, answer="accepted", adults=1, children=1)
+    assert entry.runtime_data.unread_events == {}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert aula.calendar_reads > calendar_reads
+    assert "get_notifications" in aula.reads and "get_event" not in aula.reads
+    await _result(client, hass, "notifications/items", kind="calendar")
+    assert aula.reads.count("get_event") == 1
+
+
+async def test_the_overview_reads_an_invitation_s_event_of_the_occurrence_its_notification_names(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[5] = _party(id=5)
+    named = invitation("5")
+    named.occurrence_datetime = at(29, 23, 30)
+    aula.notifications = [named]
+    await set_up(hass, freezer)
+    [item] = (await _result(client, hass, "notifications/items", kind="calendar"))["items"]
+    assert item["event"]["can_answer"] is True
+    assert aula.occurrences == [date(2026, 12, 29)]
+
+
+def test_the_occurrence_of_an_item_is_the_local_day_its_first_invitation_names() -> None:
+    first = invitation("5")
+    named = invitation("6")
+    named.occurrence_datetime = at(30, 23, 30)
+    post = note(AulaPostSharedWithMeNotification, "PostSharedWithMe", "Posts", "2", title="", post_id=2)
+    assert (occurrence_of([first]), occurrence_of([post])) == (None, None)
+    assert occurrence_of([post, first, named]) == date(2026, 12, 30)

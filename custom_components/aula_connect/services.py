@@ -3,8 +3,9 @@ cards read - an event, the news, the pictures, the messages, the contact lists, 
 the vacations and vacation requests and what is unread - answered as the user calling may see it;
 the children's planned coming and going and who may fetch them; what a guardian does in Aula -
 report a child sick, register a vacation, answer a vacation request, plan when a child comes and
-goes and who fetches it, reply in a thread, clear notifications - each sent once, when it is
-called; and a probe of the services Aula's widgets log in to."""
+goes and who fetches it, answer an invitation and book a meeting's time, reply in a thread, clear
+notifications - each sent once, when it is called; and a probe of the services Aula's widgets log
+in to."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import probatio
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from aula_connect.api.aula_errors import MethodRefusedError
-from aula_connect.api.models.module import AulaRepeatPattern
+from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaRepeatPattern
 from homeassistant.auth.models import User
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, UnknownUser
 from homeassistant.helpers import config_validation as cv
@@ -50,6 +51,10 @@ SERVICE_SAVE_PLAN = "save_plan"
 SERVICE_DELETE_PLAN_REPEAT = "delete_plan_repeat"
 SERVICE_ADD_PICKUP = "add_pickup"
 SERVICE_DELETE_PICKUP = "delete_pickup"
+SERVICE_ANSWER_EVENT = "answer_event"
+SERVICE_BOOK_MEETING_TIME = "book_meeting_time"
+SERVICE_MOVE_MEETING_TIME = "move_meeting_time"
+SERVICE_DECLINE_MEETING = "decline_meeting"
 
 READ_SCHEMA = probatio.Schema(
     {
@@ -102,7 +107,36 @@ SEND_MESSAGE_SCHEMA = _schema(
 )
 PROBE_SCHEMA = _schema({probatio.Optional("reads", default=list): [cv.string]})
 ENTRY_SCHEMA = _schema({})
-EVENT_SCHEMA = _schema({probatio.Required("event_id"): cv.positive_int, probatio.Optional("child_id"): cv.positive_int})
+EVENT_SCHEMA = _schema(
+    {probatio.Required("event_id"): cv.positive_int, probatio.Optional("child_id"): cv.positive_int, probatio.Optional("occurrence"): cv.date}
+)
+PARTICIPANTS = probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=PARTICIPANTS_MAX))
+"""How many adults, or children, an answer says come."""
+ANSWER_EVENT_SCHEMA = _schema(
+    {
+        probatio.Required("event_id"): cv.positive_int,
+        probatio.Required("answer"): probatio.In(list(EVENT_ANSWERS)),
+        probatio.Optional("occurrence"): cv.date,
+        probatio.Optional("adults"): PARTICIPANTS,
+        probatio.Optional("children"): PARTICIPANTS,
+    }
+)
+MEETING_TIME_SCHEMA = _schema(
+    {
+        probatio.Required("event_id"): cv.positive_int,
+        probatio.Required("child_id"): cv.positive_int,
+        probatio.Required("slot_id"): cv.positive_int,
+        probatio.Required("index"): cv.positive_int,
+    }
+)
+DECLINE_MEETING_SCHEMA = _schema(
+    {
+        probatio.Required("event_id"): cv.positive_int,
+        probatio.Required("child_id"): cv.positive_int,
+        probatio.Optional("slot_id"): cv.positive_int,
+        probatio.Optional("index"): cv.positive_int,
+    }
+)
 POST_SCHEMA = _schema({probatio.Required("post_id"): cv.positive_int})
 ALBUM_SCHEMA = _schema({probatio.Required("album_id"): cv.positive_int, probatio.Optional("index", default=0): cv.positive_int})
 MEDIA_SCHEMA = _schema({probatio.Required("media_id"): cv.positive_int})
@@ -301,7 +335,7 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def get_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(hass, entry, call.data["child_id"]) if "child_id" in call.data else None
-        return await family_actions.event(hass, entry, call.data["event_id"], child)
+        return await family_actions.event(hass, entry, call.data["event_id"], child, call.data.get("occurrence"))
 
     async def get_posts(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
         return await family_actions.fresh_posts(entry, unread(entry, user))
@@ -394,6 +428,25 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def get_go_home_with(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return await family_actions.go_home_with(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
 
+    async def answer_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        data = call.data
+        return await family_actions.answer_event(
+            hass, entry, data["event_id"], data["answer"], data.get("occurrence"), data.get("adults"), data.get("children")
+        )
+
+    async def book_meeting_time(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        return await family_actions.book_meeting_time(hass, entry, child, call.data["event_id"], call.data["slot_id"], call.data["index"])
+
+    async def move_meeting_time(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        return await family_actions.move_meeting_time(hass, entry, child, call.data["event_id"], call.data["slot_id"], call.data["index"])
+
+    async def decline_meeting(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        data = call.data
+        return await family_actions.decline_meeting(hass, entry, child, data["event_id"], data.get("slot_id"), data.get("index"))
+
     actions = _actions(hass)
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
     actions.async_register(DOMAIN, SERVICE_REPORT_SICK, family(report_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
@@ -424,6 +477,14 @@ def async_register_services(hass: HomeAssistant) -> None:
     ]
     for service, change, schema in changes:
         actions.async_register(DOMAIN, service, family(change, "presence_plans"), schema, SupportsResponse.OPTIONAL)
+    answers = [
+        (SERVICE_ANSWER_EVENT, answer_event, ANSWER_EVENT_SCHEMA),
+        (SERVICE_BOOK_MEETING_TIME, book_meeting_time, MEETING_TIME_SCHEMA),
+        (SERVICE_MOVE_MEETING_TIME, move_meeting_time, MEETING_TIME_SCHEMA),
+        (SERVICE_DECLINE_MEETING, decline_meeting, DECLINE_MEETING_SCHEMA),
+    ]
+    for service, change, schema in answers:
+        actions.async_register(DOMAIN, service, family(change, "event_answers"), schema, SupportsResponse.OPTIONAL)
     reads: list[tuple[str, Callable[[ServiceCall, AulaConfigEntry, User | None], Coroutine[Any, Any, ServiceResponse]], str | None, probatio.Schema]] = [
         ("get_event", get_event, None, EVENT_SCHEMA),
         ("get_posts", get_posts, "news_read", ENTRY_SCHEMA),

@@ -9,6 +9,7 @@ may tell Aula it was read: it is told by its notification's title.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
 from typing import Any
 
 from aula_connect.api.models.aula_notification_models import MODULE_AREAS, NotificationArea, NotificationModule, NotificationType
@@ -18,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from . import family_actions
 from .aula_data import AulaConfigEntry
 from .family_actions import FamilyActionError, NotSupportedError, ids_answer
-from .notifications import Kind, NotifiedIds, event_type_of, ids_of, title_of, unread, unread_threads
+from .notifications import Kind, NotifiedIds, event_type_of, ids_of, occurrence_of, title_of, unread, unread_threads
 
 MODULES: Mapping[Kind, NotificationModule] = {
     Kind.CALENDAR: NotificationModule.CALENDAR,
@@ -86,17 +87,17 @@ def _by_album(found: dict[str, list[AulaNotification]]) -> dict[str, list[AulaNo
     return grouped
 
 
-async def _events(hass: HomeAssistant, entry: AulaConfigEntry, named: set[int]) -> dict[int, dict[str, Any]]:
-    """The events `named`, each read alone from Aula only where it is not kept already; those kept
-    that no unread notification names any more are forgotten, and one that cannot be read is
-    left out, to be read again when asked."""
+async def _events(hass: HomeAssistant, entry: AulaConfigEntry, named: dict[int, date | None]) -> dict[int, dict[str, Any]]:
+    """The events `named`, each read alone from Aula, of the occurrence its notification names,
+    only where it is not kept already; those kept that no unread notification names any more are
+    forgotten, and one that cannot be read is left out, to be read again when asked."""
     kept = entry.runtime_data.unread_events
     named_now = {ids_of(notes).event_id for kind in Kind for notes in unread(entry.runtime_data.data_coordinator.data.notifications, kind).values()}
     for event_id in set(kept) - named_now:
         del kept[event_id]
-    for event_id in sorted(named - set(kept)):
+    for event_id in sorted(set(named) - set(kept)):
         try:
-            kept[event_id] = await family_actions.event(hass, entry, event_id, None)
+            kept[event_id] = await family_actions.event(hass, entry, event_id, None, named[event_id])
         except FamilyActionError:
             continue
     return kept
@@ -111,8 +112,9 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
     the threads are unread by their own read mark, and how many notifications of messages are
     unread is told apart.
 
-    An event is read alone from Aula once while an unread notification names it, and kept in
-    memory until none does; one that cannot be read is told as None.
+    An event is read alone from Aula, of the occurrence its invitation names, once while an unread
+    notification names it, and kept in memory until none does or it is changed through Aula
+    Connect; one that cannot be read is told as None.
     """
     runtime = entry.runtime_data
     data = runtime.data_coordinator.data
@@ -123,7 +125,8 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
         unread_items = _by_album(unread_items)
     held = runtime.albums_coordinator
     albums = {album.id: album for album in held.data} if "gallery_read" in rights and held.read_at is not None else {}
-    events = await _events(hass, entry, {event_id for notes in unread_items.values() if (event_id := ids_of(notes).event_id) is not None})
+    named = {event_id: occurrence_of(notes) for notes in unread_items.values() if (event_id := ids_of(notes).event_id) is not None}
+    events = await _events(hass, entry, named)
     found = list[dict[str, Any]]()
     for key, notes in unread_items.items():
         ids = ids_of(notes)

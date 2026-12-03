@@ -161,6 +161,18 @@
     },
     "get_go_home_with": {
       "service": "mdi:account-multiple"
+    },
+    "answer_event": {
+      "service": "mdi:calendar-check"
+    },
+    "book_meeting_time": {
+      "service": "mdi:calendar-account"
+    },
+    "move_meeting_time": {
+      "service": "mdi:calendar-arrow-right"
+    },
+    "decline_meeting": {
+      "service": "mdi:calendar-remove"
     }
   }
 }

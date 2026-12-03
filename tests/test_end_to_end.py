@@ -357,3 +357,86 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
         diagnostics = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
         for told in ("Kim Sample", "Tandlæge", "Bo Sample"):
             assert told not in diagnostics
+
+
+def _invitee(institution_profile_id: int, role: str) -> dict[str, object]:
+    profile = {"id": institution_profile_id, "profileId": institution_profile_id + 100, "fullName": f"Person {institution_profile_id}", "role": role}
+    return {"instProfile": profile, "responseType": "waiting", "responseDateTime": None}
+
+
+def _meeting_times(day: date, *starts: str) -> list[dict[str, str]]:
+    return [
+        {"startTime": f"{day.isoformat()}T{start}:00+00:00", "endTime": f"{day.isoformat()}T{start[:3]}{int(start[3:]) + 15:02d}:00+00:00"}
+        for start in starts
+    ]
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_meeting_s_time_in_aula(hass: HomeAssistant) -> None:
+    day = _next_monday(2) + timedelta(days=3)
+    other = {"id": 12, "profileId": 112, "fullName": "Child 12", "role": "child"}
+
+    def arrange(api: SimulatedAulaApi) -> None:
+        start, end = f"{day.isoformat()}T13:00:00+00:00", f"{day.isoformat()}T16:00:00+00:00"
+        api.events = [
+            {"id": 51, "title": "Juleklip", "type": "event", "startDateTime": start, "endDateTime": end},
+            {"id": 53, "title": "Skole-hjem-samtale", "type": "school_home_meeting", "startDateTime": start, "endDateTime": end},
+        ]
+        api.event_details = {
+            51: {
+                "invitees": [_invitee(21, "guardian")],
+                "responseRequired": True,
+                "doRequestNumberOfParticipants": True,
+                "maximumNumberOfParticipants": 10,
+                "actualNumberOfParticipants": 7,
+            },
+            53: {
+                "invitees": [_invitee(21, "guardian"), _invitee(11, "child"), _invitee(12, "child")],
+                "responseRequired": True,
+                "timeSlot": {
+                    "numberOfParticipantsPerTimeSlot": None,
+                    "timeSlots": [
+                        {
+                            "id": 61,
+                            "primaryResource": None,
+                            "primaryResourceText": "Klassen",
+                            "timeSlotIndexes": _meeting_times(day, "14:00", "14:20"),
+                            "answers": [{"id": 1, "selectedTimeSlotIndex": 0, "concerningProfile": other, "instProfile": None}],
+                        },
+                        {"id": 62, "primaryResource": None, "primaryResourceText": None, "timeSlotIndexes": _meeting_times(day, "15:00"), "answers": []},
+                    ],
+                },
+            },
+        }
+
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        child = {"config_entry_id": entry.entry_id, "child_id": 11}
+
+        async def call(service: str, data: dict[str, Any]) -> Any:
+            return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
+
+        invitation = await call("get_event", {"event_id": 51})
+        assert (invitation["can_answer"], invitation["participants"]) == (True, {"max": 10, "taken": 7, "free": 3, "adults": None, "children": None})
+        assert await call("answer_event", {"event_id": 51, "answer": "accepted", "adults": 2, "children": 1}) == {"answered": True}
+        invitation = await call("get_event", {"event_id": 51})
+        assert (invitation["answer"], invitation["participants"]) == ("accepted", {"max": 10, "taken": 10, "free": 3, "adults": 2, "children": 1})
+
+        meeting = (await call("get_event", {**child, "event_id": 53}))["meeting"]
+        assert meeting["can_book"] is True
+        assert [(time["slot_id"], time["index"], time["free"], time["location"], time["own"]) for time in meeting["times"]] == [
+            (61, 0, 0, "Klassen", False), (61, 1, 1, "Klassen", False), (62, 0, 1, None, False)
+        ]
+        assert await call("book_meeting_time", {**child, "event_id": 53, "slot_id": 61, "index": 1}) == {"booked": True}
+        with pytest.raises(ServiceValidationError) as taken:
+            await call("move_meeting_time", {**child, "event_id": 53, "slot_id": 61, "index": 0})
+        assert taken.value.translation_key == "slot_taken"
+        assert await call("move_meeting_time", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"moved": True}
+        meeting = (await call("get_event", {**child, "event_id": 53}))["meeting"]
+        assert [(time["slot_id"], time["index"]) for time in meeting["times"] if time["own"]] == [(62, 0)]
+        with pytest.raises(ServiceValidationError) as named:
+            await call("decline_meeting", {**child, "event_id": 53, "slot_id": 61, "index": 1})
+        assert named.value.translation_key == "meeting_time_not_booked"
+        assert await call("decline_meeting", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"declined": True}
+        assert api.declined_meetings == {(53, 11)}
+        await hass.async_block_till_done(wait_background_tasks=True)

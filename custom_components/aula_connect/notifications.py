@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from aula_connect.api.models.aula_notification_models import (
@@ -63,6 +63,7 @@ from aula_connect.api.models.aula_notification_models import (
     NotificationType,
 )
 from aula_connect.api.models.module import AulaMessageThread
+from homeassistant.util import dt as dt_util
 
 
 class Kind(StrEnum):
@@ -178,6 +179,27 @@ class NotifiedIds:
     media_ids: tuple[int, ...] = field(default_factory=tuple[int, ...])
     common_file_id: int | None = None
     document_id: int | None = None
+
+
+_OCCURRING = (
+    *_INVITATIONS,
+    AulaEventChangedNoResponseRequiredNotification,
+    AulaInvitedToParentalMeetingNotification,
+    AulaInvitedToSchoolHomeMeetingNotification,
+    AulaInvitedToPerformanceMeetingNotification,
+)
+"""The notifications of an invitation, which name the occurrence of a repeating event they are about."""
+
+
+def _occurrence(note: AulaNotification) -> datetime | None:
+    return note.occurrence_datetime if isinstance(note, _OCCURRING) else None
+
+
+def occurrence_of(notes: Sequence[AulaNotification]) -> date | None:
+    """The local day of the occurrence of a repeating event an item's invitation is about, where
+    its notifications name one."""
+    found = _first(notes, _occurrence)
+    return None if found is None else dt_util.as_local(found).date()
 
 
 def _event_id(note: AulaNotification) -> int | None:
