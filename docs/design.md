@@ -223,7 +223,7 @@ UNI-login.
 What a card shows of a list is sent by a subscription, Home Assistant's own pattern (as
 `todo/item/subscribe`): it answers, sends the data at once, and then only when it differs from
 what it sent last, shaped by the rights of the user subscribing, which are checked anew at each
-subscription. When the entry is unloaded - reloaded, as when its options change, or removed - it
+subscription. When the entry is unloaded - reloaded, as when whose it is or its rights change, or removed - it
 sends `{"ended": true}` once and nothing after; none outlives a reload, so none keeps the rights
 it began with, and the card subscribes again when Home Assistant's `config_entries/subscribe`
 tells that the entry is loaded. There are no one-shot commands for the lists, and none kept for
@@ -234,8 +234,24 @@ an older card.
   (`child_id`), its names and its institution's name.
 - `aula_connect/week/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), answers, and then sends the period's lessons, other events, Meebook
-  tasks and birthdays, each sorted by time. A malformed period is refused as `invalid_format`, an
-  entry or child not loaded as `not_found`.
+  tasks and birthdays, each sorted by time, and what the child brings (see
+  [The things to bring](#the-things-to-bring)): `pack`, every day of the period by its ISO day,
+  each item with its `name`, `icon` and `text` (null where it has none), the `subject` of the
+  lesson it is brought for (null for the day itself), its `contents` for the child (`name`,
+  `icon`) and whether a change touched it (`changed`), a thing removed left out; and `changes`,
+  those for the child that can apply on a day of the period, each as it is kept with `ends`, the
+  last day it can apply, null while it applies until further notice. It sends them again when the
+  standard or a change changes, from the days as last read, without reading Aula. A malformed
+  period is refused as `invalid_format`, an entry or child not loaded as `not_found`.
+- `aula_connect/pack/change/add` takes an entry, `child_ids`, `from`, `to` (null or left out for
+  until further notice), `kind` (`replace`, `add` or `remove`), `where` (`kind` `thing`,
+  `subject` or `day`, and the thing's or the subject's `name`), `thing` and `replaces`, and, with
+  `pack_changes`, keeps the change with the connection's user as its `author`, answering with it
+  (`change`). `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the
+  same right, forgets it. They touch only the entry's store, never Aula. A change that ends before
+  it starts, names a thing or a subject where it should not or not where it should, or a thing to
+  bring or take away where its kind wants none or one, is `invalid_format`; a child not the
+  entry's, or a change not kept, is `not_found`.
 - `aula_connect/event` takes an entry, an event's id and, where the card knows it, a child, reads
   what Aula tells of the event alone (`calendar.getEventById`), and answers with it as it concerns
   the guardian, the entry's children it invites and the child asked for: `children`, those of the
@@ -447,6 +463,56 @@ last. A lesson's `teachers` are full names, and its `status` is Aula's own (`nor
 `substitute` are the ones known). `week_plan` says whether the institution has the weekly plan
 widget, without which there are no tasks or birthdays to send.
 
+## The things to bring
+
+The family's standard of what to bring is the entry's, in its options (`things` and `packing`),
+edited under **Configure** > **Things to bring**, a step of its own reached from the options' menu.
+It is saved without reloading the entry (`automatic_reload` off for that step), as nothing of it
+is read from Aula; choosing the rights keeps it. Each list is one object selector with `multiple`,
+`label_field` and, for the things, `description_field`: a thing's `contents` is an object selector
+within it. The children are a select of the entry's children, by their ids as strings, and those
+the standard names that the login no longer lists; the things a select of the things saved; the
+subjects a select of the lesson titles the calendar coordinator holds and the rules' subjects,
+each once by its subject key - the last two with `custom_value`, so that a thing or a subject not
+offered can be typed. The lists are checked as the card checked them (`packing.parse_standard`):
+texts trimmed, blanks left out, the children kept as ints, and a mistake refused naming the list
+and the row in the error's placeholders.
+
+Home Assistant's frontend opens an object selector's rows in a dialog of its own, nested for the
+contents, and translates nothing within it: neither a field's name nor a select's choices by
+their `translation_key` (the dialog's form gets no `localizeValue`, as of the frontend
+20261028.6). So every field carries a literal `label`, and the choices of who a row is for their
+labels, read from the integration's own selector translations in Home Assistant's configured
+language when the form is opened; the top level's fields are translated by the frontend as
+usual. A thing saved in the same edit is not offered in the selects until the page is opened
+again, and a thing renamed is not renamed where a rule or a thing names it.
+
+The changes are kept in a private Store per entry (`aula_connect.pack.<entry_id>`), removed with
+the entry: each with its `id` (a ULID), `children`, `from`, `to` (null for until further notice),
+`kind`, `where`, `thing`, `replaces`, `author` (the Home Assistant user's name, or null) and
+`created`. A change is a change to one part of the standard for a child: (where, replaces) for a
+replacement or a removal, (where, thing) for an addition, so that a replacement, an addition and
+a removal of one thing in one place compete as one. Of the changes of a part for a child covering
+a day, the one with the latest `from` applies, and of two with the same `from`, the one made
+last; a dated change inside an open-ended one therefore applies on its own days alone. An
+open-ended change ends the day before a later open-ended change of the same part for the same
+child starts (`ends`), and a change is kept until 14 days after its last day for any of its
+children, then left out when the entry loads and at midnight. A change is applied to the
+standard, never to another change.
+
+A day is worked out (`packing.day_pack`) from the rules for the child and the subjects of the
+child's lessons held that day, in their order: a lesson whose `status` says it is cancelled is
+not held. A subject is matched by its key: the title without a class marker ("3.B IDR"), its
+abbreviation turned to the subject's name by the Danish subjects the card knows built in, then
+lower-cased without spaces, dots, slashes or dashes. The card's own `subject_names`, set in the
+dashboard, are not known here. A thing of a subject is decided by the later of the subject's
+change and the day's; the subject's additions come after its rule's things, then the day's own
+additions, which apply on a day with lessons held, or where the change is for that one day. Each
+thing is shown once, first come first, with what it holds for the child one level deep, the
+changes to the thing applied; a thing that holds itself at any depth is left out of what it
+holds. Making a change takes `pack_changes`; reading the days takes no right, as the children's
+days are no right.
+
 ## Actions with responses
 
 Everything the cards read, an automation or a script reads through an action that responds
@@ -457,7 +523,11 @@ and `get_vacation_requests` take no right, as the children's days are no right; 
 `get_post` take `news_read`; `get_albums`, `get_album`, `get_media` `gallery_read`;
 `get_threads`, `get_thread` `messages_read`; `get_contacts` `contacts`; `get_notifications`
 `unread`; and `clear_notifications`, which changes Aula, `clear_notifications`, and responds with
-what it cleared. What is unread is in an answer only for whom may see it. `get_threads` with a
+what it cleared. `get_packing` takes a child and a `date`, takes no right, and answers as the
+week's subscription does for that day alone: the `pack` of that day and the `changes` that can
+apply on it, the day's lessons read as the cards read them. `add_pack_change` and
+`delete_pack_change` take `pack_changes`, as the card's commands do, the author the user calling,
+or null for an automation; `add_pack_change` responds with the change where asked. What is unread is in an answer only for whom may see it. `get_threads` with a
 `page` answers as `aula_connect/threads/page` does, and `get_thread` with a `page` looks for the
 thread as `aula_connect/thread` does with one.
 

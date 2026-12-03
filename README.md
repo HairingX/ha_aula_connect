@@ -63,9 +63,12 @@ own login under different names.
 
 ### Options
 
-Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose whose
-login this is, and what may be done through it; the last page, **Help develop Aula Connect**,
-asks whether to be told when Aula sends something new, which is off unless chosen.
+Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose what
+to change: **Who uses it and what they may do**, or the family's [**Things to bring**](#things-to-bring).
+
+Under **Who uses it and what they may do**, you choose whose login this is, and what may be done
+through it; the last page, **Help develop Aula Connect**, asks whether to be told when Aula sends
+something new, which is off unless chosen.
 
 **Person** names the person the login belongs to. Their user - its owner - has the owner's
 rights; everyone else has the shared ones: the other users and an automation,
@@ -122,7 +125,8 @@ Two logins of the same family - each parent's - each give the children's entitie
 ones you do not want under **Settings > Entities**. To leave a child out, disable its device (see
 [Entities](#entities)).
 
-The login is reloaded when the options change.
+The login is reloaded when whose it is or its rights change; the things to bring are kept
+without reloading it.
 
 ### Coming from the Aula integration
 
@@ -371,6 +375,12 @@ entities:
 - Whether the family wrote to the teachers yesterday is known only of replies sent through Home
   Assistant, and a school day there is any weekday.
 - Photos are not in Home Assistant's media browser yet.
+- The windows **Things to bring** opens for a thing, a part of it and a rule are labelled in Home
+  Assistant's own language, not the user's, as Home Assistant's frontend translates nothing
+  there. A thing added is offered in the lists only once the page is opened again, and a thing
+  renamed keeps its old name where a rule or another thing names it.
+- A subject is matched by the Danish school subjects' names and abbreviations Aula Connect knows;
+  the names a dashboard gives subjects of its own are not known to it.
 
 ## Changing things in Aula
 
@@ -453,6 +463,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
 | `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
+| `aula_connect.get_packing` | What the child brings on `date` - [the things to bring](#things-to-bring) for the subjects on its timetable that day, with the changes applied - and the changes that can apply that day. Any user. |
 
 ```yaml
 actions:
@@ -468,6 +479,72 @@ actions:
 
 What an action responds with is the user's: Home Assistant keeps it in an automation's or a
 script's trace.
+
+## Things to bring
+
+The family's standard of what to bring is kept in Aula Connect's options, under **Configure** >
+**Things to bring**, in two lists:
+
+- **Things**: each thing once, by a name no other thing has (whatever its capitals), with an
+  optional icon (`mdi:...`) and text, and what it holds: other things, each for every child, only
+  the children chosen, or every child but them. A gym bag may hold a towel for one child and
+  indoor shoes for another.
+- **Packing rules**: what to bring for a subject on the timetable - the subject, the things, and
+  the children it is for, chosen as above. A thing a rule names that is not among the things is
+  brought as written.
+
+The children are chosen from the login's, the things from those already saved, and the subjects
+from the timetable as Aula Connect read it; a thing or a subject not offered can be typed. A
+thing saved in the same edit is offered the next time the page is opened. The lists are checked
+when they are saved, and a mistake is named by its list and row: a thing without a name, two
+things of the same name, an icon that is no `mdi:` icon, a part of a thing that names no thing, a
+rule without a subject or without things.
+
+A child brings, on a day, the things of the rules for each subject on its timetable that day, in
+the order of the lessons, but a lesson whose status says it is cancelled. A subject is matched by
+its name or its abbreviation, with or without the class, so that a rule for "Idræt" applies to
+the lessons "IDR" and "3.B IDR" alike, for the Danish school subjects Aula Connect knows. Each
+thing is brought once, with what it holds for the child, one level deep; a thing that holds
+itself, however deep, is left out of what it holds.
+
+### Changing what is packed
+
+A change puts one thing in place of another, adds one, or removes one, for some children, from a
+day to another or until further notice. It changes what a thing holds (`where` of kind `thing`,
+with the thing's name), what a subject brings (`subject`, with its name), or the day itself
+(`day`, with no name): the day's own additions are brought on a day with lessons, or on the one
+day a change is made for. A change is made against the standard, never against another change.
+
+Of the changes of the same thing in the same place for a child on a day, the one starting last
+applies, and of two starting the same day the one made last; a change for some days within one
+until further notice applies on its own days alone, and the one until further notice again after
+them. A change until further notice ends the day before a later one of the same thing in the same
+place starts for the child; that day is told as `ends`. A thing of a subject is decided by the
+later of the subject's change and the day's.
+
+The changes are kept in Home Assistant's storage, private to the login, until 14 days after the
+last day they can apply, and deleted with the entry; nothing of them is sent to Aula. Making or
+deleting one takes the right "Change what is to be packed", on by default for everyone.
+
+| Action | What it does |
+|--------|--------------|
+| `aula_connect.add_pack_change` | Keeps a change for `child_ids` from `from` to `to`, both included, or until further notice without `to`: `kind` is `replace`, `add` or `remove`; `where` is `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing` is the thing to bring, for `replace` and `add`; `replaces` the thing taken away, for `replace` and `remove`. Responds with the change, its `id` and its `author`: the user calling, or none for an automation. |
+| `aula_connect.delete_pack_change` | Deletes the change `change_id`. |
+
+```yaml
+action: aula_connect.add_pack_change
+data:
+  config_entry_id: <the Aula Connect entry>
+  child_ids: ["{{ state_attr('image.aula_alma_school_picture', 'child_id') }}"]
+  from: "2027-01-04"
+  to: "2027-01-08"
+  kind: replace
+  where:
+    kind: subject
+    name: Idræt
+  thing: Udesko
+  replaces: Indesko
+```
 
 ## Actions
 

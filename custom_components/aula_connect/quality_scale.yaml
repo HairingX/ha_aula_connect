@@ -5,7 +5,8 @@ rules:
     comment: >-
       The actions are registered in async_setup, and each checks that its entry is loaded and
       takes the right of the user calling, an automation the shared one. Those that read respond
-      with what the cards read; those that change Aula are sent once, on the call only.
+      with what the cards read; those that change Aula are sent once, on the call only. The
+      changes to what is packed are kept in the entry's own store, and never sent to Aula.
   appropriate-polling:
     status: done
     comment: >-
@@ -27,7 +28,8 @@ rules:
     status: done
     comment: >-
       The tests cover every line of the config flow: setup, logging in again, reconfiguring, a
-      failed login, and an account or name already set up.
+      failed login, and an account or name already set up; and of the options: the rights, and
+      the things to bring with each way they are refused.
   config-flow:
     status: todo
     comment: >-
