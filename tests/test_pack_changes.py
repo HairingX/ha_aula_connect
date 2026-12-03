@@ -157,6 +157,23 @@ async def test_the_days_bring_what_the_standard_and_its_changes_say_sent_again_a
     assert len(aula.reads) == reads
 
 
+async def test_the_days_name_the_standard_s_things_with_their_icons_in_order_sent_again_as_they_change(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
+    assert days["things"] == [{"name": "Idrætstaske", "icon": "mdi:bag-personal"}, {"name": "Håndklæde", "icon": None}]
+
+    options: Any = hass.config_entries.options
+    menu = await options.async_init(_entry_id(hass))
+    form = await options.async_configure(menu["flow_id"], {"next_step_id": "packing"})
+    form = await options.async_configure(form["flow_id"], {"things": [*THINGS, {"name": "Indesko", "icon": "mdi:shoe-sneaker"}]})
+    await options.async_configure(form["flow_id"], {"packing": PACKING})
+    days = (await client.receive_json())["event"]
+    assert [thing["name"] for thing in days["things"]] == ["Idrætstaske", "Håndklæde", "Indesko"]
+    assert days["things"][2]["icon"] == "mdi:shoe-sneaker"
+
+
 async def test_a_change_until_further_notice_ends_where_a_later_one_of_the_same_part_starts(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

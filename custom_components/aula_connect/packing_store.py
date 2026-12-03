@@ -186,8 +186,9 @@ class PackingStore:
 
     def days(self, child: int, first: date, after: date, lessons: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         """What `child` brings each day from `first` to the day before `after`, by its ISO day, as
-        `pack`, and the changes for the child that can apply on one of them, each with the last
-        day it can, as `changes`.
+        `pack`; the changes for the child that can apply on one of them, each with the last day it
+        can, as `changes`; and the standard's things in their order, each with its icon or None,
+        as `things`.
 
         Args:
             lessons: The child's lessons of those days, each with its `start` as an ISO time, its
@@ -207,4 +208,5 @@ class PackingStore:
             {**change, "ends": None if (end := ends(self._changes, change, child)) is None else end.isoformat()}
             for change in covering(self._changes, child, first, after - timedelta(days=1))
         ]
-        return {"pack": pack, "changes": changes}
+        book = [{"name": thing["name"], "icon": thing.get("icon")} for thing in things]
+        return {"pack": pack, "changes": changes, "things": book}

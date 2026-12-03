@@ -240,7 +240,9 @@ an older card.
   lesson it is brought for (null for the day itself), its `contents` for the child (`name`,
   `icon`) and whether a change touched it (`changed`), a thing removed left out; and `changes`,
   those for the child that can apply on a day of the period, each as it is kept with `ends`, the
-  last day it can apply, null while it applies until further notice. It sends them again when the
+  last day it can apply, null while it applies until further notice; and `things`, the standard's
+  things in their order, each with its `name` and `icon` (null without one), for a change to
+  choose from. It sends them again when the
   standard or a change changes, from the days as last read, without reading Aula. A malformed
   period is refused as `invalid_format`, an entry or child not loaded as `not_found`.
 - `aula_connect/pack/change/add` takes an entry, `child_ids`, `from`, `to` (null or left out for
