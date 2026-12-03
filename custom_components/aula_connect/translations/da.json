@@ -1339,14 +1339,22 @@
         }
       },
       "packing": {
-        "title": "Ting og pakkeregler",
-        "description": "Definér hver ting én gang med det, den indeholder, og sig, hvad der skal med til et fag på skemaet. Et barn skal have en regels ting med de dage, faget er på dets skema.",
+        "title": "Ting",
+        "description": "Definér hver ting én gang med det, den indeholder, for hvilke børn. Derefter kommer pakkereglerne.",
         "data": {
-          "things": "Ting",
+          "things": "Ting"
+        },
+        "data_description": {
+          "things": "Et navn, et valgfrit ikon og en tekst, og de ting, den indeholder, for alle børn eller kun nogle. En ting, der omdøbes, omdøbes også, hvor reglerne og rettelserne nævner den."
+        }
+      },
+      "rules": {
+        "title": "Pakkeregler",
+        "description": "Sig, hvad der skal med til et fag på skemaet. Et barn skal have en regels ting med de dage, faget er på dets skema.",
+        "data": {
           "packing": "Pakkeregler"
         },
         "data_description": {
-          "things": "Et navn, et valgfrit ikon og en tekst, og de ting, den indeholder, for alle børn eller kun nogle.",
           "packing": "Faget, de ting der skal med til det, og de børn, det gælder for."
         }
       }

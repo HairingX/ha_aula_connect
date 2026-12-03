@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange, ConfigEntryState
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
@@ -17,7 +17,7 @@ from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
 from .family_actions import InvalidError, NotFoundError
-from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, stored_standard
+from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, rename_changes, stored_standard
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -30,6 +30,18 @@ def _store(hass: HomeAssistant, entry_id: str) -> Store[list[Change]]:
 async def async_forget(hass: HomeAssistant, entry_id: str) -> None:
     """Forget the changes of the entry `entry_id`, for good."""
     await _store(hass, entry_id).async_remove()
+
+
+async def async_rename(hass: HomeAssistant, entry: ConfigEntry, old: str, new: str) -> None:
+    """Rename the thing `old` to `new` in the changes of the entry, loaded or not."""
+    if entry.state is ConfigEntryState.LOADED:
+        entry.runtime_data.packing.async_rename(old, new)
+        return
+    store = _store(hass, entry.entry_id)
+    changes = await store.async_load() or []
+    renamed = rename_changes(changes, old, new)
+    if renamed != changes:
+        await store.async_save(renamed)
 
 
 def _name(value: str | None) -> str | None:
@@ -150,6 +162,14 @@ class PackingStore:
         self._changes.append(change)
         self._save_and_tell()
         return change
+
+    @callback
+    def async_rename(self, old: str, new: str) -> None:
+        """Rename the thing `old` to `new` wherever a change names it, whatever its capitals."""
+        renamed = rename_changes(self._changes, old, new)
+        if renamed != self._changes:
+            self._changes = renamed
+            self._save_and_tell()
 
     @callback
     def async_delete(self, change_id: str) -> None:

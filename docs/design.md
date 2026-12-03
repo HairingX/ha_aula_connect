@@ -466,13 +466,14 @@ widget, without which there are no tasks or birthdays to send.
 ## The things to bring
 
 The family's standard of what to bring is the entry's, in its options (`things` and `packing`),
-edited under **Configure** > **Things to bring**, a step of its own reached from the options' menu.
-It is saved without reloading the entry (`automatic_reload` off for that step), as nothing of it
-is read from Aula; choosing the rights keeps it. Each list is one object selector with `multiple`,
+edited under **Configure** > **Things to bring**, reached from the options' menu: two steps in a
+row, the things (`packing`) and then the rules (`rules`), saved only after the second. It is saved
+merged into the options, without reloading the entry (`automatic_reload` off for those steps), as
+nothing of it is read from Aula; choosing the rights keeps it. Each list is one object selector with `multiple`,
 `label_field` and, for the things, `description_field`: a thing's `contents` is an object selector
 within it. The children are a select of the entry's children, by their ids as strings, and those
-the standard names that the login no longer lists; the things a select of the things saved; the
-subjects a select of the lesson titles the calendar coordinator holds and the rules' subjects,
+the standard names that the login no longer lists; the things a select - in the first step of
+the things saved, in the second of the things the first step gave; the subjects a select of the lesson titles the calendar coordinator holds and the rules' subjects,
 each once by its subject key - the last two with `custom_value`, so that a thing or a subject not
 offered can be typed. The lists are checked as the card checked them (`packing.parse_standard`):
 texts trimmed, blanks left out, the children kept as ints, and a mistake refused naming the list
@@ -484,8 +485,18 @@ their `translation_key` (the dialog's form gets no `localizeValue`, as of the fr
 20261028.6). So every field carries a literal `label`, and the choices of who a row is for their
 labels, read from the integration's own selector translations in Home Assistant's configured
 language when the form is opened; the top level's fields are translated by the frontend as
-usual. A thing saved in the same edit is not offered in the selects until the page is opened
-again, and a thing renamed is not renamed where a rule or a thing names it.
+usual. A thing added in the first step is not offered for another thing's contents in that same
+step, as the form cannot change while it is open; it is typed there.
+
+A rename is followed as the card's editor followed one (`packing.renamed`): where the things the
+first step gives are as many as those saved and exactly one has another name in the same place,
+that thing was renamed - no other can keep the old name then, as the names saved differ. Moving,
+adding, removing or renaming several renames nothing. The old name is then replaced by the new,
+whatever its capitals, in the other things' contents at once, in the rules the second step shows
+and gives, and, on saving, in the changes kept: their `thing`, `replaces` and the `name` of a
+`where` of kind `thing`, so that an open change keeps applying. The store tells its listeners,
+and so does the options' update, so the week subscriptions send again. The changes of an entry
+not loaded are renamed in its store directly.
 
 The changes are kept in a private Store per entry (`aula_connect.pack.<entry_id>`), removed with
 the entry: each with its `id` (a ULID), `children`, `from`, `to` (null for until further notice),

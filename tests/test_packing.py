@@ -19,6 +19,10 @@ from custom_components.aula_connect.packing import (
     kept,
     last_day,
     parse_standard,
+    rename_changes,
+    rename_rules,
+    rename_things,
+    renamed,
     subject_key,
 )
 
@@ -291,3 +295,53 @@ def test_a_standard_that_cannot_be_kept_names_the_list_and_the_row(
     with pytest.raises(StandardError) as refused:
         parse_standard(things, packing)
     assert (refused.value.field, refused.value.key, refused.value.placeholders) == (field, key, placeholders)
+
+
+def _things(*named: str) -> list[Thing]:
+    return [{"name": name, "contents": []} for name in named]
+
+
+@pytest.mark.parametrize(
+    ("submitted", "found"),
+    [
+        (["Badehåndklæde", "Taske"], ("Håndklæde", "Badehåndklæde")),
+        (["håndklæde", "Taske"], ("Håndklæde", "håndklæde")),
+        (["Håndklæde", "Taske"], None),
+        (["Taske", "Håndklæde"], None),
+        (["Badehåndklæde", "Sportstaske"], None),
+        (["Badehåndklæde", "Taske", "Sæbe"], None),
+        (["Taske"], None),
+    ],
+    ids=["renamed", "capitals", "unchanged", "moved", "several", "added", "removed"],
+)
+def test_a_thing_is_renamed_only_where_it_alone_changes_name_in_its_place(submitted: list[str], found: tuple[str, str] | None) -> None:
+    assert renamed(_things("Håndklæde", "Taske"), _things(*submitted)) == found
+
+
+def test_a_thing_is_not_renamed_where_another_keeps_its_old_name() -> None:
+    assert renamed(_things("Håndklæde", "Taske", "Sæbe"), _things("Badehåndklæde", "Taske", "håndklæde")) is None
+
+
+def test_a_rename_rewrites_what_names_the_old_name_whatever_its_capitals() -> None:
+    things: list[Thing] = [
+        {"name": "Taske", "icon": "mdi:bag-personal", "contents": [{"thing": "HÅNDKLÆDE", "for": "only", "children": [ALMA]}, {"thing": "Sæbe", "for": "all", "children": []}]},
+        {"name": "Badehåndklæde", "contents": []},
+    ]
+    assert rename_things(things, "Håndklæde", "Badehåndklæde") == [
+        {"name": "Taske", "icon": "mdi:bag-personal", "contents": [{"thing": "Badehåndklæde", "for": "only", "children": [ALMA]}, {"thing": "Sæbe", "for": "all", "children": []}]},
+        {"name": "Badehåndklæde", "contents": []},
+    ]
+    assert rename_rules([rule("Idræt", "Taske", "håndklæde"), rule("Svømning", "Sæbe")], "Håndklæde", "Badehåndklæde") == [
+        rule("Idræt", "Taske", "Badehåndklæde"),
+        rule("Svømning", "Sæbe"),
+    ]
+    changes = [
+        change("add", "2026-11-02", None, ("thing", "håndklæde"), thing="Sæbe"),
+        change("replace", "2026-11-02", None, ("subject", "Håndklæde"), thing="Håndklæde", replaces="Taske"),
+        change("remove", "2026-11-02", None, ("day", None), replaces="HÅNDKLÆDE"),
+    ]
+    assert rename_changes(changes, "Håndklæde", "Badehåndklæde") == [
+        change("add", "2026-11-02", None, ("thing", "Badehåndklæde"), thing="Sæbe"),
+        change("replace", "2026-11-02", None, ("subject", "Håndklæde"), thing="Badehåndklæde", replaces="Taske"),
+        change("remove", "2026-11-02", None, ("day", None), replaces="Badehåndklæde"),
+    ]

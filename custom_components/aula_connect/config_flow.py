@@ -23,8 +23,9 @@ import aiohttp
 import probatio
 
 from .aula_data import AulaConfigEntry
-from .packing import StandardError, parse_standard, stored_standard
-from .packing_form import async_labels, packing_schema
+from .packing import StandardError, Thing, parse_standard, rename_rules, rename_things, renamed, stored_standard
+from .packing_form import async_labels, rules_schema, things_schema
+from .packing_store import async_rename
 from .auth_session import AuthSession, auth_sessions, mitid_status
 from .redact import error_text
 from .const import (
@@ -141,6 +142,9 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
     """Choose whom the entry's login belongs to and what may be done through it, with which the
     entry is reloaded, or the family's things to bring, with which it is not."""
 
+    _things: list[Thing] = []
+    _renamed: tuple[str, str] | None = None
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what to change."""
         return self.async_show_menu(step_id="init", menu_options=["rights", "packing"])
@@ -156,23 +160,52 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
         return self.async_show_form(step_id="rights", data_schema=owner_schema(options.get(CONF_PERSON)))
 
     async def async_step_packing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for the things and the packing rules, and keep them without reloading the entry,
-        as nothing of them is read from Aula."""
+        """Ask for the things, as they are now, before the packing rules."""
         entry = cast(AulaConfigEntry, self.config_entry)
-        things, rules = stored_standard(entry.options)
-        if user_input is not None:
-            try:
-                things, rules = parse_standard(user_input.get(CONF_THINGS, []), user_input.get(CONF_PACKING, []))
-            except StandardError as error:
-                return self.async_show_form(
-                    step_id="packing",
-                    data_schema=packing_schema(entry, await async_labels(self.hass), things, rules, user_input),
-                    errors={error.field: error.key},
-                    description_placeholders=error.placeholders,
-                )
-            self.automatic_reload = False
-            return self.async_create_entry(data={**entry.options, CONF_THINGS: things, CONF_PACKING: rules})
-        return self.async_show_form(step_id="packing", data_schema=packing_schema(entry, await async_labels(self.hass), things, rules))
+        saved, rules = stored_standard(entry.options)
+        labels = await async_labels(self.hass)
+        if user_input is None:
+            return self.async_show_form(step_id="packing", data_schema=things_schema(entry, labels, saved, rules))
+        try:
+            things, _ = parse_standard(user_input.get(CONF_THINGS, []), [])
+        except StandardError as error:
+            return self.async_show_form(
+                step_id="packing",
+                data_schema=things_schema(entry, labels, saved, rules, user_input.get(CONF_THINGS, [])),
+                errors={error.field: error.key},
+                description_placeholders=error.placeholders,
+            )
+        self._renamed = renamed(saved, things)
+        self._things = things if self._renamed is None else rename_things(things, *self._renamed)
+        return await self.async_step_rules()
+
+    async def async_step_rules(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the packing rules, as they are now, with the things just given to choose from,
+        and keep both without reloading the entry, as nothing of them is read from Aula.
+
+        A thing renamed in its place is renamed where the rules and the changes name it.
+        """
+        entry = cast(AulaConfigEntry, self.config_entry)
+        _, saved = stored_standard(entry.options)
+        if self._renamed is not None:
+            saved = rename_rules(saved, *self._renamed)
+        labels = await async_labels(self.hass)
+        if user_input is None:
+            return self.async_show_form(step_id="rules", data_schema=rules_schema(entry, labels, self._things, saved))
+        try:
+            things, rules = parse_standard(self._things, user_input.get(CONF_PACKING, []))
+        except StandardError as error:
+            return self.async_show_form(
+                step_id="rules",
+                data_schema=rules_schema(entry, labels, self._things, saved, user_input.get(CONF_PACKING, [])),
+                errors={error.field: error.key},
+                description_placeholders=error.placeholders,
+            )
+        if self._renamed is not None:
+            rules = rename_rules(rules, *self._renamed)
+            await async_rename(self.hass, entry, *self._renamed)
+        self.automatic_reload = False
+        return self.async_create_entry(data={**entry.options, CONF_THINGS: things, CONF_PACKING: rules})
 
     async def async_step_owner_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what the login's owner may do."""

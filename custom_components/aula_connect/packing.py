@@ -168,6 +168,53 @@ def stored_standard(options: Mapping[str, Any]) -> tuple[list[Thing], list[Rule]
     return parse_standard(options.get(CONF_THINGS) or [], options.get(CONF_PACKING) or [])
 
 
+def renamed(saved: Sequence[Thing], submitted: Sequence[Thing]) -> tuple[str, str] | None:
+    """The old name and the new of the one thing renamed in its place from `saved` to
+    `submitted`; None where the things were moved, added or removed, or several renamed.
+
+    As the names saved differ, no other thing submitted then keeps the old name.
+    """
+    if len(saved) != len(submitted):
+        return None
+    changed = [index for index, (before, after) in enumerate(zip(saved, submitted)) if before["name"] != after["name"]]
+    if len(changed) != 1:
+        return None
+    return saved[changed[0]]["name"], submitted[changed[0]]["name"]
+
+
+def _rename(name: str | None, old: str, new: str) -> str | None:
+    return new if name is not None and thing_key(name) == thing_key(old) else name
+
+
+def rename_things(things: Sequence[Thing], old: str, new: str) -> list[Thing]:
+    """`things`, with every part that names `old`, whatever its capitals, naming `new`."""
+    kept_things = list[Thing]()
+    for thing in things:
+        copy = thing.copy()
+        copy["contents"] = [{**part, "thing": _rename(part["thing"], old, new) or ""} for part in thing["contents"]]
+        kept_things.append(copy)
+    return kept_things
+
+
+def rename_rules(rules: Sequence[Rule], old: str, new: str) -> list[Rule]:
+    """`rules`, with every item that names `old`, whatever its capitals, naming `new`."""
+    return [{**rule, "items": [_rename(item, old, new) or "" for item in rule["items"]]} for rule in rules]
+
+
+def rename_changes(changes: Sequence[Change], old: str, new: str) -> list[Change]:
+    """`changes`, with every thing they bring, take away or change what it holds that names
+    `old`, whatever its capitals, naming `new`."""
+    kept_changes = list[Change]()
+    for change in changes:
+        where = change["where"]
+        copy = change.copy()
+        copy["thing"] = _rename(change["thing"], old, new)
+        copy["replaces"] = _rename(change["replaces"], old, new)
+        copy["where"] = {"kind": where["kind"], "name": _rename(where["name"], old, new) if where["kind"] == "thing" else where["name"]}
+        kept_changes.append(copy)
+    return kept_changes
+
+
 def thing_key(name: str) -> str:
     """The key a thing is known by: its name ignoring case and the spaces around it."""
     return name.strip().lower()

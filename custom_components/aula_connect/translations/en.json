@@ -1339,14 +1339,22 @@
         }
       },
       "packing": {
-        "title": "Things to bring",
-        "description": "Define each thing once, with what it holds, and say what to bring for a subject on the timetable. A child brings a rule's things on the days the subject is on its timetable.",
+        "title": "Things",
+        "description": "Define each thing once, with what it holds for which children. Then come the packing rules.",
         "data": {
-          "things": "Things",
+          "things": "Things"
+        },
+        "data_description": {
+          "things": "A name, an optional icon and text, and the things it holds, for every child or only some. A thing renamed is renamed where the rules and the changes name it."
+        }
+      },
+      "rules": {
+        "title": "Packing rules",
+        "description": "Say what to bring for a subject on the timetable. A child brings a rule's things on the days the subject is on its timetable.",
+        "data": {
           "packing": "Packing rules"
         },
         "data_description": {
-          "things": "A name, an optional icon and text, and the things it holds, for every child or only some.",
           "packing": "The subject, the things to bring for it, and the children it is for."
         }
       }

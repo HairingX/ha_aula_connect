@@ -377,8 +377,8 @@ entities:
 - Photos are not in Home Assistant's media browser yet.
 - The windows **Things to bring** opens for a thing, a part of it and a rule are labelled in Home
   Assistant's own language, not the user's, as Home Assistant's frontend translates nothing
-  there. A thing added is offered in the lists only once the page is opened again, and a thing
-  renamed keeps its old name where a rule or another thing names it.
+  there. A thing added on the page of the things is offered for what another thing holds only
+  once the page is opened again; until then it is typed.
 - A subject is matched by the Danish school subjects' names and abbreviations Aula Connect knows;
   the names a dashboard gives subjects of its own are not known to it.
 
@@ -483,7 +483,7 @@ script's trace.
 ## Things to bring
 
 The family's standard of what to bring is kept in Aula Connect's options, under **Configure** >
-**Things to bring**, in two lists:
+**Things to bring**, in two lists, one page each, and saved once the second is done:
 
 - **Things**: each thing once, by a name no other thing has (whatever its capitals), with an
   optional icon (`mdi:...`) and text, and what it holds: other things, each for every child, only
@@ -493,12 +493,18 @@ The family's standard of what to bring is kept in Aula Connect's options, under 
   the children it is for, chosen as above. A thing a rule names that is not among the things is
   brought as written.
 
-The children are chosen from the login's, the things from those already saved, and the subjects
-from the timetable as Aula Connect read it; a thing or a subject not offered can be typed. A
-thing saved in the same edit is offered the next time the page is opened. The lists are checked
-when they are saved, and a mistake is named by its list and row: a thing without a name, two
-things of the same name, an icon that is no `mdi:` icon, a part of a thing that names no thing, a
-rule without a subject or without things.
+The children are chosen from the login's, and the subjects from the timetable as Aula Connect
+read it. What a thing holds is chosen from the things saved before, and a thing added on the same
+page can be typed; a rule's things are chosen from the things as the first page left them. A thing
+or a subject not offered can always be typed. Each list is checked when its page is done, and a
+mistake is named by its list and row: a thing without a name, two things of the same name, an
+icon that is no `mdi:` icon, a part of a thing that names no thing, a rule without a subject or
+without things.
+
+A thing renamed in its place - the only one whose name changed, with no thing added, removed or
+moved - is renamed wherever it is named, whatever its capitals: in what other things hold, in the
+rules, and in the changes kept, so that a change still applies. Moving things, renaming several
+at once or adding one renames nothing.
 
 A child brings, on a day, the things of the rules for each subject on its timetable that day, in
 the order of the lessons, but a lesson whose status says it is cancelled. A subject is matched by

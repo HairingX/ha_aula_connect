@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from aula_connect.api.models.constants import AulaCalendarEventType
@@ -73,74 +73,84 @@ async def async_labels(hass: HomeAssistant) -> Labels:
     return lambda key: translations.get(prefix + key, key)
 
 
-def packing_schema(entry: AulaConfigEntry, labels: Labels, things: list[Thing], rules: list[Rule], shown: Mapping[str, Any] | None = None) -> probatio.Schema:
-    """The form of `things` and `rules`, with what the login and the standard name to choose from;
-    `shown` the values filled in instead of the standard's."""
-    children: dict[str, Any] = {
-        "select": {"options": _children(entry, things, rules), "multiple": True, "mode": selector.SelectSelectorMode.DROPDOWN}
-    }
-    reach: dict[str, Any] = {
-        "select": {
-            "options": [{"value": kind, "label": labels(f"reach.options.{kind}")} for kind in REACH_KINDS],
+class _Choices:
+    """The choices a row of the standard is made of, in the labels' language."""
+
+    def __init__(self, entry: AulaConfigEntry, labels: Labels, things: list[Thing], rules: list[Rule]) -> None:
+        self.labels = labels
+        self.children: dict[str, Any] = {
+            "select": {"options": _children(entry, things, rules), "multiple": True, "mode": selector.SelectSelectorMode.DROPDOWN}
+        }
+        self.reach: dict[str, Any] = {
+            "select": {
+                "options": [{"value": kind, "label": labels(f"reach.options.{kind}")} for kind in REACH_KINDS],
+                "mode": selector.SelectSelectorMode.DROPDOWN,
+            }
+        }
+        self.names: dict[str, Any] = {
+            "options": [thing["name"] for thing in things],
+            "custom_value": True,
             "mode": selector.SelectSelectorMode.DROPDOWN,
         }
-    }
-    names: dict[str, Any] = {
-        "options": [thing["name"] for thing in things],
-        "custom_value": True,
-        "mode": selector.SelectSelectorMode.DROPDOWN,
-    }
 
-    def field(key: str, chosen: dict[str, Any], required: bool = False, default: str | None = None) -> selector.ObjectSelectorField:
-        made = selector.ObjectSelectorField(selector=chosen, label=labels(f"{key}.name"))
+    def field(self, key: str, chosen: dict[str, Any], required: bool = False, default: str | None = None) -> selector.ObjectSelectorField:
+        """A field of a row, labelled by the translation of `key`."""
+        made = selector.ObjectSelectorField(selector=chosen, label=self.labels(f"{key}.name"))
         if required:
             made["required"] = True
         if default is not None:
             made["default"] = default
         return made
 
+
+def things_schema(entry: AulaConfigEntry, labels: Labels, things: list[Thing], rules: list[Rule], shown: list[Any] | None = None) -> probatio.Schema:
+    """The form of `things`, with the login's children and `things` to choose from; `shown` the
+    rows filled in instead of `things`."""
+    choices = _Choices(entry, labels, things, rules)
     parts = selector.ObjectSelectorConfig(
         fields={
-            "thing": field("parts.fields.thing", {"select": names}, required=True),
-            "for": field("parts.fields.for", reach, default="all"),
-            "children": field("parts.fields.children", children),
+            "thing": choices.field("parts.fields.thing", {"select": choices.names}, required=True),
+            "for": choices.field("parts.fields.for", choices.reach, default="all"),
+            "children": choices.field("parts.fields.children", choices.children),
         },
         multiple=True,
         label_field="thing",
         translation_key="parts",
     )
-    thing_form = selector.ObjectSelectorConfig(
+    form = selector.ObjectSelectorConfig(
         fields={
-            "name": field("things.fields.name", {"text": {}}, required=True),
-            "icon": field("things.fields.icon", {"icon": {}}),
-            "text": field("things.fields.text", {"text": {"multiline": True}}),
-            "contents": field("things.fields.contents", {"object": parts}),
+            "name": choices.field("things.fields.name", {"text": {}}, required=True),
+            "icon": choices.field("things.fields.icon", {"icon": {}}),
+            "text": choices.field("things.fields.text", {"text": {"multiline": True}}),
+            "contents": choices.field("things.fields.contents", {"object": parts}),
         },
         multiple=True,
         label_field="name",
         description_field="text",
         translation_key="things",
     )
-    rule_form = selector.ObjectSelectorConfig(
+    suggested = form_things(things) if shown is None else shown
+    return probatio.Schema({probatio.Optional(CONF_THINGS, description={"suggested_value": suggested}): _object_selector(form)})
+
+
+def rules_schema(entry: AulaConfigEntry, labels: Labels, things: list[Thing], rules: list[Rule], shown: list[Any] | None = None) -> probatio.Schema:
+    """The form of `rules`, with the login's children, `things` and the timetable's subjects to
+    choose from; `shown` the rows filled in instead of `rules`."""
+    choices = _Choices(entry, labels, things, rules)
+    form = selector.ObjectSelectorConfig(
         fields={
-            "subject": field(
+            "subject": choices.field(
                 "packing.fields.subject",
                 {"select": {"options": _subjects(entry, rules), "custom_value": True, "mode": selector.SelectSelectorMode.DROPDOWN}},
                 required=True,
             ),
-            "items": field("packing.fields.items", {"select": {**names, "multiple": True}}, required=True),
-            "for": field("packing.fields.for", reach, default="all"),
-            "children": field("packing.fields.children", children),
+            "items": choices.field("packing.fields.items", {"select": {**choices.names, "multiple": True}}, required=True),
+            "for": choices.field("packing.fields.for", choices.reach, default="all"),
+            "children": choices.field("packing.fields.children", choices.children),
         },
         multiple=True,
         label_field="subject",
         translation_key="packing",
     )
-    shown_things = form_things(things) if shown is None else shown.get(CONF_THINGS, [])
-    shown_rules = form_rules(rules) if shown is None else shown.get(CONF_PACKING, [])
-    return probatio.Schema(
-        {
-            probatio.Optional(CONF_THINGS, description={"suggested_value": shown_things}): _object_selector(thing_form),
-            probatio.Optional(CONF_PACKING, description={"suggested_value": shown_rules}): _object_selector(rule_form),
-        }
-    )
+    suggested = form_rules(rules) if shown is None else shown
+    return probatio.Schema({probatio.Optional(CONF_PACKING, description={"suggested_value": suggested}): _object_selector(form)})

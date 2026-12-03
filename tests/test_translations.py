@@ -48,6 +48,7 @@ SETUP_STEPS = [
     ("config", "everyone"),
     ("options", "rights"),
     ("options", "packing"),
+    ("options", "rules"),
     ("options", "owner_rights"),
     ("options", "sharing"),
     ("options", "everyone"),

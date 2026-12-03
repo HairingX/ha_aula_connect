@@ -144,8 +144,9 @@ async def test_the_days_bring_what_the_standard_and_its_changes_say_sent_again_a
     options: Any = hass.config_entries.options
     menu = await options.async_init(_entry_id(hass))
     form = await options.async_configure(menu["flow_id"], {"next_step_id": "packing"})
+    form = await options.async_configure(form["flow_id"], {"things": THINGS})
     rules = [{"subject": "Dansk", "items": ["Penalhus"]}]
-    await options.async_configure(form["flow_id"], {"things": THINGS, "packing": [*PACKING, *rules]})
+    await options.async_configure(form["flow_id"], {"packing": [*PACKING, *rules]})
     days = (await client.receive_json())["event"]
     pencils: dict[str, Any] = {"name": "Penalhus", "icon": None, "text": None, "subject": "Dansk", "contents": [], "changed": False}
     assert days["pack"] == {"2026-12-28": [SHOES], "2026-12-29": [pencils]}
@@ -304,3 +305,25 @@ async def test_a_change_ended_long_ago_is_left_out_when_the_entry_loads(
     assert await hass.config_entries.async_setup(entry_id)
     await hass.async_block_till_done()
     assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [recent]
+
+
+async def test_a_thing_renamed_is_sent_again_with_the_changes_naming_it_still_applying(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    soap = (await _result(client, _change(hass, to=None, kind="add", where={"kind": "thing", "name": "Idrætstaske"}, thing="Sæbe", replaces=None)))["change"]
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
+    soaped = [{"name": "Håndklæde", "icon": None}, {"name": "Sæbe", "icon": None}]
+    assert days["pack"] == {"2026-12-28": [{**BAG, "contents": soaped, "changed": True}]}
+
+    options: Any = hass.config_entries.options
+    menu = await options.async_init(_entry_id(hass))
+    form = await options.async_configure(menu["flow_id"], {"next_step_id": "packing"})
+    form = await options.async_configure(form["flow_id"], {"things": [{**THINGS[0], "name": "Sportstaske"}, THINGS[1]]})
+    await options.async_configure(form["flow_id"], {"packing": PACKING})
+    await hass.async_block_till_done()
+    sent = [(await client.receive_json())["event"]]
+    while sent[-1]["pack"]["2026-12-28"][0]["name"] != "Sportstaske" or sent[-1]["changes"][0]["where"]["name"] != "Sportstaske":
+        sent.append((await client.receive_json())["event"])
+    assert sent[-1]["pack"] == {"2026-12-28": [{**BAG, "name": "Sportstaske", "contents": soaped, "changed": True}]}
+    assert sent[-1]["changes"] == [{**soap, "where": {"kind": "thing", "name": "Sportstaske"}, "ends": None}]

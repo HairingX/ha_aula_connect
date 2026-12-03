@@ -10,13 +10,18 @@ from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 
-from .fake_aula import SCHOOL, FakeAula
+from .fake_aula import CHILD, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 
 THINGS: list[dict[str, Any]] = [
     {"name": "Håndklæde", "contents": []},
     {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Håndklæde", "for": "only", "children": [11]}]},
 ]
+FORM_THINGS: list[dict[str, Any]] = [
+    {"name": "Håndklæde", "contents": []},
+    {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Håndklæde", "for": "only", "children": ["11"]}]},
+]
+"""The things as the form gives them."""
 PACKING: list[dict[str, Any]] = [{"subject": "Svømning", "items": ["Badetøj"], "for": "except", "children": [11]}]
 STANDARD: dict[str, Any] = {"shared_rights": RIGHTS, "things": THINGS, "packing": PACKING}
 
@@ -31,6 +36,11 @@ async def _packing(hass: HomeAssistant) -> dict[str, Any]:
     menu = await _menu(hass)
     options: Any = hass.config_entries.options
     return await options.async_configure(menu["flow_id"], {"next_step_id": "packing"})
+
+
+async def _rules(hass: HomeAssistant, things: list[dict[str, Any]]) -> dict[str, Any]:
+    """The second step, the packing rules, once `things` are given in the first."""
+    return await _save(hass, await _packing(hass), {"things": things})
 
 
 async def _save(hass: HomeAssistant, form: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
@@ -56,29 +66,28 @@ async def test_the_options_offer_who_may_do_what_and_the_things_to_bring(
     assert (menu["type"], menu["step_id"], list(menu["menu_options"])) == (FlowResultType.MENU, "init", ["rights", "packing"])
 
 
-async def test_the_things_to_bring_are_chosen_from_the_childrens_names_the_things_and_the_timetables_subjects(
+CHILDREN = {"options": [{"value": "11", "label": "Alma"}], "multiple": True, "mode": "dropdown", "custom_value": False, "sort": False}
+REACH = {
+    "options": [{"value": "all", "label": "Every child"}, {"value": "only", "label": "Only the children chosen"}, {"value": "except", "label": "Every child but those chosen"}],
+    "mode": "dropdown",
+    "multiple": False,
+    "custom_value": False,
+    "sort": False,
+}
+
+
+def _names(*names: str) -> dict[str, Any]:
+    return {"options": list(names), "custom_value": True, "mode": "dropdown", "multiple": False, "sort": False}
+
+
+async def test_the_things_are_chosen_first_from_the_childrens_names_and_the_things_saved(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.events[SCHOOL.id] = [
-        event(1, "IDR", at(28, 8), at(28, 9), type="lesson"),
-        event(2, "3.B IDR", at(29, 8), at(29, 9), type="lesson"),
-        event(3, "musik", at(29, 9), at(29, 10), type="lesson"),
-        event(4, "Trip", at(30, 9), at(30, 10)),
-    ]
     await set_up(hass, freezer, options=STANDARD, minor_version=6)
     form = await _packing(hass)
     assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "packing")
     fields = _fields(form)
-    assert list(fields) == ["things", "packing"]
-    children = {"options": [{"value": "11", "label": "Alma"}], "multiple": True, "mode": "dropdown", "custom_value": False, "sort": False}
-    reach = {
-        "options": [{"value": "all", "label": "Every child"}, {"value": "only", "label": "Only the children chosen"}, {"value": "except", "label": "Every child but those chosen"}],
-        "mode": "dropdown",
-        "multiple": False,
-        "custom_value": False,
-        "sort": False,
-    }
-    things = {"options": ["Håndklæde", "Idrætstaske"], "custom_value": True, "mode": "dropdown", "multiple": False, "sort": False}
+    assert list(fields) == ["things"]
     assert fields["things"]["config"] == {
         "fields": {
             "name": {"selector": {"text": {"multiline": False, "multiple": False}}, "required": True, "label": "Name"},
@@ -88,9 +97,9 @@ async def test_the_things_to_bring_are_chosen_from_the_childrens_names_the_thing
                 "selector": {
                     "object": {
                         "fields": {
-                            "thing": {"selector": {"select": things}, "required": True, "label": "Thing"},
-                            "for": {"selector": {"select": reach}, "default": "all", "label": "For"},
-                            "children": {"selector": {"select": children}, "label": "Children"},
+                            "thing": {"selector": {"select": _names("Håndklæde", "Idrætstaske")}, "required": True, "label": "Thing"},
+                            "for": {"selector": {"select": REACH}, "default": "all", "label": "For"},
+                            "children": {"selector": {"select": CHILDREN}, "label": "Children"},
                         },
                         "multiple": True,
                         "label_field": "thing",
@@ -105,6 +114,26 @@ async def test_the_things_to_bring_are_chosen_from_the_childrens_names_the_thing
         "description_field": "text",
         "translation_key": "things",
     }
+    assert fields["things"]["suggested"] == [
+        {"name": "Håndklæde", "contents": []},
+        {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Håndklæde", "for": "only", "children": ["11"]}]},
+    ]
+
+
+async def test_the_rules_are_chosen_then_from_the_things_just_given_and_the_timetables_subjects(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.events[SCHOOL.id] = [
+        event(1, "IDR", at(28, 8), at(28, 9), type="lesson"),
+        event(2, "3.B IDR", at(29, 8), at(29, 9), type="lesson"),
+        event(3, "musik", at(29, 9), at(29, 10), type="lesson"),
+        event(4, "Trip", at(30, 9), at(30, 10)),
+    ]
+    await set_up(hass, freezer, options=STANDARD, minor_version=6)
+    form = await _rules(hass, [*FORM_THINGS, {"name": "Badetøj", "contents": [{"thing": "Sæbe"}]}])
+    assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "rules")
+    fields = _fields(form)
+    assert list(fields) == ["packing"]
     assert fields["packing"]["config"] == {
         "fields": {
             "subject": {
@@ -112,18 +141,14 @@ async def test_the_things_to_bring_are_chosen_from_the_childrens_names_the_thing
                 "required": True,
                 "label": "Subject",
             },
-            "items": {"selector": {"select": {**things, "multiple": True}}, "required": True, "label": "Things"},
-            "for": {"selector": {"select": reach}, "default": "all", "label": "For"},
-            "children": {"selector": {"select": children}, "label": "Children"},
+            "items": {"selector": {"select": {**_names("Håndklæde", "Idrætstaske", "Badetøj"), "multiple": True}}, "required": True, "label": "Things"},
+            "for": {"selector": {"select": REACH}, "default": "all", "label": "For"},
+            "children": {"selector": {"select": CHILDREN}, "label": "Children"},
         },
         "multiple": True,
         "label_field": "subject",
         "translation_key": "packing",
     }
-    assert fields["things"]["suggested"] == [
-        {"name": "Håndklæde", "contents": []},
-        {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Håndklæde", "for": "only", "children": ["11"]}]},
-    ]
     assert fields["packing"]["suggested"] == [{"subject": "Svømning", "items": ["Badetøj"], "for": "except", "children": ["11"]}]
 
 
@@ -137,9 +162,11 @@ async def test_the_forms_windows_are_labelled_in_home_assistants_language(
     parts = fields["things"]["config"]["fields"]["contents"]["selector"]["object"]["fields"]
     assert [part["label"] for part in parts.values()] == ["Ting", "Gælder for", "Børn"]
     assert [choice["label"] for choice in parts["for"]["selector"]["select"]["options"]] == ["Alle børn", "Kun de valgte børn", "Alle børn undtagen de valgte"]
+    rules = _fields(await _rules(hass, []))["packing"]["config"]["fields"]
+    assert [rule["label"] for rule in rules.values()] == ["Fag", "Ting", "Gælder for", "Børn"]
 
 
-async def test_the_things_to_bring_are_kept_in_the_options_without_reading_aula_again(
+async def test_the_things_to_bring_are_kept_after_the_rules_without_reading_aula_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer, options={"shared_rights": RIGHTS}, minor_version=6)
@@ -147,18 +174,19 @@ async def test_the_things_to_bring_are_kept_in_the_options_without_reading_aula_
     runtime = entry.runtime_data
     reads = len(aula.reads)
     form = await _packing(hass)
-    assert _fields(form)["things"]["suggested"] == [] and _fields(form)["packing"]["suggested"] == []
-    saved = await _save(
+    assert _fields(form)["things"]["suggested"] == []
+    rules = await _save(
         hass,
         form,
         {
             "things": [
                 {"name": " Idrætstaske ", "icon": "mdi:bag-personal", "text": "", "contents": [{"thing": "Håndklæde", "for": "only", "children": ["11"]}]},
                 {"name": "Håndklæde"},
-            ],
-            "packing": [{"subject": "IDR", "items": ["Idrætstaske", "Vand"]}],
+            ]
         },
     )
+    assert _fields(rules)["packing"]["suggested"] == [] and dict(entry.options) == {"shared_rights": RIGHTS}
+    saved = await _save(hass, rules, {"packing": [{"subject": "IDR", "items": ["Idrætstaske", "Vand"]}]})
     assert saved["type"] is FlowResultType.CREATE_ENTRY
     assert dict(entry.options) == {
         "shared_rights": RIGHTS,
@@ -176,12 +204,80 @@ async def test_a_standard_that_cannot_be_kept_is_refused_naming_the_list_and_the
 ) -> None:
     await set_up(hass, freezer, options=STANDARD, minor_version=6)
     form = await _packing(hass)
-    refused = await _save(hass, form, {"things": [{"name": "Hue"}, {"name": "hue"}], "packing": []})
+    refused = await _save(hass, form, {"things": [{"name": "Hue"}, {"name": "hue"}]})
     assert (refused["step_id"], refused["errors"], refused["description_placeholders"]) == ("packing", {"things": "thing_named_twice"}, {"row": "2", "name": "hue"})
     assert _fields(refused)["things"]["suggested"] == [{"name": "Hue"}, {"name": "hue"}]
-    refused = await _save(hass, form, {"things": [], "packing": [{"subject": "Idræt", "items": []}]})
-    assert (refused["errors"], refused["description_placeholders"]) == ({"packing": "rule_without_items"}, {"row": "1", "subject": "Idræt"})
+    rules = await _save(hass, form, {"things": []})
+    refused = await _save(hass, rules, {"packing": [{"subject": "Idræt", "items": []}]})
+    assert (refused["step_id"], refused["errors"], refused["description_placeholders"]) == ("rules", {"packing": "rule_without_items"}, {"row": "1", "subject": "Idræt"})
+    assert _fields(refused)["packing"]["suggested"] == [{"subject": "Idræt", "items": []}]
     assert hass.config_entries.async_entries(DOMAIN)[0].options == STANDARD
+
+
+RENAMED: list[dict[str, Any]] = [
+    {"name": "Badehåndklæde", "contents": []},
+    {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "håndklæde", "for": "only", "children": ["11"]}]},
+]
+
+
+async def test_a_thing_renamed_is_renamed_where_the_rules_the_things_and_the_changes_name_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer, options={**STANDARD, "packing": [{"subject": "Idræt", "items": ["Idrætstaske", "HÅNDKLÆDE"], "for": "all", "children": []}]}, minor_version=6)
+    packing = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing
+    start = at(28, 0).date()
+    added = packing.async_add([CHILD.id], start, None, "add", {"kind": "thing", "name": "håndklæde"}, "Sæbe", None, None)
+    swapped = packing.async_add([CHILD.id], start, None, "replace", {"kind": "subject", "name": "Håndklæde"}, "Håndklæde", "Idrætstaske", None)
+    removed = packing.async_add([CHILD.id], start, None, "remove", {"kind": "day"}, None, "Håndklæde", None)
+    rules = await _rules(hass, RENAMED)
+    assert _fields(rules)["packing"]["suggested"] == [{"subject": "Idræt", "items": ["Idrætstaske", "Badehåndklæde"], "for": "all", "children": []}]
+    assert packing.changes == [added, swapped, removed]
+    await _save(hass, rules, {"packing": [{"subject": "Idræt", "items": ["Idrætstaske", "håndklæde"]}]})
+    options = hass.config_entries.async_entries(DOMAIN)[0].options
+    assert options["things"] == [
+        {"name": "Badehåndklæde", "contents": []},
+        {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Badehåndklæde", "for": "only", "children": [11]}]},
+    ]
+    assert options["packing"] == [{"subject": "Idræt", "items": ["Idrætstaske", "Badehåndklæde"], "for": "all", "children": []}]
+    assert packing.changes == [
+        {**added, "where": {"kind": "thing", "name": "Badehåndklæde"}},
+        {**swapped, "thing": "Badehåndklæde"},
+        {**removed, "replaces": "Badehåndklæde"},
+    ]
+
+
+async def test_things_moved_are_renamed_nowhere(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer, options=STANDARD, minor_version=6)
+    rules = await _rules(hass, [FORM_THINGS[1], FORM_THINGS[0]])
+    await _save(hass, rules, {"packing": [{"subject": "Idræt", "items": ["Håndklæde"]}]})
+    options = hass.config_entries.async_entries(DOMAIN)[0].options
+    assert [thing["name"] for thing in options["things"]] == ["Idrætstaske", "Håndklæde"]
+    assert options["things"][0]["contents"] == [{"thing": "Håndklæde", "for": "only", "children": [11]}]
+    assert options["packing"][0]["items"] == ["Håndklæde"]
+
+
+async def test_a_thing_renamed_while_the_login_is_not_loaded_is_renamed_in_the_changes_kept(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer, options=STANDARD, minor_version=6)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    made = entry.runtime_data.packing.async_add([CHILD.id], at(28, 0).date(), None, "remove", {"kind": "day"}, None, "Håndklæde", None)
+    other = entry.runtime_data.packing.async_add([CHILD.id], at(28, 0).date(), None, "remove", {"kind": "day"}, None, "Sæbe", None)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await _save(hass, await _rules(hass, RENAMED), {"packing": []})
+    assert hass_storage[f"{DOMAIN}.pack.{entry.entry_id}"]["data"] == [{**made, "replaces": "Badehåndklæde"}, other]
+
+
+async def test_nothing_is_renamed_in_the_changes_of_a_login_not_loaded_where_none_names_the_thing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer, options=STANDARD, minor_version=6)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await _save(hass, await _rules(hass, RENAMED), {"packing": []})
+    assert hass_storage[f"{DOMAIN}.pack.{entry.entry_id}"]["data"] == []
 
 
 async def test_choosing_who_may_do_what_keeps_the_things_to_bring(
@@ -205,7 +301,6 @@ async def test_the_things_to_bring_can_be_chosen_while_the_login_is_not_loaded(
     await set_up(hass, freezer, options=STANDARD, minor_version=6)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_unload(entry.entry_id)
-    fields = _fields(await _packing(hass))
-    rules = fields["packing"]["config"]["fields"]
+    rules = _fields(await _rules(hass, FORM_THINGS))["packing"]["config"]["fields"]
     assert rules["children"]["selector"]["select"]["options"] == [{"value": "11", "label": "11"}]
     assert rules["subject"]["selector"]["select"]["options"] == ["Svømning"]
