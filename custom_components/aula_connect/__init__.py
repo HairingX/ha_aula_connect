@@ -28,6 +28,7 @@ from .entity import device_info
 from .event import has_events
 from .family import FamilyMemory
 from .notification_events import NotificationEvents, async_forget as async_forget_notifications
+from .packing_store import PackingStore, async_forget as async_forget_packing
 from .notifications import Kind
 from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 from .rights import shares
@@ -128,8 +129,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     entry.async_on_unload(albums.async_follow())
     notification_events = NotificationEvents(hass, entry.entry_id, data_coordinator)
     await notification_events.async_load()
+    packing = PackingStore(hass, entry)
+    await packing.async_load()
+    entry.async_on_unload(packing.async_follow())
     entry.runtime_data = AulaRuntimeData(
-        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts
+        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing
     )
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))
@@ -204,16 +208,18 @@ async def async_unload_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> boo
     if unloaded:
         await entry.runtime_data.memory.async_save()
         await entry.runtime_data.notification_events.async_save()
+        await entry.runtime_data.packing.async_save()
     return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
-    """Remove the entry's repair issues, and forget what it remembered of the family and the
-    notifications it has seen."""
+    """Remove the entry's repair issues, and forget what it remembered of the family, the
+    notifications it has seen and the changes to what is packed."""
     for kind in AnomalyKind:
         ir.async_delete_issue(hass, DOMAIN, anomaly_issue_id(kind, entry.entry_id))
     await FamilyMemory(hass, entry.entry_id).async_remove()
     await async_forget_notifications(hass, entry.entry_id)
+    await async_forget_packing(hass, entry.entry_id)
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -256,6 +256,8 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
             },
         ],
         "birthdays": [{"date": "2027-01-03", "name": "Bo Friend"}],
+        "pack": {(date(2026, 12, 28) + timedelta(days=offset)).isoformat(): [] for offset in range(14)},
+        "changes": [],
     }
 
 

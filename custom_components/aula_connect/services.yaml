@@ -311,3 +311,55 @@ get_vacation_requests:
 get_notifications:
   fields:
     config_entry_id: *entry
+add_pack_change:
+  fields:
+    config_entry_id: *entry
+    child_ids:
+      required: true
+      example: "[1234567]"
+      selector:
+        object:
+    from:
+      required: true
+      selector:
+        date:
+    to:
+      selector:
+        date:
+    kind:
+      required: true
+      selector:
+        select:
+          translation_key: change_kind
+          options:
+            - replace
+            - add
+            - remove
+    where:
+      required: true
+      example: '{"kind": "subject", "name": "Idræt"}'
+      selector:
+        object:
+    thing:
+      example: Indesko
+      selector:
+        text:
+    replaces:
+      example: Idrætstaske
+      selector:
+        text:
+delete_pack_change:
+  fields:
+    config_entry_id: *entry
+    change_id:
+      required: true
+      selector:
+        text:
+get_packing:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    date:
+      required: true
+      selector:
+        date:

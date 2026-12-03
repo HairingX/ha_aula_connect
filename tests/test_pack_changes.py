@@ -1,0 +1,306 @@
+"""Tests of what a child brings each day: the standard with its changes, sent with the child's days,
+changed from the cards and by the actions, and kept by the entry."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockUser, async_fire_time_changed
+from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
+
+from custom_components.aula_connect.const import DOMAIN, RIGHTS
+
+from .fake_aula import CHILD, SCHOOL, FakeAula
+from .test_calendars import at, event, set_up
+
+THINGS: list[dict[str, Any]] = [
+    {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Håndklæde", "for": "all", "children": []}]},
+    {"name": "Håndklæde", "contents": []},
+]
+PACKING: list[dict[str, Any]] = [{"subject": "Idræt", "items": ["Idrætstaske"], "for": "all", "children": []}]
+STANDARD: dict[str, Any] = {"shared_rights": RIGHTS, "things": THINGS, "packing": PACKING}
+
+BAG: dict[str, Any] = {
+    "name": "Idrætstaske",
+    "icon": "mdi:bag-personal",
+    "text": "Pakkes aftenen før.",
+    "subject": "IDR",
+    "contents": [{"name": "Håndklæde", "icon": None}],
+    "changed": False,
+}
+SHOES: dict[str, Any] = {"name": "Indesko", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True}
+
+
+@pytest.fixture
+async def client(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> MockHAClientWebSocket:
+    """A websocket client of the admin user, Mock User."""
+    assert await async_setup_component(hass, "calendar", {})
+    return await hass_ws_client(hass)
+
+
+def _entry_id(hass: HomeAssistant) -> str:
+    return hass.config_entries.async_entries(DOMAIN)[0].entry_id
+
+
+async def _set_up(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, options: dict[str, Any] = STANDARD) -> None:
+    """Set up the made-up account with gym on Monday and Danish on Tuesday."""
+    aula.events[SCHOOL.id] = [
+        event(1, "IDR", at(28, 8), at(28, 9), type="lesson"),
+        event(2, "Dansk", at(29, 8), at(29, 9), type="lesson"),
+    ]
+    await set_up(hass, freezer, options=options, minor_version=6)
+
+
+def _change(hass: HomeAssistant, **fields: Any) -> dict[str, Any]:
+    """The websocket command that replaces the gym bag with indoor shoes for Alma on Monday, but for `fields`."""
+    return {
+        "type": "aula_connect/pack/change/add",
+        "entry_id": _entry_id(hass),
+        "child_ids": [CHILD.id],
+        "from": "2026-12-28",
+        "to": "2026-12-28",
+        "kind": "replace",
+        "where": {"kind": "subject", "name": "Idræt"},
+        "thing": "Indesko",
+        "replaces": "Idrætstaske",
+        **fields,
+    }
+
+
+async def _result(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
+    await client.send_json_auto_id(message)
+    result = await client.receive_json()
+    assert result["success"], result
+    return result["result"]
+
+
+async def _result_and_days(client: MockHAClientWebSocket, message: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The result of `message`, and the days the subscription sends again for it, whichever comes first."""
+    await client.send_json_auto_id(message)
+    received = [await client.receive_json(), await client.receive_json()]
+    [result] = [found for found in received if found["type"] == "result"]
+    [days] = [found["event"] for found in received if found["type"] == "event"]
+    assert result["success"], result
+    return result["result"], days
+
+
+async def _error(client: MockHAClientWebSocket, message: dict[str, Any]) -> str:
+    await client.send_json_auto_id(message)
+    result = await client.receive_json()
+    assert not result["success"]
+    return result["error"]["code"]
+
+
+async def _subscribe(client: MockHAClientWebSocket, entry_id: str, start: str, end: str) -> dict[str, Any]:
+    await client.send_json_auto_id(
+        {"type": "aula_connect/week/subscribe", "entry_id": entry_id, "child_id": CHILD.id, "start": start, "end": end}
+    )
+    assert (await client.receive_json())["success"]
+    return (await client.receive_json())["event"]
+
+
+async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context: Context | None = None) -> Any:
+    return await hass.services.async_call(
+        DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True, context=context, return_response=service != "delete_pack_change"
+    )
+
+
+def _made(change: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    """The change as it is kept, with the id and the time it was made as given."""
+    return {
+        "id": change["id"],
+        "children": [CHILD.id],
+        "from": "2026-12-28",
+        "to": "2026-12-28",
+        "kind": "replace",
+        "where": {"kind": "subject", "name": "Idræt"},
+        "thing": "Indesko",
+        "replaces": "Idrætstaske",
+        "author": "Mock User",
+        "created": change["created"],
+        **fields,
+    }
+
+
+async def test_the_days_bring_what_the_standard_and_its_changes_say_sent_again_as_they_change_without_reading_aula(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-30")
+    assert (days["pack"], days["changes"]) == ({"2026-12-28": [BAG], "2026-12-29": []}, [])
+    reads = len(aula.reads)
+
+    answer, days = await _result_and_days(client, _change(hass))
+    made = answer["change"]
+    assert made == _made(made) and datetime.fromisoformat(made["created"]) == at(28, 10)
+    assert (days["pack"], days["changes"]) == ({"2026-12-28": [SHOES], "2026-12-29": []}, [{**made, "ends": "2026-12-28"}])
+
+    options: Any = hass.config_entries.options
+    menu = await options.async_init(_entry_id(hass))
+    form = await options.async_configure(menu["flow_id"], {"next_step_id": "packing"})
+    rules = [{"subject": "Dansk", "items": ["Penalhus"]}]
+    await options.async_configure(form["flow_id"], {"things": THINGS, "packing": [*PACKING, *rules]})
+    days = (await client.receive_json())["event"]
+    pencils: dict[str, Any] = {"name": "Penalhus", "icon": None, "text": None, "subject": "Dansk", "contents": [], "changed": False}
+    assert days["pack"] == {"2026-12-28": [SHOES], "2026-12-29": [pencils]}
+
+    answer, days = await _result_and_days(client, {"type": "aula_connect/pack/change/delete", "entry_id": _entry_id(hass), "change_id": made["id"]})
+    assert answer == {}
+    assert (days["pack"], days["changes"]) == ({"2026-12-28": [BAG], "2026-12-29": [pencils]}, [])
+    assert len(aula.reads) == reads
+
+
+async def test_a_change_until_further_notice_ends_where_a_later_one_of_the_same_part_starts(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    first = (await _result(client, _change(hass, to=None)))["change"]
+    later = (await _result(client, _change(hass, to=None, **{"from": "2026-12-30"}, thing="Udesko")))["change"]
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-01")
+    assert days["changes"] == [{**first, "ends": "2026-12-29"}, {**later, "ends": None}]
+
+
+@pytest.mark.parametrize(
+    ("fields", "code"),
+    [
+        ({"to": "2026-12-27"}, "invalid_format"),
+        ({"where": {"kind": "subject", "name": " "}}, "invalid_format"),
+        ({"where": {"kind": "day", "name": "Idræt"}}, "invalid_format"),
+        ({"thing": None}, "invalid_format"),
+        ({"kind": "remove"}, "invalid_format"),
+        ({"kind": "add"}, "invalid_format"),
+        ({"kind": "remove", "thing": None, "replaces": None}, "invalid_format"),
+        ({"kind": "borrow"}, "invalid_format"),
+        ({"child_ids": []}, "invalid_format"),
+        ({"child_ids": [99]}, "not_found"),
+        ({"entry_id": "gone"}, "not_found"),
+    ],
+)
+async def test_a_change_that_cannot_be_kept_is_refused(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any], code: str
+) -> None:
+    await _set_up(hass, aula, freezer)
+    assert await _error(client, _change(hass, **fields)) == code
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == []
+
+
+async def test_a_change_is_made_and_deleted_only_with_the_right_to_change_what_is_packed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer, {**STANDARD, "shared_rights": [right for right in RIGHTS if right != "pack_changes"]})
+    assert await _error(client, _change(hass)) == "not_allowed"
+    delete = {"type": "aula_connect/pack/change/delete", "entry_id": _entry_id(hass), "change_id": "x"}
+    assert await _error(client, delete) == "not_allowed"
+    with pytest.raises(ServiceValidationError) as refused:
+        await _call(hass, "delete_pack_change", {"change_id": "x"})
+    assert refused.value.translation_key == "not_allowed"
+
+
+async def test_a_change_not_kept_cannot_be_deleted(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    assert await _error(client, {"type": "aula_connect/pack/change/delete", "entry_id": _entry_id(hass), "change_id": "x"}) == "not_found"
+    with pytest.raises(ServiceValidationError) as refused:
+        await _call(hass, "delete_pack_change", {"change_id": "x"})
+    assert (refused.value.translation_key, refused.value.translation_placeholders) == ("pack_change_not_found", {"change_id": "x"})
+
+
+async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_day(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_admin_user: MockUser
+) -> None:
+    await _set_up(hass, aula, freezer)
+    change = {
+        "child_ids": [CHILD.id],
+        "from": "2026-12-28",
+        "to": "2026-12-28",
+        "kind": "replace",
+        "where": {"kind": "subject", "name": "Idræt"},
+        "thing": "Indesko",
+        "replaces": "Idrætstaske",
+    }
+    made = (await _call(hass, "add_pack_change", change, Context(user_id=hass_admin_user.id)))["change"]
+    assert made == _made(made)
+    automated = (await _call(hass, "add_pack_change", {**change, "kind": "add", "replaces": None, "thing": "Vand"}))["change"]
+    assert automated == _made(automated, kind="add", thing="Vand", replaces=None, author=None)
+    water: dict[str, Any] = {"name": "Vand", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True}
+
+    monday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-28"})
+    assert monday == {
+        "date": "2026-12-28",
+        "pack": [SHOES, water],
+        "changes": [{**made, "ends": "2026-12-28"}, {**automated, "ends": "2026-12-28"}],
+    }
+    await _call(hass, "delete_pack_change", {"change_id": made["id"]})
+    tuesday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-29"})
+    assert tuesday == {"date": "2026-12-29", "pack": [], "changes": []}
+    monday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-28"})
+    assert monday["pack"] == [BAG, water]
+
+    with pytest.raises(ServiceValidationError) as refused:
+        await _call(hass, "add_pack_change", {**change, "to": "2026-12-01"})
+    assert refused.value.translation_key == "pack_change_period"
+    with pytest.raises(ServiceValidationError) as refused:
+        await _call(hass, "get_packing", {"child_id": 99, "date": "2026-12-28"})
+    assert refused.value.translation_key == "child_not_found"
+
+
+async def test_the_changes_are_kept_across_a_reload_and_forgotten_with_the_entry(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer)
+    made = (await _result(client, _change(hass)))["change"]
+    entry_id = _entry_id(hass)
+    assert await hass.config_entries.async_reload(entry_id)
+    await hass.async_block_till_done()
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made]
+    assert hass_storage[f"{DOMAIN}.pack.{entry_id}"]["data"] == [made]
+
+    assert await hass.config_entries.async_remove(entry_id)
+    await hass.async_block_till_done()
+    assert f"{DOMAIN}.pack.{entry_id}" not in hass_storage
+
+
+async def test_a_change_is_forgotten_two_weeks_after_its_last_day(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    made = (await _result(client, _change(hass)))["change"]
+    kept = (await _result(client, _change(hass, to=None, thing="Udesko")))["change"]
+    packing = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing
+    for day, changes in ((11, [made, kept]), (12, [kept])):
+        freezer.move_to(at(day, 0, month=1, year=2027))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert packing.changes == changes
+
+
+async def test_a_change_ended_long_ago_is_left_out_when_the_entry_loads(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer)
+    entry_id = _entry_id(hass)
+    old = {
+        "id": "old",
+        "children": [CHILD.id],
+        "from": "2026-12-01",
+        "to": "2026-12-13",
+        "kind": "remove",
+        "where": {"kind": "day", "name": None},
+        "thing": None,
+        "replaces": "Madpakke",
+        "author": None,
+        "created": "2026-11-01T08:00:00+00:00",
+    }
+    recent = {**old, "id": "recent", "to": "2026-12-14"}
+    assert await hass.config_entries.async_unload(entry_id)
+    hass_storage[f"{DOMAIN}.pack.{entry_id}"] = {"version": 1, "minor_version": 1, "key": f"{DOMAIN}.pack.{entry_id}", "data": [old, recent]}
+    assert await hass.config_entries.async_setup(entry_id)
+    await hass.async_block_till_done()
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [recent]

@@ -48,6 +48,7 @@ from .devices import child_identifier
 from .entity import child_unique_id
 from .family_actions import AulaError, FamilyActionError, InvalidError, NotAllowedError, NotFoundError, NotSupportedError, all_day_dates
 from .notifications import Kind
+from .packing import CHANGE_KINDS, WHERE_KINDS
 from . import overview
 
 MAX_DAYS = 21
@@ -109,6 +110,8 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_media_shown)
     _async_register_command(hass, ws_notification_items)
     _async_register_command(hass, ws_clear_notifications)
+    _async_register_command(hass, ws_add_pack_change)
+    _async_register_command(hass, ws_delete_pack_change)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
@@ -160,6 +163,25 @@ ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
     probatio.Optional("comment", default=""): str,
+}
+PACK_CHANGE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/change/add",
+    probatio.Required("entry_id"): str,
+    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("from"): cv.date,
+    probatio.Optional("to"): probatio.Any(None, cv.date),
+    probatio.Required("kind"): probatio.In(CHANGE_KINDS),
+    probatio.Required("where"): {
+        probatio.Required("kind"): probatio.In(WHERE_KINDS),
+        probatio.Optional("name"): probatio.Any(None, str),
+    },
+    probatio.Optional("thing"): probatio.Any(None, str),
+    probatio.Optional("replaces"): probatio.Any(None, str),
+}
+DELETE_PACK_CHANGE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/change/delete",
+    probatio.Required("entry_id"): str,
+    probatio.Required("change_id"): str,
 }
 # A command's own "id" is the message's, so the vacation and the request are named apart.
 DELETE_VACATION_SCHEMA: VolDictType = {
@@ -453,6 +475,37 @@ async def ws_add_vacation(hass: HomeAssistant, connection: ActiveConnection, msg
         access.require(hass, entry, connection.user, "vacations")
         children = [family_actions.entry_child(hass, entry, child_id) for child_id in msg["child_ids"]]
         await family_actions.add_vacation(hass, entry, children, msg["start"], msg["end"], msg["comment"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(PACK_CHANGE_SCHEMA)
+@_async_response
+async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Keep a change to what children of one entry bring, made by the connection's user."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        children = [family_actions.entry_child(hass, entry, child_id).id for child_id in msg["child_ids"]]
+        change = entry.runtime_data.packing.async_add(
+            children, msg["from"], msg.get("to"), msg["kind"], msg["where"], msg.get("thing"), msg.get("replaces"), connection.user.name
+        )
+        return {"change": change}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(DELETE_PACK_CHANGE_SCHEMA)
+@_async_response
+async def ws_delete_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Forget a change to what children of one entry bring."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        entry.runtime_data.packing.async_delete(msg["change_id"])
         return {}
 
     await _respond(connection, msg, work)
@@ -998,7 +1051,8 @@ class _TodaySubscription(_ChildSubscription):
 
 
 class _WeekSubscription(_ChildSubscription):
-    """Sends a child's days each time Aula is read anew for the child."""
+    """Sends a child's days each time Aula is read anew for the child, and what the child brings
+    each time the standard or a change of it changes, from the days as last read."""
 
     def __init__(
         self,
@@ -1011,10 +1065,15 @@ class _WeekSubscription(_ChildSubscription):
     ) -> None:
         super().__init__(hass, connection, msg_id, entry, child)
         self._days = days
+        self._read: dict[str, Any] | None = None
         self._remove_listeners.append(entry.runtime_data.calendar_coordinator.async_add_listener(self._async_updated))
+        self._remove_listeners.append(entry.runtime_data.packing.async_listen(self.async_send))
 
     async def _payload(self) -> dict[str, Any]:
-        return await async_child_days(self._entry, self._child, self._days)
+        if self._read is None:
+            self._read = await async_child_days(self._entry, self._child, self._days)
+        packing = self._entry.runtime_data.packing
+        return {**self._read, **packing.days(self._child.id, *self._days, self._read["lessons"])}
 
     @callback
     def _async_updated(self) -> None:
@@ -1026,6 +1085,7 @@ class _WeekSubscription(_ChildSubscription):
             or self._child.id in data.updated_weekly_plans_for_listener_keys
             or self._child.id in data.updated_birthdays_for_listener_keys
         ):
+            self._read = None
             self.async_send()
 
 
@@ -1067,6 +1127,12 @@ async def _sources[T](
 def _overlaps(start: datetime, end: datetime, days: Days) -> bool:
     first, after = _midnight(days[0]), _midnight(days[1])
     return start < after and (end > first or start >= first)
+
+
+async def async_child_lessons(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]]:
+    """The child's lessons from the first day to the day before the last, as the days have them."""
+    lessons, _ = await _async_events(entry, child, days)
+    return lessons
 
 
 async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> dict[str, Any]:

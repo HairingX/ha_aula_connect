@@ -131,6 +131,15 @@
     },
     "get_notifications": {
       "service": "mdi:bell-badge-outline"
+    },
+    "add_pack_change": {
+      "service": "mdi:bag-personal-plus"
+    },
+    "delete_pack_change": {
+      "service": "mdi:bag-personal-off"
+    },
+    "get_packing": {
+      "service": "mdi:bag-personal"
     }
   }
 }

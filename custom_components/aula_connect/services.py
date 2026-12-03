@@ -8,6 +8,7 @@ of the services Aula's widgets log in to."""
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
+from datetime import date, timedelta
 from typing import Any, Protocol
 
 import probatio
@@ -26,7 +27,8 @@ from .diagnostics import pseudonym_key
 from .family_actions import AulaError, FamilyActionError
 from .redact import error_text
 from .notifications import Kind
-from .websocket_api import KINDS, vacation_days
+from .packing import CHANGE_KINDS, WHERE_KINDS
+from .websocket_api import KINDS, async_child_lessons, vacation_days
 
 SERVICE_READ = "read"
 SERVICE_REPORT_SICK = "report_sick"
@@ -39,6 +41,8 @@ SERVICE_SEND_MESSAGE = "send_message"
 SERVICE_PROBE_WIDGETS = "probe_widgets"
 SERVICE_MARK_POST_SEEN = "mark_post_seen"
 SERVICE_CLEAR_NOTIFICATIONS = "clear_notifications"
+SERVICE_ADD_PACK_CHANGE = "add_pack_change"
+SERVICE_DELETE_PACK_CHANGE = "delete_pack_change"
 
 READ_SCHEMA = probatio.Schema(
     {
@@ -104,6 +108,22 @@ OPENING_HOURS_SCHEMA = _schema(
     {probatio.Required("child_id"): cv.positive_int, probatio.Required("start"): cv.date, probatio.Required("end"): cv.date}
 )
 CLEAR_SCHEMA = _schema({probatio.Optional("kind"): probatio.In(KINDS)})
+ADD_PACK_CHANGE_SCHEMA = _schema(
+    {
+        probatio.Required("child_ids"): probatio.All(cv.ensure_list, [cv.positive_int], probatio.Length(min=1)),
+        probatio.Required("from"): cv.date,
+        probatio.Optional("to"): probatio.Any(None, cv.date),
+        probatio.Required("kind"): probatio.In(CHANGE_KINDS),
+        probatio.Required("where"): {
+            probatio.Required("kind"): probatio.In(WHERE_KINDS),
+            probatio.Optional("name"): probatio.Any(None, cv.string),
+        },
+        probatio.Optional("thing"): probatio.Any(None, cv.string),
+        probatio.Optional("replaces"): probatio.Any(None, cv.string),
+    }
+)
+DELETE_PACK_CHANGE_SCHEMA = _schema({probatio.Required("change_id"): cv.string})
+PACKING_SCHEMA = _schema({probatio.Required("child_id"): cv.positive_int, probatio.Required("date"): cv.date})
 
 
 class _Actions(Protocol):
@@ -283,6 +303,26 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def clear_notifications(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return await overview.clear(hass, entry, Kind(call.data["kind"]) if "kind" in call.data else None)
 
+    async def add_pack_change(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        children = [family_actions.entry_child(hass, entry, child_id).id for child_id in call.data["child_ids"]]
+        data = call.data
+        change = entry.runtime_data.packing.async_add(
+            children, data["from"], data.get("to"), data["kind"], data["where"], data.get("thing"), data.get("replaces"), user.name if user else None
+        )
+        answer: dict[str, Any] = {"change": change}
+        return answer
+
+    async def delete_pack_change(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        entry.runtime_data.packing.async_delete(call.data["change_id"])
+        return None
+
+    async def get_packing(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        day: date = call.data["date"]
+        after = day + timedelta(days=1)
+        found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)))
+        return {"date": day.isoformat(), "pack": found["pack"][day.isoformat()], "changes": found["changes"]}
+
     actions = _actions(hass)
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
     actions.async_register(DOMAIN, SERVICE_REPORT_SICK, family(report_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
@@ -299,6 +339,12 @@ def async_register_services(hass: HomeAssistant) -> None:
     actions.async_register(
         DOMAIN, SERVICE_CLEAR_NOTIFICATIONS, family(clear_notifications, "clear_notifications"), CLEAR_SCHEMA, SupportsResponse.OPTIONAL
     )
+    actions.async_register(
+        DOMAIN, SERVICE_ADD_PACK_CHANGE, family(add_pack_change, "pack_changes"), ADD_PACK_CHANGE_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    actions.async_register(
+        DOMAIN, SERVICE_DELETE_PACK_CHANGE, family(delete_pack_change, "pack_changes"), DELETE_PACK_CHANGE_SCHEMA, SupportsResponse.NONE
+    )
     reads: list[tuple[str, Callable[[ServiceCall, AulaConfigEntry, User | None], Coroutine[Any, Any, ServiceResponse]], str | None, probatio.Schema]] = [
         ("get_event", get_event, None, EVENT_SCHEMA),
         ("get_posts", get_posts, "news_read", ENTRY_SCHEMA),
@@ -313,6 +359,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("get_vacations", get_vacations, None, CHILD_SCHEMA),
         ("get_vacation_requests", get_vacation_requests, None, CHILD_SCHEMA),
         ("get_notifications", get_notifications, "unread", ENTRY_SCHEMA),
+        ("get_packing", get_packing, None, PACKING_SCHEMA),
     ]
     for service, work, right, schema in reads:
         actions.async_register(DOMAIN, service, family(work, right), schema, SupportsResponse.ONLY)

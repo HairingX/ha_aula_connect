@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from aula_connect.client import AulaClient
 from homeassistant.config_entries import ConfigEntry
@@ -14,12 +14,16 @@ from .family import FamilyMemory
 from .notification_events import NotificationEvents
 from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 
+if TYPE_CHECKING:
+    # The store raises the family's errors, whose module needs this one.
+    from .packing_store import PackingStore
+
 
 @dataclass
 class AulaRuntimeData:
     """The Aula client of an entry, the coordinators that read Aula with it, those that read it only
-    while it is shown, what it remembers, what Aula notified of anew, and the events of what is
-    unread as Aula told them alone."""
+    while it is shown, what it remembers, what Aula notified of anew, the family's standard of what
+    to bring with its changes, and the events of what is unread as Aula told them alone."""
 
     client: AulaClient
     data_coordinator: AulaDataCoordinator
@@ -29,6 +33,7 @@ class AulaRuntimeData:
     posts_coordinator: AulaPostsCoordinator
     albums_coordinator: AulaAlbumsCoordinator
     contacts_coordinator: AulaContactsCoordinator
+    packing: PackingStore
     unread_events: dict[int, dict[str, Any]] = field(default_factory=lambda: dict[int, dict[str, Any]]())
     """Each event an unread notification names, by its id, as read alone from Aula: kept in memory
     while a notification names it, so that it is read once."""

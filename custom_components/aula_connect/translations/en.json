@@ -799,6 +799,21 @@
     },
     "not_cleared": {
       "message": "Aula clears no notifications of {kind} at once."
+    },
+    "pack_change_period": {
+      "message": "The change ends before it starts."
+    },
+    "pack_change_where": {
+      "message": "A change to a thing or a subject names it, and a change to the day names nothing."
+    },
+    "pack_change_thing": {
+      "message": "A change that adds a thing or replaces one names the thing to bring, and a removal names none."
+    },
+    "pack_change_replaces": {
+      "message": "A change that replaces or removes a thing names the thing taken away, and an addition names none."
+    },
+    "pack_change_not_found": {
+      "message": "No change to what is packed has the id {change_id}."
     }
   },
   "issues": {
@@ -1207,6 +1222,76 @@
           "description": "The Aula Connect entry of the guardian whose Aula is read."
         }
       }
+    },
+    "add_pack_change": {
+      "name": "Change what is packed",
+      "description": "Changes the family's standard of what to bring for some children, from one day to another or until further notice, and responds with the change. Nothing is told to Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry whose standard is changed."
+        },
+        "child_ids": {
+          "name": "Children",
+          "description": "The ids of the children it is for: the attribute child_id of their picture entities."
+        },
+        "from": {
+          "name": "From",
+          "description": "The first day."
+        },
+        "to": {
+          "name": "To",
+          "description": "The last day; without one, until further notice."
+        },
+        "kind": {
+          "name": "Change",
+          "description": "Put a thing in place of another, add one, or remove one."
+        },
+        "where": {
+          "name": "Where",
+          "description": "What is changed: kind thing and the thing's name for what a thing holds, kind subject and its name for what a subject brings, or kind day for the day itself."
+        },
+        "thing": {
+          "name": "Thing",
+          "description": "The thing to bring, where one is added or put in place of another."
+        },
+        "replaces": {
+          "name": "Instead of",
+          "description": "The thing taken away, where one is replaced or removed."
+        }
+      }
+    },
+    "delete_pack_change": {
+      "name": "Delete a change to what is packed",
+      "description": "Deletes a change to the family's standard of what to bring.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry whose standard was changed."
+        },
+        "change_id": {
+          "name": "Change",
+          "description": "The change's id, as adding it responded."
+        }
+      }
+    },
+    "get_packing": {
+      "name": "Get what to bring",
+      "description": "Responds with what the child brings on a day, from the family's standard, the day's lessons and the changes, and with the changes that can apply that day.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry whose standard and Aula are read."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "date": {
+          "name": "Date",
+          "description": "The day."
+        }
+      }
     }
   },
   "options": {
@@ -1357,6 +1442,13 @@
         "all": "Every child",
         "only": "Only the children chosen",
         "except": "Every child but those chosen"
+      }
+    },
+    "change_kind": {
+      "options": {
+        "replace": "Put in place of another",
+        "add": "Add",
+        "remove": "Remove"
       }
     }
   }

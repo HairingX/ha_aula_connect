@@ -799,6 +799,21 @@
     },
     "not_cleared": {
       "message": "Aula rydder ikke notifikationer for {kind} samlet."
+    },
+    "pack_change_period": {
+      "message": "Rettelsen slutter, før den begynder."
+    },
+    "pack_change_where": {
+      "message": "En rettelse af en ting eller et fag nævner den, og en rettelse af dagen nævner intet."
+    },
+    "pack_change_thing": {
+      "message": "En rettelse, der tilføjer eller erstatter en ting, nævner den ting, der skal med, og en fjernelse nævner ingen."
+    },
+    "pack_change_replaces": {
+      "message": "En rettelse, der erstatter eller fjerner en ting, nævner den ting, der tages væk, og en tilføjelse nævner ingen."
+    },
+    "pack_change_not_found": {
+      "message": "Ingen rettelse af hvad der skal pakkes har id'et {change_id}."
     }
   },
   "issues": {
@@ -1207,6 +1222,76 @@
           "description": "Aula Connect-posten for den forælder, hvis Aula læses."
         }
       }
+    },
+    "add_pack_change": {
+      "name": "Ret hvad der skal pakkes",
+      "description": "Retter familiens standard for, hvad der skal med, for nogle børn, fra en dag til en anden eller indtil videre, og svarer med rettelsen. Aula får intet at vide.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Den Aula Connect-post, hvis standard rettes."
+        },
+        "child_ids": {
+          "name": "Børn",
+          "description": "Id'erne på de børn, det gælder: attributten child_id på deres billedentiteter."
+        },
+        "from": {
+          "name": "Fra",
+          "description": "Den første dag."
+        },
+        "to": {
+          "name": "Til",
+          "description": "Den sidste dag; uden en, indtil videre."
+        },
+        "kind": {
+          "name": "Rettelse",
+          "description": "Sæt en ting i stedet for en anden, tilføj en, eller fjern en."
+        },
+        "where": {
+          "name": "Hvor",
+          "description": "Hvad der rettes: kind thing og tingens navn for det, en ting indeholder, kind subject og fagets navn for det, et fag skal have med, eller kind day for selve dagen."
+        },
+        "thing": {
+          "name": "Ting",
+          "description": "Den ting, der skal med, hvor en tilføjes eller sættes i stedet for en anden."
+        },
+        "replaces": {
+          "name": "I stedet for",
+          "description": "Den ting, der tages væk, hvor en erstattes eller fjernes."
+        }
+      }
+    },
+    "delete_pack_change": {
+      "name": "Slet en rettelse af hvad der skal pakkes",
+      "description": "Sletter en rettelse af familiens standard for, hvad der skal med.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Den Aula Connect-post, hvis standard blev rettet."
+        },
+        "change_id": {
+          "name": "Rettelse",
+          "description": "Rettelsens id, som tilføjelsen svarede med."
+        }
+      }
+    },
+    "get_packing": {
+      "name": "Hent hvad der skal med",
+      "description": "Svarer med, hvad barnet skal have med en dag, ud fra familiens standard, dagens lektioner og rettelserne, og med de rettelser, der kan gælde den dag.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Den Aula Connect-post, hvis standard og Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på dets billedentitet."
+        },
+        "date": {
+          "name": "Dato",
+          "description": "Dagen."
+        }
+      }
     }
   },
   "options": {
@@ -1357,6 +1442,13 @@
         "all": "Alle børn",
         "only": "Kun de valgte børn",
         "except": "Alle børn undtagen de valgte"
+      }
+    },
+    "change_kind": {
+      "options": {
+        "replace": "Sæt i stedet for en anden",
+        "add": "Tilføj",
+        "remove": "Fjern"
       }
     }
   }
