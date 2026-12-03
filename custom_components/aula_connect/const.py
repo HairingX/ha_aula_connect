@@ -30,6 +30,11 @@ CONF_REPORT_NEW = "report_new"
 """The option asking for a repair issue whenever Aula sends what Aula Connect does not know, for
 those who help develop it; off unless chosen."""
 
+CONF_THINGS = "things"
+"""The option holding the family's things to bring, each defined once with what it holds."""
+CONF_PACKING = "packing"
+"""The option holding the family's packing rules: what to bring for a subject, and for whom."""
+
 CONF_SHARED_RIGHTS = "shared_rights"
 """The option naming what everyone else may do through the login - other users and
 automations - and what of it becomes entities, which every user reads; everyone where the login

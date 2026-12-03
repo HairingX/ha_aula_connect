@@ -22,6 +22,9 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 import aiohttp
 import probatio
 
+from .aula_data import AulaConfigEntry
+from .packing import StandardError, parse_standard, stored_standard
+from .packing_form import async_labels, packing_schema
 from .auth_session import AuthSession, auth_sessions, mitid_status
 from .redact import error_text
 from .const import (
@@ -34,7 +37,9 @@ from .const import (
     CONF_REPORT_NEW,
     CONF_REFRESH_TOKEN,
     CONF_OWNER_RIGHTS,
+    CONF_PACKING,
     CONF_SHARED_RIGHTS,
+    CONF_THINGS,
     CONF_TOKEN_EXPIRES_AT,
     DEFAULT_SHARED_RIGHTS,
     NEEDS_UNREAD,
@@ -133,10 +138,14 @@ LOGIN_KEPT_FOR = 60
 
 
 class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
-    """Choose whom the entry's login belongs to, and what may be done through it; the entry is
-    reloaded with them."""
+    """Choose whom the entry's login belongs to and what may be done through it, with which the
+    entry is reloaded, or the family's things to bring, with which it is not."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what to change."""
+        return self.async_show_menu(step_id="init", menu_options=["rights", "packing"])
+
+    async def async_step_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask whom the login belongs to, as it is now."""
         options = self.config_entry.options
         if user_input is not None:
@@ -144,7 +153,26 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
             self._owner_rights = list(options.get(CONF_OWNER_RIGHTS, RIGHTS))
             self._shared_rights = list(options.get(CONF_SHARED_RIGHTS, DEFAULT_SHARED_RIGHTS))
             return await self.async_step_owner_rights() if self._person else await self.async_step_sharing()
-        return self.async_show_form(step_id="init", data_schema=owner_schema(options.get(CONF_PERSON)))
+        return self.async_show_form(step_id="rights", data_schema=owner_schema(options.get(CONF_PERSON)))
+
+    async def async_step_packing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the things and the packing rules, and keep them without reloading the entry,
+        as nothing of them is read from Aula."""
+        entry = cast(AulaConfigEntry, self.config_entry)
+        things, rules = stored_standard(entry.options)
+        if user_input is not None:
+            try:
+                things, rules = parse_standard(user_input.get(CONF_THINGS, []), user_input.get(CONF_PACKING, []))
+            except StandardError as error:
+                return self.async_show_form(
+                    step_id="packing",
+                    data_schema=packing_schema(entry, await async_labels(self.hass), things, rules, user_input),
+                    errors={error.field: error.key},
+                    description_placeholders=error.placeholders,
+                )
+            self.automatic_reload = False
+            return self.async_create_entry(data={**entry.options, CONF_THINGS: things, CONF_PACKING: rules})
+        return self.async_show_form(step_id="packing", data_schema=packing_schema(entry, await async_labels(self.hass), things, rules))
 
     async def async_step_owner_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what the login's owner may do."""
@@ -183,7 +211,8 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
         """Ask whether to be told when Aula sends something new, and keep the options."""
         if user_input is not None:
             report = {CONF_REPORT_NEW: True} if user_input.get(CONF_REPORT_NEW) else {}
-            return self.async_create_entry(data={**self._rights_options(self._shared_default()), **report})
+            standard = {key: value for key, value in self.config_entry.options.items() if key in (CONF_THINGS, CONF_PACKING)}
+            return self.async_create_entry(data={**self._rights_options(self._shared_default()), **report, **standard})
         reporting = self.config_entry.options.get(CONF_REPORT_NEW) is True
         return self.async_show_form(
             step_id="development",

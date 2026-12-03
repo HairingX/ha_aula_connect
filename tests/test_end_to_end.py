@@ -204,8 +204,9 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         assert api.presence_statuses == {11: 0}
 
         options: Any = hass.config_entries.options
-        form = await options.async_init(entry.entry_id)
-        assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "init")
+        menu = await options.async_init(entry.entry_id)
+        form = await options.async_configure(menu["flow_id"], {"next_step_id": "rights"})
+        assert (form["type"], form["step_id"]) == (FlowResultType.FORM, "rights")
         sharing = await options.async_configure(form["flow_id"], {})
         assert sharing["step_id"] == "everyone"
         defaults = {str(key): key.default() for key in sharing["data_schema"].schema if callable(key.default)}

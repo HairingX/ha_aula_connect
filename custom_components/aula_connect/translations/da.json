@@ -1212,6 +1212,13 @@
   "options": {
     "step": {
       "init": {
+        "title": "Hvad vil du ændre?",
+        "menu_options": {
+          "rights": "Hvem bruger det, og hvad må de",
+          "packing": "Ting og pakkeregler"
+        }
+      },
+      "rights": {
         "title": "Hvem bruger dette login?",
         "description": "Vælg en person for at give dem egne rettigheder. Uden en person gælder det, du deler, for alle.",
         "data": {
@@ -1245,10 +1252,28 @@
         "data": {
           "report_new": "Sig til, når Aula sender noget nyt"
         }
+      },
+      "packing": {
+        "title": "Ting og pakkeregler",
+        "description": "Definér hver ting én gang med det, den indeholder, og sig, hvad der skal med til et fag på skemaet. Et barn skal have en regels ting med de dage, faget er på dets skema.",
+        "data": {
+          "things": "Ting",
+          "packing": "Pakkeregler"
+        },
+        "data_description": {
+          "things": "Et navn, et valgfrit ikon og en tekst, og de ting, den indeholder, for alle børn eller kun nogle.",
+          "packing": "Faget, de ting der skal med til det, og de børn, det gælder for."
+        }
       }
     },
     "error": {
-      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver \"Se, hvad der er ulæst\"."
+      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver \"Se, hvad der er ulæst\".",
+      "thing_without_name": "Ting {row} har intet navn.",
+      "thing_named_twice": "Ting {row}: en anden ting hedder allerede {name}.",
+      "thing_icon": "Ting {row} ({name}): ikonet skal være et mdi-ikon, fx mdi:bag-personal.",
+      "part_without_thing": "Ting {row} ({name}): del {part} af det, den indeholder, nævner ingen ting.",
+      "rule_without_subject": "Pakkeregel {row} har intet fag.",
+      "rule_without_items": "Pakkeregel {row} ({subject}) nævner ingen ting, der skal med."
     }
   },
   "selector": {
@@ -1280,6 +1305,58 @@
         "pictures": "Billeder",
         "documents": "Dokumenter",
         "file_scanning": "Filscanning"
+      }
+    },
+    "things": {
+      "fields": {
+        "name": {
+          "name": "Navn"
+        },
+        "icon": {
+          "name": "Ikon"
+        },
+        "text": {
+          "name": "Tekst"
+        },
+        "contents": {
+          "name": "Indhold"
+        }
+      }
+    },
+    "parts": {
+      "fields": {
+        "thing": {
+          "name": "Ting"
+        },
+        "for": {
+          "name": "Gælder for"
+        },
+        "children": {
+          "name": "Børn"
+        }
+      }
+    },
+    "packing": {
+      "fields": {
+        "subject": {
+          "name": "Fag"
+        },
+        "items": {
+          "name": "Ting"
+        },
+        "for": {
+          "name": "Gælder for"
+        },
+        "children": {
+          "name": "Børn"
+        }
+      }
+    },
+    "reach": {
+      "options": {
+        "all": "Alle børn",
+        "only": "Kun de valgte børn",
+        "except": "Alle børn undtagen de valgte"
       }
     }
   }

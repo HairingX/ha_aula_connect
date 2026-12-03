@@ -1560,7 +1560,8 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
     await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": ["news_read"], "shared_rights": ["contacts"]}, minor_version=6)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     options: Any = hass.config_entries.options
-    form = await options.async_init(entry.entry_id)
+    menu = await options.async_init(entry.entry_id)
+    form = await options.async_configure(menu["flow_id"], {"next_step_id": "rights"})
     assert {str(key): key.description for key in form["data_schema"].schema} == {"person": {"suggested_value": "person.pat"}}
     owner = await options.async_configure(form["flow_id"], {"person": "person.pat"})
     assert owner["step_id"] == "owner_rights"
@@ -1584,7 +1585,8 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
         "report_new": True,
     }
 
-    form = await options.async_init(entry.entry_id)
+    menu = await options.async_init(entry.entry_id)
+    form = await options.async_configure(menu["flow_id"], {"next_step_id": "rights"})
     sharing = await options.async_configure(form["flow_id"], {})
     assert sharing["step_id"] == "everyone"
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}

@@ -1212,6 +1212,13 @@
   "options": {
     "step": {
       "init": {
+        "title": "What do you want to change?",
+        "menu_options": {
+          "rights": "Who uses it and what they may do",
+          "packing": "Things to bring"
+        }
+      },
+      "rights": {
         "title": "Who uses this login?",
         "description": "Choose a person to give them their own rights. Without one, what you share applies to everyone.",
         "data": {
@@ -1245,10 +1252,28 @@
         "data": {
           "report_new": "Tell me when Aula sends something new"
         }
+      },
+      "packing": {
+        "title": "Things to bring",
+        "description": "Define each thing once, with what it holds, and say what to bring for a subject on the timetable. A child brings a rule's things on the days the subject is on its timetable.",
+        "data": {
+          "things": "Things",
+          "packing": "Packing rules"
+        },
+        "data_description": {
+          "things": "A name, an optional icon and text, and the things it holds, for every child or only some.",
+          "packing": "The subject, the things to bring for it, and the children it is for."
+        }
       }
     },
     "error": {
-      "needs_unread": "Marking seen or read and clearing notifications need \"See what is unread\"."
+      "needs_unread": "Marking seen or read and clearing notifications need \"See what is unread\".",
+      "thing_without_name": "Thing {row} has no name.",
+      "thing_named_twice": "Thing {row}: another thing is already called {name}.",
+      "thing_icon": "Thing {row} ({name}): the icon must be an mdi icon, such as mdi:bag-personal.",
+      "part_without_thing": "Thing {row} ({name}): part {part} of what it holds names no thing.",
+      "rule_without_subject": "Packing rule {row} has no subject.",
+      "rule_without_items": "Packing rule {row} ({subject}) names no thing to bring."
     }
   },
   "selector": {
@@ -1280,6 +1305,58 @@
         "pictures": "Pictures",
         "documents": "Documents",
         "file_scanning": "File scanning"
+      }
+    },
+    "things": {
+      "fields": {
+        "name": {
+          "name": "Name"
+        },
+        "icon": {
+          "name": "Icon"
+        },
+        "text": {
+          "name": "Text"
+        },
+        "contents": {
+          "name": "What it holds"
+        }
+      }
+    },
+    "parts": {
+      "fields": {
+        "thing": {
+          "name": "Thing"
+        },
+        "for": {
+          "name": "For"
+        },
+        "children": {
+          "name": "Children"
+        }
+      }
+    },
+    "packing": {
+      "fields": {
+        "subject": {
+          "name": "Subject"
+        },
+        "items": {
+          "name": "Things"
+        },
+        "for": {
+          "name": "For"
+        },
+        "children": {
+          "name": "Children"
+        }
+      }
+    },
+    "reach": {
+      "options": {
+        "all": "Every child",
+        "only": "Only the children chosen",
+        "except": "Every child but those chosen"
       }
     }
   }
