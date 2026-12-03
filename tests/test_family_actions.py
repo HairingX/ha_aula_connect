@@ -1003,6 +1003,68 @@ async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
     assert aula.writes == []
 
 
+async def test_an_older_page_of_threads_is_read_from_aula_when_asked_in_the_shape_the_newest_are_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2)]
+    aula.older_per_page = 2
+    aula.older_threads = [
+        thread_of(5, latest_message=AulaMessagePreview("m5", at(10, 8), AulaMessageText("<p>Før</p>"))),
+        thread_of(6, read=True, sensitive=True, latest_message=AulaMessagePreview("m6", at(12, 8), AulaMessageText("<p>Fortroligt</p>"))),
+        thread_of(7, latest_message=None, regarding_children=[]),
+    ]
+    await set_up(hass, freezer)
+    newest = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": _entry_id(hass)})
+    reads = aula.reads.count("get_message_thread_page")
+    page = {"type": "aula_connect/threads/page", "entry_id": _entry_id(hass)}
+    first = await _result(client, {**page, "page": 1})
+    assert first == {
+        "threads": [
+            {"id": 6, "subject": "Tråd 6", "time": at(12, 8).isoformat(), "text": None, "read": True, "sensitive": True, "children": [CHILD.id], "from": "Karen Lund"},
+            {"id": 5, "subject": "Tråd 5", "time": at(10, 8).isoformat(), "text": "<p>Før</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": "Karen Lund"},
+        ],
+        "more": True,
+    }
+    assert newest["more"] is True and set(first["threads"][0]) == set(newest["threads"][0])
+    last = await _result(client, {**page, "page": 2})
+    assert ([thread["id"] for thread in last["threads"]], last["more"]) == ([7], False)
+    assert await _result(client, {**page, "page": 1}) == first
+    assert aula.reads.count("get_message_thread_page") == reads + 3
+    assert [thread.id for thread in hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.data.message_threads] == [2]
+    assert aula.writes == []
+
+
+async def test_the_newest_threads_say_when_aula_has_none_further_back(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2)]
+    await set_up(hass, freezer)
+    newest = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": _entry_id(hass)})
+    assert ([thread["id"] for thread in newest["threads"]], newest["more"]) == ([2], False)
+
+
+async def test_an_older_page_of_threads_is_read_only_for_who_may_read_the_messages_and_never_tried_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.older_threads = [thread_of(5)]
+    await set_up(hass, freezer, options={"shared_rights": ["messages_read"]})
+    page = {"type": "aula_connect/threads/page", "entry_id": _entry_id(hass), "page": 1}
+    assert [thread["read"] for thread in (await _result(client, page))["threads"]] == [True]
+    for wrong in (0, -1, "1"):
+        assert (await _error(client, {**page, "page": wrong}))["code"] == "invalid_format"
+    assert (await _error(client, {**page, "entry_id": "gone"}))["code"] == "not_found"
+    reads = aula.reads.count("get_message_thread_page")
+    aula.error = ConnectionError("down")
+    assert (await _error(client, page))["code"] == "home_assistant_error"
+    assert aula.reads.count("get_message_thread_page") == reads + 1
+    aula.error = None
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={"shared_rights": ["news_read"]})
+    await hass.async_block_till_done()
+    assert (await _error(client, page))["code"] == "not_allowed"
+    assert aula.writes == []
+
+
 async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_refused(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -1032,7 +1094,7 @@ async def test_a_thread_is_marked_unread_once_by_its_subscription_and_a_sensitiv
     assert await _result(client, {**unread, "thread_id": 4}) == {"marked": False}
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.writes == [("mark_thread_unread", (2,)), ("mark_thread_unread", (4,))]
-    assert {"get_message_threads", "get_notifications"} <= set(aula.reads[reads:])
+    assert {"get_message_thread_page", "get_notifications"} <= set(aula.reads[reads:])
     for thread_id, code in ((3, "not_supported"), (9, "not_found")):
         assert (await _error(client, {**unread, "thread_id": thread_id}))["code"] == code
     assert len(aula.writes) == 2
@@ -1440,7 +1502,7 @@ async def test_what_no_one_may_do_is_neither_read_from_aula_nor_an_entity(
 ) -> None:
     await set_up(hass, freezer, options={"shared_rights": []})
     assert {"get_notifications", "get_vacation_requests", "get_daily_overviews"} <= set(aula.reads)
-    assert not {"get_message_threads", "get_sick_report_route"} & set(aula.reads)
+    assert not {"get_message_thread_page", "get_sick_report_route"} & set(aula.reads)
     assert hass.states.get("binary_sensor.aula_unread_message") is None
     assert hass.states.get("calendar.aula_events_alma_school") is not None
 

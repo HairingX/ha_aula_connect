@@ -1,9 +1,10 @@
 """The websocket API of the entries' children: their days - lessons, events, weekly plan tasks and
 birthdays - and what Aula tells of one event alone; their day today; the news, the albums, the
 threads, the contact lists and what is unread, each sent at once and again when it changes; the
-unread items of one kind, one by one; and what a guardian does in Aula for them, each on the
-user's explicit action: report sick, register a vacation, answer a vacation request, reply in a
-thread, mark what is unread seen or read, and clear notifications."""
+threads further back, a page at a time; the unread items of one kind, one by one; and what a
+guardian does in Aula for them, each on the user's explicit action: report sick, register a
+vacation, answer a vacation request, reply in a thread, mark what is unread seen or read, and
+clear notifications."""
 
 from __future__ import annotations
 
@@ -94,6 +95,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_album_seen)
     _async_register_command(hass, ws_subscribe_messages)
     _async_register_command(hass, ws_thread)
+    _async_register_command(hass, ws_thread_page)
     _async_register_command(hass, ws_thread_read)
     _async_register_command(hass, ws_thread_unread)
     _async_register_command(hass, ws_thread_reply)
@@ -229,6 +231,11 @@ CONTACTS_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/contacts",
     probatio.Required("entry_id"): str,
     probatio.Required("group_id"): int,
+}
+THREAD_PAGE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/threads/page",
+    probatio.Required("entry_id"): str,
+    probatio.Required("page"): probatio.All(int, probatio.Range(min=1)),
 }
 THREAD_READ_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/read",
@@ -546,6 +553,20 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
         access.require(hass, entry, connection.user, "messages_read")
         unread = access.sees_unread(hass, entry, connection.user)
         return await family_actions.thread_messages(hass, entry, msg["thread_id"], unread)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREAD_PAGE_SCHEMA)
+@_async_response
+async def ws_thread_page(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with a page of the entry's threads further back than the newest, and whether more follow."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "messages_read")
+        unread = access.sees_unread(hass, entry, connection.user)
+        return await family_actions.thread_page(hass, entry, msg["page"], unread)
 
     await _respond(connection, msg, work)
 

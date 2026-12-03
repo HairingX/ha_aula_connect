@@ -258,6 +258,12 @@ get_media:
 get_threads:
   fields:
     config_entry_id: *entry
+    page:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
 get_thread:
   fields:
     config_entry_id: *entry

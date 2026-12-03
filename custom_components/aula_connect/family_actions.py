@@ -378,12 +378,24 @@ def _thread(entry: AulaConfigEntry, thread_id: int) -> AulaMessageThread:
     return thread
 
 
+def _threads_answer(entry: AulaConfigEntry, found: Sequence[AulaMessageThread], more: bool, unread: bool) -> dict[str, Any]:
+    """A page of threads as they are listed, the one with the newest message first, and whether more follow."""
+    return {"threads": [thread_answer(entry, thread, unread) for thread in sorted(found, key=_last_activity, reverse=True)], "more": more}
+
+
 def message_threads(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
     """The newest page of the entry's message threads as last read, the one with the newest
-    message first; without `unread`, each is read. A thread marked sensitive says so, and nothing
-    of what it holds."""
-    found = entry.runtime_data.data_coordinator.data.message_threads
-    return {"threads": [thread_answer(entry, thread, unread) for thread in sorted(found, key=_last_activity, reverse=True)]}
+    message first, and whether Aula has more further back; without `unread`, each is read. A
+    thread marked sensitive says so, and nothing of what it holds."""
+    data = entry.runtime_data.data_coordinator.data
+    return _threads_answer(entry, data.message_threads, data.more_threads, unread)
+
+
+async def thread_page(hass: HomeAssistant, entry: AulaConfigEntry, page: int, unread: bool) -> dict[str, Any]:
+    """The `page`th page of the entry's message threads, 0 the newest, as `message_threads`
+    answers; read from Aula now, once, and kept nowhere."""
+    read = await _aula(hass, entry, lambda: entry.runtime_data.client.get_message_thread_page(page), write=False)
+    return _threads_answer(entry, read.threads, read.more, unread)
 
 
 def thread_answer(entry: AulaConfigEntry, thread: AulaMessageThread, unread: bool) -> dict[str, Any]:

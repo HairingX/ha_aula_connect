@@ -251,3 +251,33 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
 
         diagnostics: Any = await async_get_config_entry_diagnostics(hass, entry)
         assert "Alma er syg" not in json.dumps(diagnostics)
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_the_threads_further_back_are_read_from_aula_a_page_at_a_time(hass: HomeAssistant) -> None:
+    def arrange(api: SimulatedAulaApi) -> None:
+        api.threads_per_page = 2
+        api.threads = [
+            {
+                "id": thread_id,
+                "creator": {"answerDirectlyName": "Lærer", "fullName": "Lærer", "metadata": "Skole"},
+                "subject": f"Tråd {thread_id}",
+                "regardingChildren": [{"displayName": "Alma", "profileId": 101, "shortName": "AE"}],
+                "recipients": [],
+                "latestMessage": {"id": f"m{thread_id}", "sendDateTime": f"2026-11-{10 - thread_id:02}T08:00:00+00:00", "text": {"html": "<p>Hej</p>"}},
+            }
+            for thread_id in range(1, 6)
+        ]
+
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        newest: Any = await hass.services.async_call(DOMAIN, "get_threads", {"config_entry_id": entry.entry_id}, blocking=True, return_response=True)
+        assert ([thread["id"] for thread in newest["threads"]], newest["more"]) == ([1, 2], True)
+        reads = api.requests.count("messaging.getThreads")
+        pages: list[Any] = [
+            await hass.services.async_call(DOMAIN, "get_threads", {"config_entry_id": entry.entry_id, "page": page}, blocking=True, return_response=True)
+            for page in (1, 2)
+        ]
+        assert [([thread["id"] for thread in page["threads"]], page["more"]) for page in pages] == [([3, 4], True), ([5], False)]
+        assert api.requests.count("messaging.getThreads") == reads + 2
+        assert pages[0]["threads"][0]["children"] == [11]

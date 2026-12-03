@@ -80,7 +80,7 @@ async def test_a_partial_failure_logs_no_token(hass: HomeAssistant, caplog: pyte
     client = AsyncMock()
     client.anomalies = MagicMock(return_value=())
     client.login.return_value = MagicMock(profiles=[], api_version=23)
-    client.get_message_threads.side_effect = _unreachable()
+    client.get_message_thread_page.side_effect = _unreachable()
     coordinator = AulaDataCoordinator("Aula", hass, client, entry, FamilyMemory(hass, entry.entry_id))
     await coordinator.async_refresh()
     assert coordinator.last_update_success

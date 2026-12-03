@@ -27,6 +27,7 @@ from aula_connect.api.models.module import (
     AulaChildProfile,
     AulaDailyOverview,
     AulaMessageThread,
+    AulaMessageThreadPage,
     AulaOpeningDay,
     AulaPresenceStatus,
     AulaProfile,
@@ -80,6 +81,8 @@ class AulaDataCoordinatorData:
     """The way each child is reported sick, by its id; a child not read yet is missing."""
     listed_children: List[AulaChildProfile] = field(default_factory=lambda: list[AulaChildProfile]())
     """Every child Aula lists for the login, those whose device is disabled included."""
+    more_threads: bool = False
+    """Whether Aula has threads further back than `message_threads`."""
 
 def pending_vacation_requests(data: AulaDataCoordinatorData, child: AulaChildProfile) -> List[AulaVacationRequest]:
     """The child's vacation requests that wait for an answer and can still be answered today."""
@@ -299,10 +302,11 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                     parts = {*parts, VACATION_REQUESTS}
         notifications = found.get("notifications", data.notifications)
         if MESSAGE_THREADS in parts and wanted & {"unread", "messages_read"}:
-            threads = await part(MESSAGE_THREADS, self._client.get_message_threads)
-            if threads is not None:
-                found["message_threads"] = threads
-                self._threads_read(threads, notified_threads(notifications))
+            newest = await part(MESSAGE_THREADS, lambda: self._client.get_message_thread_page(0))
+            if newest is not None:
+                found["message_threads"] = newest.threads
+                found["more_threads"] = newest.more
+                self._threads_read(newest.threads, notified_threads(notifications))
         if VACATION_REQUESTS in parts and children:
             requests = await part(VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children))
             if requests is not None:
@@ -387,8 +391,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             )
 
         async def part[T](
-            what: str, read: Callable[[], Awaitable[List[T]]], kept: List[T], complete: Callable[[List[T]], bool] = lambda _: True
-        ) -> tuple[List[T], bool]:
+            what: str, read: Callable[[], Awaitable[T]], kept: T, complete: Callable[[T], bool] = lambda _: True
+        ) -> tuple[T, bool]:
             try:
                 found = await read_twice(what, read, complete)
             except AulaCredentialError:
@@ -407,14 +411,14 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         about_messages = notified_threads(notifications)
         about_requests = unread_vacation_requests(notifications)
 
-        message_threads = before.message_threads if before else []
+        newest = AulaMessageThreadPage(before.message_threads, before.more_threads) if before else AulaMessageThreadPage([], False)
         # What no right of the entry's uses is not read from Aula at all.
         if not wanted & {"unread", "messages_read"}:
-            message_threads = []
+            newest = AulaMessageThreadPage([], False)
         elif due(MESSAGE_THREADS, THREADS_INTERVAL, about_messages):
-            message_threads, read = await part(MESSAGE_THREADS, self._client.get_message_threads, message_threads)
+            newest, read = await part(MESSAGE_THREADS, lambda: self._client.get_message_thread_page(0), newest)
             if read:
-                self._threads_read(message_threads, about_messages)
+                self._threads_read(newest.threads, about_messages)
 
         vacation_requests = before.vacation_requests if before else []
         if due(VACATION_REQUESTS, VACATION_REQUESTS_INTERVAL, about_requests):
@@ -450,7 +454,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             children=children,
             daily_overviews=daily_overviews,
             device_id=self.device_id,
-            message_threads=message_threads,
+            message_threads=newest.threads,
+            more_threads=newest.more,
             notifications=notifications,
             unreadable=frozenset(failures),
             profiles=profiles,

@@ -1104,11 +1104,15 @@
     },
     "get_threads": {
       "name": "Hent tråde",
-      "description": "Svarer med de nyeste beskedtråde, som beskedkortet viser dem; en følsom tråd uden sin tekst.",
+      "description": "Svarer med de nyeste beskedtråde, som beskedkortet viser dem, eller en side af de ældre, læst fra Aula når der spørges; en følsom tråd uden sin tekst. Fortæller om Aula har flere ældre.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
           "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "page": {
+          "name": "Side",
+          "description": "En side af trådene før de nyeste, talt fra 1, læst fra Aula nu. Uden den de nyeste, som de sidst blev læst."
         }
       }
     },

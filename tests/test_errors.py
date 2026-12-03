@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from multidict import CIMultiDict, CIMultiDictProxy
 from aula_connect.api.aula_errors import AulaCredentialError
-from aula_connect.api.models.module import AulaDailyOverview
+from aula_connect.api.models.module import AulaDailyOverview, AulaMessageThreadPage
 from aula_connect.http import HttpResponse, SentRequest
 from aula_connect.login import AulaLoginClient
 from freezegun.api import FrozenDateTimeFactory
@@ -86,7 +86,7 @@ async def test_a_partial_failure_is_logged_once_and_the_recovery_once(
     client.anomalies = MagicMock(return_value=())
     client.login.return_value = MagicMock(profiles=[], api_version=23)
     down = ConnectionError("down")
-    client.get_message_threads.side_effect = [down, down, down, down, []]
+    client.get_message_thread_page.side_effect = [down, down, down, down, AulaMessageThreadPage([], False)]
     coordinator = AulaDataCoordinator("Aula", hass, client, entry, FamilyMemory(hass, entry.entry_id))
     for _ in range(3):
         await coordinator.async_refresh()
@@ -119,7 +119,7 @@ async def test_a_refresh_token_aula_calls_invalid_asks_to_log_in_again(hass: Hom
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
 
 
-@pytest.mark.parametrize("method", ["login", "get_daily_overviews", "get_message_threads", "get_notifications"])
+@pytest.mark.parametrize("method", ["login", "get_daily_overviews", "get_message_thread_page", "get_notifications"])
 async def test_a_read_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, method: str
 ) -> None:
@@ -135,7 +135,7 @@ async def test_a_read_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
 
 PARTS = [
     ("get_daily_overviews", "daily overviews", "sensor.aula_presence_alma_school", "binary_sensor.aula_unread_message"),
-    ("get_message_threads", "message threads", "binary_sensor.aula_unread_message", "sensor.aula_presence_alma_school"),
+    ("get_message_thread_page", "message threads", "binary_sensor.aula_unread_message", "sensor.aula_presence_alma_school"),
     ("get_notifications", "notifications", "binary_sensor.aula_unread_post", "sensor.aula_presence_alma_school"),
 ]
 

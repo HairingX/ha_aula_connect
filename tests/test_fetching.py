@@ -77,9 +77,9 @@ async def test_the_notifications_are_read_at_each_refresh_and_the_threads_and_re
     await set_up(hass, freezer)
     reads = await _at(hass, freezer, at(28, 10, 5))
     assert "get_notifications" in reads
-    assert not {"get_message_threads", "get_vacation_requests"} & set(reads)
+    assert not {"get_message_thread_page", "get_vacation_requests"} & set(reads)
     reads = await _at(hass, freezer, at(28, 11, 0))
-    assert {"get_notifications", "get_message_threads", "get_vacation_requests"} <= set(reads)
+    assert {"get_notifications", "get_message_thread_page", "get_vacation_requests"} <= set(reads)
 
 
 async def test_the_threads_are_read_when_a_notification_of_a_message_comes_or_goes(
@@ -88,11 +88,11 @@ async def test_the_threads_are_read_when_a_notification_of_a_message_comes_or_go
     await set_up(hass, freezer)
     aula.notifications = [message_note(2)]
     aula.message_threads = [thread("Trip", id=2, read=False)]
-    assert "get_message_threads" in await _at(hass, freezer, at(28, 10, 5))
-    assert "get_message_threads" not in await _at(hass, freezer, at(28, 10, 10))
+    assert "get_message_thread_page" in await _at(hass, freezer, at(28, 10, 5))
+    assert "get_message_thread_page" not in await _at(hass, freezer, at(28, 10, 10))
     aula.notifications = []
     aula.message_threads = [thread("Trip", id=2, read=True)]
-    assert "get_message_threads" in await _at(hass, freezer, at(28, 10, 15))
+    assert "get_message_thread_page" in await _at(hass, freezer, at(28, 10, 15))
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert entry.runtime_data.data_coordinator.mismatches == 0
 
@@ -120,7 +120,7 @@ async def test_the_threads_are_never_read_where_no_one_may_see_them(
 ) -> None:
     await set_up(hass, freezer, options={"shared_rights": []})
     aula.notifications = [message_note(2)]
-    assert "get_message_threads" not in await _at(hass, freezer, at(28, 11, 5))
+    assert "get_message_thread_page" not in await _at(hass, freezer, at(28, 11, 5))
 
 
 async def test_updating_an_entity_reads_everything_at_once(
@@ -134,7 +134,7 @@ async def test_updating_an_entity_reads_everything_at_once(
         "homeassistant", "update_entity", {"entity_id": ["sensor.aula_presence_alma_school"]}, blocking=True
     )
     await hass.async_block_till_done()
-    assert {"get_notifications", "get_message_threads", "get_vacation_requests", "get_daily_overviews"} <= set(aula.reads)
+    assert {"get_notifications", "get_message_thread_page", "get_vacation_requests", "get_daily_overviews"} <= set(aula.reads)
 
 
 async def test_a_child_gone_home_is_not_read_again_before_its_institution_opens(

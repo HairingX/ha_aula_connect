@@ -1104,11 +1104,15 @@
     },
     "get_threads": {
       "name": "Get threads",
-      "description": "Responds with the newest message threads, as the messages card shows them; a sensitive one without its text.",
+      "description": "Responds with the newest message threads, as the messages card shows them, or a page of those further back, read from Aula when asked; a sensitive one without its text. Says whether Aula has more further back.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
           "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "page": {
+          "name": "Page",
+          "description": "A page of the threads further back than the newest, counted from 1, read from Aula now. Without it, the newest as last read."
         }
       }
     },

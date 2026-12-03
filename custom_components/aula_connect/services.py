@@ -96,6 +96,7 @@ POST_SCHEMA = _schema({probatio.Required("post_id"): cv.positive_int})
 ALBUM_SCHEMA = _schema({probatio.Required("album_id"): cv.positive_int, probatio.Optional("index", default=0): cv.positive_int})
 MEDIA_SCHEMA = _schema({probatio.Required("media_id"): cv.positive_int})
 THREAD_SCHEMA = _schema({probatio.Required("thread_id"): cv.positive_int})
+THREADS_SCHEMA = _schema({probatio.Optional("page"): probatio.All(cv.positive_int, probatio.Range(min=1))})
 CONTACTS_SCHEMA = _schema({probatio.Optional("group_id"): cv.positive_int})
 OPENING_HOURS_SCHEMA = _schema(
     {probatio.Required("child_id"): cv.positive_int, probatio.Required("start"): cv.date, probatio.Required("end"): cv.date}
@@ -252,6 +253,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         return await family_actions.media(hass, entry, call.data["media_id"], unread(entry, user))
 
     async def get_threads(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
+        if "page" in call.data:
+            return await family_actions.thread_page(hass, entry, call.data["page"], unread(entry, user))
         return family_actions.message_threads(entry, unread(entry, user))
 
     async def get_thread(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
@@ -301,7 +304,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("get_albums", get_albums, "gallery_read", ENTRY_SCHEMA),
         ("get_album", get_album, "gallery_read", ALBUM_SCHEMA),
         ("get_media", get_media, "gallery_read", MEDIA_SCHEMA),
-        ("get_threads", get_threads, "messages_read", ENTRY_SCHEMA),
+        ("get_threads", get_threads, "messages_read", THREADS_SCHEMA),
         ("get_thread", get_thread, "messages_read", THREAD_SCHEMA),
         ("get_contacts", get_contacts, "contacts", CONTACTS_SCHEMA),
         ("get_opening_hours", get_opening_hours, None, OPENING_HOURS_SCHEMA),

@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import date, time, timedelta
 from typing import Any
 
+import probatio
 import pytest
 from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation
@@ -58,6 +59,7 @@ async def test_the_actions_answer_with_what_the_cards_read(hass: HomeAssistant, 
     aula.media = {71: PICTURE}
     aula.notifications = [post_note(2), album_note(7, 71)]
     aula.message_threads = [thread_of(2)]
+    aula.older_threads = [thread_of(5)]
     aula.thread_messages = {2: []}
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True)]}
     aula.contacts = {61: [contact_of(41, "Sam Sample")]}
@@ -76,7 +78,12 @@ async def test_the_actions_answer_with_what_the_cards_read(hass: HomeAssistant, 
     album = await _get(hass, "get_album", album_id=7)
     assert (album["total"], [(media["id"], media["unread"], media["children"]) for media in album["media"]]) == (1, [(71, True, [CHILD.id])])
     assert (await _get(hass, "get_media", media_id=71))["media"] == album["media"][0]
-    assert [thread["id"] for thread in (await _get(hass, "get_threads"))["threads"]] == [2]
+    newest = await _get(hass, "get_threads")
+    assert ([thread["id"] for thread in newest["threads"]], newest["more"]) == ([2], True)
+    older = await _get(hass, "get_threads", page=1)
+    assert ([thread["id"] for thread in older["threads"]], older["more"]) == ([5], False)
+    with pytest.raises(probatio.Invalid):
+        await _get(hass, "get_threads", page=0)
     assert (await _get(hass, "get_thread", thread_id=2))["thread"]["id"] == 2
     assert await _get(hass, "get_contacts") == {"groups": [{"id": 61, "name": "3.B", "default": True, "children": [CHILD.id]}]}
     assert [contact["name"] for contact in (await _get(hass, "get_contacts", group_id=61))["contacts"]] == ["Sam Sample"]

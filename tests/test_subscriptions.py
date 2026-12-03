@@ -290,17 +290,17 @@ async def test_the_threads_shown_are_read_when_a_quarter_old_and_hourly_when_not
 ) -> None:
     aula.message_threads = [thread("Trip", id=2, read=False)]
     await set_up(hass, freezer)
-    reads = aula.reads.count("get_message_threads")
+    reads = aula.reads.count("get_message_thread_page")
     watch, sent = await subscribe(client, hass, "messages")
     assert _ids(sent, "threads") == [(2, False)]
-    assert aula.reads.count("get_message_threads") == reads
+    assert aula.reads.count("get_message_thread_page") == reads
     await _round(hass, freezer, 15, client)
-    assert aula.reads.count("get_message_threads") == reads + 1
+    assert aula.reads.count("get_message_thread_page") == reads + 1
     await _ask(client, {"type": "unsubscribe_events", "subscription": watch})
     await _round(hass, freezer, 30, client)
-    assert aula.reads.count("get_message_threads") == reads + 1
+    assert aula.reads.count("get_message_thread_page") == reads + 1
     await subscribe(client, hass, "messages")
-    assert aula.reads.count("get_message_threads") == reads + 2
+    assert aula.reads.count("get_message_thread_page") == reads + 2
 
 
 async def test_a_thread_marked_read_is_read_again_and_sent_without_waiting_for_it(
@@ -326,7 +326,7 @@ async def test_the_threads_are_read_again_now_on_a_tap_of_refresh(
         assert (await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": kind}))["success"]
         freezer.tick(timedelta(seconds=11))
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert aula.reads.count("get_message_threads") == 1
+    assert aula.reads.count("get_message_thread_page") == 1
     assert aula.reads.count("get_notifications") == 2
     assert "get_daily_overviews" not in aula.reads
 
@@ -580,7 +580,7 @@ async def test_a_notification_of_a_message_read_apart_from_a_round_reads_the_thr
     aula.message_threads = [thread("Trip", id=2, read=False)]
     aula.reads.clear()
     await coordinator.async_read("notifications")
-    assert sorted(aula.reads) == ["get_message_threads", "get_notifications", "get_vacation_requests"]
+    assert sorted(aula.reads) == ["get_message_thread_page", "get_notifications", "get_vacation_requests"]
     aula.reads.clear()
     await coordinator.async_read("notifications", older_than=timedelta(minutes=1))
     assert aula.reads == []

@@ -319,9 +319,15 @@ an older card.
 - `aula_connect/messages/subscribe` takes an entry and, with `messages_read`, sends
   the newest page of its threads as the data coordinator last read them, the one with the newest message first: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the
-  entry's `children` it is about, and who started it. A thread marked
+  entry's `children` it is about, and who started it - and `more`, whether Aula's list has more
+  further back, as its page said. A thread marked
   sensitive says so and holds no text; to a user who may not see what is unread, every thread is
-  read. `aula_connect/thread` takes an entry and a thread's id and
+  read. `aula_connect/threads/page` takes an entry and a `page`, from 1, and, with the same right,
+  answers with that page of the threads further back, read from Aula then - `messaging.getThreads`
+  with its page, as Aula's portal reads on when its list is scrolled to the bottom - in the same
+  shape, with the same read for a user who may not see what is unread, and `more`. It only reads,
+  once, when asked: it is never polled or tried again, and nothing of it is kept. A page 0 or
+  below is `invalid_format`, as the newest page is the subscription's. `aula_connect/thread` takes an entry and a thread's id and
   answers with its newest page of messages: each one's kind, time, text, and who wrote it, by name
   and role, and whether it was the guardian, and what is attached to it - a file, a picture or a
   video, a link, or a document of Aula's own - each with its name and, while Aula has it
@@ -444,7 +450,8 @@ and `get_vacation_requests` take no right, as the children's days are no right; 
 `get_post` take `news_read`; `get_albums`, `get_album`, `get_media` `gallery_read`;
 `get_threads`, `get_thread` `messages_read`; `get_contacts` `contacts`; `get_notifications`
 `unread`; and `clear_notifications`, which changes Aula, `clear_notifications`, and responds with
-what it cleared. What is unread is in an answer only for whom may see it.
+what it cleared. What is unread is in an answer only for whom may see it. `get_threads` with a
+`page` answers as `aula_connect/threads/page` does.
 
 They answer from what the coordinators hold, and read only where the coordinator's own rule
 would read on showing it (`async_fresh`): the news where no card shows it, the albums once 45

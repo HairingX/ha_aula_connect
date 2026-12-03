@@ -36,6 +36,7 @@ from aula_connect.api.models.module import (
     AulaPost,
     AulaMessage,
     AulaMessageThread,
+    AulaMessageThreadPage,
     AulaOpeningDay,
     AulaPosts,
     AulaProfile,
@@ -93,6 +94,8 @@ class FakeAula:
         self.thread_messages: dict[int, list[AulaMessage]] = {}
         self.older_threads: list[AulaMessageThread] = []
         """Threads further back than the newest page."""
+        self.older_per_page = 20
+        """How many of `older_threads` each page further back than the newest holds."""
         self.notifications: list[AULA_NOTIFICATION_TYPES] = []
         self.groups: dict[int, list[AulaGroup]] = {}
         """The groups of each child, by the child's id."""
@@ -298,11 +301,15 @@ class FakeAula:
         self.reads.append("get_daily_overviews")
         return list(self.daily_overviews)
 
-    async def get_message_threads(self) -> list[AulaMessageThread]:
-        self.reads.append("get_message_threads")
+    async def get_message_thread_page(self, page: int) -> AulaMessageThreadPage:
+        self.reads.append("get_message_thread_page")
         if self.error is not None:
             raise self.error
-        return list(self.message_threads)
+        if page == 0:
+            return AulaMessageThreadPage(list(self.message_threads), bool(self.older_threads))
+        start = (page - 1) * self.older_per_page
+        end = start + self.older_per_page
+        return AulaMessageThreadPage(self.older_threads[start:end], len(self.older_threads) > end)
 
     async def get_messages(self, thread: AulaMessageThread) -> list[AulaMessage]:
         self._call("get_messages", write=False)
