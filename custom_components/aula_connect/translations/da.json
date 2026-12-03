@@ -1127,6 +1127,10 @@
         "thread_id": {
           "name": "Tråd",
           "description": "Trådens id, som beskedernes hændelse fortæller det."
+        },
+        "page": {
+          "name": "Side",
+          "description": "Siden af ældre tråde, tråden blev vist på, som Hent tråde svarer med; den søges først der."
         }
       }
     },

@@ -445,7 +445,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_album` | An album and 60 of its pictures and videos from `index`, the newest first. Takes the right to see the pictures. |
 | `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
 | `aula_connect.get_threads` | The newest threads as last read, as the messages card shows them, and `more`, whether Aula has more further back; with `page` (from 1), that page of the threads further back, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. |
-| `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest. A sensitive thread is never read. Takes the right to read the messages. |
+| `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
 | `aula_connect.get_contacts` | The groups the children are in, or with `group_id` the guardians of that group's contact list. Takes the right to the contact lists. |
 | `aula_connect.get_opening_hours` | The child's institution's closed days and its hours from `start` to `end`, at most 62 days. Any user. |
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |

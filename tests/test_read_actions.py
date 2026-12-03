@@ -85,6 +85,12 @@ async def test_the_actions_answer_with_what_the_cards_read(hass: HomeAssistant, 
     with pytest.raises(probatio.Invalid):
         await _get(hass, "get_threads", page=0)
     assert (await _get(hass, "get_thread", thread_id=2))["thread"]["id"] == 2
+    aula.thread_messages[5] = []
+    aula.pages.clear()
+    assert (await _get(hass, "get_thread", thread_id=5, page=1))["thread"]["id"] == 5
+    assert aula.pages == [1]
+    with pytest.raises(probatio.Invalid):
+        await _get(hass, "get_thread", thread_id=5, page=0)
     assert await _get(hass, "get_contacts") == {"groups": [{"id": 61, "name": "3.B", "default": True, "children": [CHILD.id]}]}
     assert [contact["name"] for contact in (await _get(hass, "get_contacts", group_id=61))["contacts"]] == ["Sam Sample"]
     hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-28", **child)

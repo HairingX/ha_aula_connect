@@ -1135,6 +1135,38 @@ async def test_a_thread_further_back_than_the_newest_is_marked_read_and_replied_
     assert len(aula.writes) == 3
 
 
+async def test_a_thread_further_back_than_aula_is_searched_is_found_by_the_page_it_was_listed_on_and_the_pages_beside_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2)]
+    aula.older_per_page = 1
+    aula.older_threads = [*(thread_of(100 + index) for index in range(12)), thread_of(7, subscription_id=70), thread_of(8, sensitive=True)]
+    aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8))]}
+    await set_up(hass, freezer)
+    opened = {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 7}
+    assert (await _error(client, opened))["code"] == "not_found"
+    for listed_on, pages in ((13, [13]), (12, [12, 11, 13]), (14, [14, 13])):
+        aula.pages.clear()
+        assert (await _result(client, {**opened, "page": listed_on}))["thread"]["id"] == 7
+        assert aula.pages == pages
+    for thread_id, listed_on, pages, code in ((7, 1, [1, 2], "not_found"), (99, 14, [14, 13], "not_found"), (8, 14, [14], "not_supported")):
+        aula.pages.clear()
+        assert (await _error(client, {**opened, "thread_id": thread_id, "page": listed_on}))["code"] == code
+        assert aula.pages == pages
+    aula.pages.clear()
+    assert (await _result(client, {**opened, "thread_id": 2, "page": 13}))["thread"]["id"] == 2
+    assert aula.pages == []
+    page = {"entry_id": _entry_id(hass), "thread_id": 7, "page": 13}
+    assert await _result(client, {**page, "type": "aula_connect/thread/read"}) == {"marked": True}
+    assert await _result(client, {**page, "type": "aula_connect/thread/unread"}) == {"marked": True}
+    assert await _result(client, {**page, "type": "aula_connect/thread/reply", "text": "Tak"}) == {"read": True}
+    assert aula.writes == [("mark_thread_read", (7,)), ("mark_thread_unread", (7,)), ("reply", (7, "Tak")), ("mark_read_to", (7, "r1"))]
+    for command in ({"type": "aula_connect/thread"}, {"type": "aula_connect/thread/read"}, {"type": "aula_connect/thread/unread"}, {"type": "aula_connect/thread/reply", "text": "Tak"}):
+        for wrong in (0, -1, "13"):
+            assert (await _error(client, {**page, **command, "page": wrong}))["code"] == "invalid_format"
+    assert len(aula.writes) == 4
+
+
 def _message_note(thread_id: int, notification_id: str) -> AulaMessageNotification:
     return AulaMessageNotification(
         notification_area="Messages",

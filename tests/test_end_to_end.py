@@ -281,3 +281,28 @@ async def test_the_threads_further_back_are_read_from_aula_a_page_at_a_time(hass
         assert [([thread["id"] for thread in page["threads"]], page["more"]) for page in pages] == [([3, 4], True), ([5], False)]
         assert api.requests.count("messaging.getThreads") == reads + 2
         assert pages[0]["threads"][0]["children"] == [11]
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_thread_further_back_than_aula_is_searched_is_read_by_the_page_it_was_listed_on(hass: HomeAssistant) -> None:
+    def arrange(api: SimulatedAulaApi) -> None:
+        api.threads_per_page = 2
+        api.threads = [
+            {
+                "id": thread_id,
+                "creator": {"answerDirectlyName": "Lærer", "fullName": "Lærer", "metadata": "Skole"},
+                "subject": f"Tråd {thread_id}",
+                "regardingChildren": [{"displayName": "Alma", "profileId": 101, "shortName": "AE"}],
+                "recipients": [],
+                "latestMessage": {"id": f"m{thread_id}", "sendDateTime": (dt_util.utcnow() - timedelta(hours=thread_id)).isoformat(), "text": {"html": "<p>Hej</p>"}},
+            }
+            for thread_id in range(1, 31)
+        ]
+
+    async with set_up(hass, arrange):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        asked = {"config_entry_id": entry.entry_id, "thread_id": 25}
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(DOMAIN, "get_thread", asked, blocking=True, return_response=True)
+        found: Any = await hass.services.async_call(DOMAIN, "get_thread", {**asked, "page": 12}, blocking=True, return_response=True)
+        assert found["thread"]["id"] == 25

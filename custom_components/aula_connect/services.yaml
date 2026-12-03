@@ -273,6 +273,12 @@ get_thread:
         number:
           min: 1
           mode: box
+    page:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
 get_contacts:
   fields:
     config_entry_id: *entry

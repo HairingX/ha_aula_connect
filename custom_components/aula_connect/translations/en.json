@@ -1127,6 +1127,10 @@
         "thread_id": {
           "name": "Thread",
           "description": "The thread's id, as the event entity of the messages tells it."
+        },
+        "page": {
+          "name": "Page",
+          "description": "The page of threads further back the thread was listed on, as Get threads answers it; it is looked for there first."
         }
       }
     },

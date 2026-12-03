@@ -96,6 +96,8 @@ class FakeAula:
         """Threads further back than the newest page."""
         self.older_per_page = 20
         """How many of `older_threads` each page further back than the newest holds."""
+        self.pages: list[int] = []
+        """The pages of threads read, in order, 0 the newest."""
         self.notifications: list[AULA_NOTIFICATION_TYPES] = []
         self.groups: dict[int, list[AulaGroup]] = {}
         """The groups of each child, by the child's id."""
@@ -248,7 +250,8 @@ class FakeAula:
 
     async def find_thread(self, thread_id: int, pages: int = 10) -> AulaMessageThread | None:
         self._call("find_thread", write=False)
-        return next((thread for thread in [*self.threads, *self.older_threads] if thread.id == thread_id), None)
+        searched = [*self.threads, *self.older_threads[: (pages - 1) * self.older_per_page]]
+        return next((thread for thread in searched if thread.id == thread_id), None)
 
     async def get_groups(self, children: list[AulaChildProfile]) -> dict[int, list[AulaGroup]]:
         self._call("get_groups", write=False)
@@ -303,6 +306,7 @@ class FakeAula:
 
     async def get_message_thread_page(self, page: int) -> AulaMessageThreadPage:
         self.reads.append("get_message_thread_page")
+        self.pages.append(page)
         if self.error is not None:
             raise self.error
         if page == 0:

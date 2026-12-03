@@ -183,10 +183,13 @@ ALBUM_SEEN_SCHEMA: VolDictType = {
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): int,
 }
+PAGE = probatio.All(int, probatio.Range(min=1))
+"""A page of the threads further back than the newest, 1 the first."""
 THREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
+    probatio.Optional("page"): PAGE,
 }
 MEDIA_SHOWN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/media/shown",
@@ -235,23 +238,26 @@ CONTACTS_SCHEMA: VolDictType = {
 THREAD_PAGE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/threads/page",
     probatio.Required("entry_id"): str,
-    probatio.Required("page"): probatio.All(int, probatio.Range(min=1)),
+    probatio.Required("page"): PAGE,
 }
 THREAD_READ_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/read",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
+    probatio.Optional("page"): PAGE,
 }
 THREAD_UNREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/unread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
+    probatio.Optional("page"): PAGE,
 }
 THREAD_REPLY_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/reply",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): int,
     probatio.Required("text"): str,
+    probatio.Optional("page"): PAGE,
 }
 VACATION_REQUESTS_SCHEMA = _child_schema("aula_connect/vacation_requests")
 DAY_SCHEMA: VolDictType = {
@@ -552,7 +558,7 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_read")
         unread = access.sees_unread(hass, entry, connection.user)
-        return await family_actions.thread_messages(hass, entry, msg["thread_id"], unread)
+        return await family_actions.thread_messages(hass, entry, msg["thread_id"], unread, msg.get("page"))
 
     await _respond(connection, msg, work)
 
@@ -579,7 +585,7 @@ async def ws_thread_read(hass: HomeAssistant, connection: ActiveConnection, msg:
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_mark_read")
-        return await family_actions.mark_thread_read(hass, entry, msg["thread_id"])
+        return await family_actions.mark_thread_read(hass, entry, msg["thread_id"], msg.get("page"))
 
     await _respond(connection, msg, work)
 
@@ -592,7 +598,7 @@ async def ws_thread_unread(hass: HomeAssistant, connection: ActiveConnection, ms
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_mark_read")
-        return await family_actions.mark_thread_unread(hass, entry, msg["thread_id"])
+        return await family_actions.mark_thread_unread(hass, entry, msg["thread_id"], msg.get("page"))
 
     await _respond(connection, msg, work)
 
@@ -605,7 +611,7 @@ async def ws_thread_reply(hass: HomeAssistant, connection: ActiveConnection, msg
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_reply")
-        return await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"])
+        return await family_actions.reply_all(hass, entry, msg["thread_id"], msg["text"], msg.get("page"))
 
     await _respond(connection, msg, work)
 

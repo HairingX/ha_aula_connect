@@ -414,9 +414,30 @@ def thread_answer(entry: AulaConfigEntry, thread: AulaMessageThread, unread: boo
     }
 
 
-async def _found_thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> AulaMessageThread:
+async def _on_page(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int) -> tuple[AulaMessageThread | None, bool]:
+    """The thread `thread_id` on the `page`th page of the entry's threads, 0 the newest, or None,
+    and whether more pages follow it."""
+    read = await _aula(hass, entry, lambda: entry.runtime_data.client.get_message_thread_page(page), write=False)
+    return next((thread for thread in read.threads if thread.id == thread_id), None), read.more
+
+
+async def _near(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int) -> AulaMessageThread | None:
+    """The thread `thread_id` on the `page`th page of the entry's threads, or on the page before or
+    after it; None where none of them has it."""
+    found, more = await _on_page(hass, entry, thread_id, page)
+    # A new thread moves the others a place further back, and one gone a place nearer. The newest
+    # page has just been looked at as last read.
+    if found is None and page > 1:
+        found, _ = await _on_page(hass, entry, thread_id, page - 1)
+    if found is None and more:
+        found, _ = await _on_page(hass, entry, thread_id, page + 1)
+    return found
+
+
+async def _found_thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> AulaMessageThread:
     """The thread `thread_id` among the newest page of the entry's threads, as last read, or read
-    from further back in Aula's list of them.
+    from further back in Aula's list of them: first on the `page`th page it was listed on and the
+    pages beside it, where `page` is given, then from the newest, as far as Aula's list is searched.
 
     Raises:
         NotFoundError: Aula's list has no such thread.
@@ -425,6 +446,8 @@ async def _found_thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: 
     try:
         return _thread(entry, thread_id)
     except NotFoundError:
+        further = None if page is None else await _near(hass, entry, thread_id, page)
+    if further is None:
         further = await _aula(hass, entry, lambda: entry.runtime_data.client.find_thread(thread_id), write=False)
     if further is None:
         raise NotFoundError("thread_not_found", "No such thread", {"thread_id": str(thread_id)})
@@ -433,13 +456,14 @@ async def _found_thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: 
     return further
 
 
-async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, unread: bool) -> dict[str, Any]:
+async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, unread: bool, page: int | None = None) -> dict[str, Any]:
     """A thread's newest page of messages, the newest first, found further back than the newest
     page of threads too; without `unread`, the thread is read. Reading them leaves the thread as
     Aula has it, read or not. An unread thread names the newest message it was read to, as its
-    read mark was before the messages were read; null where none was."""
+    read mark was before the messages were read; null where none was. `page` is the page of
+    threads it was listed on, where known."""
     client = entry.runtime_data.client
-    thread = await _found_thread(hass, entry, thread_id)
+    thread = await _found_thread(hass, entry, thread_id, page)
     messages = await _aula(hass, entry, lambda: client.get_messages(thread), write=False)
     guardian, children = _own(entry)
     return {
@@ -467,50 +491,53 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
     }
 
 
-async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str) -> dict[str, Any]:
+async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str, page: int | None = None) -> dict[str, Any]:
     """Reply to everyone in a thread, once, found further back than the newest page of threads
-    too, and mark the thread read to the reply; whether it was marked.
+    too, and mark the thread read to the reply; whether it was marked. `page` is the page of
+    threads it was listed on, where known.
 
     Raises:
         NotFoundError: Aula's list has no such thread, or it cannot be replied in.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
     runtime = entry.runtime_data
-    thread = await _found_thread(hass, entry, thread_id)
+    thread = await _found_thread(hass, entry, thread_id, page)
     if not _can_reply(thread):
         raise NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
     sent = await _aula(hass, entry, lambda: runtime.client.reply(thread_id, text), write=True)
     return {"read": await _read_after_reply(entry, thread, sent)}
 
 
-async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
+async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> dict[str, Any]:
     """Tell Aula the guardian has read the thread to its newest message, as opening it in Aula
     does, once, found further back than the newest page of threads too; whether there was a
-    message to read. The threads are read again after, in the background.
+    message to read. The threads are read again after, in the background. `page` is the page of
+    threads it was listed on, where known.
 
     Raises:
         NotFoundError: Aula's list has no such thread.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
     runtime = entry.runtime_data
-    thread = await _found_thread(hass, entry, thread_id)
+    thread = await _found_thread(hass, entry, thread_id, page)
     marked = await _aula(hass, entry, lambda: runtime.client.mark_thread_read(thread), write=True)
     runtime.data_coordinator.async_read_soon(MESSAGE_THREADS)
     return {"marked": marked is not None}
 
 
-async def mark_thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int) -> dict[str, Any]:
+async def mark_thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> dict[str, Any]:
     """Tell Aula the guardian has not read the thread, as "Markér som ulæst" in Aula does, once,
     found further back than the newest page of threads too; whether it was sent, which it is not
     where Aula told no subscription to the thread. The threads and the notifications, to which
-    Aula adds one of the thread, are read again after, in the background.
+    Aula adds one of the thread, are read again after, in the background. `page` is the page of
+    threads it was listed on, where known.
 
     Raises:
         NotFoundError: Aula's list has no such thread.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
     runtime = entry.runtime_data
-    thread = await _found_thread(hass, entry, thread_id)
+    thread = await _found_thread(hass, entry, thread_id, page)
     marked = await _aula(hass, entry, lambda: runtime.client.mark_thread_unread(thread), write=True)
     runtime.data_coordinator.async_read_soon(MESSAGE_THREADS, NOTIFICATIONS)
     return {"marked": marked}

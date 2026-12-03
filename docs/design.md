@@ -337,8 +337,13 @@ an older card.
   was, or the thread is read. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
   the newest is looked for further back in Aula's list of threads, ten pages at most, as a window
-  an address opens names one, and one not there is `not_found`. Reading leaves a thread as Aula
-  has it.
+  an address opens names one, and one not there is `not_found`. With a `page`, the page of
+  `aula_connect/threads/page` it was listed on, it is looked for on that page first, then on the
+  page before it and, where more follow, the page after it, as a new thread moves the others a
+  place further back and one gone a place nearer; only then from the newest. So a thread read on
+  further back than ten pages still opens, is marked and is replied in. A `page` below 1 is
+  `invalid_format`; `aula_connect/thread/read`, `thread/unread` and `thread/reply` take it too.
+  Reading leaves a thread as Aula has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, with
   `messages_reply`, sends it to everyone in the thread, once, as Aula's portal does. A thread
   marked sensitive is `not_supported`; one not among the newest is looked for further back, as
@@ -451,7 +456,8 @@ and `get_vacation_requests` take no right, as the children's days are no right; 
 `get_threads`, `get_thread` `messages_read`; `get_contacts` `contacts`; `get_notifications`
 `unread`; and `clear_notifications`, which changes Aula, `clear_notifications`, and responds with
 what it cleared. What is unread is in an answer only for whom may see it. `get_threads` with a
-`page` answers as `aula_connect/threads/page` does.
+`page` answers as `aula_connect/threads/page` does, and `get_thread` with a `page` looks for the
+thread as `aula_connect/thread` does with one.
 
 They answer from what the coordinators hold, and read only where the coordinator's own rule
 would read on showing it (`async_fresh`): the news where no card shows it, the albums once 45

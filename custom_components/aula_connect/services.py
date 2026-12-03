@@ -95,8 +95,10 @@ EVENT_SCHEMA = _schema({probatio.Required("event_id"): cv.positive_int, probatio
 POST_SCHEMA = _schema({probatio.Required("post_id"): cv.positive_int})
 ALBUM_SCHEMA = _schema({probatio.Required("album_id"): cv.positive_int, probatio.Optional("index", default=0): cv.positive_int})
 MEDIA_SCHEMA = _schema({probatio.Required("media_id"): cv.positive_int})
-THREAD_SCHEMA = _schema({probatio.Required("thread_id"): cv.positive_int})
-THREADS_SCHEMA = _schema({probatio.Optional("page"): probatio.All(cv.positive_int, probatio.Range(min=1))})
+PAGE = probatio.All(cv.positive_int, probatio.Range(min=1))
+"""A page of the threads further back than the newest, 1 the first."""
+THREAD_SCHEMA = _schema({probatio.Required("thread_id"): cv.positive_int, probatio.Optional("page"): PAGE})
+THREADS_SCHEMA = _schema({probatio.Optional("page"): PAGE})
 CONTACTS_SCHEMA = _schema({probatio.Optional("group_id"): cv.positive_int})
 OPENING_HOURS_SCHEMA = _schema(
     {probatio.Required("child_id"): cv.positive_int, probatio.Required("start"): cv.date, probatio.Required("end"): cv.date}
@@ -258,7 +260,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         return family_actions.message_threads(entry, unread(entry, user))
 
     async def get_thread(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.thread_messages(hass, entry, call.data["thread_id"], unread(entry, user))
+        return await family_actions.thread_messages(hass, entry, call.data["thread_id"], unread(entry, user), call.data.get("page"))
 
     async def get_contacts(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         if "group_id" in call.data:
