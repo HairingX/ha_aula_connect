@@ -290,8 +290,10 @@ CARD_CHANGES = {
     "news_seen": "news_seen",
     "gallery_seen": "gallery_seen",
     "clear_notifications": "clear_notifications",
+    "pack_changes": "pack_changes",
 }
-"""What may be changed in Aula through an entry, by the cards' names, by the right that lets it."""
+"""What may be changed through an entry - in Aula, and what is to be packed - by the cards' names,
+by the right that lets it."""
 
 
 @_websocket_command(CHILDREN_SCHEMA)

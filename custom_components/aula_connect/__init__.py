@@ -37,8 +37,10 @@ from .const import (
     CONF_TOKEN_EXPIRES_AT,
     CONF_MITID_USERNAME,
     CONF_ENTITY_PREFIX,
+    CONF_OWNER_RIGHTS,
     CONF_SHARED_RIGHTS,
     DEFAULT_SHARED_RIGHTS,
+    NEW_RIGHTS,
     DOMAIN,
     IMPORTANT,
     WAS_HOMEWORK,
@@ -222,6 +224,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
     entity id renamed, where that entity id is free. A login from a release before its rights
     shares what is unread, besides what everyone may until the options say otherwise, so that it
     keeps those entities; the rights chosen in a test build are not taken over, but chosen again.
+    The rights added since, each set chosen gets.
     """
     if entry.version != 2:
         return False
@@ -248,6 +251,12 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
         if released:
             options.setdefault(CONF_SHARED_RIGHTS, [*DEFAULT_SHARED_RIGHTS, "unread"])
         hass.config_entries.async_update_entry(entry, options=options, minor_version=5)
+    if entry.minor_version < 6:
+        options = dict(entry.options)
+        for key in (CONF_OWNER_RIGHTS, CONF_SHARED_RIGHTS):
+            if key in options:
+                options[key] = [*options[key], *(right for right in NEW_RIGHTS if right not in options[key])]
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=6)
     return True
 
 

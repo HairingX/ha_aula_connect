@@ -72,12 +72,12 @@ async def test_an_entry_from_before_becomes_unique_per_account_and_keeps_its_ent
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 5
+    assert entry.minor_version == 6
     assert entry.unique_id == account("parent")
     assert entry.data["entity_prefix"] == "Aula"
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert "Aula_unread_message" in {entity.unique_id for entity in entities}
-    assert entry.options == {"shared_rights": ["news_read", "gallery_read", "contacts", "unread"]}
+    assert entry.options == {"shared_rights": ["news_read", "gallery_read", "contacts", "pack_changes", "unread"]}
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -90,7 +90,22 @@ async def test_the_rights_a_test_build_chose_are_not_taken_over_but_chosen_again
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, dict(entry.options)) == (5, {})
+    assert (entry.minor_version, dict(entry.options)) == (6, {})
+
+
+@pytest.mark.usefixtures("aula_without_children")
+async def test_an_entry_whose_rights_were_chosen_gets_the_right_to_change_what_is_packed_in_both_sets(hass: HomeAssistant) -> None:
+    options = {"person": "person.pat", "owner_rights": ["unread"], "shared_rights": ["contacts", "pack_changes"]}
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=account("parent"), data={**DATA, "entity_prefix": "Aula"}, options=options, version=2, minor_version=5
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (entry.minor_version, dict(entry.options)) == (
+        6,
+        {"person": "person.pat", "owner_rights": ["unread", "pack_changes"], "shared_rights": ["contacts", "pack_changes"]},
+    )
 
 
 async def test_two_entries_from_before_for_one_account_keep_the_second_as_it_was(hass: HomeAssistant) -> None:
@@ -207,7 +222,7 @@ async def test_an_entry_from_before_renames_each_list_of_homework_to_what_is_imp
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 5
+    assert entry.minor_version == 6
 
     def unique_id_of(entity_id: str) -> str | None:
         entity = registry.async_get(entity_id)

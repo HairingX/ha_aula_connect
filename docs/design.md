@@ -364,9 +364,11 @@ an older card.
   right: they are read for every child whose device is enabled, and every user may read them. The
   rights are `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`,
   `messages_read`, `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`,
-  `vacations`, `vacation_requests`, `clear_notifications` and `tools`. Until the options say otherwise, the owner has
-  all of them, and everyone else - whether the login belongs to someone or not - `news_read`,
-  `gallery_read` and `contacts`. `news_seen`, `gallery_seen`, `messages_mark_read` and
+  `vacations`, `vacation_requests`, `clear_notifications`, `pack_changes` and `tools`. Until the
+  options say otherwise, the owner has all of them, and everyone else - whether the login belongs
+  to someone or not - `news_read`, `gallery_read`, `contacts` and `pack_changes`, which changes
+  only what Home Assistant keeps. A right added after an entry's rights were chosen is added to
+  both its sets (`NEW_RIGHTS`; the entry's minor version 6 added `pack_changes`). `news_seen`, `gallery_seen`, `messages_mark_read` and
   `clear_notifications` act only on what is shown as unread, so a set that has one without
   `unread` is refused (`needs_unread`).
   The setup asks whose the login is, the user setting it up offered, then the owner's rights

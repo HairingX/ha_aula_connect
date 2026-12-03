@@ -1267,6 +1267,7 @@
         "vacations": "Report vacations and days off",
         "vacation_requests": "Answer vacation requests",
         "clear_notifications": "Clear notifications",
+        "pack_changes": "Change what is to be packed",
         "tools": "Troubleshooting: read everything in Aula"
       }
     },

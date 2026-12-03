@@ -90,12 +90,14 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
 | Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as "Ryd notifikationer fra" in Aula does. |
+| Change what is to be packed | Changing what a child brings on some days - [the changes](#things-to-bring) to the things to bring. They are kept in Home Assistant alone; nothing is sent to Aula. |
 | Troubleshooting: read everything in Aula | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
 
 The owner may do all of it until you take some off. Everyone else, whether the login belongs to
-someone or not, may read the news, the pictures and the contact lists until you choose otherwise:
-nothing that is unread, not the messages, and no change in Aula, as what is done is done in the
-guardian's name. Anything can be shared. Marking seen or read, and clearing notifications, take
+someone or not, may read the news, the pictures and the contact lists, and change what is to be
+packed, until you choose otherwise: nothing that is unread, not the messages, and no change in
+Aula, as what is done is done in the guardian's name. A login whose rights were chosen before
+"Change what is to be packed" came gets it in both sets. Anything can be shared. Marking seen or read, and clearing notifications, take
 "See what is unread" in the same set too, as they act only on what is unread: the options refuse it
 otherwise.
 
