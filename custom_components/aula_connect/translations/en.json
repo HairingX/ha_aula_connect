@@ -814,6 +814,30 @@
     },
     "pack_change_not_found": {
       "message": "No change to what is packed has the id {change_id}."
+    },
+    "no_custody": {
+      "message": "Aula lets only a guardian with custody of the child plan its coming and going."
+    },
+    "plan_day_past": {
+      "message": "Nothing was sent to Aula: {date} has passed."
+    },
+    "plan_day_weekend": {
+      "message": "Nothing was sent to Aula: {date} is in a weekend."
+    },
+    "plan_day_too_far": {
+      "message": "Nothing was sent to Aula: {date} is more than a year ahead."
+    },
+    "plan_day_closed": {
+      "message": "Nothing was sent to Aula: the institution is closed {date}."
+    },
+    "plan_day_vacation": {
+      "message": "Nothing was sent to Aula: the child is on vacation {date}."
+    },
+    "plan_outside_hours": {
+      "message": "Nothing was sent to Aula: a time is outside the institution's hours that day, {open} to {close}."
+    },
+    "pickup_not_found": {
+      "message": "No name saved to fetch the children has the id {pickup_id}."
     }
   },
   "issues": {
@@ -1292,6 +1316,180 @@
           "description": "The day."
         }
       }
+    },
+    "get_plans": {
+      "name": "Get coming and going",
+      "description": "Responds with the child's weekdays in a period of at most 21 days, each with its plan in Aula's Komme/gå and why it cannot be planned, the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "start": {
+          "name": "Start",
+          "description": "The first day."
+        },
+        "end": {
+          "name": "End",
+          "description": "The day after the last."
+        }
+      }
+    },
+    "get_plan_overlap": {
+      "name": "Get overlapping plans",
+      "description": "Responds with the period of the child's plans saved before that a plan repeating from the day would overwrite, as Aula tells it, or none. It only reads.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "date": {
+          "name": "Day",
+          "description": "The first day of the plan."
+        },
+        "repeat": {
+          "name": "Repeat",
+          "description": "Never, every week, or every other week: the weeks of the same parity as the day's."
+        },
+        "repeat_to": {
+          "name": "Repeat until",
+          "description": "The last day it repeats on; without one, with no end."
+        }
+      }
+    },
+    "save_plan": {
+      "name": "Plan coming and going",
+      "description": "Saves in Aula's Komme/gå when the child comes and goes on a day, and from it on where it repeats, overwriting what was planned; sent once. A day that has passed, a weekend, a day more than a year ahead, a closed day, a day on vacation and a time outside the institution's hours are refused.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "date": {
+          "name": "Day",
+          "description": "The day, the first of a repeat."
+        },
+        "exit_type": {
+          "name": "Going home",
+          "description": "How the child goes home, among those its institution offers."
+        },
+        "entry": {
+          "name": "Comes",
+          "description": "When the child comes, where the guardian may set it."
+        },
+        "exit": {
+          "name": "Goes",
+          "description": "When the child goes, is fetched or is sent home, where the guardian may set it."
+        },
+        "exit_with": {
+          "name": "With",
+          "description": "Who fetches the child, or the child it goes home with, as the list of children to go home with names it."
+        },
+        "self_decider_start": {
+          "name": "Decides from",
+          "description": "When a child that decides itself may go, from."
+        },
+        "self_decider_end": {
+          "name": "Decides until",
+          "description": "When a child that decides itself may go, until."
+        },
+        "comment": {
+          "name": "Comment",
+          "description": "What the family writes to the institution, at most 250 characters."
+        },
+        "spare_time": {
+          "name": "Spare time activity",
+          "description": "The spare time activity's start, end and comment, where the child has one."
+        },
+        "repeat": {
+          "name": "Repeat",
+          "description": "Never, every week, or every other week: the weeks of the same parity as the day's."
+        },
+        "repeat_to": {
+          "name": "Repeat until",
+          "description": "The last day it repeats on; without one, with no end."
+        }
+      }
+    },
+    "delete_plan_repeat": {
+      "name": "Delete a repeat of coming and going",
+      "description": "Ends the child's repeating plan in Aula's Komme/gå the day before the day given, as Aula's \"Slet gentagelsen\" does; sent once.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        },
+        "plan_id": {
+          "name": "Plan",
+          "description": "The plan's id, as the plans are given with it."
+        },
+        "date": {
+          "name": "From",
+          "description": "The first day it no longer repeats on."
+        }
+      }
+    },
+    "add_pickup": {
+      "name": "Add who may fetch",
+      "description": "Saves a name in Aula as one who may fetch the children; sent once.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "child_ids": {
+          "name": "Children",
+          "description": "The ids of the children it is for: the attribute child_id of their picture entities."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The name, 2 to 100 characters."
+        }
+      }
+    },
+    "delete_pickup": {
+      "name": "Delete who may fetch",
+      "description": "Deletes a name saved in Aula as one who may fetch a child; sent once. The people Aula relates to a child are never deleted.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        },
+        "pickup_id": {
+          "name": "Name",
+          "description": "The id of the name saved, as who may fetch the child is given with it."
+        }
+      }
+    },
+    "get_go_home_with": {
+      "name": "Get who to go home with",
+      "description": "Responds with the children the child may go home with, as Aula lists them to choose from, each with its main group. It only reads.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        },
+        "child_id": {
+          "name": "Child",
+          "description": "The child's id: the attribute child_id of its picture entity."
+        }
+      }
     }
   },
   "options": {
@@ -1386,6 +1584,7 @@
         "vacation_requests": "Answer vacation requests",
         "clear_notifications": "Clear notifications",
         "pack_changes": "Change what is to be packed",
+        "presence_plans": "Plan coming and going",
         "tools": "Troubleshooting: read everything in Aula"
       }
     },
@@ -1457,6 +1656,21 @@
         "replace": "Put in place of another",
         "add": "Add",
         "remove": "Remove"
+      }
+    },
+    "repeat": {
+      "options": {
+        "never": "Never",
+        "weekly": "Every week",
+        "every_2_weeks": "Every other week"
+      }
+    },
+    "exit_type": {
+      "options": {
+        "picked_up_by": "Picked up by",
+        "self_decider": "Decides itself",
+        "send_home": "Sent home",
+        "go_home_with": "Goes home with"
       }
     }
   }

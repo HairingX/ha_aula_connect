@@ -254,6 +254,41 @@ an older card.
   it starts, names a thing or a subject where it should not or not where it should, or a thing to
   bring or take away where its kind wants none or one, is `invalid_format`; a child not the
   entry's, or a change not kept, is `not_found`.
+- `aula_connect/plans/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
+  included, `end` not), reads what of the child's coming and going is not read or a quarter of an
+  hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends
+  `start`, `end`, `days`, the period's weekdays, each with its `date`, its `plan` (null where
+  Aula has none: `id`, `type` - `picked_up_by`, `self_decider`, `send_home`, `go_home_with` or
+  null - `entry`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `comment`,
+  `spare_time` with `start`, `end` and `comment`, `repeat` - `never`, `weekly` or
+  `every_2_weeks`, `never` for one this library does not know - `repeat_from`, `repeat_to`,
+  `default_entry`, `default_exit`, `outside_opening_hours`) and `locked`, why it cannot be
+  planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, or null); `types`, the ways home the
+  child is offered in Aula's order; `fields`, whether the guardian may set `entry`, `exit` and
+  `spare_time`; `custody`, false only where Aula says the guardian has neither custody nor
+  extended access; and `pickup`, `parents` (`name`, `relation`, null where Aula tells none) and
+  `others` (`id`, `name`). It sends again when what is kept of the child is read anew and differs,
+  and when the entry's data is read, for the custody; it takes no right, as the child's day is
+  none. Before it answers it sends nothing, and an entry unloaded meanwhile is `not_found`; a
+  read that fails at the start is `home_assistant_error`.
+- `aula_connect/plan/save` takes an entry, a child, `date`, `exit_type` (the plan's `type`, named
+  apart from the message's own), `entry`, `exit`, `exit_with`, `self_decider_start`,
+  `self_decider_end`, `comment`, `spare_time` (`start`, `end`, `comment`), `repeat` (`never`
+  without one) and `repeat_to`, and, with `presence_plans`, saves the plan
+  (`presence.updatePresenceTemplate`), answering `saved`. `aula_connect/plan/overlap` takes the
+  child, `date`, `repeat` and `repeat_to` and answers `overlap`, the period (`start`, `end`, null
+  for no end) Aula says a repeat would overwrite, or null - asking Aula nothing for `never`.
+  `aula_connect/plan/delete_repeat` takes the child, `plan_id` and `date` and ends the repeat the
+  day before (`presence.deleteRepeatingPresenceTemplate`), answering `deleted`.
+  `aula_connect/pickup/add` takes an entry, `child_ids` and `name` and saves the name
+  (`presence.savePickupNames`), answering `added`; `aula_connect/pickup/delete` takes an entry
+  and `pickup_id`, one of `others`, and deletes it (`presence.deletePickupResponsible`), answering
+  `deleted`, the child it is for found in what is kept or else read; `aula_connect/go_home_with`
+  takes the child and answers `children`, each `name` and `group`
+  (`presence.getGoHomeWithList`), read when asked and kept nowhere, as it names other children.
+  All take `presence_plans`; each change is sent once, refused as `not_allowed` where Aula says
+  the guardian has no custody of a child it is for, and reads the plans shown again after,
+  without waiting.
 - `aula_connect/event` takes an entry, an event's id and, where the card knows it, a child, reads
   what Aula tells of the event alone (`calendar.getEventById`), and answers with it as it concerns
   the guardian, the entry's children it invites and the child asked for: `children`, those of the
@@ -382,11 +417,13 @@ an older card.
   right: they are read for every child whose device is enabled, and every user may read them. The
   rights are `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`,
   `messages_read`, `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`,
-  `vacations`, `vacation_requests`, `clear_notifications`, `pack_changes` and `tools`. Until the
+  `vacations`, `vacation_requests`, `presence_plans`, `clear_notifications`, `pack_changes` and `tools`. Until the
   options say otherwise, the owner has all of them, and everyone else - whether the login belongs
   to someone or not - `news_read`, `gallery_read`, `contacts` and `pack_changes`, which changes
   only what Home Assistant keeps. A right added after an entry's rights were chosen is added to
-  both its sets (`NEW_RIGHTS`; the entry's minor version 6 added `pack_changes`). `news_seen`, `gallery_seen`, `messages_mark_read` and
+  both its sets (`NEW_RIGHTS`; the entry's minor version 6 added `pack_changes`), or, where it
+changes Aula, to the owner's alone (`NEW_OWNER_RIGHTS`; minor version 7 added `presence_plans`,
+which the shared set has only where chosen). `news_seen`, `gallery_seen`, `messages_mark_read` and
   `clear_notifications` act only on what is shown as unread, so a set that has one without
   `unread` is refused (`needs_unread`).
   The setup asks whose the login is, the user setting it up offered, then the owner's rights
@@ -465,6 +502,30 @@ last. A lesson's `teachers` are full names, and its `status` is Aula's own (`nor
 `substitute` are the ones known). `week_plan` says whether the institution has the weekly plan
 widget, without which there are no tasks or birthdays to send.
 
+## Planned coming and going
+
+A child's plans in Aula's Komme/gå ("Tider"), who may fetch it, and what keeps a day from being
+planned are part of its day: every user may read them. They are kept in memory alone, per entry
+(`PresencePlans`), never on disk nor in the diagnostics, and read only while a subscription
+shows them: per child, its presence configuration (the ways home it is offered, and which times
+the guardian may set), who may fetch it (`presence.getPickupResponsibles`), its vacations and its
+institution's closed days; per week shown, its plans (`presence.getPresenceTemplates`) and its
+institution's hours. A part is read when a subscription starts and it is a quarter of an hour
+old, and once a quarter of an hour while one shows it, for every screen alike; a read that fails
+keeps what was read and is tried again a quarter of an hour after. A change made through Aula
+Connect - a plan, a repeat ended, a name added or deleted, a vacation registered or deleted -
+forgets what of the child is not shown and reads what is again, in the background.
+
+Aula's portal keeps a day from being planned that has passed, is in a weekend, is more than a
+year ahead, is closed, or is on vacation, and holds a time the guardian may set to the
+institution's hours that day, where it tells them (`general_opening_hours`,
+`specific_opening_hours`): the entry time, and the exit time or a self-decider's interval. The
+library checks the rest - custody, the way home offered, the times in order, the comments' length
+- but not these, so before a plan is saved, the day's hours, the closed days, the vacations and
+the configuration are read anew, and a day or a time they refuse is not sent (`invalid_format`).
+That a repeat overwrites the plans its overlap names is Aula's text, not yet tried on a real
+account.
+
 ## The things to bring
 
 The family's standard of what to bring is the entry's, in its options (`things` and `packing`),
@@ -540,7 +601,11 @@ what it cleared. `get_packing` takes a child and a `date`, takes no right, and a
 week's subscription does for that day alone: the `pack` of that day and the `changes` that can
 apply on it, the day's lessons read as the cards read them. `add_pack_change` and
 `delete_pack_change` take `pack_changes`, as the card's commands do, the author the user calling,
-or null for an automation; `add_pack_change` responds with the change where asked. What is unread is in an answer only for whom may see it. `get_threads` with a
+or null for an automation; `add_pack_change` responds with the change where asked. `get_plans`
+takes no right and answers as the plans' subscription sends, reading what is a quarter of an hour
+old; `get_plan_overlap` and `get_go_home_with` take `presence_plans`, as do `save_plan`,
+`delete_plan_repeat`, `add_pickup` and `delete_pickup`, which change Aula and respond as the
+card's commands answer. What is unread is in an answer only for whom may see it. `get_threads` with a
 `page` answers as `aula_connect/threads/page` does, and `get_thread` with a `page` looks for the
 thread as `aula_connect/thread` does with one.
 

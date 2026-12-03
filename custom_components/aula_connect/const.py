@@ -53,6 +53,7 @@ RIGHTS = [
     "sick_reports",
     "vacations",
     "vacation_requests",
+    "presence_plans",
     "clear_notifications",
     "pack_changes",
     "tools",
@@ -60,7 +61,8 @@ RIGHTS = [
 """What may be done through a login, besides reading the children's days, which is always
 allowed: see what is unread; read the news and mark it seen; see the pictures and mark them seen;
 read the messages, mark them read and reply; read the contact lists; report sick; register
-vacations; answer vacation requests; clear Aula's notifications; change what is to be packed,
+vacations; answer vacation requests; plan when a child comes and goes and who fetches it; clear
+Aula's notifications; change what is to be packed,
 which is kept in Home Assistant alone; and read Aula as it answers, to find faults."""
 DEFAULT_SHARED_RIGHTS = ["news_read", "gallery_read", "contacts", "pack_changes"]
 """What everyone but the user a login belongs to may do until its options say otherwise, whether
@@ -68,6 +70,9 @@ it belongs to someone or not: read the news, the pictures and the contact lists,
 is to be packed; nothing that is unread, nor any change in Aula, as those are the guardian's own."""
 NEW_RIGHTS = ["pack_changes"]
 """The rights added since the rights were chosen, which an entry gets in both sets."""
+NEW_OWNER_RIGHTS = ["presence_plans"]
+"""The rights added since the rights were chosen that change Aula, which an entry's owner gets and
+the shared set does not."""
 NEEDS_UNREAD = ["news_seen", "gallery_seen", "messages_mark_read", "clear_notifications"]
 """The rights that mark what is unread as seen or clear Aula's notifications of it, which act only
 on what is shown as unread: each is of no use without the right to see what is unread."""

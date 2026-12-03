@@ -1,9 +1,10 @@
 """The integration's actions: read one method of Aula's API, with who someone is replaced; what the
 cards read - an event, the news, the pictures, the messages, the contact lists, the opening hours,
 the vacations and vacation requests and what is unread - answered as the user calling may see it;
-what a guardian does in Aula - report a child sick, register a vacation, answer a vacation
-request, reply in a thread, clear notifications - each sent once, when it is called; and a probe
-of the services Aula's widgets log in to."""
+the children's planned coming and going and who may fetch them; what a guardian does in Aula -
+report a child sick, register a vacation, answer a vacation request, plan when a child comes and
+goes and who fetches it, reply in a thread, clear notifications - each sent once, when it is
+called; and a probe of the services Aula's widgets log in to."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import probatio
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from aula_connect.api.aula_errors import MethodRefusedError
+from aula_connect.api.models.module import AulaRepeatPattern
 from homeassistant.auth.models import User
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, UnknownUser
 from homeassistant.helpers import config_validation as cv
@@ -28,7 +30,8 @@ from .family_actions import AulaError, FamilyActionError
 from .redact import error_text
 from .notifications import Kind
 from .packing import CHANGE_KINDS, WHERE_KINDS
-from .websocket_api import KINDS, async_child_lessons, vacation_days
+from .presence_plans import PLAN_TYPES, REPEATS
+from .websocket_api import KINDS, async_child_lessons, plan_change, vacation_days
 
 SERVICE_READ = "read"
 SERVICE_REPORT_SICK = "report_sick"
@@ -43,6 +46,10 @@ SERVICE_MARK_POST_SEEN = "mark_post_seen"
 SERVICE_CLEAR_NOTIFICATIONS = "clear_notifications"
 SERVICE_ADD_PACK_CHANGE = "add_pack_change"
 SERVICE_DELETE_PACK_CHANGE = "delete_pack_change"
+SERVICE_SAVE_PLAN = "save_plan"
+SERVICE_DELETE_PLAN_REPEAT = "delete_plan_repeat"
+SERVICE_ADD_PICKUP = "add_pickup"
+SERVICE_DELETE_PICKUP = "delete_pickup"
 
 READ_SCHEMA = probatio.Schema(
     {
@@ -124,6 +131,43 @@ ADD_PACK_CHANGE_SCHEMA = _schema(
 )
 DELETE_PACK_CHANGE_SCHEMA = _schema({probatio.Required("change_id"): cv.string})
 PACKING_SCHEMA = _schema({probatio.Required("child_id"): cv.positive_int, probatio.Required("date"): cv.date})
+PLANS_SCHEMA = OPENING_HOURS_SCHEMA
+CLOCK = probatio.Any(None, cv.time)
+"""A time of day, or none."""
+TEXT = probatio.Any(None, cv.string)
+"""A text, or none."""
+REPEAT: VolDictType = {
+    probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
+    probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
+}
+SAVE_PLAN_SCHEMA = _schema(
+    {
+        probatio.Required("child_id"): cv.positive_int,
+        probatio.Required("date"): cv.date,
+        probatio.Optional("exit_type"): probatio.Any(None, probatio.In(list(PLAN_TYPES))),
+        probatio.Optional("entry"): CLOCK,
+        probatio.Optional("exit"): CLOCK,
+        probatio.Optional("exit_with"): TEXT,
+        probatio.Optional("self_decider_start"): CLOCK,
+        probatio.Optional("self_decider_end"): CLOCK,
+        probatio.Optional("comment"): TEXT,
+        probatio.Optional("spare_time"): probatio.Any(
+            None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): TEXT}
+        ),
+        **REPEAT,
+    }
+)
+PLAN_OVERLAP_SCHEMA = _schema({probatio.Required("child_id"): cv.positive_int, probatio.Required("date"): cv.date, **REPEAT})
+DELETE_PLAN_REPEAT_SCHEMA = _schema(
+    {probatio.Required("child_id"): cv.positive_int, probatio.Required("plan_id"): cv.positive_int, probatio.Required("date"): cv.date}
+)
+ADD_PICKUP_SCHEMA = _schema(
+    {
+        probatio.Required("child_ids"): probatio.All(cv.ensure_list, [cv.positive_int], probatio.Length(min=1)),
+        probatio.Required("name"): cv.string,
+    }
+)
+DELETE_PICKUP_SCHEMA = _schema({probatio.Required("pickup_id"): cv.positive_int})
 
 
 class _Actions(Protocol):
@@ -323,6 +367,33 @@ def async_register_services(hass: HomeAssistant) -> None:
         found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)))
         return {"date": day.isoformat(), "pack": found["pack"][day.isoformat()], "changes": found["changes"]}
 
+    async def get_plans(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        return await family_actions.plans(entry, child, call.data["start"], call.data["end"])
+
+    async def get_plan_overlap(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        repeat = AulaRepeatPattern(call.data["repeat"])
+        return await family_actions.plan_overlap(hass, entry, child, call.data["date"], repeat, call.data.get("repeat_to"))
+
+    async def save_plan(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        return await family_actions.save_plan(hass, entry, child, plan_change(call.data["date"], dict(call.data)))
+
+    async def delete_plan_repeat(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        return await family_actions.delete_plan_repeat(hass, entry, child, call.data["plan_id"], call.data["date"])
+
+    async def add_pickup(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        children = [family_actions.entry_child(hass, entry, child_id) for child_id in call.data["child_ids"]]
+        return await family_actions.add_pickup(hass, entry, children, call.data["name"])
+
+    async def delete_pickup(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        return await family_actions.delete_pickup(hass, entry, call.data["pickup_id"])
+
+    async def get_go_home_with(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+        return await family_actions.go_home_with(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
+
     actions = _actions(hass)
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
     actions.async_register(DOMAIN, SERVICE_REPORT_SICK, family(report_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
@@ -345,6 +416,14 @@ def async_register_services(hass: HomeAssistant) -> None:
     actions.async_register(
         DOMAIN, SERVICE_DELETE_PACK_CHANGE, family(delete_pack_change, "pack_changes"), DELETE_PACK_CHANGE_SCHEMA, SupportsResponse.NONE
     )
+    changes = [
+        (SERVICE_SAVE_PLAN, save_plan, SAVE_PLAN_SCHEMA),
+        (SERVICE_DELETE_PLAN_REPEAT, delete_plan_repeat, DELETE_PLAN_REPEAT_SCHEMA),
+        (SERVICE_ADD_PICKUP, add_pickup, ADD_PICKUP_SCHEMA),
+        (SERVICE_DELETE_PICKUP, delete_pickup, DELETE_PICKUP_SCHEMA),
+    ]
+    for service, change, schema in changes:
+        actions.async_register(DOMAIN, service, family(change, "presence_plans"), schema, SupportsResponse.OPTIONAL)
     reads: list[tuple[str, Callable[[ServiceCall, AulaConfigEntry, User | None], Coroutine[Any, Any, ServiceResponse]], str | None, probatio.Schema]] = [
         ("get_event", get_event, None, EVENT_SCHEMA),
         ("get_posts", get_posts, "news_read", ENTRY_SCHEMA),
@@ -360,6 +439,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("get_vacation_requests", get_vacation_requests, None, CHILD_SCHEMA),
         ("get_notifications", get_notifications, "unread", ENTRY_SCHEMA),
         ("get_packing", get_packing, None, PACKING_SCHEMA),
+        ("get_plans", get_plans, None, PLANS_SCHEMA),
+        ("get_plan_overlap", get_plan_overlap, "presence_plans", PLAN_OVERLAP_SCHEMA),
+        ("get_go_home_with", get_go_home_with, "presence_plans", CHILD_SCHEMA),
     ]
     for service, work, right, schema in reads:
         actions.async_register(DOMAIN, service, family(work, right), schema, SupportsResponse.ONLY)

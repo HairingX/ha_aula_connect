@@ -1,0 +1,375 @@
+"""A child's planned coming and going in Aula's Komme/gå, who may fetch it, and what keeps a day
+from being planned, read from Aula only while shown and kept in memory alone.
+
+What is kept of a child is read when it is first shown and older than PLANS_INTERVAL, every
+PLANS_INTERVAL while it is shown, and again after a change made through Aula Connect. Nothing of
+it is written to disk.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+import logging
+from typing import Any
+
+from aula_connect.api.aula_errors import AulaCredentialError
+from aula_connect.api.models.module import (
+    AulaChildProfile,
+    AulaClosedDay,
+    AulaOpeningDay,
+    AulaPickupResponsibles,
+    AulaPresenceActivityType,
+    AulaPresenceConfiguration,
+    AulaPresenceModuleType,
+    AulaPresencePlan,
+    AulaRepeatPattern,
+    AulaVacation,
+)
+from aula_connect.client import AulaClient
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .aula_data_coordinator import AulaDataCoordinator
+from .const import DOMAIN
+from .redact import error_text
+
+_LOGGER = logging.getLogger(__name__)
+
+PLAN_DAYS = 21
+"""The most days the plans are asked for at once."""
+
+PLANS_INTERVAL = timedelta(minutes=15)
+"""How old what is kept of a child's coming and going may be while it is shown."""
+
+PLAN_TYPES = {kind.name.lower(): kind for kind in AulaPresenceActivityType}
+"""Each way home a plan can name, by the cards' name of it."""
+
+REPEATS = [pattern.value for pattern in AulaRepeatPattern]
+"""How a plan can repeat, by Aula's names."""
+
+OPEN_DAYS = ("general_opening_hours", "specific_opening_hours")
+"""The kinds of day whose hours Aula's portal holds a planned time to."""
+
+
+def monday_of(day: date) -> date:
+    """The Monday of the week `day` is in."""
+    return day - timedelta(days=day.weekday())
+
+
+def weeks_of(start: date, end: date) -> list[date]:
+    """The Mondays of the weeks from `start` to the day before `end`."""
+    first = monday_of(start)
+    return [first + timedelta(days=offset) for offset in range(0, (end - first).days, 7)]
+
+
+def one_year_after(day: date) -> date:
+    """The same day a year later; the 28th of February for the 29th."""
+    if (day.month, day.day) == (2, 29):
+        return date(day.year + 1, 2, 28)
+    return day.replace(year=day.year + 1)
+
+
+def day_locked(
+    day: date,
+    today: date,
+    opening: Sequence[AulaOpeningDay],
+    closed: Sequence[AulaClosedDay],
+    vacations: Sequence[AulaVacation],
+    on_vacation: bool = False,
+) -> str | None:
+    """Why `day` cannot be planned, as Aula's portal keeps it from being planned; None where it can.
+
+    `opening`, `closed` and `vacations` are the child's institution's and the child's own.
+    """
+    if day < today:
+        return "past"
+    if day.weekday() >= 5:
+        return "weekend"
+    if day > one_year_after(today):
+        return "too_far"
+    if any(found.day == day and found.closed for found in opening) or any(found.start_date <= day <= found.end_date for found in closed):
+        return "closed"
+    if on_vacation or any(found.start_date <= day <= found.end_date for found in vacations):
+        return "vacation"
+    return None
+
+
+def hours_of(day: date, opening: Sequence[AulaOpeningDay]) -> tuple[time, time] | None:
+    """The hours a planned time on `day` is held to: the institution's, where it tells them."""
+    found = next((found for found in opening if found.day == day and found.kind in OPEN_DAYS), None)
+    if found is None or found.open_time is None or found.close_time is None:
+        return None
+    return found.open_time, found.close_time
+
+
+def _clock(value: time | None) -> str | None:
+    return None if value is None else value.strftime("%H:%M")
+
+
+def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
+    """A day's plan as the cards are sent it."""
+    spare = plan.spare_time_activity
+    return {
+        "id": plan.id,
+        "type": None if plan.activity_type is None else plan.activity_type.name.lower(),
+        "entry": _clock(plan.entry_time),
+        "exit": _clock(plan.exit_time),
+        "exit_with": plan.exit_with,
+        "self_decider_start": _clock(plan.self_decider_start),
+        "self_decider_end": _clock(plan.self_decider_end),
+        "comment": plan.comment,
+        "spare_time": None if spare is None else {"start": _clock(spare.start_time), "end": _clock(spare.end_time), "comment": spare.comment},
+        # A repeat this library does not know is shown as none, so that no series is offered to change.
+        "repeat": (plan.repeat_pattern or AulaRepeatPattern.NEVER).value,
+        "repeat_from": None if plan.repeat_from is None else plan.repeat_from.isoformat(),
+        "repeat_to": None if plan.repeat_to is None else plan.repeat_to.isoformat(),
+        "default_entry": plan.default_entry_time,
+        "default_exit": plan.default_exit_time,
+        "outside_opening_hours": plan.outside_opening_hours,
+    }
+
+
+def fields_of(configuration: AulaPresenceConfiguration | None) -> dict[str, bool]:
+    """Which of a plan's times the guardian may set."""
+    if configuration is None:
+        return {"entry": False, "exit": False, "spare_time": False}
+    return {
+        "entry": configuration.editable(AulaPresenceModuleType.DROP_OFF_TIME),
+        "exit": configuration.editable(AulaPresenceModuleType.PICKUP_TIMES),
+        "spare_time": configuration.editable(AulaPresenceModuleType.SPARE_TIME_ACTIVITY),
+    }
+
+
+@dataclass
+class _Week:
+    """A child's plans and its institution's hours of one week, Monday to Sunday."""
+
+    read_at: datetime
+    plans: list[AulaPresencePlan]
+    opening: list[AulaOpeningDay]
+
+
+@dataclass
+class _Child:
+    """What is kept of one child."""
+
+    read_at: datetime | None = None
+    """When the parts that are no week's were read; None where they have not been."""
+    failed_at: datetime | None = None
+    """When a read last failed; None where the last one did not."""
+    error: UpdateFailed | None = None
+    """Why the last read failed; None where it did not."""
+    configuration: AulaPresenceConfiguration | None = None
+    pickup: AulaPickupResponsibles | None = None
+    vacations: list[AulaVacation] = field(default_factory=lambda: list[AulaVacation]())
+    closed: list[AulaClosedDay] = field(default_factory=lambda: list[AulaClosedDay]())
+    weeks: dict[date, _Week] = field(default_factory=lambda: dict[date, _Week]())
+    shown: dict[date, int] = field(default_factory=lambda: dict[date, int]())
+    """How many show each week, by its Monday."""
+    listeners: list[CALLBACK_TYPE] = field(default_factory=lambda: list[CALLBACK_TYPE]())
+
+    def shown_weeks(self) -> list[date]:
+        return [monday for monday, viewers in self.shown.items() if viewers]
+
+
+class PresencePlans:
+    """The children's planned coming and going, who may fetch them, and what keeps a day from
+    being planned, read from Aula while shown and kept in memory."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator) -> None:
+        self._hass = hass
+        self._entry = entry
+        self._client = client
+        self._data = data
+        self._children = dict[int, _Child]()
+        self._lock = asyncio.Lock()
+        self._due: CALLBACK_TYPE | None = None
+
+    def answer(self, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
+        """The child's weekdays from `start` to the day before `end`, each with its plan and why it
+        cannot be planned, the ways it may go home, the times the guardian may set, whether they
+        have custody of it, and who may fetch it, as last read."""
+        kept = self._children.get(child.id) or _Child()
+        today = dt_util.now().date()
+        days = list[dict[str, Any]]()
+        for offset in range((end - start).days):
+            day = start + timedelta(days=offset)
+            if day.weekday() >= 5:
+                continue
+            week = kept.weeks.get(monday_of(day))
+            plan = None if week is None else next((found for found in week.plans if found.day == day), None)
+            opening = [] if week is None else week.opening
+            locked = day_locked(day, today, opening, kept.closed, kept.vacations, plan is not None and plan.on_vacation)
+            days.append({"date": day.isoformat(), "plan": None if plan is None else plan_answer(plan), "locked": locked})
+        pickup = kept.pickup
+        configuration = kept.configuration
+        return {
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "days": days,
+            "types": [] if configuration is None else [kind.name.lower() for kind in configuration.activity_types()],
+            "fields": fields_of(configuration),
+            "custody": child.has_custody_or_extended_access is not False,
+            "pickup": {
+                "parents": [] if pickup is None else [{"name": person.name, "relation": person.relation} for person in pickup.related_persons],
+                "others": [] if pickup is None else [{"id": other.id, "name": other.name} for other in pickup.suggestions],
+            },
+        }
+
+    def suggestion_child(self, suggestion_id: int) -> int | None:
+        """The id of the child a name saved to fetch it is for, among those kept; None where none is."""
+        return next(
+            (
+                child_id
+                for child_id, kept in self._children.items()
+                if kept.pickup is not None and any(other.id == suggestion_id for other in kept.pickup.suggestions)
+            ),
+            None,
+        )
+
+    @callback
+    def async_show(self, child_id: int, weeks: Iterable[date], update: CALLBACK_TYPE) -> CALLBACK_TYPE:
+        """Count the child's `weeks` as shown, and call `update` when what is kept of the child
+        changes, until the returned callback is called."""
+        kept = self._children.setdefault(child_id, _Child())
+        shown = list(weeks)
+        for monday in shown:
+            kept.shown[monday] = kept.shown.get(monday, 0) + 1
+        kept.listeners.append(update)
+
+        @callback
+        def hide() -> None:
+            for monday in shown:
+                kept.shown[monday] -= 1
+            kept.listeners.remove(update)
+            self._async_schedule()
+
+        return hide
+
+    async def async_fresh(self, child: AulaChildProfile, weeks: Sequence[date]) -> None:
+        """Read what of the child and its `weeks` is not read or older than PLANS_INTERVAL.
+
+        Raises:
+            UpdateFailed: Something of it has never been read, and could not be.
+        """
+        await self._async_read(child, weeks, PLANS_INTERVAL)
+        kept = self._children[child.id]
+        if kept.read_at is None or any(monday not in kept.weeks for monday in weeks):
+            assert kept.error is not None
+            raise kept.error
+
+    @callback
+    def async_changed(self, child_ids: Iterable[int]) -> None:
+        """Forget what is kept of the children, and read what of it is shown again, in the
+        background, as a change made through Aula Connect touched it."""
+        for child_id in child_ids:
+            kept = self._children.get(child_id)
+            if kept is None:
+                continue
+            shown = kept.shown_weeks()
+            kept.weeks = {monday: week for monday, week in kept.weeks.items() if monday in shown}
+            child = next((found for found in self._data.data.children if found.id == child_id), None)
+            if not shown or child is None:
+                kept.read_at = None
+                kept.weeks.clear()
+                continue
+            self._entry.async_create_background_task(
+                self._hass, self._async_read(child, shown, timedelta(0)), "aula_connect presence plans", eager_start=False
+            )
+
+    @callback
+    def async_stop(self) -> None:
+        """Stop reading at an interval."""
+        if self._due is not None:
+            self._due()
+            self._due = None
+
+    async def _async_read(self, child: AulaChildProfile, weeks: Sequence[date], older_than: timedelta) -> None:
+        """Read what of the child and its `weeks` was read `older_than` ago or more, or not at all;
+        a part that cannot be read keeps what was read of it before."""
+        async with self._lock:
+            kept = self._children.setdefault(child.id, _Child())
+            now = dt_util.utcnow()
+            # What is no longer shown is kept only while it would not be read again.
+            kept.weeks = {
+                monday: week for monday, week in kept.weeks.items() if kept.shown.get(monday) or now - week.read_at < PLANS_INTERVAL
+            }
+            changed = False
+            try:
+                if kept.read_at is None or now - kept.read_at >= older_than:
+                    configurations = await self._client.get_presence_configurations([child])
+                    pickup = await self._client.get_pickup_responsibles([child])
+                    vacations = await self._client.get_vacations([child])
+                    closed = await self._client.get_closed_days([child])
+                    kept.configuration = next((found for found in configurations if found.child_id == child.id), None)
+                    kept.pickup = next((found for found in pickup if found.child_id == child.id), None)
+                    kept.vacations = [found for found in vacations if found.child_id == child.id]
+                    kept.closed = [found for found in closed if found.institution_code == child.institution_code]
+                    kept.read_at = now
+                    changed = True
+                for monday in weeks:
+                    week = kept.weeks.get(monday)
+                    if week is None or now - week.read_at >= older_than:
+                        sunday = monday + timedelta(days=6)
+                        plans = await self._client.get_presence_plans([child], monday, sunday)
+                        opening = await self._client.get_opening_hours([child], monday, sunday)
+                        kept.weeks[monday] = _Week(
+                            now,
+                            [found for found in plans if found.child_id == child.id],
+                            [found for found in opening if found.institution_code == child.institution_code],
+                        )
+                        changed = True
+                kept.failed_at = kept.error = None
+            except AulaCredentialError:
+                self._entry.async_start_reauth(self._hass)
+                kept.failed_at = now
+                kept.error = UpdateFailed(translation_domain=DOMAIN, translation_key="login_expired")
+            except Exception as err:
+                # Not raised, so that no traceback logs the access token its text may hold.
+                text = error_text(err)
+                _LOGGER.warning("Aula could not be read for a child's coming and going: %s", text)
+                kept.failed_at = now
+                kept.error = UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": text})
+        if changed:
+            for listener in list(kept.listeners):
+                listener()
+        self._async_schedule()
+
+    def _next_read(self, kept: _Child) -> datetime | None:
+        """When what is shown of a child is next due; None where nothing is shown."""
+        shown = kept.shown_weeks()
+        if not shown:
+            return None
+        read = [kept.read_at, *(kept.weeks[monday].read_at if monday in kept.weeks else None for monday in shown)]
+        oldest = min((at for at in read if at is not None), default=None)
+        due = dt_util.utcnow() if oldest is None or None in read else oldest + PLANS_INTERVAL
+        # A read that failed is not tried again before the interval, so that an Aula out of reach is not asked on and on.
+        return due if kept.failed_at is None else max(due, kept.failed_at + PLANS_INTERVAL)
+
+    @callback
+    def _async_schedule(self) -> None:
+        """Read again when what is shown is next due."""
+        self.async_stop()
+        due = [at for kept in self._children.values() if (at := self._next_read(kept)) is not None]
+        if due:
+            delay = max(min(due) - dt_util.utcnow(), timedelta(0))
+            self._due = async_call_later(self._hass, delay, HassJob(self._async_due_now, cancel_on_shutdown=True))
+
+    @callback
+    def _async_due_now(self, _: datetime) -> None:
+        self._due = None
+        now = dt_util.utcnow()
+        for child_id, kept in self._children.items():
+            due = self._next_read(kept)
+            child = next((found for found in self._data.data.children if found.id == child_id), None)
+            if due is None or due > now or child is None:
+                continue
+            self._entry.async_create_background_task(
+                self._hass, self._async_read(child, kept.shown_weeks(), PLANS_INTERVAL), "aula_connect presence plans", eager_start=False
+            )

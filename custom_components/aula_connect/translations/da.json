@@ -814,6 +814,30 @@
     },
     "pack_change_not_found": {
       "message": "Ingen rettelse af hvad der skal pakkes har id'et {change_id}."
+    },
+    "no_custody": {
+      "message": "Aula lader kun en forælder med forældremyndighed planlægge barnets komme/gå."
+    },
+    "plan_day_past": {
+      "message": "Intet blev sendt til Aula: {date} er gået."
+    },
+    "plan_day_weekend": {
+      "message": "Intet blev sendt til Aula: {date} er i en weekend."
+    },
+    "plan_day_too_far": {
+      "message": "Intet blev sendt til Aula: {date} er mere end et år frem."
+    },
+    "plan_day_closed": {
+      "message": "Intet blev sendt til Aula: institutionen har lukket {date}."
+    },
+    "plan_day_vacation": {
+      "message": "Intet blev sendt til Aula: barnet holder ferie {date}."
+    },
+    "plan_outside_hours": {
+      "message": "Intet blev sendt til Aula: en tid er uden for institutionens åbningstid den dag, {open} til {close}."
+    },
+    "pickup_not_found": {
+      "message": "Intet navn gemt til at hente børnene har id'et {pickup_id}."
     }
   },
   "issues": {
@@ -1292,6 +1316,180 @@
           "description": "Dagen."
         }
       }
+    },
+    "get_plans": {
+      "name": "Hent komme/gå",
+      "description": "Svarer med barnets hverdage i en periode på højst 21 dage, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges, de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Den første dag."
+        },
+        "end": {
+          "name": "Slut",
+          "description": "Dagen efter den sidste."
+        }
+      }
+    },
+    "get_plan_overlap": {
+      "name": "Hent overlappende tider",
+      "description": "Svarer med den periode af barnets gemte tider, som en plan, der gentages fra dagen, ville overskrive, som Aula fortæller det, eller ingen. Den læser kun.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "date": {
+          "name": "Dag",
+          "description": "Planens første dag."
+        },
+        "repeat": {
+          "name": "Gentag",
+          "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
+        },
+        "repeat_to": {
+          "name": "Gentag til",
+          "description": "Den sidste dag, det gentages; uden en, uden slut."
+        }
+      }
+    },
+    "save_plan": {
+      "name": "Planlæg komme/gå",
+      "description": "Gemmer i Aulas Komme/gå, hvornår barnet kommer og går en dag, og fra den dag, hvor det gentages, og overskriver det planlagte; sendes én gang. En dag, der er gået, en weekend, en dag mere end et år frem, en lukkedag, en feriedag og en tid uden for institutionens åbningstid afvises.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "date": {
+          "name": "Dag",
+          "description": "Dagen, den første af en gentagelse."
+        },
+        "exit_type": {
+          "name": "Hjem",
+          "description": "Hvordan barnet kommer hjem, blandt dem institutionen tilbyder."
+        },
+        "entry": {
+          "name": "Kommer",
+          "description": "Hvornår barnet kommer, hvor forælderen må sætte det."
+        },
+        "exit": {
+          "name": "Går",
+          "description": "Hvornår barnet går, hentes eller sendes hjem, hvor forælderen må sætte det."
+        },
+        "exit_with": {
+          "name": "Med",
+          "description": "Hvem der henter barnet, eller det barn, det går hjem med, som listen over børn at gå hjem med nævner det."
+        },
+        "self_decider_start": {
+          "name": "Selvbestemmer fra",
+          "description": "Hvornår et barn, der selv bestemmer, tidligst må gå."
+        },
+        "self_decider_end": {
+          "name": "Selvbestemmer til",
+          "description": "Hvornår et barn, der selv bestemmer, senest må gå."
+        },
+        "comment": {
+          "name": "Bemærkning",
+          "description": "Hvad familien skriver til institutionen, højst 250 tegn."
+        },
+        "spare_time": {
+          "name": "Fritidsaktivitet",
+          "description": "Fritidsaktivitetens start, slut og bemærkning, hvor barnet har en."
+        },
+        "repeat": {
+          "name": "Gentag",
+          "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
+        },
+        "repeat_to": {
+          "name": "Gentag til",
+          "description": "Den sidste dag, det gentages; uden en, uden slut."
+        }
+      }
+    },
+    "delete_plan_repeat": {
+      "name": "Slet en gentagelse af komme/gå",
+      "description": "Afslutter barnets gentagne plan i Aulas Komme/gå dagen før den givne dag, som Aulas \"Slet gentagelsen\" gør; sendes én gang.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "plan_id": {
+          "name": "Plan",
+          "description": "Planens id, som tiderne gives med det."
+        },
+        "date": {
+          "name": "Fra",
+          "description": "Den første dag, den ikke længere gentages."
+        }
+      }
+    },
+    "add_pickup": {
+      "name": "Tilføj henteansvarlig",
+      "description": "Gemmer et navn i Aula som en, der må hente børnene; sendes én gang.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "child_ids": {
+          "name": "Børn",
+          "description": "Id'erne på de børn, det gælder: attributten child_id på deres billeder."
+        },
+        "name": {
+          "name": "Navn",
+          "description": "Navnet, 2 til 100 tegn."
+        }
+      }
+    },
+    "delete_pickup": {
+      "name": "Slet henteansvarlig",
+      "description": "Sletter et navn gemt i Aula som en, der må hente et barn; sendes én gang. De personer, Aula knytter til et barn, slettes aldrig.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "pickup_id": {
+          "name": "Navn",
+          "description": "Id'et på det gemte navn, som de henteansvarlige gives med det."
+        }
+      }
+    },
+    "get_go_home_with": {
+      "name": "Hent hvem barnet kan gå hjem med",
+      "description": "Svarer med de børn, barnet må gå hjem med, som Aula viser dem at vælge imellem, hver med sin hovedgruppe. Den læser kun.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
     }
   },
   "options": {
@@ -1386,6 +1584,7 @@
         "vacation_requests": "Svare på ferieanmodninger",
         "clear_notifications": "Rydde notifikationer",
         "pack_changes": "Rette hvad der skal pakkes",
+        "presence_plans": "Planlægge komme/gå",
         "tools": "Fejlfinding: læse alt i Aula"
       }
     },
@@ -1457,6 +1656,21 @@
         "replace": "Sæt i stedet for en anden",
         "add": "Tilføj",
         "remove": "Fjern"
+      }
+    },
+    "repeat": {
+      "options": {
+        "never": "Aldrig",
+        "weekly": "Hver uge",
+        "every_2_weeks": "Hver anden uge"
+      }
+    },
+    "exit_type": {
+      "options": {
+        "picked_up_by": "Hentes af",
+        "self_decider": "Selvbestemmer",
+        "send_home": "Send hjem",
+        "go_home_with": "Gå hjem med"
       }
     }
   }

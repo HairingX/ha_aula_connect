@@ -307,3 +307,53 @@ async def test_a_thread_further_back_than_aula_is_searched_is_read_by_the_page_i
             await hass.services.async_call(DOMAIN, "get_thread", asked, blocking=True, return_response=True)
         found: Any = await hass.services.async_call(DOMAIN, "get_thread", {**asked, "page": 12}, blocking=True, return_response=True)
         assert found["thread"]["id"] == 25
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_aula(hass: HomeAssistant) -> None:
+    wednesday = _next_monday(2) + timedelta(days=2)
+
+    def arrange(api: SimulatedAulaApi) -> None:
+        api.presence_modules = {"drop_off_time": "editable", "pickup_times": "editable"}
+
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        child = {"config_entry_id": entry.entry_id, "child_id": 11}
+        week = {**child, "start": _next_monday(2).isoformat(), "end": _next_monday(3).isoformat()}
+
+        async def call(service: str, data: dict[str, Any]) -> Any:
+            return await hass.services.async_call(DOMAIN, service, data, blocking=True, return_response=True)
+
+        plans = await call("get_plans", week)
+        assert [day["plan"] for day in plans["days"]] == [None] * 5
+        assert (plans["types"], plans["fields"], plans["custody"]) == (
+            ["picked_up_by", "self_decider", "send_home", "go_home_with"],
+            {"entry": True, "exit": True, "spare_time": False},
+            True,
+        )
+        assert plans["pickup"] == {"parents": [{"name": "Pat Example", "relation": "Mor"}], "others": []}
+
+        assert await call("add_pickup", {"config_entry_id": entry.entry_id, "child_ids": [11], "name": "Kim Sample"}) == {"added": True}
+        [suggestion] = api.pickup_suggestions
+        plan = {"date": wednesday.isoformat(), "exit_type": "picked_up_by", "entry": "08:00", "exit": "15:30", "exit_with": "Kim Sample"}
+        saved = await call("save_plan", {**child, **plan, "comment": "Tandlæge", "repeat": "weekly"})
+        assert saved == {"saved": True}
+        await hass.async_block_till_done(wait_background_tasks=True)
+        plans = await call("get_plans", week)
+        day = plans["days"][2]["plan"]
+        assert (day["type"], day["entry"], day["exit"], day["exit_with"], day["comment"], day["repeat"]) == (
+            "picked_up_by", "08:00", "15:30", "Kim Sample", "Tandlæge", "weekly"
+        )
+        assert plans["pickup"]["others"] == [{"id": suggestion["id"], "name": "Kim Sample"}]
+        assert await call("get_go_home_with", child) == {"children": [{"name": "Bo Sample", "group": "3A"}]}
+
+        later = wednesday + timedelta(days=7)
+        assert await call("delete_plan_repeat", {**child, "plan_id": day["id"], "date": later.isoformat()}) == {"deleted": True}
+        [kept] = api.presence_plans
+        assert kept["repeatToDate"] == (later - timedelta(days=1)).isoformat()
+        assert await call("delete_pickup", {"config_entry_id": entry.entry_id, "pickup_id": suggestion["id"]}) == {"deleted": True}
+        assert api.pickup_suggestions == []
+
+        diagnostics = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+        for told in ("Kim Sample", "Tandlæge", "Bo Sample"):
+            assert told not in diagnostics

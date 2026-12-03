@@ -1,5 +1,6 @@
 """What a guardian does in Aula through Home Assistant - report a child sick, register a vacation,
-answer a vacation request, reply in a thread - and what is read for it.
+answer a vacation request, plan when a child comes and goes and who fetches it, reply in a
+thread - and what is read for it.
 
 Each write is sent once, on the user's explicit action only, and never again by itself: where it
 fails, it may or may not have been done, and the error says so.
@@ -30,7 +31,10 @@ from aula_connect.api.models.module import (
     AulaMessageThread,
     AulaNotification,
     AulaThreadRecipient,
+    AulaPresenceActivityType,
+    AulaPresencePlanChange,
     AulaPresenceStatus,
+    AulaRepeatPattern,
     AulaSickReportRoute,
     AulaVacationDay,
 )
@@ -45,6 +49,7 @@ from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIO
 from .const import DOMAIN
 from .devices import disabled_children
 from .family import previous_school_day, school_year_start
+from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, weeks_of
 from .redact import error_text
 from .notifications import (
     AREAS,
@@ -849,13 +854,17 @@ async def vacations(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChil
 async def add_vacation(
     hass: HomeAssistant, entry: AulaConfigEntry, children: list[AulaChildProfile], start: date, end: date, comment: str
 ) -> None:
-    """Register a vacation for the children, `start` to `end` included."""
+    """Register a vacation for the children, `start` to `end` included; the children's plans are
+    read again after, in the background."""
     await _aula(hass, entry, lambda: entry.runtime_data.client.add_vacation(children, start, end, comment), write=True)
+    entry.runtime_data.plans.async_changed(child.id for child in children)
 
 
 async def delete_vacation(hass: HomeAssistant, entry: AulaConfigEntry, vacation_id: int) -> None:
-    """Delete a vacation of one of the entry's children."""
+    """Delete a vacation of one of the entry's children; the children's plans are read again
+    after, in the background."""
     await _aula(hass, entry, lambda: entry.runtime_data.client.delete_vacation(vacation_id), write=True)
+    entry.runtime_data.plans.async_changed(child.id for child in entry.runtime_data.data_coordinator.data.children)
 
 
 def _weekdays(start: date, end: date) -> list[date]:
@@ -918,6 +927,167 @@ async def answer_vacation_request(
         raise NotFoundError("request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
     await _aula(hass, entry, lambda: client.answer_vacation_request(response_id, days, comment), write=True)
     entry.runtime_data.data_coordinator.async_read_soon(VACATION_REQUESTS, NOTIFICATIONS)
+
+
+async def plans(entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
+    """The child's weekdays from `start` to the day before `end`, each with its plan and why it
+    cannot be planned, the ways it may go home, the times the guardian may set, whether they have
+    custody of it, and who may fetch it; read where what is kept is older than a quarter of an hour.
+
+    Raises:
+        InvalidError: The period runs backward, or is longer than PLAN_DAYS.
+        AulaError: Something of it has never been read, and could not be.
+    """
+    if not start < end <= start + timedelta(days=PLAN_DAYS):
+        raise InvalidError("invalid_period", f"The period must run forward and be at most {PLAN_DAYS} days", {"days": str(PLAN_DAYS)})
+    store = entry.runtime_data.plans
+    try:
+        await store.async_fresh(child, weeks_of(start, end))
+    except UpdateFailed as err:
+        raise AulaError(err.translation_key or "cannot_connect", str(err), err.translation_placeholders or {}) from None
+    return store.answer(child, start, end)
+
+
+def _require_custody(child: AulaChildProfile) -> None:
+    """Refuse a change to the child's coming and going where Aula says the guardian has no custody of it.
+
+    Raises:
+        NotAllowedError: The guardian has no custody of the child, nor extended access to it.
+    """
+    if child.has_custody_or_extended_access is False:
+        raise NotAllowedError("no_custody", "Aula lets only a guardian with custody of the child plan its coming and going")
+
+
+async def plan_overlap(
+    hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, day: date, repeat: AulaRepeatPattern, repeat_to: date | None
+) -> dict[str, Any]:
+    """The period of the child's plans saved before that a plan from `day`, repeating by `repeat`
+    until `repeat_to`, would overwrite, as Aula tells it; None where it overlaps none, or does not
+    repeat. It only reads."""
+    if repeat is AulaRepeatPattern.NEVER:
+        return {"overlap": None}
+    client = entry.runtime_data.client
+    found = await _aula(hass, entry, lambda: client.get_presence_plan_overlap(child, day, repeat, repeat_to), write=False)
+    if found is None:
+        return {"overlap": None}
+    return {"overlap": {"start": found.start.isoformat(), "end": None if found.end is None else found.end.isoformat()}}
+
+
+def _outside(hours: tuple[time, time], change: AulaPresencePlanChange, fields: dict[str, bool]) -> bool:
+    """Whether a time of `change` the guardian may set is outside `hours`, as Aula's portal holds it."""
+    first, last = hours
+
+    def out(at: time | None) -> bool:
+        return at is not None and not first <= at <= last
+
+    if fields["entry"] and out(change.entry_time):
+        return True
+    if not fields["exit"]:
+        return False
+    if change.activity_type is AulaPresenceActivityType.SELF_DECIDER:
+        return out(change.self_decider_start) or out(change.self_decider_end)
+    return out(change.exit_time)
+
+
+async def save_plan(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, change: AulaPresencePlanChange) -> dict[str, Any]:
+    """Save the child's plan for a day, and from it on where it repeats, once, as Aula's portal
+    saves it; the child's plans are read again after, in the background.
+
+    The child's institution's hours and closed days and the child's vacations are read first, as
+    the library does not hold the day to them.
+
+    Raises:
+        NotAllowedError: The guardian has no custody of the child.
+        InvalidError: The day cannot be planned, a time the guardian may set is outside the
+            institution's hours that day, or the plan breaks another of Aula's rules.
+    """
+    _require_custody(child)
+    client = entry.runtime_data.client
+    day = change.day
+    opening = await _aula(hass, entry, lambda: client.get_opening_hours([child], day, day), write=False)
+    closed = await _aula(hass, entry, lambda: client.get_closed_days([child]), write=False)
+    vacations = await _aula(hass, entry, lambda: client.get_vacations([child]), write=False)
+    configurations = await _aula(hass, entry, lambda: client.get_presence_configurations([child]), write=False)
+    code = child.institution_code
+    hours = [found for found in opening if found.institution_code == code]
+    locked = day_locked(
+        day,
+        dt_util.now().date(),
+        hours,
+        [found for found in closed if found.institution_code == code],
+        [found for found in vacations if found.child_id == child.id],
+    )
+    if locked is not None:
+        raise InvalidError(f"plan_day_{locked}", f"Not sent: {day.isoformat()} cannot be planned ({locked})", {"date": day.isoformat()})
+    held = hours_of(day, hours)
+    configuration = next((found for found in configurations if found.child_id == child.id), None)
+    if held is not None and _outside(held, change, fields_of(configuration)):
+        first, last = (at.strftime("%H:%M") for at in held)
+        raise InvalidError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
+    await _aula(hass, entry, lambda: client.save_presence_plan(child, change), write=True)
+    entry.runtime_data.plans.async_changed([child.id])
+    return {"saved": True}
+
+
+async def delete_plan_repeat(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, plan_id: int, day: date) -> dict[str, Any]:
+    """End the child's repeating plan `plan_id` the day before `day`, once, as Aula's portal's
+    "Fjern denne gentagelse" does; the child's plans are read again after, in the background.
+
+    Raises:
+        NotAllowedError: The guardian has no custody of the child.
+        InvalidError: The day has passed, or the child's plan that day is not a repeating plan of the id.
+    """
+    _require_custody(child)
+    await _aula(hass, entry, lambda: entry.runtime_data.client.delete_presence_plan_repeat(child, plan_id, day), write=True)
+    entry.runtime_data.plans.async_changed([child.id])
+    return {"deleted": True}
+
+
+async def add_pickup(hass: HomeAssistant, entry: AulaConfigEntry, children: Sequence[AulaChildProfile], name: str) -> dict[str, Any]:
+    """Save `name` as one who may fetch the children, once; who may fetch them is read again
+    after, in the background.
+
+    Raises:
+        NotAllowedError: The guardian has no custody of one of the children.
+        InvalidError: The name is shorter than 2 characters or longer than 100.
+    """
+    for child in children:
+        _require_custody(child)
+    await _aula(hass, entry, lambda: entry.runtime_data.client.add_pickup_name(list(children), name), write=True)
+    entry.runtime_data.plans.async_changed(child.id for child in children)
+    return {"added": True}
+
+
+async def delete_pickup(hass: HomeAssistant, entry: AulaConfigEntry, pickup_id: int) -> dict[str, Any]:
+    """Delete the name `pickup_id` saved as one who may fetch one of the entry's children, once;
+    who may fetch it is read again after, in the background. The people Aula relates to a child
+    are never deleted.
+
+    Raises:
+        NotFoundError: No name saved for a child of the entry whose device is enabled has the id.
+        NotAllowedError: The guardian has no custody of its child.
+    """
+    store = entry.runtime_data.plans
+    client = entry.runtime_data.client
+    child_id = store.suggestion_child(pickup_id)
+    if child_id is None:
+        children = enabled_children(hass, entry)
+        found = await _aula(hass, entry, lambda: client.get_pickup_responsibles(children), write=False)
+        child_id = next((each.child_id for each in found for other in each.suggestions if other.id == pickup_id), None)
+    if child_id is None:
+        raise NotFoundError("pickup_not_found", "No name saved to fetch the children has that id", {"pickup_id": str(pickup_id)})
+    child = entry_child(hass, entry, child_id)
+    _require_custody(child)
+    await _aula(hass, entry, lambda: client.delete_pickup_suggestion(pickup_id), write=True)
+    store.async_changed([child.id])
+    return {"deleted": True}
+
+
+async def go_home_with(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
+    """The children the child may go home with, as Aula's portal lists them to choose from, each
+    with its main group; read now, and kept nowhere."""
+    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_go_home_with(child), write=False)
+    return {"children": [{"name": other.name, "group": other.main_group} for other in found]}
 
 
 async def probe_widgets(hass: HomeAssistant, entry: AulaConfigEntry, reads: list[str]) -> dict[str, Any]:

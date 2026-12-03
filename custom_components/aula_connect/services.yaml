@@ -52,6 +52,7 @@ read:
             - presence.getClosedDays
             - presence.getDailyOverview
             - presence.getGeneralOpeningHours
+            - presence.getGoHomeWithList
             - presence.getOpeningHoursByInstitutionCodes
             - presence.getOverlappingPresenceTemplates
             - presence.getPickupResponsibles
@@ -59,7 +60,6 @@ read:
             - presence.getPresenceStates
             - presence.getPresenceTemplates
             - presence.getSpecificOpeningHourOverview
-            - presence.getTemplateForDate
             - presence.getVacationAnnouncementsByChildren
             - presence.getVacationRegistrationResponse
             - presence.getVacationRegistrationsByChildren
@@ -363,3 +363,120 @@ get_packing:
       required: true
       selector:
         date:
+get_plans:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    start:
+      required: true
+      selector:
+        date:
+    end:
+      required: true
+      selector:
+        date:
+get_plan_overlap:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    date:
+      required: true
+      selector:
+        date:
+    repeat: &repeat
+      default: never
+      selector:
+        select:
+          translation_key: repeat
+          options:
+            - never
+            - weekly
+            - every_2_weeks
+    repeat_to: &repeat_to
+      selector:
+        date:
+save_plan:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    date:
+      required: true
+      selector:
+        date:
+    exit_type:
+      selector:
+        select:
+          translation_key: exit_type
+          options:
+            - picked_up_by
+            - self_decider
+            - send_home
+            - go_home_with
+    entry:
+      example: "08:00"
+      selector:
+        time:
+    exit:
+      example: "15:30"
+      selector:
+        time:
+    exit_with:
+      example: Mor
+      selector:
+        text:
+    self_decider_start:
+      selector:
+        time:
+    self_decider_end:
+      selector:
+        time:
+    comment:
+      selector:
+        text:
+          multiline: true
+    spare_time:
+      example: '{"start": "14:00", "end": "15:00", "comment": "Fodbold"}'
+      selector:
+        object:
+    repeat: *repeat
+    repeat_to: *repeat_to
+delete_plan_repeat:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    plan_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    date:
+      required: true
+      selector:
+        date:
+add_pickup:
+  fields:
+    config_entry_id: *entry
+    child_ids:
+      required: true
+      example: "[1234567]"
+      selector:
+        object:
+    name:
+      required: true
+      example: Farmor
+      selector:
+        text:
+delete_pickup:
+  fields:
+    config_entry_id: *entry
+    pickup_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+get_go_home_with:
+  fields:
+    config_entry_id: *entry
+    child_id: *child

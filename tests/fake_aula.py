@@ -38,7 +38,17 @@ from aula_connect.api.models.module import (
     AulaMessageThread,
     AulaMessageThreadPage,
     AulaOpeningDay,
+    AulaGoHomeWithChild,
+    AulaPickupResponsibles,
+    AulaPickupSuggestion,
     AulaPosts,
+    AulaPresenceConfiguration,
+    AulaPresencePermission,
+    AulaPresencePlan,
+    AulaPresencePlanChange,
+    AulaPresencePlanOverlap,
+    AulaRelatedPerson,
+    AulaRepeatPattern,
     AulaProfile,
     AulaProfilePicture,
     AulaSickReportCheck,
@@ -122,6 +132,22 @@ class FakeAula:
         self.closed_days: list[AulaClosedDay] = []
         self.opening_days: list[AulaOpeningDay] = []
         self.routes: dict[int, AulaSickReportRoute] = {}
+        self.presence_configurations: list[AulaPresenceConfiguration] = [
+            AulaPresenceConfiguration(
+                child_id=11,
+                modules={"drop_off_time": AulaPresencePermission.EDITABLE, "pickup_times": AulaPresencePermission.EDITABLE},
+                pickup=True,
+                self_decider=True,
+                send_home=True,
+                go_home_with=True,
+            )
+        ]
+        self.presence_plans: list[AulaPresencePlan] = []
+        self.pickup: list[AulaPickupResponsibles] = [
+            AulaPickupResponsibles(11, [AulaRelatedPerson("Pat Example", "Mor", 21)], [AulaPickupSuggestion(31, "Kim Sample", 11)])
+        ]
+        self.go_home_with: list[AulaGoHomeWithChild] = [AulaGoHomeWithChild("Bo Sample", "3A"), AulaGoHomeWithChild("Cy Sample", None)]
+        self.overlap: AulaPresencePlanOverlap | None = None
         self.threads: list[AulaMessageThread] = []
         self.picture: AulaProfilePicture | None = None
         self.probe: WidgetProbeReport | None = None
@@ -202,6 +228,53 @@ class FakeAula:
     async def get_opening_hours(self, children: list[AulaChildProfile], start: date, end: date) -> list[AulaOpeningDay]:
         self._call("get_opening_hours", write=False)
         return [day for day in self.opening_days if start <= day.day <= end]
+
+    async def get_presence_configurations(self, children: list[AulaChildProfile]) -> list[AulaPresenceConfiguration]:
+        self._call("get_presence_configurations", write=False)
+        return list(self.presence_configurations)
+
+    async def get_presence_plans(self, children: list[AulaChildProfile], start: date, end: date) -> list[AulaPresencePlan]:
+        self._call("get_presence_plans", write=False)
+        return [plan for plan in self.presence_plans if start <= plan.day <= end]
+
+    async def get_presence_plan_overlap(
+        self, child: AulaChildProfile, day: date, repeat_pattern: AulaRepeatPattern, repeat_to: date | None = None
+    ) -> AulaPresencePlanOverlap | None:
+        self._call("get_presence_plan_overlap", write=False)
+        return self.overlap
+
+    async def save_presence_plan(self, child: AulaChildProfile, change: AulaPresencePlanChange) -> None:
+        self._call("save_presence_plan", child.id, change)
+        self.presence_plans = [plan for plan in self.presence_plans if plan.day != change.day]
+        self.presence_plans.append(
+            AulaPresencePlan(
+                900, child.id, change.day, change.activity_type, change.entry_time, change.exit_time, change.exit_with,
+                change.self_decider_start, change.self_decider_end, change.comment, change.spare_time_activity,
+                change.repeat_pattern, change.day, change.repeat_to, False, False, False, False,
+            )
+        )
+
+    async def delete_presence_plan_repeat(self, child: AulaChildProfile, plan_id: int, day: date) -> None:
+        self._call("delete_presence_plan_repeat", child.id, plan_id, day)
+        self.presence_plans = [plan for plan in self.presence_plans if plan.id != plan_id or plan.day < day]
+
+    async def get_pickup_responsibles(self, children: list[AulaChildProfile]) -> list[AulaPickupResponsibles]:
+        self._call("get_pickup_responsibles", write=False)
+        return list(self.pickup)
+
+    async def add_pickup_name(self, children: list[AulaChildProfile], name: str) -> None:
+        self._call("add_pickup_name", [child.id for child in children], name)
+        for found in self.pickup:
+            found.suggestions.append(AulaPickupSuggestion(32, name, found.child_id))
+
+    async def delete_pickup_suggestion(self, suggestion_id: int) -> None:
+        self._call("delete_pickup_suggestion", suggestion_id)
+        for found in self.pickup:
+            found.suggestions = [other for other in found.suggestions if other.id != suggestion_id]
+
+    async def get_go_home_with(self, child: AulaChildProfile) -> list[AulaGoHomeWithChild]:
+        self._call("get_go_home_with", write=False)
+        return list(self.go_home_with)
 
     async def get_vacations(self, children: list[AulaChildProfile]) -> list[AulaVacation]:
         self._call("get_vacations", write=False)

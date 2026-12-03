@@ -140,6 +140,27 @@
     },
     "get_packing": {
       "service": "mdi:bag-personal"
+    },
+    "get_plans": {
+      "service": "mdi:calendar-clock"
+    },
+    "get_plan_overlap": {
+      "service": "mdi:calendar-sync"
+    },
+    "save_plan": {
+      "service": "mdi:calendar-edit"
+    },
+    "delete_plan_repeat": {
+      "service": "mdi:calendar-remove-outline"
+    },
+    "add_pickup": {
+      "service": "mdi:account-plus"
+    },
+    "delete_pickup": {
+      "service": "mdi:account-remove"
+    },
+    "get_go_home_with": {
+      "service": "mdi:account-multiple"
     }
   }
 }

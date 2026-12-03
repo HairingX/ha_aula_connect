@@ -79,7 +79,8 @@ has the shared rights. A login whose person is gone, or is no user, has no owner
 chosen again.
 
 The children's days - their timetable, week plan, events, birthdays, opening hours, presence and
-vacations, and the vacation requests waiting for an answer - are always read, for every child
+vacations, the vacation requests waiting for an answer, and their planned coming and going in
+Komme/gå with who may fetch them - are always read, for every child
 whose device is enabled, and every user sees them. The rest takes a right:
 
 | Right | What it lets be done |
@@ -93,6 +94,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
 | Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as "Ryd notifikationer fra" in Aula does. |
+| Plan coming and going | Planning in Aula's Komme/gå when a child comes and goes, and how it goes home - fetched by someone, deciding itself within an interval, sent home, or going home with another child - for a day or repeating every week or every other week, and ending a repeat; adding and deleting the names of those who may fetch the children; and reading the children a child may go home with, which names other children. Aula lets only a guardian with custody of the child do it. |
 | Change what is to be packed | Changing what a child brings on some days - [the changes](#things-to-bring) to the things to bring. They are kept in Home Assistant alone; nothing is sent to Aula. |
 | Troubleshooting: read everything in Aula | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
 
@@ -100,7 +102,8 @@ The owner may do all of it until you take some off. Everyone else, whether the l
 someone or not, may read the news, the pictures and the contact lists, and change what is to be
 packed, until you choose otherwise: nothing that is unread, not the messages, and no change in
 Aula, as what is done is done in the guardian's name. A login whose rights were chosen before
-"Change what is to be packed" came gets it in both sets. Anything can be shared. Marking seen or read, and clearing notifications, take
+"Change what is to be packed" came gets it in both sets; one whose rights were chosen before "Plan coming and
+going" came gets it for its owner alone. Anything can be shared. Marking seen or read, and clearing notifications, take
 "See what is unread" in the same set too, as they act only on what is unread: the options refuse it
 otherwise.
 
@@ -270,14 +273,20 @@ can, and lets Aula's notifications say when to ask for more.
   appears and the notifications are over a minute old, the notifications are read first, so that
   it is unread or not as Aula has it. A contact list is forgotten a week after it was read, and
   when Aula Connect is reloaded.
+- A child's planned coming and going, who may fetch it, and what keeps a day from being planned -
+  the institution's hours and closed days, the child's vacations - are read only while a card
+  shows them, when it starts showing them and they are a quarter of an hour old, and once a
+  quarter of an hour while it shows them; kept in memory for every screen alike, never on disk nor
+  in the diagnostics.
 - What is unread is counted from the notifications alone: no list is read to count it.
 - The cards' overview of what is unread reads, when it shows the unread of a kind, each event
   they are about alone from Aula, once for each; the rest it tells from the notifications and from
   what is read already. It never reads a post alone.
 - Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
   made in Aula through Aula Connect - a sick report, a post or an album seen, a thread read, a
-  reply - reads again only what it touched, after it has answered: the presence, the
-  notifications, the threads or the vacation requests. **Opdater** in a card reads what the card
+  reply, a plan, a vacation, a name to fetch a child - reads again only what it touched, after it
+  has answered: the presence, the notifications, the threads, the vacation requests or the plans
+  shown. **Opdater** in a card reads what the card
   shows now.
 
 A single read that fails does not change anything: Aula Connect waits 10 seconds and reads that
@@ -410,6 +419,10 @@ shared ones.
 | `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
 | `aula_connect.send_message` | Replies in one of the child's threads, to everyone in it, as plain text. Nothing is sent without a thread. |
 | `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer unread. Where Aula has none, nothing is sent. Responds with how many were marked. |
+| `aula_connect.save_plan` | Plans in Aula's Komme/gå when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until `repeat_to` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. Responds with `saved`. |
+| `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "Slet gentagelsen" does. A plan that does not repeat is never deleted, only changed. Responds with `deleted`. |
+| `aula_connect.add_pickup` | Saves `name`, 2 to 100 characters, as one who may fetch the children `child_ids`. Responds with `added`. |
+| `aula_connect.delete_pickup` | Deletes the name `pickup_id` saved as one who may fetch a child; the people Aula relates to the child, such as its parents, are never deleted. Responds with `deleted`. |
 | `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as "Ryd notifikationer fra" in Aula does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's Overblik), or `pictures` (Aula's Galleri, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,
@@ -463,6 +476,9 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
 | `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
+| `aula_connect.get_plans` | The child's weekdays from `start` to the day before `end`, at most 21 days, each with its plan in Komme/gå and why it cannot be planned (`past`, `weekend`, `too_far`, `closed` or `vacation`), the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by. Read where older than a quarter of an hour. Any user. |
+| `aula_connect.get_plan_overlap` | The period of the child's plans saved before that a plan from `date`, repeating by `repeat` until `repeat_to`, would overwrite, as Aula tells it; none for a plan that does not repeat. Takes the right to plan coming and going. |
+| `aula_connect.get_go_home_with` | The children the child may go home with, as Aula lists them to choose from, each with its group; read now and kept nowhere. Takes the right to plan coming and going. |
 | `aula_connect.get_packing` | What the child brings on `date` - [the things to bring](#things-to-bring) for the subjects on its timetable that day, with the changes applied - and the changes that can apply that day. Any user. |
 
 ```yaml

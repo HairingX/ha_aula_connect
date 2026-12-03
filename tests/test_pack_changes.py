@@ -54,7 +54,7 @@ async def _set_up(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFa
         event(1, "IDR", at(28, 8), at(28, 9), type="lesson"),
         event(2, "Dansk", at(29, 8), at(29, 9), type="lesson"),
     ]
-    await set_up(hass, freezer, options=options, minor_version=6)
+    await set_up(hass, freezer, options=options, minor_version=7)
 
 
 def _change(hass: HomeAssistant, **fields: Any) -> dict[str, Any]:

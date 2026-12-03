@@ -20,8 +20,9 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
 - Aula is asked as little as it can be: its notifications, read every 5 minutes, say when to
   read the rest, and what is read only when looked at - the news, the albums, the contact lists -
   has a coordinator of its own that reads only while a card's subscription listens, kept in
-  memory for every screen alike. The children's presence is read by their institution's hours
-  and their own day. After a change made in Aula, only what it touched is read again, in the
+  memory for every screen alike. A child's planned coming and going and who may fetch it are
+  read the same way, while a card shows them, once a quarter of an hour old. The children's
+  presence is read by their institution's hours and their own day. After a change made in Aula, only what it touched is read again, in the
   background, and the answer does not wait for it.
 - The cards' data is sent by subscriptions, Home Assistant's own pattern: at once, then only what
   changed, shaped by the rights of the user subscribing, checked anew at each subscription; each
@@ -47,7 +48,9 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
 - It changes things in Aula only where the user asking has the right to that kind of change, and
   only on a user's explicit action - an action called, or a websocket command the cards send after
   the user confirms: reporting a child sick and taking it back,
-  registering and deleting a vacation, answering a vacation request, replying in a thread -
+  registering and deleting a vacation, answering a vacation request, planning when a child comes
+  and goes (`plan/save`, whose way home is `exit_type`, as `type` is the message's own) and
+  ending a repeat of it, adding and deleting a name to fetch the children, replying in a thread -
   which marks it read to the reply and deletes the notifications of its messages, once the reply
   has gone - marking a post or an album's pictures seen, marking a thread read, and clearing the
   notifications of a part of Aula. The one exception is the pictures, marked as Aula marks them:
@@ -58,6 +61,10 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
   right of their own, no administrator, and only read: a probe never reads an address
   whose name tells of a change.
+- The library does not hold a plan to the institution's hours, its closed days or the child's
+  vacations: Aula Connect reads them anew before a plan is saved and refuses a day or a time
+  they keep out, as Aula's portal does; the right `presence_plans`, added to an owner's chosen
+  rights by the entry's migration, is the shared set's only where chosen.
 - Everything the cards read, an action responds with too, with the same right. A post is read
   alone (`posts.getById`), which may tell Aula it was read, only by the action `get_post` a user
   calls; nothing automatic reads one - no coordinator, no window opened, not the overview of what

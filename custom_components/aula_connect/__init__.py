@@ -29,6 +29,7 @@ from .event import has_events
 from .family import FamilyMemory
 from .notification_events import NotificationEvents, async_forget as async_forget_notifications
 from .packing_store import PackingStore, async_forget as async_forget_packing
+from .presence_plans import PresencePlans
 from .notifications import Kind
 from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 from .rights import shares
@@ -41,6 +42,7 @@ from .const import (
     CONF_OWNER_RIGHTS,
     CONF_SHARED_RIGHTS,
     DEFAULT_SHARED_RIGHTS,
+    NEW_OWNER_RIGHTS,
     NEW_RIGHTS,
     DOMAIN,
     IMPORTANT,
@@ -132,8 +134,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     packing = PackingStore(hass, entry)
     await packing.async_load()
     entry.async_on_unload(packing.async_follow())
+    plans = PresencePlans(hass, entry, client, data_coordinator)
+    entry.async_on_unload(plans.async_stop)
     entry.runtime_data = AulaRuntimeData(
-        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing
+        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing, plans
     )
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))
@@ -230,7 +234,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
     entity id renamed, where that entity id is free. A login from a release before its rights
     shares what is unread, besides what everyone may until the options say otherwise, so that it
     keeps those entities; the rights chosen in a test build are not taken over, but chosen again.
-    The rights added since, each set chosen gets.
+    The rights added since, each set chosen gets, but those that change Aula, which only the
+    owner's set chosen gets.
     """
     if entry.version != 2:
         return False
@@ -263,6 +268,12 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
             if key in options:
                 options[key] = [*options[key], *(right for right in NEW_RIGHTS if right not in options[key])]
         hass.config_entries.async_update_entry(entry, options=options, minor_version=6)
+    if entry.minor_version < 7:
+        options = dict(entry.options)
+        if CONF_OWNER_RIGHTS in options:
+            owner = options[CONF_OWNER_RIGHTS]
+            options[CONF_OWNER_RIGHTS] = [*owner, *(right for right in NEW_OWNER_RIGHTS if right not in owner)]
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=7)
     return True
 
 
