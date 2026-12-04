@@ -86,6 +86,17 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant) ->
         api.daily_overviews = [
             {"id": 1, "institutionProfile": {"id": 11, "institutionCode": "S1", "institutionName": "School"}, "status": 3}
         ]
+        [contact] = api.contacts[61]
+        api.contacts[62] = [
+            {**contact, "id": 42, "profileId": 402, "fullName": "Ida Sample", "firstName": "Ida", "email": "ida@example.org", "homePhoneNumber": "87 65 43 21"}
+        ]
+        thread = {
+            "creator": {"answerDirectlyName": "Lærer", "fullName": "Lærer", "metadata": "Skole"},
+            "regardingChildren": [{"displayName": "Alma", "profileId": 101, "shortName": "AE"}],
+            "recipients": [],
+            "latestMessage": {"id": "m1", "sendDateTime": "2026-11-02T08:00:00+00:00", "text": {"html": "<p>Hej</p>"}},
+        }
+        api.threads = [{**thread, "id": 7, "subject": "Læst", "read": True}, {**thread, "id": 8, "subject": "Ulæst", "read": False}]
 
     async with set_up(hass, arrange) as (login, api):
         [entry] = hass.config_entries.async_entries(DOMAIN)
@@ -115,10 +126,13 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant) ->
             "gallery.getAlbums",
         } <= endpoints
         assert "posts.getById" not in endpoints
+        assert [exchange["endpoint"] for exchange in aula["exchanges"]].count("profiles.getContactlist") == 3
+        assert api.requests.count("messaging.getMessagesForThread") == 1
         text = json.dumps(diagnostics)
         username = entry.data["mitid_username"]
         secrets = (f'"{username}"', f"={username}", entry.data["access_token"], entry.data["refresh_token"])
-        for value in ("Alma", "Example", "School", '"alma"', '"pat"', *secrets):
+        contacts = ("Sam", "Ida", "Sample", "Skolevej", "Byen", "12 34 56 78", "87 65 43 21", "ida@example.org")
+        for value in ("Alma", "Example", "School", '"alma"', '"pat"', *contacts, *secrets):
             assert value not in text, value
 
 
@@ -151,7 +165,7 @@ async def test_a_childs_birthday_calendar_holds_only_the_birthdays_aula_ties_to_
         assert any("Bo" in summary for summary in summaries)
 
 
-def _next_monday(weeks: int) -> date:
+def next_monday(weeks: int) -> date:
     today = dt_util.now().date()
     return today + timedelta(days=7 * weeks - today.weekday())
 
@@ -160,7 +174,7 @@ def _next_monday(weeks: int) -> date:
 async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_and_replies_in_aula(
     hass: HomeAssistant,
 ) -> None:
-    monday = _next_monday(2)
+    monday = next_monday(2)
 
     def arrange(api: SimulatedAulaApi) -> None:
         school = {"id": 11, "institutionCode": "S1", "institutionName": "School"}
@@ -223,7 +237,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
             await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True)
         assert off.value.translation_key == "not_allowed" and api.presence_statuses == {11: 0}
 
-        start, end = _next_monday(6), _next_monday(6) + timedelta(days=2)
+        start, end = next_monday(6), next_monday(6) + timedelta(days=2)
         await hass.services.async_call(
             DOMAIN, "add_vacation", {"config_entry_id": entry.entry_id, "child_ids": [11], "start": start.isoformat(), "end": end.isoformat(), "comment": "Fri"}, blocking=True
         )
@@ -311,7 +325,7 @@ async def test_a_thread_further_back_than_aula_is_searched_is_read_by_the_page_i
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
 async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_aula(hass: HomeAssistant) -> None:
-    wednesday = _next_monday(2) + timedelta(days=2)
+    wednesday = next_monday(2) + timedelta(days=2)
 
     def arrange(api: SimulatedAulaApi) -> None:
         api.presence_modules = {"drop_off_time": "editable", "pickup_times": "editable"}
@@ -319,7 +333,7 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
     async with set_up(hass, arrange) as (_, api):
         [entry] = hass.config_entries.async_entries(DOMAIN)
         child = {"config_entry_id": entry.entry_id, "child_id": 11}
-        week = {**child, "start": _next_monday(2).isoformat(), "end": _next_monday(3).isoformat()}
+        week = {**child, "start": next_monday(2).isoformat(), "end": next_monday(3).isoformat()}
 
         async def call(service: str, data: dict[str, Any]) -> Any:
             return await hass.services.async_call(DOMAIN, service, data, blocking=True, return_response=True)
@@ -359,12 +373,12 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
             assert told not in diagnostics
 
 
-def _invitee(institution_profile_id: int, role: str) -> dict[str, object]:
+def invitee(institution_profile_id: int, role: str) -> dict[str, object]:
     profile = {"id": institution_profile_id, "profileId": institution_profile_id + 100, "fullName": f"Person {institution_profile_id}", "role": role}
     return {"instProfile": profile, "responseType": "waiting", "responseDateTime": None}
 
 
-def _meeting_times(day: date, *starts: str) -> list[dict[str, str]]:
+def meeting_times(day: date, *starts: str) -> list[dict[str, str]]:
     return [
         {"startTime": f"{day.isoformat()}T{start}:00+00:00", "endTime": f"{day.isoformat()}T{start[:3]}{int(start[3:]) + 15:02d}:00+00:00"}
         for start in starts
@@ -373,7 +387,7 @@ def _meeting_times(day: date, *starts: str) -> list[dict[str, str]]:
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
 async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_meeting_s_time_in_aula(hass: HomeAssistant) -> None:
-    day = _next_monday(2) + timedelta(days=3)
+    day = next_monday(2) + timedelta(days=3)
     other = {"id": 12, "profileId": 112, "fullName": "Child 12", "role": "child"}
 
     def arrange(api: SimulatedAulaApi) -> None:
@@ -384,14 +398,14 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
         ]
         api.event_details = {
             51: {
-                "invitees": [_invitee(21, "guardian")],
+                "invitees": [invitee(21, "guardian")],
                 "responseRequired": True,
                 "doRequestNumberOfParticipants": True,
                 "maximumNumberOfParticipants": 10,
                 "actualNumberOfParticipants": 7,
             },
             53: {
-                "invitees": [_invitee(21, "guardian"), _invitee(11, "child"), _invitee(12, "child")],
+                "invitees": [invitee(21, "guardian"), invitee(11, "child"), invitee(12, "child")],
                 "responseRequired": True,
                 "timeSlot": {
                     "numberOfParticipantsPerTimeSlot": None,
@@ -400,10 +414,10 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
                             "id": 61,
                             "primaryResource": None,
                             "primaryResourceText": "Klassen",
-                            "timeSlotIndexes": _meeting_times(day, "14:00", "14:20"),
+                            "timeSlotIndexes": meeting_times(day, "14:00", "14:20"),
                             "answers": [{"id": 1, "selectedTimeSlotIndex": 0, "concerningProfile": other, "instProfile": None}],
                         },
-                        {"id": 62, "primaryResource": None, "primaryResourceText": None, "timeSlotIndexes": _meeting_times(day, "15:00"), "answers": []},
+                        {"id": 62, "primaryResource": None, "primaryResourceText": None, "timeSlotIndexes": meeting_times(day, "15:00"), "answers": []},
                     ],
                 },
             },
@@ -444,14 +458,14 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
 async def test_a_guardian_reads_and_answers_one_occurrence_of_a_repeating_event_in_aula(hass: HomeAssistant) -> None:
-    day = _next_monday(2) + timedelta(days=1)
+    day = next_monday(2) + timedelta(days=1)
     later = day + timedelta(days=7)
 
     def arrange(api: SimulatedAulaApi) -> None:
         start, end = f"{day.isoformat()}T13:00:00+00:00", f"{day.isoformat()}T14:00:00+00:00"
         api.events = [{"id": 52, "title": "Lektiecafé", "type": "event", "startDateTime": start, "endDateTime": end}]
         api.event_details = {
-            52: {"invitees": [_invitee(21, "guardian")], "responseRequired": True, "repeating": {"pattern": "weekly"}},
+            52: {"invitees": [invitee(21, "guardian")], "responseRequired": True, "repeating": {"pattern": "weekly"}},
         }
 
     async with set_up(hass, arrange):

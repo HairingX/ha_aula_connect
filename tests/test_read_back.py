@@ -1,0 +1,268 @@
+"""Tests of each change Aula answers with an error, against the library's simulated Aula, told to
+answer the write with an error after doing it, without doing it, or with nothing readable after it."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from aiohttp import web
+from aula_connect.testing import SimulatedAulaApi
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
+
+from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.websocket_api import CHECKS
+
+from .test_end_to_end import invitee, meeting_times, next_monday, local_cookies, set_up
+
+__all__ = ["local_cookies"]
+
+TEACHER = {"answerDirectlyName": "Lærer", "fullName": "Lærer", "metadata": "Skole", "mailBoxOwner": {"id": 31, "portalRole": "employee"}}
+ALMA = {"id": 11, "profileId": 101, "fullName": "Alma Example", "role": "child"}
+GUARDIAN = {"id": 21, "profileId": 201, "fullName": "Pat Example", "role": "guardian"}
+WEDNESDAY = next_monday(2) + timedelta(days=2)
+MEETING_DAY = next_monday(2) + timedelta(days=3)
+VACATION = (next_monday(6), next_monday(6) + timedelta(days=2))
+REQUEST_START = next_monday(2)
+PLAN = {"child_id": 11, "date": WEDNESDAY.isoformat(), "exit_type": "picked_up_by", "entry": "08:00", "exit": "15:30", "exit_with": "Kim Sample"}
+
+
+def _thread(thread_id: int, **fields: Any) -> dict[str, object]:
+    return {
+        "id": thread_id,
+        "creator": TEACHER,
+        "subject": f"Tråd {thread_id}",
+        "regardingChildren": [{"displayName": "Alma", "profileId": 101, "shortName": "AE"}],
+        "recipients": [],
+        "latestMessage": {"id": f"m{thread_id}", "sendDateTime": (dt_util.utcnow() - timedelta(hours=1)).isoformat(), "text": {"html": "<p>Hej</p>"}},
+        **fields,
+    }
+
+
+def _note(notification_id: str, area: str, **fields: Any) -> dict[str, object]:
+    event_type, *_ = notification_id.split(":")
+    return {
+        "notificationId": notification_id,
+        "institutionProfileId": 21,
+        "notificationArea": area,
+        "notificationEventType": event_type,
+        "notificationType": "Badge",
+        **fields,
+    }
+
+
+def _meeting(slot_id: int, booked: int | None) -> dict[str, object]:
+    answers = [] if booked is None else [{"id": 2, "selectedTimeSlotIndex": booked, "concerningProfile": ALMA, "instProfile": GUARDIAN}]
+    slot = {"id": slot_id, "primaryResource": None, "primaryResourceText": None, "timeSlotIndexes": meeting_times(MEETING_DAY, "14:00", "14:20"), "answers": answers}
+    return {
+        "invitees": [invitee(21, "guardian"), invitee(11, "child")],
+        "responseRequired": True,
+        "timeSlot": {"numberOfParticipantsPerTimeSlot": None, "timeSlots": [slot]},
+    }
+
+
+def arrange(api: SimulatedAulaApi) -> None:
+    """A family with something for every change to do."""
+    school = {"id": 11, "institutionCode": "S1", "institutionName": "School"}
+    api.daily_overviews = [{"id": 1, "institutionProfile": school, "status": 0}]
+    api.presence_modules = {"report_sick": "editable", "vacation": "editable", "drop_off_time": "editable", "pickup_times": "editable"}
+    api.vacations = [
+        {"vacationId": 4001, "startDate": "2027-02-08", "endDate": "2027-02-09", "description": "", "isEditable": True, "childIds": [11]}
+    ]
+    api.vacation_requests = [
+        {
+            "responseId": 501,
+            "vacationRegistrationId": 50,
+            "childId": 11,
+            "title": "Vinterferie",
+            "startDate": REQUEST_START.isoformat(),
+            "endDate": (REQUEST_START + timedelta(days=4)).isoformat(),
+            "responseDeadline": (REQUEST_START - timedelta(days=1)).isoformat(),
+            "noteToGuardian": "",
+            "isEditable": True,
+            "isPresenceTimesRequired": True,
+        }
+    ]
+    api.pickup_suggestions = [{"id": 31, "pickupName": "Kim Sample", "uniStudentId": 11}]
+    api.threads = [_thread(7, read=False), _thread(8, read=True, subscriptionId=80)]
+    api.messages = {
+        thread_id: [
+            {"id": f"m{thread_id}", "messageType": "Message", "sendDateTime": "2026-12-01T08:00:00+00:00", "sender": TEACHER, "text": {"html": "<p>Hej</p>"}}
+        ]
+        for thread_id in (7, 8)
+    }
+    api.notifications = [
+        _note("PostSharedWithMe:501:Badge", "Posts", postId=501),
+        _note("AlbumShared:701:Badge", "Album", albumId=701),
+        _note("NewMedia:801:Badge", "Album", albumId=701, mediaId=801),
+        _note("NewMedia:802:Badge", "Album", albumId=702, mediaId=802),
+    ]
+    start, end = f"{MEETING_DAY.isoformat()}T13:00:00+00:00", f"{MEETING_DAY.isoformat()}T16:00:00+00:00"
+    api.events = [
+        {"id": 51, "title": "Juleklip", "type": "event", "startDateTime": start, "endDateTime": end},
+        {"id": 53, "title": "Samtale", "type": "school_home_meeting", "startDateTime": start, "endDateTime": end},
+        {"id": 54, "title": "Samtale", "type": "school_home_meeting", "startDateTime": start, "endDateTime": end},
+    ]
+    api.event_details = {
+        51: {
+            "invitees": [invitee(21, "guardian")],
+            "responseRequired": True,
+            "doRequestNumberOfParticipants": True,
+            "maximumNumberOfParticipants": 10,
+            "actualNumberOfParticipants": 7,
+        },
+        53: _meeting(61, None),
+        54: _meeting(63, 0),
+    }
+
+
+def _sick(api: SimulatedAulaApi) -> None:
+    api.presence_statuses = {11: 1}
+
+
+@dataclass(frozen=True)
+class Change:
+    """A change sent to Aula: its command, Aula's method it writes with, what it reads back, the
+    fields it is sent with and what it answers."""
+
+    command: str
+    method: str
+    reads: str
+    fields: dict[str, Any]
+    answer: dict[str, Any]
+    before: tuple[tuple[str, dict[str, Any]], ...] = ()
+    """Changes made first, each by its command and fields."""
+    also: Callable[[SimulatedAulaApi], None] = field(default=lambda api: None)
+    """What the family has besides `arrange`."""
+    later: Callable[[SimulatedAulaApi], dict[str, Any]] = field(default=lambda api: {})
+    """Fields read from Aula after the changes made first."""
+
+
+NOTIFICATIONS = "notifications.getNotificationsForActiveProfile"
+CHANGES = [
+    Change("sick/report", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}),
+    Change("sick/undo", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}, also=_sick),
+    Change("message/reply", "messaging.reply", "messaging.getMessagesForThread", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}, {}),
+    Change("thread/reply", "messaging.reply", "messaging.getMessagesForThread", {"thread_id": 7, "text": "Alma er syg"}, {"read": False}),
+    Change("thread/read", "messaging.setLastReadMessage", "messaging.getThreads", {"thread_id": 7}, {"marked": True}),
+    Change("thread/unread", "messaging.updateSubscriptionStatus", "messaging.getThreads", {"thread_id": 8}, {"marked": True}),
+    Change("post/seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"post_id": 501}, {"marked": 1}),
+    Change("album/opened", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"marked": 1}),
+    Change("album/seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"marked": 1}),
+    Change("media/shown", "Notifications.deleteNotifications", NOTIFICATIONS, {"media_id": 802}, {"marked": 1}),
+    Change("notifications/clear", "notifications.deleteBadgeNotificationByModule", NOTIFICATIONS, {"kind": "posts"}, {"cleared": {"posts": 1}}),
+    Change(
+        "vacation/add",
+        "calendar.addVacation",
+        "presence.getVacationAnnouncementsByChildren",
+        {"child_ids": [11], "start": VACATION[0].isoformat(), "end": VACATION[1].isoformat(), "comment": "Fri"},
+        {},
+    ),
+    Change("vacation/delete", "calendar.deleteEvent", "presence.getVacationAnnouncementsByChildren", {"vacation_id": 4001}, {}),
+    Change(
+        "vacation_request/answer",
+        "calendar.respondToVacationRegistrationRequest",
+        "presence.getVacationRegistrationResponse",
+        {
+            "child_id": 11,
+            "request_id": 501,
+            "days": [
+                {"date": REQUEST_START.isoformat(), "is_coming": True, "entry_time": "08:00", "exit_time": "15:30"},
+                {"date": (REQUEST_START + timedelta(days=1)).isoformat(), "is_coming": False},
+            ],
+        },
+        {},
+    ),
+    Change("plan/save", "presence.updatePresenceTemplate", "presence.getPresenceTemplates", PLAN, {"saved": True}),
+    Change(
+        "plan/delete_repeat",
+        "presence.deleteRepeatingPresenceTemplate",
+        "presence.getPresenceTemplates",
+        {"child_id": 11, "date": (WEDNESDAY + timedelta(days=7)).isoformat()},
+        {"deleted": True},
+        before=(("plan/save", {**PLAN, "repeat": "weekly"}),),
+        later=lambda api: {"plan_id": api.presence_plans[0]["id"]},
+    ),
+    Change("pickup/add", "presence.savePickupNames", "presence.getPickupResponsibles", {"child_ids": [11], "name": "Liv Sample"}, {"added": True}),
+    Change("pickup/delete", "presence.deletePickupResponsible", "presence.getPickupResponsibles", {"pickup_id": 31}, {"deleted": True}),
+    Change(
+        "event/answer", "calendar.respondToSimpleEvent", "calendar.getEventById", {"event_id": 51, "answer": "accepted", "adults": 2, "children": 1}, {"answered": True}
+    ),
+    Change("meeting/book", "calendar.respondToTimeSlotEvent", "calendar.getEventById", {"child_id": 11, "event_id": 53, "slot_id": 61, "index": 1}, {"booked": True}),
+    Change(
+        "meeting/move", "calendar.updateResponseToTimeSlotEvent", "calendar.getEventById", {"child_id": 11, "event_id": 54, "slot_id": 63, "index": 1}, {"moved": True}
+    ),
+    Change(
+        "meeting/decline",
+        "calendar.removeBlockingOrResponseToTimeSlot",
+        "calendar.getEventById",
+        {"child_id": 11, "event_id": 54, "slot_id": 63, "index": 0},
+        {"declined": True},
+    ),
+]
+"""Every change sent to Aula."""
+
+
+async def _failed(_: web.Request) -> web.Response:
+    return web.json_response({"status": {"code": 500, "message": "Internal Server Error"}, "data": None}, status=500)
+
+
+def _then_unreadable(api: SimulatedAulaApi, reads: str) -> None:
+    """Answer the change's write with an error, without doing it, and every read of `reads` after it with one too."""
+
+    async def write(request: web.Request) -> web.Response:
+        api.requests.append(request.query["method"])
+        api.answers[reads] = _failed
+        return await _failed(request)
+
+    for method in {change.method for change in CHANGES}:
+        api.answers[method] = write
+
+
+async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
+    await client.send_json_auto_id(message)
+    return await client.receive_json()
+
+
+@pytest.mark.parametrize("change", CHANGES, ids=[change.command for change in CHANGES])
+@pytest.mark.parametrize(
+    ("mode", "found"), [(True, "done"), (False, "not_done"), (None, "unknown")], ids=["done_then_failed", "failed_undone", "unreadable"]
+)
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_again_without_sending(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, change: Change, mode: bool | None, found: str
+) -> None:
+    def arranged(api: SimulatedAulaApi) -> None:
+        arrange(api)
+        change.also(api)
+
+    async with set_up(hass, arranged) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        for command, fields in change.before:
+            assert (await _ask(client, {"type": f"aula_connect/{command}", "entry_id": entry.entry_id, **fields}))["success"]
+        fields = {"entry_id": entry.entry_id, **change.fields, **change.later(api)}
+        if mode is None:
+            _then_unreadable(api, change.reads)
+        else:
+            api.failing_writes[change.method] = mode
+        sent = api.requests.count(change.method)
+        answer = await _ask(client, {"type": f"aula_connect/{change.command}", **fields})
+        if mode:
+            assert answer["result"] == {**change.answer, "after_error": True}
+        else:
+            assert answer["error"]["code"] == found
+        assert api.requests.count(change.method) == sent + 1
+        checked = await _ask(client, {"type": "aula_connect/check", "change": change.command, **fields})
+        assert checked["result"] == {"result": found}
+        assert api.requests.count(change.method) == sent + 1
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def test_every_change_sent_to_aula_is_read_back() -> None:
+    assert sorted(change.command for change in CHANGES) == sorted(CHECKS)

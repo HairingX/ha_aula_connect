@@ -138,6 +138,8 @@ class FakeAula:
         self.closed_days: list[AulaClosedDay] = []
         self.opening_days: list[AulaOpeningDay] = []
         self.routes: dict[int, AulaSickReportRoute] = {}
+        self.sick: set[int] = set()
+        """The children reported sick today, by their ids."""
         self.presence_configurations: list[AulaPresenceConfiguration] = [
             AulaPresenceConfiguration(
                 child_id=11,
@@ -161,12 +163,25 @@ class FakeAula:
         """The addresses the latest probe was asked to read."""
         self.error: Exception | None = None
         """What every call below raises, where it is set."""
+        self.failing: dict[str, bool] = {}
+        """The writes Aula answers with an error, by method: True after doing them, False without."""
         self.writes: list[tuple[str, tuple[Any, ...]]] = []
         """Each write asked for, by its method, with its arguments."""
         self.reads: list[str] = []
         """Each of the calls below that only reads, by its method."""
         self.asked: list[int] = []
         """The id of each child and institution profile a read was asked about."""
+
+    def __getattribute__(self, name: str) -> Any:
+        found = object.__getattribute__(self, name)
+        if object.__getattribute__(self, "__dict__").get("failing", {}).get(name) is not True:
+            return found
+
+        async def done_then_failed(*args: Any, **kwargs: Any) -> Any:
+            await found(*args, **kwargs)
+            raise ConnectionError("Aula answered with an error")
+
+        return done_then_failed
 
     def _call(self, method: str, *args: Any, write: bool = True) -> None:
         if write:
@@ -175,6 +190,8 @@ class FakeAula:
             self.reads.append(method)
         if self.error is not None:
             raise self.error
+        if write and self.failing.get(method) is False:
+            raise ConnectionError("Aula answered with an error")
 
     async def get_vacation_requests(self, children: list[AulaChildProfile]) -> list[AulaVacationRequest]:
         self.asked.extend(child.id for child in children)
@@ -195,18 +212,21 @@ class FakeAula:
 
     async def report_sick(self, child: AulaChildProfile) -> AulaSickReportRoute:
         self._call("report_sick", child.id)
-        return self._route(child)
+        route = self._route(child)
+        self.sick.add(child.id)
+        return route
 
     async def check_sick_report(self, child: AulaChildProfile) -> AulaSickReportCheck:
         self._call("check_sick_report", write=False)
         route = self.routes.get(child.id, AulaSickReportRoute.AULA)
         found = route is not AulaSickReportRoute.NONE
-        return AulaSickReportCheck(route, found, False, "PUT /x" if found else None, True if found else None)
+        return AulaSickReportCheck(route, found, child.id in self.sick, "PUT /x" if found else None, True if found else None)
 
     async def undo_sick(self, child: AulaChildProfile) -> None:
         self._call("undo_sick", child.id)
         if self._route(child) is AulaSickReportRoute.TABULEX:
             raise SickReportFinalError("IST Tabulex")
+        self.sick.discard(child.id)
 
     def _route(self, child: AulaChildProfile) -> AulaSickReportRoute:
         route = self.routes.get(child.id, AulaSickReportRoute.AULA)
@@ -326,20 +346,33 @@ class FakeAula:
     async def delete_vacation(self, vacation_id: int) -> None:
         self._call("delete_vacation", vacation_id)
 
-    async def threads_about(self, child: AulaChildProfile) -> list[AulaMessageThread]:
+    async def threads_about(self, child: AulaChildProfile, wanted: Iterable[int] = (), pages: int = 10) -> list[AulaMessageThread]:
         self._call("threads_about", write=False)
-        return [thread for thread in self.threads if any(about.profile_id == child.profile_id for about in thread.regarding_children)]
+        self.pages.append(0)
+        first = AulaMessageThreadPage(list(self.threads), bool(self.older_threads))
+        about = [thread for thread in first.threads if self._regards(thread, child)]
+        missing = set(wanted) - {thread.id for thread in about}
+        if missing:
+            about += [thread for thread in (await self.find_threads(missing, pages, first)).values() if self._regards(thread, child)]
+        return about
 
-    async def find_threads(self, thread_ids: Iterable[int], pages: int = 10) -> dict[int, AulaMessageThread]:
+    @staticmethod
+    def _regards(thread: AulaMessageThread, child: AulaChildProfile) -> bool:
+        return any(about.profile_id == child.profile_id for about in thread.regarding_children)
+
+    async def find_threads(
+        self, thread_ids: Iterable[int], pages: int = 10, first: AulaMessageThreadPage | None = None
+    ) -> dict[int, AulaMessageThread]:
         self._call("find_threads", write=False)
         missing = set(thread_ids)
         found: dict[int, AulaMessageThread] = {}
         for page in range(pages):
             if not missing:
                 break
-            self.pages.append(page)
+            if page or first is None:
+                self.pages.append(page)
             start = (page - 1) * self.older_per_page
-            listed = self.threads if page == 0 else self.older_threads[start : start + self.older_per_page]
+            listed = (self.threads if first is None else first.threads) if page == 0 else self.older_threads[start : start + self.older_per_page]
             for thread in listed:
                 if thread.id in missing:
                     missing.discard(thread.id)

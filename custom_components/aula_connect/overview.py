@@ -172,6 +172,34 @@ def _badged(notes: list[AulaNotification], areas: set[NotificationArea]) -> bool
     return any(note.notification_type == NotificationType.BADGE and note.area in areas for note in notes)
 
 
+def _modules(kind: Kind | None) -> list[NotificationModule]:
+    """The part of Aula `kind` is in, or every part.
+
+    Raises:
+        NotSupportedError: Aula clears the notifications of `kind` with none of its parts.
+    """
+    if kind is None:
+        return list(CLEARED)
+    if kind not in MODULES:
+        raise NotSupportedError("not_cleared", f"Aula clears no notifications of {kind.value} at once", {"kind": kind.value})
+    return [MODULES[kind]]
+
+
+def cleared(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) -> family_actions.Check:
+    """Whether Aula's notifications, read anew, have no badge in the part of Aula `kind` is in,
+    or in any part.
+
+    Raises:
+        NotSupportedError: Aula clears the notifications of `kind` with none of its parts.
+    """
+    areas = {area for module in _modules(kind) for area in CLEARED[module]}
+
+    async def check() -> bool:
+        return not _badged(await family_actions.fresh_notifications(hass, entry), areas)
+
+    return check
+
+
 async def clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) -> dict[str, Any]:
     """Tell Aula to clear the guardian's badge notifications of the part of Aula `kind` is in, or
     of every part that has one unread, as Aula's "Ryd notifikationer fra" does, once; how many
@@ -182,8 +210,7 @@ async def clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) 
     Raises:
         NotSupportedError: Aula clears the notifications of `kind` with none of its parts.
     """
-    if kind is not None and kind not in MODULES:
-        raise NotSupportedError("not_cleared", f"Aula clears no notifications of {kind.value} at once", {"kind": kind.value})
+    check = cleared(hass, entry, kind)
     data = entry.runtime_data.data_coordinator.data
     notes = data.notifications
     every = {each: list(unread(notes, each).values()) for each in Kind}
@@ -194,11 +221,12 @@ async def clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) 
     else:
         modules = [MODULES[kind]]
     areas = {area for module in modules for area in CLEARED[module]}
-    cleared = {each.value: sum(1 for item in items if _badged(item, areas)) for each, items in every.items()}
-    answer: dict[str, Any] = {"cleared": {name: count for name, count in cleared.items() if count}}
+    counts = {each.value: sum(1 for item in items if _badged(item, areas)) for each, items in every.items()}
+    answer: dict[str, Any] = {"cleared": {name: count for name, count in counts.items() if count}}
     if not modules:
         return answer
-    await family_actions.clear_notifications(hass, entry, modules)
+    if await family_actions.clear_notifications(hass, entry, modules, check):
+        answer.update(family_actions.AFTER_ERROR)
     if NotificationModule.MESSAGES in modules:
         answer["threads_unread"] = len(unread_threads(data.message_threads))
     return answer

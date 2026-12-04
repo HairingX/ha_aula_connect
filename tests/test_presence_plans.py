@@ -501,17 +501,18 @@ async def test_a_day_whose_hours_aula_does_not_tell_holds_no_time(
     assert len(aula.writes) == 1
 
 
-async def test_a_plan_the_library_refuses_is_not_sent_and_one_aula_does_not_confirm_may_have_been_saved(
+async def test_a_plan_the_library_refuses_is_not_sent_and_one_aula_answers_with_an_error_is_read_back(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, "save_presence_plan", side_effect=ValueError("The plan needs its exit time")):
         refused = await _error(client, _child(hass, "plan/save", **SAVE))
     assert (refused["code"], refused["message"]) == ("invalid_format", "Not sent: The plan needs its exit time")
-    with patch.object(aula, "save_presence_plan", side_effect=ConnectionError("down")):
-        failed = await _error(client, _child(hass, "plan/save", **SAVE))
-    assert failed["code"] == "home_assistant_error"
-    assert "may or may not" in failed["message"]
+    aula.failing = {"save_presence_plan": False}
+    assert (await _error(client, _child(hass, "plan/save", **SAVE)))["code"] == "not_done"
+    aula.failing = {"save_presence_plan": True}
+    assert await _result(client, _child(hass, "plan/save", **SAVE)) == {"saved": True, "after_error": True}
+    assert [method for method, _ in aula.writes] == ["save_presence_plan", "save_presence_plan"]
 
 
 async def test_planning_takes_the_right_to_plan_coming_and_going(

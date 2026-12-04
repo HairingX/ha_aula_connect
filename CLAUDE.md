@@ -57,8 +57,9 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   notifications of a part of Aula. The one exception is the pictures, marked as Aula marks them:
   a picture opened in a card is marked seen, and an album opened has its own notifications
   deleted. Each is
-  sent once, never from a coordinator's poll and never retried; where it
-  fails, the error says Aula may or may not have done it. Nothing is sent without an explicit
+  sent once, never from a coordinator's poll and never retried; where Aula answers with an
+  error, what it did is read back and said; where that cannot be read, the error says so.
+  Nothing is sent without an explicit
   thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
   right of their own, no administrator, and only read: a probe never reads an address
   whose name tells of a change.
@@ -82,7 +83,7 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   pictures, the news and the contact lists. Only the diagnostics, which are handed to others, take
   out every name, id, contact detail and text. The contact lists are read when asked, with what
   each guardian lets Aula show, and kept in memory a week at the most, forgotten at a reload: never
-  on disk, logged or in the diagnostics.
+  on disk or logged, and in the diagnostics only pseudonymised, as every answer is.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked - is in a private Store per entry, kept 60 days and removed
   with the entry. A tick is never told to Aula. The ids of the notifications seen, never their

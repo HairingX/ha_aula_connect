@@ -89,7 +89,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Read news / Mark news seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
 | See pictures / Mark pictures seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
 | Read messages / Mark messages read or unread / Reply to messages | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read, or has not, as Aula's "Markér som ulæst" does; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| See the class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk nor in the diagnostics; the household's own guardians are left out. |
+| See the class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk, and in the diagnostics only pseudonymised, as every answer of Aula's is; the household's own guardians are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
@@ -406,9 +406,13 @@ right to that kind of change, and only when they ask for it: an action called by
 by a script or an automation, or a tap in the Aula Connect cards, which ask for confirmation
 first. The one exception is the pictures: as in Aula, a picture opened in the cards is marked
 seen, and an album opened has its own notifications - that it was shared, or had pictures added -
-deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself: where
-it fails, Aula may or may not have done it, and the error says to look in Aula before trying
-again. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself.
+Where Aula answers it with an error, Aula may have done it all the same, so where it would show
+is read at once: found done, it answers as done, with `after_error` true in the websocket
+answer, and in the action's response where it has one; found not done, the error says so
+(`not_done`), and it can be sent again; where that cannot be read, the error says Aula is not
+answering, so it cannot be seen whether it went through (`unknown`), and
+`aula_connect/check` reads it again later, sending nothing. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the
 shared ones.
@@ -645,7 +649,8 @@ response_variable: answer
   ignored stays ignored.
 - **Something looks wrong.** Download the diagnostics from the integration's entry. They read
   Aula once more, from the start of this week and three weeks on, the birthdays for a year on,
-  and hold what it answers - the messages of every thread too, except those marked sensitive,
+  and hold what it answers - the messages of every thread of the newest page already read, never
+  of one unread or marked sensitive, the guardians' contact list of every group of the children,
   and every other method of Aula's that only reads, such as the posts, the gallery, the common
   files and the closed days and opening hours, the first items of each list one by one - with each answer's headers and when
   it came, and the newest failure of each request, an error such as a timeout among them, even

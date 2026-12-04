@@ -14,6 +14,7 @@ from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipie
 from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessageAttachment, AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import AulaNewMediaNotification, AulaTaggedInMediaNotification
 from aula_connect.api.models.module import (
+    AulaSickReportCheck,
     AulaMessage,
     AulaMessageText,
     AulaMessageThread,
@@ -258,17 +259,15 @@ async def test_a_child_reported_sick_another_way_is_not_reported(
     assert await _error(client, _child(hass, "sick/report")) == {"code": code, "message": message}
 
 
-async def test_a_write_aula_fails_says_it_may_have_been_done_without_the_token(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+async def test_a_write_aula_fails_that_cannot_be_read_back_is_unknown_and_logged_without_the_token(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, caplog: pytest.LogCaptureFixture
 ) -> None:
     await set_up(hass, freezer)
     aula.error = ConnectionError("url: /api?access_token=s3cr3t")
     error = await _error(client, _child(hass, "sick/report"))
-    assert error == {
-        "code": "home_assistant_error",
-        "message": "Aula did not confirm it, and may or may not have done it: url: /api?access_token=REDACTED",
-    }
+    assert error == {"code": "unknown", "message": "Aula is not answering now, so whether it was done cannot be seen"}
     assert len(aula.writes) == 1
+    assert "s3cr3t" not in caplog.text and "access_token=REDACTED" in caplog.text
     error = await _error(client, _child(hass, "threads"))
     assert error["message"] == "Aula could not be read: url: /api?access_token=REDACTED"
     aula.error = ValueError("The vacation starts before today, 2026-12-28")
@@ -545,18 +544,22 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     with pytest.raises(ServiceValidationError) as final:
         await _call(hass, "undo_sick", child)
     assert (final.value.translation_key, final.value.translation_placeholders) == ("sick_report_final", {})
-    for write, key in ((True, "sick_report_unconfirmed"), (False, "sick_report_unprepared")):
+    for write, key in ((True, "unknown"), (False, "sick_report_unprepared")):
         aula.error = TabulexError("Tabulex answered HTTP 500 for the children")
         with pytest.raises(HomeAssistantError) as tabulex:
             await _call(hass, "report_sick" if write else "probe_widgets", child if write else {"config_entry_id": entry_id})
+        assert not isinstance(tabulex.value, ServiceValidationError)
         assert (tabulex.value.translation_key, tabulex.value.translation_placeholders) == (key, {})
     aula.error = None
     aula.routes = {}
-    aula.error = ConnectionError("down")
+    aula.sick.clear()
+    aula.failing = {"report_sick": False}
     with pytest.raises(HomeAssistantError) as failed:
         await _call(hass, "report_sick", child)
     assert not isinstance(failed.value, ServiceValidationError)
-    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("write_failed", {"error": "down"})
+    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("not_done", {})
+    aula.failing = {"report_sick": True}
+    assert await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True) == {"route": "aula", "after_error": True}
 
 
 def _report() -> WidgetProbeReport:
@@ -1705,3 +1708,38 @@ async def test_the_users_own_logins_come_first_in_the_children(
     hass.states.async_set("person.mine", "home", {"user_id": hass_read_only_user.id})
     children = (await _result(wall, {"type": "aula_connect/children"}))["children"]
     assert [(child["entry_id"], child["own"]) for child in children] == [(second.entry_id, True), (_entry_id(hass), False)]
+
+
+async def test_a_sick_report_through_tabulex_whose_absence_cannot_be_read_back_is_unknown(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.routes = {CHILD.id: AulaSickReportRoute.TABULEX}
+    await set_up(hass, freezer)
+    aula.failing = {"report_sick": False}
+    unread = AulaSickReportCheck(AulaSickReportRoute.TABULEX, True, None, "PUT /x", True)
+    with patch.object(aula, "check_sick_report", AsyncMock(return_value=unread)):
+        assert (await _error(client, _child(hass, "sick/report")))["code"] == "unknown"
+        assert await _result(client, {**_child(hass, "check"), "change": "sick/report"}) == {"result": "unknown"}
+    assert await _result(client, {**_child(hass, "check"), "change": "sick/report"}) == {"result": "not_done"}
+    assert [method for method, _ in aula.writes] == ["report_sick"]
+
+
+async def test_checking_a_change_takes_its_arguments_and_right_and_sends_nothing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    await set_up(hass, freezer, options=without("sick_reports"))
+    check = {"type": "aula_connect/check", "entry_id": _entry_id(hass)}
+    assert (await _error(client, {**check, "change": "sick/report", "child_id": CHILD.id}))["code"] == "not_allowed"
+    assert (await _error(client, {**check, "change": "sick/report"}))["code"] == "invalid_format"
+    assert (await _error(client, {**check, "change": "sick/report", "child_id": CHILD.id, "extra": 1}))["code"] == "invalid_format"
+    assert (await _error(client, {**check, "change": "sms/send", "child_id": CHILD.id}))["code"] == "invalid_format"
+    assert (await _error(client, {**check, "change": "message/reply", "child_id": 99, "thread_id": 1, "text": "Hej"}))["code"] == "not_found"
+    assert (await _error(client, {**check, "entry_id": "nope", "change": "post/seen", "post_id": 1}))["code"] == "not_found"
+    reply = {**check, "change": "message/reply", "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
+    assert await _result(client, reply) == {"result": "not_done"}
+    request = {**check, "change": "vacation_request/answer", "child_id": CHILD.id, "request_id": 9, "days": [{"date": "2026-12-30", "is_coming": False}]}
+    assert await _result(client, request) == {"result": "unknown"}
+    aula.error = ConnectionError("down")
+    assert await _result(client, reply) == {"result": "unknown"}
+    assert aula.writes == []

@@ -839,6 +839,12 @@
     "pickup_not_found": {
       "message": "No name saved to fetch the children has the id {pickup_id}."
     },
+    "not_done": {
+      "message": "Aula answered with an error, and it was not done."
+    },
+    "unknown": {
+      "message": "Aula is not answering right now, so we cannot see whether it went through."
+    },
     "slot_taken": {
       "message": "The time is taken, and was not booked. Choose another."
     },

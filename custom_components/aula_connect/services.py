@@ -27,7 +27,7 @@ from . import access, family_actions, overview
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .diagnostics import pseudonym_key
-from .family_actions import AulaError, FamilyActionError
+from .family_actions import AulaError, FamilyActionError, NotDoneError, UnknownError
 from .redact import error_text
 from .notifications import Kind
 from .packing import CHANGE_KINDS, WHERE_KINDS
@@ -235,7 +235,7 @@ async def _caller(hass: HomeAssistant, call: ServiceCall) -> User | None:
 
 def _raised(err: FamilyActionError) -> HomeAssistantError:
     """The error an action raises for one of the family's actions that could not be done."""
-    kind = HomeAssistantError if isinstance(err, AulaError) else ServiceValidationError
+    kind = HomeAssistantError if isinstance(err, AulaError | NotDoneError | UnknownError) else ServiceValidationError
     return kind(translation_domain=DOMAIN, translation_key=err.translation_key, translation_placeholders=err.placeholders)
 
 
@@ -294,7 +294,7 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def report_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return {"route": await family_actions.report_sick(hass, entry, child)}
+        return await family_actions.report_sick(hass, entry, child)
 
     async def check_sick_report(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(hass, entry, call.data["child_id"])
@@ -302,7 +302,7 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def undo_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return {"route": await family_actions.undo_sick(hass, entry, child)}
+        return await family_actions.undo_sick(hass, entry, child)
 
     async def add_vacation(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         children = [family_actions.entry_child(hass, entry, child_id) for child_id in call.data["child_ids"]]

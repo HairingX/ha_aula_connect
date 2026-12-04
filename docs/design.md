@@ -61,8 +61,10 @@ library raises `AulaCredentialError`; the coordinators turn it into `ConfigEntry
 Home Assistant asks the user to log in again. A calendar reading a period outside the two weeks
 does so outside a refresh, so it starts logging in again itself.
 
-The diagnostics read Aula once more through the library, which keeps the newest answer to each
-request in memory and hands them out with every id, name, contact detail and link replaced by
+The diagnostics read Aula once more through the library - the messages of the threads already
+read on the newest page, never of one unread or sensitive, and the guardians' contact list of
+every group of the children among the rest - which keeps the newest answer to each request in
+memory and hands them out with every id, name, contact detail and link replaced by
 another of the same length, keyed by a secret kept in Home Assistant's storage: the same value
 gets the same replacement in every answer and every download, so that a download shows how
 Aula's answers hang together and what they hold now, without saying who anyone is. Last, they
@@ -490,8 +492,8 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   and answers with the guardians of that group's contact list by name, each with their children
   and their relation to them and what they let Aula show of how to reach them; the household's
   own guardians are left out, and a group none of the children is in is `not_found`. They are
-  other families' personal data: read when asked, kept in memory for a week, never on disk,
-  logged or in the diagnostics.
+  other families' personal data: read when asked, kept in memory for a week, never on disk or
+  logged, and in the diagnostics only pseudonymised, as every answer is.
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's
   notifications leave unread to its guardian, by kind - Aula's areas, Gallery and Album as one -
   each item by what its badge and alert share of their ids, with its event type and Aula's ids of
@@ -519,6 +521,12 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   `aula_connect/thread/read` does, answers whether it was sent - not where Aula told no
   subscription to the thread - and the threads and the notifications are read again after, as
   Aula adds a notification of the thread.
+- `aula_connect/check` takes `change`, one of the changes sent to Aula by its command without
+  `aula_connect/` (such as `sick/report` or `notifications/clear`), and exactly that change's own
+  arguments, validated as the change validates them (`invalid_format` otherwise), with the right
+  the change takes. It sends nothing: it reads where the change's result would show, as after an
+  error (see [Changes Aula answers with an error](#changes-aula-answers-with-an-error)), and
+  answers `result`: `done`, `not_done`, or `unknown` where that cannot be read.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
@@ -543,6 +551,31 @@ their offset; an all-day event is sent as the local days it covers, its `end` th
 last. A lesson's `teachers` are full names, and its `status` is Aula's own (`normal` and
 `substitute` are the ones known). `week_plan` says whether the institution has the weekly plan
 widget, without which there are no tasks or birthdays to send.
+
+## Changes Aula answers with an error
+
+Each change is sent to Aula once, and never again by itself: an error after it was sent does not
+tell whether Aula did it, as Aula may fail after doing it, and a write sent again could do it
+twice. So where Aula or Tabulex answers a change with an error, or the network fails after it
+was sent, where its result would show is read at once (`family_actions.read_back`), and the
+change answers with what was found:
+
+- Found done, the change answers as it does without an error, with `"after_error": true` added.
+- Found not done, it is `not_done`: it may be sent again, on the user's tap.
+- Where that cannot be read - Aula does not answer, or Tabulex cannot be read for the child's
+  absence - it is `unknown`. Nothing is guessed: `aula_connect/check`, which only reads, asks
+  again with the change's own arguments.
+
+What is read back is what the change touches: the child's presence today for a sick report and
+taking it back (in Tabulex, its absence today, `unknown` where Tabulex does not tell it); the
+children's vacations for one registered or deleted; the request's answered days; the day's plan,
+equal in type, times, repeat and every other part given, and the repeating plan no longer on the
+day it ends from; the names who may fetch the children; the guardian's answer and numbers on the
+event, of the occurrence answered, and the child's time booked, or none after declining; the
+guardian's newest message in the thread, holding the text sent as plain text; and for a thread
+read or unread, a post, an album or a picture seen, and notifications cleared, the thread's own
+read mark or Aula's badges, read anew. A refusal before sending, such as `invalid_format` or
+`slot_taken`, is no error of Aula's and reads nothing back.
 
 ## Planned coming and going
 
@@ -674,7 +707,10 @@ the library's client, and read the entities through Home Assistant: their states
 calendars through the `calendar.get_events` action. The login flow runs with a stand-in MitID
 client. One test runs the whole way on the real libraries: the setup's MitID login through the
 library's simulated Aula login chain (`aula_connect.testing`, with `mitid_connect`'s simulated
-MitID behind it), and the entities read from its simulated API. A test checks that the README
+MitID behind it), and the entities read from its simulated API. Every change sent to Aula is
+run against the simulated Aula too, told to answer its write with an error after doing it,
+without doing it, or with nothing readable after it, and checked again with `aula_connect/check`
+(`tests/test_read_back.py`). A test checks that the README
 names every entity and attribute there is, and no other. Unless a test is marked
 `fresh_install`, the entity registry holds the made-up account's entities as an installation from
 before the children had devices had them, so the tests read the entity ids such an installation

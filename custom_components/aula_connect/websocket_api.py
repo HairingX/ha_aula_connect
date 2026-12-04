@@ -60,11 +60,14 @@ from .entity import child_unique_id
 from .family_actions import (
     AulaError,
     FamilyActionError,
+    Check,
     InvalidError,
     NotAllowedError,
+    NotDoneError,
     NotFoundError,
     NotSupportedError,
     SlotTakenError,
+    UnknownError,
     all_day_dates,
 )
 from .notifications import Kind
@@ -91,6 +94,10 @@ ERR_NOT_ALLOWED = "not_allowed"
 """The error of a change in Aula the entry's options do not allow."""
 ERR_SLOT_TAKEN = "slot_taken"
 """The error of a meeting's time that was taken, as read or meanwhile, and not booked."""
+ERR_NOT_DONE = "not_done"
+"""The error of a change Aula answered with an error, and that was read back as not done."""
+ERR_UNKNOWN = "unknown"
+"""The error of a change Aula answered with an error, and whose result could not be read back."""
 _async_response: Callable[
     [Callable[[HomeAssistant, ActiveConnection, dict[str, Any]], Awaitable[None]]], WebSocketCommandHandler
 ] = getattr(websocket_api, "async_response")
@@ -146,6 +153,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_book_meeting_time)
     _async_register_command(hass, ws_move_meeting_time)
     _async_register_command(hass, ws_decline_meeting)
+    _async_register_command(hass, ws_check)
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
@@ -413,6 +421,139 @@ def vacation_days(days: list[dict[str, Any]]) -> list[AulaVacationDay]:
     return [AulaVacationDay(day["date"], day["is_coming"], day.get("entry_time"), day.get("exit_time")) for day in days]
 
 
+type Checker = Callable[[HomeAssistant, AulaConfigEntry, dict[str, Any]], Awaitable[Check]]
+"""What reads back a change, from the change's own arguments."""
+
+
+def _children(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> list[AulaChildProfile]:
+    return [family_actions.entry_child(hass, entry, child_id) for child_id in msg["child_ids"]]
+
+
+def _child(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> AulaChildProfile:
+    return family_actions.entry_child(hass, entry, msg["child_id"])
+
+
+async def _sick(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.sick_done(hass, entry, _child(hass, entry, msg), True)
+
+
+async def _not_sick(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.sick_done(hass, entry, _child(hass, entry, msg), False)
+
+
+async def _replied(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return await family_actions.reply_check(hass, entry, _child(hass, entry, msg), msg["thread_id"], msg["text"])
+
+
+async def _replied_all(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return await family_actions.reply_all_check(hass, entry, msg["thread_id"], msg["text"], msg.get("page"))
+
+
+async def _vacation_added(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.vacation_added(hass, entry, _children(hass, entry, msg), msg["start"], msg["end"])
+
+
+async def _vacation_deleted(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.vacation_deleted(hass, entry, msg["vacation_id"])
+
+
+async def _request_answered(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    _child(hass, entry, msg)
+    return family_actions.vacation_request_answered(hass, entry, msg["request_id"], vacation_days(msg["days"]))
+
+
+async def _plan_saved(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.plan_saved(hass, entry, _child(hass, entry, msg), plan_change(msg["date"], msg))
+
+
+async def _repeat_deleted(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.plan_repeat_deleted(hass, entry, _child(hass, entry, msg), msg["plan_id"], msg["date"])
+
+
+async def _pickup_added(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.pickup_added(hass, entry, _children(hass, entry, msg), msg["name"])
+
+
+async def _pickup_deleted(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.pickup_deleted(hass, entry, msg["pickup_id"])
+
+
+async def _event_answered(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.event_answered(
+        hass, entry, msg["event_id"], msg["answer"], msg.get("occurrence"), msg.get("adults"), msg.get("children")
+    )
+
+
+async def _meeting_booked(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.meeting_booked(hass, entry, _child(hass, entry, msg), msg["event_id"], msg["slot_id"], msg["index"])
+
+
+async def _meeting_declined(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.meeting_declined(hass, entry, _child(hass, entry, msg), msg["event_id"])
+
+
+async def _thread_read(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.thread_marked(hass, entry, msg["thread_id"], msg.get("page"), True)
+
+
+async def _thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.thread_marked(hass, entry, msg["thread_id"], msg.get("page"), False)
+
+
+async def _post_seen(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.post_seen(hass, entry, msg["post_id"])
+
+
+async def _album_opened(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.album_opened(hass, entry, msg["album_id"])
+
+
+async def _album_seen(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.album_seen(hass, entry, msg["album_id"])
+
+
+async def _media_seen(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return family_actions.media_seen(hass, entry, msg["media_id"])
+
+
+async def _cleared(hass: HomeAssistant, entry: AulaConfigEntry, msg: dict[str, Any]) -> Check:
+    return overview.cleared(hass, entry, Kind(msg["kind"]) if "kind" in msg else None)
+
+
+CHECKS: dict[str, tuple[VolDictType, str, Checker]] = {
+    "sick/report": (REPORT_SICK_SCHEMA, "sick_reports", _sick),
+    "sick/undo": (UNDO_SICK_SCHEMA, "sick_reports", _not_sick),
+    "message/reply": (REPLY_SCHEMA, "messages_reply", _replied),
+    "thread/reply": (THREAD_REPLY_SCHEMA, "messages_reply", _replied_all),
+    "vacation/add": (ADD_VACATION_SCHEMA, "vacations", _vacation_added),
+    "vacation/delete": (DELETE_VACATION_SCHEMA, "vacations", _vacation_deleted),
+    "vacation_request/answer": (ANSWER_VACATION_REQUEST_SCHEMA, "vacation_requests", _request_answered),
+    "plan/save": (PLAN_SAVE_SCHEMA, "presence_plans", _plan_saved),
+    "plan/delete_repeat": (PLAN_DELETE_REPEAT_SCHEMA, "presence_plans", _repeat_deleted),
+    "pickup/add": (PICKUP_ADD_SCHEMA, "presence_plans", _pickup_added),
+    "pickup/delete": (PICKUP_DELETE_SCHEMA, "presence_plans", _pickup_deleted),
+    "event/answer": (EVENT_ANSWER_SCHEMA, "event_answers", _event_answered),
+    "meeting/book": (MEETING_BOOK_SCHEMA, "event_answers", _meeting_booked),
+    "meeting/move": (MEETING_MOVE_SCHEMA, "event_answers", _meeting_booked),
+    "meeting/decline": (MEETING_DECLINE_SCHEMA, "event_answers", _meeting_declined),
+    "thread/read": (THREAD_READ_SCHEMA, "messages_mark_read", _thread_read),
+    "thread/unread": (THREAD_UNREAD_SCHEMA, "messages_mark_read", _thread_unread),
+    "post/seen": (POST_SEEN_SCHEMA, "news_seen", _post_seen),
+    "album/opened": (ALBUM_OPENED_SCHEMA, "gallery_seen", _album_opened),
+    "album/seen": (ALBUM_SEEN_SCHEMA, "gallery_seen", _album_seen),
+    "media/shown": (MEDIA_SHOWN_SCHEMA, "gallery_seen", _media_seen),
+    "notifications/clear": (CLEAR_NOTIFICATIONS_SCHEMA, "clear_notifications", _cleared),
+}
+"""Each change sent to Aula, by its command without "aula_connect/": its schema, the right it
+takes, and what reads it back."""
+
+CHECK_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/check",
+    probatio.Required("change"): probatio.In(sorted(CHECKS)),
+    probatio.Optional(str): object,
+}
+
+
 CARD_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
 """What may be read through an entry, by the cards' names, by the right that lets it; the
 children's days, `day`, may always be."""
@@ -481,6 +622,10 @@ async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Call
         connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
     except SlotTakenError as err:
         connection.send_error(msg["id"], ERR_SLOT_TAKEN, str(err))
+    except NotDoneError as err:
+        connection.send_error(msg["id"], ERR_NOT_DONE, str(err))
+    except UnknownError as err:
+        connection.send_error(msg["id"], ERR_UNKNOWN, str(err))
     except AulaError as err:
         connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
     else:
@@ -492,6 +637,28 @@ def _entry_and_child(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[AulaConf
     return entry, family_actions.entry_child(hass, entry, msg["child_id"])
 
 
+@_websocket_command(CHECK_SCHEMA)
+@_async_response
+async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Read back whether a change was done, sending nothing: `done`, `not_done`, or `unknown`
+    where that cannot be read. The message holds the change's own arguments, and `change`, its
+    command without "aula_connect/"; it takes the change's right."""
+    schema, right, checker = CHECKS[msg["change"]]
+    arguments = {name: value for name, value in msg.items() if name not in ("id", "change")}
+    try:
+        given: dict[str, Any] = probatio.Schema(schema)({**arguments, "type": f"aula_connect/{msg['change']}"})
+    except probatio.Invalid as err:
+        connection.send_error(msg["id"], ERR_INVALID_FORMAT, str(err))
+        return
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, given["entry_id"])
+        access.require(hass, entry, connection.user, right)
+        return {"result": await family_actions.read_back_from(lambda: checker(hass, entry, given))}
+
+    await _respond(connection, msg, work)
+
+
 @_websocket_command(REPORT_SICK_SCHEMA)
 @_async_response
 async def ws_report_sick(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
@@ -500,7 +667,7 @@ async def ws_report_sick(hass: HomeAssistant, connection: ActiveConnection, msg:
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "sick_reports")
-        return {"route": await family_actions.report_sick(hass, entry, child)}
+        return await family_actions.report_sick(hass, entry, child)
 
     await _respond(connection, msg, work)
 
@@ -526,7 +693,7 @@ async def ws_undo_sick(hass: HomeAssistant, connection: ActiveConnection, msg: d
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "sick_reports")
-        return {"route": await family_actions.undo_sick(hass, entry, child)}
+        return await family_actions.undo_sick(hass, entry, child)
 
     await _respond(connection, msg, work)
 
@@ -553,8 +720,7 @@ async def ws_reply(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "messages_reply")
-        await family_actions.reply(hass, entry, child, msg["thread_id"], msg["text"])
-        return {}
+        return await family_actions.reply(hass, entry, child, msg["thread_id"], msg["text"])
 
     await _respond(connection, msg, work)
 
@@ -592,8 +758,7 @@ async def ws_add_vacation(hass: HomeAssistant, connection: ActiveConnection, msg
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "vacations")
         children = [family_actions.entry_child(hass, entry, child_id) for child_id in msg["child_ids"]]
-        await family_actions.add_vacation(hass, entry, children, msg["start"], msg["end"], msg["comment"])
-        return {}
+        return await family_actions.add_vacation(hass, entry, children, msg["start"], msg["end"], msg["comment"])
 
     await _respond(connection, msg, work)
 
@@ -1120,8 +1285,7 @@ async def ws_delete_vacation(hass: HomeAssistant, connection: ActiveConnection, 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "vacations")
-        await family_actions.delete_vacation(hass, entry, msg["vacation_id"])
-        return {}
+        return await family_actions.delete_vacation(hass, entry, msg["vacation_id"])
 
     await _respond(connection, msg, work)
 
@@ -1146,8 +1310,7 @@ async def ws_answer_vacation_request(hass: HomeAssistant, connection: ActiveConn
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "vacation_requests")
-        await family_actions.answer_vacation_request(hass, entry, child, msg["request_id"], vacation_days(msg["days"]), msg["comment"])
-        return {}
+        return await family_actions.answer_vacation_request(hass, entry, child, msg["request_id"], vacation_days(msg["days"]), msg["comment"])
 
     await _respond(connection, msg, work)
 

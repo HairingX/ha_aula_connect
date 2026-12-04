@@ -309,10 +309,11 @@ async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_say
     }
     aula.error = ConnectionError("down")
     error = await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id)
-    assert error == {"code": "home_assistant_error", "message": "Aula did not confirm it, and may or may not have done it: down"}
+    assert error == {"code": "unknown", "message": "Aula is not answering now, so whether it was done cannot be seen"}
     with pytest.raises(HomeAssistantError) as failed:
         await _call(hass, "answer_event", {"event_id": 5, "answer": "declined"})
-    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("write_failed", {"error": "down"})
+    assert not isinstance(failed.value, ServiceValidationError)
+    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("unknown", {})
     assert [method for method, _ in aula.writes] == ["book_meeting_time", "move_meeting_time", "answer_event", "decline_meeting", "answer_event"]
 
 
