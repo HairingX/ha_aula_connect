@@ -65,7 +65,7 @@ async def test_the_entry_keeps_its_client_and_coordinators_as_runtime_data(hass:
         sessions.append(async_create_clientsession(*args, **kwargs))
         return sessions[-1]
 
-    with patch("custom_components.aula_connect.async_create_clientsession", side_effect=create):
+    with patch("custom_components.aula_connect.session.async_create_clientsession", side_effect=create):
         assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     [session] = sessions

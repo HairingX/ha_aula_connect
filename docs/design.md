@@ -527,13 +527,16 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
 - `aula_connect/check` takes `change`, one of the changes sent to Aula by its command without
   `aula_connect/` (such as `sick/report` or `notifications/clear`), and exactly that change's own
   arguments, validated as the change validates them (`invalid_format` otherwise), with the right
-  the change takes. It sends nothing: it makes the change ready as the change does - reading
-  what it needs, refusing what the change refuses, such as a vacation request not the child's
-  (`not_found`) - and reads where the change's result would show, as after an error (see
+  the change takes. It sends nothing: it reads back with the check kept when the change ended
+  `unknown`, where the entry keeps one, and otherwise makes the change ready as the change does -
+  reading what it needs, refusing what the change refuses, such as a vacation request not the
+  child's (`not_found`) - and reads where the change's result would show, as after an error (see
   [Changes Aula answers with an error](#changes-aula-answers-with-an-error)), and answers
   `result`: `done`, `not_done`, or `unknown` where that cannot be read. Every change is one
   entry of one registry (`websocket_api.CHANGES`): its schema, its right and how it is made
-  ready. Its websocket command, this check and the action that sends it are all built from it.
+  ready. Its websocket command, this check, the action `aula_connect.check_change` (the same
+  `change` and arguments, with `config_entry_id` for the entry) and the action that sends it are
+  all built from it.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
@@ -572,25 +575,46 @@ read at once (`family_actions.read_back`), and the change answers with what was 
 - Found not done, it is `not_done`: it may be sent again, on the user's tap.
 - Where that cannot be read - Aula does not answer, or Tabulex cannot be read for the child's
   absence, or what the change touched is gone - it is `unknown`. Nothing is guessed:
-  `aula_connect/check`, which only reads, asks again with the change's own arguments.
+  `aula_connect/check` and the action `aula_connect.check_change`, which only read, ask again
+  with the change's own arguments.
 
-A change that never reached Aula, or that Aula refused with a client error (4xx), was not done,
-and nothing is read back: it is `not_sent` in an action, and `home_assistant_error` saying "It
-was not done" in the websocket API.
+A change refused before or as it was sent - one that never reached Aula (the connection could
+not be made, or timed out while it was being made), or that Aula refused with a client error
+(4xx) - was not done, and nothing is read back: it is `not_sent` in an action, and
+`home_assistant_error` saying "It was not done" in the websocket API. Only a change that went out
+without a good answer is read back.
+
+The check a change made ready when it was sent is what reads it back. Where the change ends
+`unknown`, the entry keeps that check in memory (`AulaRuntimeData.kept_checks`), by the change's
+command and its own arguments as its schema validated them, without the entry's and without
+those given empty (`family_actions.change_key`); the newest 32 alone, forgotten when the entry is
+unloaded. `aula_connect/check` and `check_change` read back with the kept check where there is
+one; otherwise they make the change ready again, sending nothing, and read with its check. Three
+checks hold to what was read before the change was sent (`Prepared.baseline`), so one made ready
+after it cannot tell, and without a kept check they answer `unknown`: a reply, held to the
+thread's newest message before it; notifications cleared, held to the badges notified before it;
+and an album's pictures marked seen, held to the pictures it sent. A change refused when it is
+made ready again still reads back where what was read tells it (`Prepared.refused`): deleting a
+name who fetches the children, which is refused once the name is gone, and declining a meeting
+with the time booked named, refused once that time is no longer booked, are read back all the
+same.
 
 What is read back is what the change touches: the child's presence today for a sick report and
 taking it back (in Tabulex, its absence today, `unknown` where Tabulex does not tell it); the
-children's vacations for one registered or deleted; the request's answered days; the day's plan,
+children's vacations for one registered or deleted; the day's plan,
 equal in type, times, repeat and every other part given, and the repeating plan no longer on the
 day it ends from, held to what the change sent as the child's presence configuration lets it be
 sent - not to what was asked, as a time the institution sets or no way home is not sent; the
 names who may fetch the children, compared with their spacing collapsed, as Aula trims a name;
 the guardian's answer and numbers on the event, of the occurrence answered, and the child's time
-booked, or none after declining; the guardian's newest message in the thread, holding the text
-sent as plain text, after which a reply found done marks the thread read to that message; and for
-a thread read or unread, a post, an album or a picture seen, and notifications cleared, the
-thread's own read mark or Aula's badges, read anew - for notifications cleared, only the badges of
-the parts of Aula cleared, and none made after the change. A refusal before sending, such as `invalid_format` or
+booked, or none after declining; the guardian's newest message in the thread, newer than the
+thread's newest message before the reply and holding the text sent as plain text, after which a
+reply found done marks the thread read to that message - `unknown` where the thread told no
+newest message; the request's days as answering it sends them, the times only of a day the child
+comes where the request asks for times; and for a thread read or unread, a post, an album or a
+picture seen, and notifications cleared, the thread's own read mark or Aula's badges, read anew -
+for an album's pictures seen, only the badges of the pictures sent; for notifications cleared,
+only the badges of the parts of Aula cleared, and none made after the change. A refusal before sending, such as `invalid_format` or
 `slot_taken`, is no error of Aula's and reads nothing back.
 
 ## Planned coming and going

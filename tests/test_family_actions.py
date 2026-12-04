@@ -1742,11 +1742,69 @@ async def test_checking_a_change_takes_its_arguments_and_right_and_sends_nothing
     assert (await _error(client, {**check, "change": "message/reply", "child_id": 99, "thread_id": 1, "text": "Hej"}))["code"] == "not_found"
     assert (await _error(client, {**check, "entry_id": "nope", "change": "post/seen", "post_id": 1}))["code"] == "not_found"
     reply = {**check, "change": "message/reply", "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
-    assert await _result(client, reply) == {"result": "not_done"}
+    assert await _result(client, reply) == {"result": "unknown"}
+    assert await _result(client, {**check, "change": "thread/read", "thread_id": 1}) == {"result": "not_done"}
     request = {**check, "change": "vacation_request/answer", "child_id": CHILD.id, "request_id": 9, "days": [{"date": "2026-12-30", "is_coming": False}]}
     assert (await _error(client, request))["code"] == "not_found"
     aula.vacation_request_details = {9: AulaVacationRequestDetail(9, 99, date(2026, 12, 28), date(2026, 12, 30), None, False, True, None, [])}
     assert (await _error(client, request))["code"] == "not_found"
     aula.error = ConnectionError("down")
     assert await _result(client, reply) == {"result": "unknown"}
+    assert aula.writes == []
+
+
+async def test_a_reply_into_a_thread_that_tells_no_newest_message_cannot_be_told_done_or_not(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1", latest_message=None)]
+    aula.failing = {"reply": False}
+    await set_up(hass, freezer)
+    answer = await _error(client, {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
+    assert answer["code"] == "unknown"
+    assert "get_messages" not in aula.reads
+
+
+async def test_an_entry_keeps_the_checks_of_the_newest_changes_not_told_done_or_not(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    entry: Any = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def unconfirmed() -> None:
+        raise WriteUnconfirmedError("Aula gave no answer")
+
+    async def finish(_: family_actions.Changed[None]) -> dict[str, Any]:
+        return {}
+
+    async def cannot_tell() -> None:
+        return None
+
+    for index in range(family_actions.KEPT_CHECKS + 1):
+        with pytest.raises(family_actions.UnknownError):
+            await family_actions.run(hass, entry, str(index), family_actions.Prepared(cannot_tell, unconfirmed, finish))
+    kept: dict[str, Any] = entry.runtime_data.kept_checks
+    assert list(kept) == [str(index) for index in range(1, family_actions.KEPT_CHECKS + 1)]
+    with pytest.raises(family_actions.UnknownError):
+        await family_actions.run(hass, entry, "1", family_actions.Prepared(cannot_tell, unconfirmed, finish))
+    assert list(kept)[-1] == "1" and len(kept) == family_actions.KEPT_CHECKS
+
+
+async def test_checking_a_change_by_the_action_takes_its_fields_and_right(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    await set_up(hass, freezer, options=without("sick_reports"))
+    entry_id = _entry_id(hass)
+
+    async def check(data: dict[str, Any]) -> Any:
+        return await hass.services.async_call(DOMAIN, "check_change", {"config_entry_id": entry_id, **data}, blocking=True, return_response=True)
+
+    with pytest.raises(ServiceValidationError) as invalid:
+        await check({"change": "post/seen", "post_id": "many"})
+    assert invalid.value.translation_key == "invalid_change"
+    assert invalid.value.translation_placeholders is not None and invalid.value.translation_placeholders["change"] == "post/seen"
+    with pytest.raises(ServiceValidationError) as refused:
+        await check({"change": "sick/report", "child_id": CHILD.id})
+    assert refused.value.translation_key == "not_allowed"
+    assert await check({"change": "message/reply", "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}) == {"result": "unknown"}
     assert aula.writes == []

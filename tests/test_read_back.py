@@ -209,6 +209,9 @@ CHANGES = [
 ]
 """Every change sent to Aula."""
 
+BASELINE = {"message/reply", "thread/reply", "album/seen", "notifications/clear"}
+"""The changes whose check holds to what was read before they were sent."""
+
 
 async def _failed(_: web.Request) -> web.Response:
     return web.json_response({"status": {"code": 500, "message": "Internal Server Error"}, "data": None}, status=500)
@@ -261,7 +264,7 @@ async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_agai
             assert answer["error"]["code"] == found
         assert api.requests.count(change.method) == sent + 1
         checked = await _ask(client, {"type": "aula_connect/check", "change": change.command, **fields})
-        assert checked["result"] == {"result": found}
+        assert checked["result"] == {"result": "unknown" if mode is not None and change.command in BASELINE else found}
         assert api.requests.count(change.method) == sent + 1
         await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -371,4 +374,132 @@ async def test_a_change_whose_subject_is_gone_from_aula_after_an_error_cannot_be
         api.answers[method] = _gone(api, remove)
         answer = await _ask(client, {"type": f"aula_connect/{command}", "entry_id": entry.entry_id, **fields})
         assert answer["error"]["code"] == "unknown"
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _guardian(api: SimulatedAulaApi) -> dict[str, object]:
+    owner = {"id": api.institution["id"], "mailBoxOwnerType": "institutionProfile", "portalRole": "guardian", "profileId": api.guardian["profileId"]}
+    return {"answerDirectlyName": "Pat Example", "fullName": "Pat Example", "metadata": "", "mailBoxOwner": owner}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"type": "aula_connect/message/reply", "child_id": 11}, {"type": "aula_connect/thread/reply"}],
+    ids=["message_reply", "thread_reply"],
+)
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_reply_never_delivered_into_a_thread_whose_newest_message_of_the_guardian_holds_its_text_is_not_found_done(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, fields: dict[str, Any]
+) -> None:
+    def arranged(api: SimulatedAulaApi) -> None:
+        arrange(api)
+        sent = (dt_util.utcnow() - timedelta(hours=1)).isoformat()
+        earlier: dict[str, object] = {"id": "m7", "messageType": "Message", "sendDateTime": sent, "sender": _guardian(api), "text": {"html": "<p>Alma er syg</p>"}}
+        api.messages[7] = [earlier]
+        api.threads[0]["latestMessage"] = {"id": "m7", "sendDateTime": sent, "text": {"html": "<p>Alma er syg</p>"}}
+
+    async with set_up(hass, arranged) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        api.failing_writes["messaging.reply"] = False
+        answer = await _ask(client, {**fields, "entry_id": entry.entry_id, "thread_id": 7, "text": "Alma er syg"})
+        assert answer["error"]["code"] == "not_done"
+        assert "messaging.setLastReadMessage" not in api.requests
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize(
+    ("command", "fields"),
+    [
+        ("message/reply", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}),
+        ("thread/reply", {"thread_id": 7, "text": "Alma er syg"}),
+        ("album/seen", {"album_id": 701}),
+        ("notifications/clear", {"kind": "posts"}),
+    ],
+    ids=["message_reply", "thread_reply", "album_seen", "clear"],
+)
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_change_whose_check_holds_to_what_was_read_before_it_was_sent_cannot_be_told_without_that_check(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, command: str, fields: dict[str, Any]
+) -> None:
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        checked = await _ask(client, {"type": "aula_connect/check", "change": command, "entry_id": entry.entry_id, **fields})
+        assert checked["result"] == {"result": "unknown"}
+        assert api.requests.count(next(change.method for change in CHANGES if change.command == command)) == 0
+
+
+def _later_badge() -> dict[str, object]:
+    return _note("PostSharedWithMe:502:Badge", "Posts", postId=502, triggered=dt_util.utcnow().isoformat())
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_change_not_told_done_or_not_is_checked_again_with_what_was_read_when_it_was_sent_until_the_entry_unloads(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+
+        async def cleared_then_failed(request: web.Request) -> web.Response:
+            api.requests.append(request.query["method"])
+            api.notifications = [note for note in api.notifications if note["notificationArea"] != "Posts"] + [_later_badge()]
+            api.answers[NOTIFICATIONS] = _failed
+            return await _failed(request)
+
+        api.answers["notifications.deleteBadgeNotificationByModule"] = cleared_then_failed
+        fields = {"entry_id": entry.entry_id, "kind": "posts"}
+        answer = await _ask(client, {"type": "aula_connect/notifications/clear", **fields})
+        assert answer["error"]["code"] == "unknown"
+        del api.answers[NOTIFICATIONS]
+        checked = await _ask(client, {"type": "aula_connect/check", "change": "notifications/clear", **fields})
+        assert checked["result"] == {"result": "done"}
+        response: Any = await hass.services.async_call(
+            DOMAIN, "check_change", {"config_entry_id": entry.entry_id, "change": "notifications/clear", "kind": "posts"}, blocking=True, return_response=True
+        )
+        assert response == {"result": "done"}
+        assert api.requests.count("notifications.deleteBadgeNotificationByModule") == 1
+
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        checked = await _ask(client, {"type": "aula_connect/check", "change": "notifications/clear", **fields})
+        assert checked["result"] == {"result": "unknown"}
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_an_album_marked_seen_is_found_done_by_the_pictures_it_sent_though_another_came_meanwhile(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+
+        async def seen_then_failed(request: web.Request) -> web.Response:
+            api.requests.append(request.query["method"])
+            later = _note("NewMedia:803:Badge", "Album", albumId=701, mediaId=803)
+            api.notifications = [note for note in api.notifications if note["notificationId"] != "NewMedia:801:Badge"] + [later]
+            return await _failed(request)
+
+        api.answers["Notifications.deleteNotifications"] = seen_then_failed
+        answer = await _ask(client, {"type": "aula_connect/album/seen", "entry_id": entry.entry_id, "album_id": 701})
+        assert answer["result"] == {"marked": 1, "after_error": True}
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_vacation_request_answered_with_times_it_does_not_ask_for_is_found_done_by_what_was_sent(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    def arranged(api: SimulatedAulaApi) -> None:
+        arrange(api)
+        api.vacation_requests[0]["isPresenceTimesRequired"] = False
+
+    async with set_up(hass, arranged) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        api.failing_writes["calendar.respondToVacationRegistrationRequest"] = True
+        answer = await _ask(client, {"type": "aula_connect/vacation_request/answer", "entry_id": entry.entry_id, **REQUEST_ANSWER})
+        assert answer["result"] == {"after_error": True}
         await hass.async_block_till_done(wait_background_tasks=True)

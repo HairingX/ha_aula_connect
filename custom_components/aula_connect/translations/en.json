@@ -847,6 +847,9 @@
     },
     "meeting_time_not_booked": {
       "message": "Nothing was sent to Aula: the time named is not the one booked for the child."
+    },
+    "invalid_change": {
+      "message": "Not the fields of the change {change}: {reason}"
     }
   },
   "issues": {
@@ -1049,6 +1052,20 @@
         "post_id": {
           "name": "Post",
           "description": "The post's id, as the card lists it."
+        }
+      }
+    },
+    "check_change": {
+      "name": "Check a change",
+      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the cards' Tjek igen does. Give the change's own fields too, as the card or the action sent them. It takes the right of that change, and answers with result: done, not_done, or unknown where that cannot be read.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian it was done as."
+        },
+        "change": {
+          "name": "Change",
+          "description": "The change, by the cards' command without aula_connect/, such as sick/report, message/reply or notifications/clear."
         }
       }
     },

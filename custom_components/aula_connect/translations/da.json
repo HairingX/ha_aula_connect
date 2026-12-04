@@ -847,6 +847,9 @@
     },
     "meeting_time_not_booked": {
       "message": "Intet blev sendt til Aula: den tid, der er nævnt, er ikke den, der er booket til barnet."
+    },
+    "invalid_change": {
+      "message": "Ikke felterne til ændringen {change}: {reason}"
     }
   },
   "issues": {
@@ -1049,6 +1052,20 @@
         "post_id": {
           "name": "Opslag",
           "description": "Opslagets id, som kortet viser det."
+        }
+      }
+    },
+    "check_change": {
+      "name": "Tjek en ændring",
+      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som kortenes Tjek igen gør. Giv også ændringens egne felter, som kortet eller handlingen sendte dem. Det kræver retten til den ændring, og svarer med result: done, not_done, eller unknown, hvor det ikke kan læses.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det blev gjort som."
+        },
+        "change": {
+          "name": "Ændring",
+          "description": "Ændringen, ved kortenes kommando uden aula_connect/, som sick/report, message/reply eller notifications/clear."
         }
       }
     },

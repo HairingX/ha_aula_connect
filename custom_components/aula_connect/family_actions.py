@@ -9,10 +9,11 @@ done, or not known where that cannot be read.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from html import unescape
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ from aula_connect.api.aula_errors import (
     TimeSlotTakenError,
     WriteUnconfirmedError,
 )
+from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import opened_album, shown_media
 from aula_connect.api.models.module import (
     AulaAlbum,
@@ -36,6 +38,7 @@ from aula_connect.api.models.module import (
     AulaEventInvitation,
     AulaMedia,
     AulaPost,
+    AulaMessage,
     AulaMessageThread,
     AulaNotification,
     AulaThreadRecipient,
@@ -181,6 +184,9 @@ class Prepared[T]:
     unsent: dict[str, Any] = field(default_factory=dict[str, Any])
     refused: FamilyActionError | None = None
     """Why it is not to be sent, found in what was read; what was read can still tell whether it was done."""
+    baseline: bool = False
+    """Whether `check` holds to what was read before the change was sent, so that a check made
+    ready after it was sent cannot tell whether it was done."""
 
 
 class _Unconfirmed(UnknownError):
@@ -272,19 +278,48 @@ async def read_back[T](check: Check[T]) -> tuple[Result, T | None]:
     return (Result.DONE if found else Result.NOT_DONE), None
 
 
-async def read_back_from(prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Result:
-    """What the check of the change `prepare` makes ready finds, as `read_back` tells it, sending
-    nothing; UNKNOWN where Aula cannot be read to make it ready.
+KEPT_CHECKS = 32
+"""How many checks of changes that could not be told done or not an entry keeps."""
+
+_NOT_ARGUMENTS = frozenset({"id", "type", "entry_id", "config_entry_id", "change"})
+
+
+def change_key(command: str, arguments: Mapping[str, Any]) -> str:
+    """What tells a change apart from others: its command and its own arguments, as validated,
+    without the message's or the entry's and without those given empty."""
+    given = {name: value for name, value in arguments.items() if name not in _NOT_ARGUMENTS and value not in (None, "")}
+    return json.dumps([command, given], sort_keys=True, default=str)
+
+
+def _keep(entry: AulaConfigEntry, key: str, check: Check) -> None:
+    """Keep the check made when the change `key` tells was sent, the newest KEPT_CHECKS alone."""
+    kept = entry.runtime_data.kept_checks
+    kept.pop(key, None)
+    kept[key] = check
+    while len(kept) > KEPT_CHECKS:
+        del kept[next(iter(kept))]
+
+
+async def read_back_from(entry: AulaConfigEntry, key: str, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Result:
+    """What the check of the change `key` tells finds, as `read_back` tells it, sending nothing:
+    the check made when it was sent, where the entry keeps it, or else one `prepare` makes ready;
+    UNKNOWN where Aula cannot be read to make it ready, or where that check holds to what was read
+    before the change was sent.
 
     Raises:
         FamilyActionError: `prepare` raises it, but for an error of Aula's.
     """
-    try:
-        prepared = await prepare()
-    except AulaError as err:
-        _LOGGER.warning("Whether a change was done in Aula could not be read: %s", err)
-        return Result.UNKNOWN
-    found, _ = await read_back(prepared.check)
+    check = entry.runtime_data.kept_checks.get(key)
+    if check is None:
+        try:
+            prepared = await prepare()
+        except AulaError as err:
+            _LOGGER.warning("Whether a change was done in Aula could not be read: %s", err)
+            return Result.UNKNOWN
+        if prepared.baseline:
+            return Result.UNKNOWN
+        check = prepared.check
+    found, _ = await read_back(check)
     return found
 
 
@@ -325,8 +360,9 @@ def _plans_changed(entry: AulaConfigEntry, child_ids: Iterable[int], **fields: A
     return finish
 
 
-async def run(hass: HomeAssistant, entry: AulaConfigEntry, prepared: Prepared[Any]) -> dict[str, Any]:
-    """Send a change made ready, once, where there is something to send; what it answers.
+async def run(hass: HomeAssistant, entry: AulaConfigEntry, key: str, prepared: Prepared[Any]) -> dict[str, Any]:
+    """Send the change `key` tells, made ready, once, where there is something to send; what it
+    answers. Where it cannot be told done or not, the entry keeps its check, in memory alone.
 
     Raises:
         FamilyActionError: The change is refused, or as `_change` raises.
@@ -335,7 +371,12 @@ async def run(hass: HomeAssistant, entry: AulaConfigEntry, prepared: Prepared[An
         raise prepared.refused
     if prepared.send is None:
         return prepared.unsent
-    return await prepared.finish(await _change(hass, entry, prepared.send, prepared.check))
+    try:
+        changed = await _change(hass, entry, prepared.send, prepared.check)
+    except UnknownError:
+        _keep(entry, key, prepared.check)
+        raise
+    return await prepared.finish(changed)
 
 
 async def fresh_notifications(hass: HomeAssistant, entry: AulaConfigEntry) -> list[AulaNotification]:
@@ -504,17 +545,28 @@ def _plain(html: str) -> str:
     return " ".join(unescape(re.sub(r"<[^>]*>", " ", html)).split())
 
 
-def replied(hass: HomeAssistant, entry: AulaConfigEntry, thread: AulaMessageThread, text: str) -> Check[str | None]:
-    """Whether the newest message of the guardian's in the thread holds `text`, as plain text,
-    with that message's id where it does."""
+def _newer(message: AulaMessage, than: AulaMessagePreview) -> bool:
+    """Whether `message` was sent after `than`, or is another sent at the same time."""
+    sent, before = _aware(message.send_datetime), _aware(than.send_datetime)
+    return sent > before or (sent == before and message.id != than.id)
 
-    async def check() -> Done[str | None] | bool:
+
+def replied(hass: HomeAssistant, entry: AulaConfigEntry, thread: AulaMessageThread, text: str) -> Check[str | None]:
+    """Whether the newest message of the guardian's in the thread is newer than the newest message
+    `thread` tells, and holds `text`, as plain text, with that message's id where it does; None
+    where `thread` tells no newest message to hold it to."""
+    before = thread.latest_message
+
+    async def check() -> Done[str | None] | bool | None:
+        if before is None:
+            return None
         messages = await _aula(hass, entry, lambda: entry.runtime_data.client.get_messages(thread))
         guardian, _ = _own(entry)
         own = [message for message in messages if message.sender is not None and message.sender.institution_profile_id in guardian]
         newest = max(own, key=lambda message: _aware(message.send_datetime), default=None)
-        found = newest is not None and newest.text is not None and _plain(newest.text.html) == " ".join(text.split())
-        return Done(newest.id) if found and newest is not None else False
+        if newest is None or not _newer(newest, before) or newest.text is None:
+            return False
+        return Done(newest.id) if _plain(newest.text.html) == " ".join(text.split()) else False
 
     return check
 
@@ -547,7 +599,7 @@ async def prepare_reply(hass: HomeAssistant, entry: AulaConfigEntry, child: Aula
         await _read_after_reply(entry, thread, changed.value)
         return changed.answer()
 
-    return Prepared(replied(hass, entry, thread, text), lambda: runtime.client.reply(thread_id, text), finish)
+    return Prepared(replied(hass, entry, thread, text), lambda: runtime.client.reply(thread_id, text), finish, baseline=True)
 
 
 async def _read_after_reply(entry: AulaConfigEntry, thread: AulaMessageThread, sent: str | None) -> bool:
@@ -734,7 +786,7 @@ async def prepare_reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_
     async def finish(changed: Changed[str | None]) -> dict[str, Any]:
         return changed.answer(read=await _read_after_reply(entry, thread, changed.value))
 
-    return Prepared(replied(hass, entry, thread, text), lambda: entry.runtime_data.client.reply(thread_id, text), finish)
+    return Prepared(replied(hass, entry, thread, text), lambda: entry.runtime_data.client.reply(thread_id, text), finish, baseline=True)
 
 
 async def _repliable(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None) -> AulaMessageThread:
@@ -1042,7 +1094,7 @@ async def prepare_mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, a
     notes = await fresh_notifications(hass, entry)
     shown = sorted(await _unseen_of_album(hass, entry, album_id, notes))
     send = (lambda: client.mark_media_shown(shown, notes)) if shown else None
-    return Prepared(album_seen(hass, entry, album_id), send, _marked(entry, shown_media(notes, shown)), {"marked": 0})
+    return Prepared(album_seen(hass, entry, shown), send, _marked(entry, shown_media(notes, shown)), {"marked": 0}, baseline=True)
 
 
 async def _unseen_of_album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, notes: Sequence[AulaNotification]) -> set[int]:
@@ -1059,11 +1111,12 @@ async def _unseen_of_album(hass: HomeAssistant, entry: AulaConfigEntry, album_id
     return shown
 
 
-def album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> Check:
-    """Whether Aula's notifications, read anew, tell none of the album's pictures and videos as unseen."""
+def album_seen(hass: HomeAssistant, entry: AulaConfigEntry, shown: Iterable[int]) -> Check:
+    """Whether Aula's notifications, read anew, have no badge that one of the pictures and videos
+    `shown` is new or that the guardian is tagged in it."""
 
     async def check() -> bool:
-        return not await _unseen_of_album(hass, entry, album_id, await fresh_notifications(hass, entry))
+        return not shown_media(await fresh_notifications(hass, entry), shown)
 
     return check
 
@@ -1278,15 +1331,14 @@ async def prepare_answer_vacation_request(
 
 
 def vacation_request_answered(hass: HomeAssistant, entry: AulaConfigEntry, response_id: int, days: Sequence[AulaVacationDay]) -> Check:
-    """Whether the vacation request's answer for each of `days` is as the day says; None where
-    the request is gone."""
+    """Whether the vacation request's answer for each of `days` is as answering it with the day
+    sends it; None where the request is gone."""
 
     async def check() -> bool | None:
         detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacation_request(response_id))
         if detail is None:
             return None
-        answered = {day.day: (day.is_coming, day.entry_time, day.exit_time) for day in detail.days}
-        return all(answered.get(day.day) == (day.is_coming, day.entry_time, day.exit_time) for day in days)
+        return all(day.answered_in(detail) for day in days)
 
     return check
 

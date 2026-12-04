@@ -184,6 +184,38 @@ mark_post_seen:
         number:
           min: 1
           mode: box
+check_change:
+  fields:
+    config_entry_id: *entry
+    change:
+      required: true
+      example: message/reply
+      selector:
+        select:
+          sort: false
+          options:
+            - album/opened
+            - album/seen
+            - event/answer
+            - media/shown
+            - meeting/book
+            - meeting/decline
+            - meeting/move
+            - message/reply
+            - notifications/clear
+            - pickup/add
+            - pickup/delete
+            - plan/delete_repeat
+            - plan/save
+            - post/seen
+            - sick/report
+            - sick/undo
+            - thread/read
+            - thread/reply
+            - thread/unread
+            - vacation/add
+            - vacation/delete
+            - vacation_request/answer
 clear_notifications:
   fields:
     config_entry_id: *entry

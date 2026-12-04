@@ -67,6 +67,7 @@ from .family_actions import (
     NotFoundError,
     NotSupportedError,
     Prepared,
+    Result,
     SlotTakenError,
     UnknownError,
     all_day_dates,
@@ -133,8 +134,8 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_plan_overlap)
     _async_register_command(hass, ws_go_home_with)
     _async_register_command(hass, ws_check)
-    for change in CHANGES.values():
-        _async_register_command(hass, _change_command(change))
+    for command, change in CHANGES.items():
+        _async_register_command(hass, _change_command(command, change))
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
@@ -635,14 +636,37 @@ def _entry_and_child(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[AulaConf
     return entry, family_actions.entry_child(hass, entry, msg["child_id"])
 
 
-def _change_command(change: Change) -> WebSocketCommandHandler:
+async def send_change(hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any]) -> dict[str, Any]:
+    """Send the change `command` names once, with its own arguments `given`, as its schema
+    validated them; what it answers. See `family_actions.run`."""
+    prepared = await CHANGES[command].prepare(hass, entry, given)
+    return await family_actions.run(hass, entry, family_actions.change_key(command, given), prepared)
+
+
+def change_arguments(command: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """The arguments of the change `command` names, validated by its schema, with the entry's.
+
+    Raises:
+        probatio.Invalid: They are not the change's.
+    """
+    return probatio.Schema(CHANGES[command].schema)({**arguments, "type": f"aula_connect/{command}"})
+
+
+async def check_change(hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any]) -> Result:
+    """Read back whether the change `command` names, with its own arguments `given`, as its schema
+    validated them, was done, sending nothing. See `family_actions.read_back_from`."""
+    change = CHANGES[command]
+    return await family_actions.read_back_from(entry, family_actions.change_key(command, given), lambda: change.prepare(hass, entry, given))
+
+
+def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
     """The command that sends `change` once, where the user asking has its right."""
 
     async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         async def work() -> dict[str, Any]:
             entry = family_actions.loaded_entry(hass, msg["entry_id"])
             access.require(hass, entry, connection.user, change.right)
-            return await family_actions.run(hass, entry, await change.prepare(hass, entry, msg))
+            return await send_change(hass, entry, command, msg)
 
         await _respond(connection, msg, work)
 
@@ -655,18 +679,18 @@ async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     """Read back whether a change was done, sending nothing: `done`, `not_done`, or `unknown`
     where that cannot be read. The message holds the change's own arguments, and `change`, its
     command without "aula_connect/"; it takes the change's right."""
-    change = CHANGES[msg["change"]]
+    command: str = msg["change"]
     arguments = {name: value for name, value in msg.items() if name not in ("id", "change")}
     try:
-        given: dict[str, Any] = probatio.Schema(change.schema)({**arguments, "type": f"aula_connect/{msg['change']}"})
+        given = change_arguments(command, arguments)
     except probatio.Invalid as err:
         connection.send_error(msg["id"], ERR_INVALID_FORMAT, str(err))
         return
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, given["entry_id"])
-        access.require(hass, entry, connection.user, change.right)
-        return {"result": await family_actions.read_back_from(lambda: change.prepare(hass, entry, given))}
+        access.require(hass, entry, connection.user, CHANGES[command].right)
+        return {"result": await check_change(hass, entry, command, given)}
 
     await _respond(connection, msg, work)
 

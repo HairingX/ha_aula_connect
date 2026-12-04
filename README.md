@@ -407,13 +407,19 @@ by a script or an automation, or a tap in the Aula Connect cards, which ask for 
 first. The one exception is the pictures: as in Aula, a picture opened in the cards is marked
 seen, and an album opened has its own notifications - that it was shared, or had pictures added -
 deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself.
-Where Aula could not be reached, or refused it, it was not done, and the error says so
-(`not_sent`). Where it went out but no good answer came back, Aula may have done it all the same,
-so where it would show is read at once: found done, it answers as done, with `after_error` true
-in the websocket answer, and in the action's response where it has one; found not done, the error
-says so (`not_done`), and it can be sent again; where that cannot be read, the error says Aula is
-not answering, so it cannot be seen whether it went through (`unknown`), and
-`aula_connect/check` reads it again later, sending nothing. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+A change refused before or as it was sent - Aula could not be reached, or refused it - was not
+done, the error says so (`not_sent`), and nothing is read back. Only a change that went out
+without a good answer is read back, as Aula may have done it all the same: where it would show is
+read at once; found done, it answers as done, with `after_error` true in the websocket answer,
+and in the action's response where it has one; found not done, the error says so (`not_done`),
+and it can be sent again; where that cannot be read, the error says Aula is not answering, so it
+cannot be seen whether it went through (`unknown`). Then `aula_connect/check`, and the action
+`aula_connect.check_change`, read it again later, sending nothing, with what was read when it was
+sent, kept in memory until the entry is unloaded; a reply, notifications cleared and an album's
+pictures marked seen are held to what was read before they were sent, so without it they answer
+`unknown`. A name deleted from those who fetch the children, and a meeting declined, are read
+back even where sending them again would now be refused, as the name is gone or the time no
+longer booked. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the
 shared ones.
@@ -436,6 +442,7 @@ shared ones.
 | `aula_connect.book_meeting_time` | Books the time `index` of the slot `slot_id` of the meeting `event_id` for the child, as `get_event` with `child_id` lists them in `meeting.times`. A time with no room left is refused before anything is sent; one taken meanwhile is refused by Aula, and the error says to choose another. Responds with `booked`. |
 | `aula_connect.move_meeting_time` | Moves the child's time booked in the meeting `event_id` to the time `index` of the slot `slot_id`, as `book_meeting_time` books it. Responds with `moved`. |
 | `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "Afslå samtale for mit barn" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. Responds with `declined`. |
+| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `unknown`, as the cards' **Tjek igen** does. `change` is the change by the cards' command without `aula_connect/` (`sick/report`, `message/reply`, `notifications/clear`, ...), and the other fields are that change's own, as the card or the action sent them. It takes the right of that change. Responds with `result`: `done`, `not_done`, or `unknown` where that cannot be read. |
 | `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as "Ryd notifikationer fra" in Aula does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's Overblik), or `pictures` (Aula's Galleri, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,

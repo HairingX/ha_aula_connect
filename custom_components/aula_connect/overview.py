@@ -222,4 +222,4 @@ async def prepare_clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind 
         return changed.answer(**answer, threads_unread=len(unread_threads(data.message_threads)))
 
     send = (lambda: entry.runtime_data.client.clear_notifications(modules)) if modules else None
-    return family_actions.Prepared(cleared(hass, entry, modules, dt_util.utcnow()), send, finish, answer)
+    return family_actions.Prepared(cleared(hass, entry, modules, dt_util.utcnow()), send, finish, answer, baseline=True)

@@ -15,11 +15,9 @@ from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import UnknownFlow
 from homeassistant.helpers import config_validation as cv, selector
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError, get_url
-import aiohttp
 import probatio
 
 from .aula_data import AulaConfigEntry
@@ -28,6 +26,7 @@ from .packing_form import async_labels, rules_schema, things_schema
 from .packing_store import async_rename
 from .auth_session import AuthSession, auth_sessions, mitid_status
 from .redact import error_text
+from .session import aula_session
 from .const import (
     AUTH_METHOD_APP,
     CONF_ACCESS_TOKEN,
@@ -315,8 +314,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
         self.hass.http.register_view(AulaAuthStatusView(self.hass))
         self.hass.http.register_view(AulaAuthSelectIdentityView(self.hass))
 
-        # A session of the login's own, as its cookies are the login's.
-        http_session = async_create_clientsession(self.hass, auto_cleanup=False, cookie_jar=aiohttp.CookieJar())
+        http_session = aula_session(self.hass, auto_cleanup=False)
         client = AulaLoginClient(http_session, mitid_username=self._mitid_username, auth_method=AUTH_METHOD_APP)
         session = AuthSession(client=client, http_session=http_session)
         auth_sessions(self.hass)[self.flow_id] = session

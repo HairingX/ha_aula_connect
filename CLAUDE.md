@@ -57,8 +57,12 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   notifications of a part of Aula. The one exception is the pictures, marked as Aula marks them:
   a picture opened in a card is marked seen, and an album opened has its own notifications
   deleted. Each is
-  sent once, never from a coordinator's poll and never retried; where Aula answers with an
-  error, what it did is read back and said; where that cannot be read, the error says so.
+  sent once, never from a coordinator's poll and never retried. A change refused before or as
+  it was sent (`not_sent`) is not read back; where one went out without a good answer, what it
+  did is read back and said, with the check made when it was sent; where that cannot be read, the
+  error says so, and a check made again later uses that check, kept in memory, or answers
+  unknown where only it can tell. Deleting a name who fetches and declining a meeting read back
+  through their refusal (`Prepared.refused`).
   Nothing is sent without an explicit
   thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
   right of their own, no administrator, and only read: a probe never reads an address

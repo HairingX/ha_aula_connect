@@ -90,6 +90,9 @@
     "mark_post_seen": {
       "service": "mdi:newspaper-check"
     },
+    "check_change": {
+      "service": "mdi:check-circle-outline"
+    },
     "clear_notifications": {
       "service": "mdi:notification-clear-all"
     },
