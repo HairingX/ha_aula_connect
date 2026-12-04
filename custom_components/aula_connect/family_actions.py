@@ -113,7 +113,7 @@ class NotAllowedError(FamilyActionError):
 
 
 class AulaError(FamilyActionError):
-    """Aula refused, or could not be reached; a write may or may not have been done."""
+    """Aula refused, or could not be reached."""
 
 
 class SlotTakenError(FamilyActionError):
@@ -137,8 +137,8 @@ AFTER_ERROR = {"after_error": True}
 type Check = Callable[[], Awaitable[bool | None]]
 """Whether a change is found done where its result would be; None where that cannot be told."""
 
-_UNCONFIRMED = frozenset({"write_failed", "sick_report_unconfirmed"})
-"""The errors of a write Aula or Tabulex may have done."""
+class _Unconfirmed(Exception):
+    """A write that was sent, and that Aula or Tabulex answered with an error: it may have been done."""
 
 
 def loaded_entry(hass: HomeAssistant, entry_id: str) -> AulaConfigEntry:
@@ -180,8 +180,9 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         NotSupportedError: Aula offers no way to report the child sick, or its report cannot be
             taken back.
         SlotTakenError: The meeting time chosen is taken, as read or as Aula answered.
-        AulaError: Aula or Tabulex refused it or could not be reached; a login is asked for
-            where Aula refused it.
+        AulaError: Aula or Tabulex could not be read, or refused the login, for which a login
+            is asked.
+        _Unconfirmed: A write, `write` true, was answered with an error.
     """
     try:
         return await call()
@@ -192,7 +193,7 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         text = error_text(err)
         _LOGGER.warning("A sick report through IST's Tabulex failed: %s", text)
         if write:
-            raise AulaError("sick_report_unconfirmed", f"Tabulex did not confirm it, and may or may not have done it: {text}") from None
+            raise _Unconfirmed(f"Tabulex did not confirm it: {text}") from None
         raise AulaError("sick_report_unprepared", f"Tabulex could not be read: {text}") from None
     except NoSickReportRouteError:
         raise NotSupportedError("no_sick_route", "Aula offers no way to report the child sick") from None
@@ -207,7 +208,7 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         # Not chained: the error's own text can hold the access token, which a traceback would log.
         text = error_text(err)
         if write:
-            raise AulaError("write_failed", f"Aula did not confirm it, and may or may not have done it: {text}", {"error": text}) from None
+            raise _Unconfirmed(f"Aula did not confirm it: {text}") from None
         raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
 
 
@@ -247,9 +248,7 @@ async def _change[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable
     """
     try:
         return await _aula(hass, entry, call, write=True), False
-    except AulaError as err:
-        if err.translation_key not in _UNCONFIRMED:
-            raise
+    except _Unconfirmed as err:
         _LOGGER.warning("Aula answered a change with an error; reading back whether it was done: %s", err)
     found = await read_back(check)
     if found == NOT_DONE:

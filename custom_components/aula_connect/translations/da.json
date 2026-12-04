@@ -758,9 +758,6 @@
     "no_sick_route": {
       "message": "Aula giver ingen måde at sygemelde dette barn. Giv institutionen besked på anden vis."
     },
-    "write_failed": {
-      "message": "Aula bekræftede det ikke, og har måske gjort det, måske ikke; se efter i Aula, før du prøver igen: {error}"
-    },
     "important_not_found": {
       "message": "Punktet er ikke på listen."
     },
@@ -769,9 +766,6 @@
     },
     "sick_report_final": {
       "message": "Sygemeldingen kan ikke fortrydes herfra."
-    },
-    "sick_report_unconfirmed": {
-      "message": "Sygemeldingen blev ikke bekræftet, og den er måske registreret. Se efter i Aula, før du prøver igen."
     },
     "sick_report_unprepared": {
       "message": "Barnet kan ikke meldes syg herfra. Meld syg i Aula."

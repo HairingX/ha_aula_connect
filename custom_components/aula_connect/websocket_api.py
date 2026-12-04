@@ -1701,15 +1701,17 @@ async def _async_events(
     )
     lessons = list[tuple[datetime, datetime, dict[str, Any]]]()
     events = list[tuple[datetime, datetime, dict[str, Any]]]()
-    seen = set[int]()
+    seen = set[tuple[int, datetime]]()
     for part, items in sources:
         for event in items:
-            if event.id in seen or not shown_for(child, institution, event):
+            # A repeating event is listed once for each occurrence, with the event's id.
+            key = (event.id, event.start_datetime)
+            if key in seen or not shown_for(child, institution, event):
                 continue
             start, end, booked = _times(child, event)
             if not _overlaps(start, end, part):
                 continue
-            seen.add(event.id)
+            seen.add(key)
             location = event.primary_resource.name if event.primary_resource is not None else None
             if event.type == AulaCalendarEventType.LESSON:
                 lesson = event.lesson
@@ -1734,6 +1736,7 @@ async def _async_events(
                     "title": event.title,
                     "type": event.type,
                     "location": location,
+                    "occurrence": dt_util.as_local(event.start_datetime).date().isoformat() if event.repeating else None,
                 }))
     return (
         [item for _, _, item in sorted(lessons, key=lambda item: (item[0], item[1]))],

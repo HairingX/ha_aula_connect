@@ -168,7 +168,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
             primary_resource=AulaCalendarEventResource(5, "Room 4"),
         ),
         _lesson(2, "Art", at(28, 8), at(28, 9)),
-        event(4, "Trip", at(30, 0), at(31, 0), all_day=True, primary_resource=AulaCalendarEventResource(6, "Zoo")),
+        event(4, "Trip", at(30, 0), at(31, 0), all_day=True, primary_resource=AulaCalendarEventResource(6, "Zoo"), repeating=True),
         _meeting(SCHOOL.id),
         event(5, "Parents' evening", at(29, 19), at(29, 21), type="parental_meeting"),
         event(6, "Later", at(20, 9, month=1, year=2027), at(20, 10, month=1, year=2027)),
@@ -222,6 +222,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "title": "Meeting",
                 "type": "school_home_meeting",
                 "location": "School",
+                "occurrence": None,
             },
             {
                 "id": "4",
@@ -231,6 +232,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "title": "Trip",
                 "type": "event",
                 "location": "Zoo",
+                "occurrence": "2026-12-30",
             },
         ],
         "tasks": [

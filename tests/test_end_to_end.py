@@ -23,6 +23,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.aula_connect.auth_session import auth_session
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
@@ -457,25 +458,37 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
 
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
-async def test_a_guardian_reads_and_answers_one_occurrence_of_a_repeating_event_in_aula(hass: HomeAssistant) -> None:
+async def test_a_guardian_reads_and_answers_one_occurrence_of_a_repeating_event_in_aula(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
     day = next_monday(2) + timedelta(days=1)
     later = day + timedelta(days=7)
 
     def arrange(api: SimulatedAulaApi) -> None:
-        start, end = f"{day.isoformat()}T13:00:00+00:00", f"{day.isoformat()}T14:00:00+00:00"
-        api.events = [{"id": 52, "title": "Lektiecafé", "type": "event", "startDateTime": start, "endDateTime": end}]
+        weekly = {"id": 52, "title": "Lektiecafé", "type": "event", "repeating": {"pattern": "weekly"}}
+        api.events = [
+            {**weekly, "startDateTime": f"{on.isoformat()}T13:00:00+00:00", "endDateTime": f"{on.isoformat()}T14:00:00+00:00"} for on in (day, later)
+        ]
+        api.events.append({"id": 51, "title": "Juleklip", "type": "event", "startDateTime": f"{day.isoformat()}T08:00:00+00:00", "endDateTime": f"{day.isoformat()}T09:00:00+00:00"})
         api.event_details = {
             52: {"invitees": [invitee(21, "guardian")], "responseRequired": True, "repeating": {"pattern": "weekly"}},
         }
 
     async with set_up(hass, arrange):
         [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        week = {"type": "aula_connect/week/subscribe", "entry_id": entry.entry_id, "child_id": 11, "start": next_monday(2).isoformat(), "end": next_monday(4).isoformat()}
+        await client.send_json_auto_id(week)
+        assert (await client.receive_json())["success"]
+        shown = (await client.receive_json())["event"]
+        assert [(event["id"], event["occurrence"]) for event in shown["events"]] == [("51", None), ("52", day.isoformat()), ("52", later.isoformat())]
 
         async def call(service: str, data: dict[str, Any]) -> Any:
             return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
 
-        invitation = await call("get_event", {"event_id": 52, "occurrence": later.isoformat()})
+        occurrence = shown["events"][2]["occurrence"]
+        invitation = await call("get_event", {"event_id": 52, "occurrence": occurrence})
         assert (invitation["can_answer"], invitation["series"]) == (True, {"occurrence": later.isoformat(), "can_answer_series": False})
-        answer = {"event_id": 52, "answer": "declined", "occurrence": later.isoformat()}
+        answer = {"event_id": 52, "answer": "declined", "occurrence": occurrence}
         assert await call("answer_event", answer) == {"answered": True}
         await hass.async_block_till_done(wait_background_tasks=True)

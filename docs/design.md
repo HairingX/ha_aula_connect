@@ -245,7 +245,10 @@ an older card.
   (`child_id`), its names and its institution's name.
 - `aula_connect/week/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), answers, and then sends the period's lessons, other events, Meebook
-  tasks and birthdays, each sorted by time, and what the child brings (see
+  tasks and birthdays, each sorted by time - an event that repeats once for each occurrence in
+  the period, with the event's id and `occurrence`, the local day it starts, which is null for
+  one that does not repeat, as Aula's portal tells a repeating event by its `repeating` and reads
+  and answers an occurrence by its start's day - and what the child brings (see
   [The things to bring](#the-things-to-bring)): `pack`, every day of the period by its ISO day,
   each item with its `name`, `icon` and `text` (null where it has none), the `subject` of the
   lesson it is brought for (null for the day itself), its `contents` for the child (`name`,
@@ -377,7 +380,7 @@ an older card.
   title, from the notification itself; an item naming an event has the `event`, read alone from
   Aula (`calendar.getEventById`), of the occurrence the invitation's notification names where it
   names one (`occurrence_of`), and told as `aula_connect/event` tells it, or None where it
-  cannot be read. Each event is read once for each occurrence while an unread notification names
+  cannot be read, and the `occurrence`, that day or None. Each event is read once for each occurrence while an unread notification names
   it, and kept in memory (`unread_events` of the entry's runtime data, by the event's id and the
   occurrence's day, as two invitations of one series name two occurrences) until none does, so
   that asking again at

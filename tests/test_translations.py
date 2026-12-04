@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -75,3 +76,11 @@ def test_the_setup_names_only_what_home_assistant_has_users_and_automations(lang
     """A wall screen is only a user of its own in Home Assistant."""
     text = (TRANSLATIONS / f"{language}.json").read_text("utf-8").lower()
     assert "wall screen" not in text and "vægskærm" not in text
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+def test_every_error_translated_is_one_the_integration_raises(language: str) -> None:
+    code = "\n".join(path.read_text(encoding="utf-8") for path in TRANSLATIONS.parent.glob("*.py"))
+    exceptions = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))["exceptions"]
+    built = tuple(re.findall(r'f"([a-z_]+)\{', code))
+    assert [key for key in exceptions if f'"{key}"' not in code and not key.startswith(built)] == []

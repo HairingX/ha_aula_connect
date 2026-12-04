@@ -155,6 +155,7 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
         }
         if (key := _named(notes)) is not None:
             item["event"] = events.get(key)
+            item["occurrence"] = None if key[1] is None else key[1].isoformat()
         if kind is Kind.POSTS and "news_read" not in rights:
             item["title"] = None
         if kind is Kind.PICTURES:

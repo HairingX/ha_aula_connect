@@ -758,9 +758,6 @@
     "no_sick_route": {
       "message": "Aula offers no way to report this child sick. Tell the institution another way."
     },
-    "write_failed": {
-      "message": "Aula did not confirm it, and may or may not have done it; look in Aula before trying again: {error}"
-    },
     "important_not_found": {
       "message": "The task is not on the list."
     },
@@ -769,9 +766,6 @@
     },
     "sick_report_final": {
       "message": "This sick report cannot be taken back from here."
-    },
-    "sick_report_unconfirmed": {
-      "message": "The sick report was not confirmed, and may or may not have been registered. Look in Aula before trying again."
     },
     "sick_report_unprepared": {
       "message": "The child cannot be reported sick from here. Report sick in Aula."

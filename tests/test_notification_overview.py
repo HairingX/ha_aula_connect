@@ -108,6 +108,7 @@ async def test_a_kind_s_unread_items_are_told_one_by_one_an_event_read_once_for_
     assert first["child_id"] == CHILD.id
     assert first["event"]["children"] == [{"id": CHILD.id, "booked": first["event"]["children"][0]["booked"]}]
     assert second["event"] == first["event"]
+    assert (first["occurrence"], second["occurrence"]) == (None, None)
     assert aula.reads.count("get_event") == 1
     schedule = await _result(client, hass, "notifications/items", kind="schedule")
     assert (schedule["clearable"], [(item["title"], item["event"]) for item in schedule["items"]]) == (False, [("Dansk", None)])
