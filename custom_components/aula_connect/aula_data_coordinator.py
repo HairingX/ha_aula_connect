@@ -278,6 +278,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._asked.update(parts)
         await super().async_request_refresh()
 
+    def has_read(self, part: str) -> bool:
+        """Whether `part` was ever read from Aula, rather than left empty as it could not be."""
+        return part in self._read_at
+
     @callback
     def async_show(self, what: str) -> CALLBACK_TYPE:
         """Count the threads or the vacation requests as shown until the returned callback is

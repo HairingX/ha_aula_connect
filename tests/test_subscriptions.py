@@ -247,6 +247,21 @@ async def test_what_is_shown_that_cannot_be_read_is_refused_without_its_token(
     assert "secret" not in str(answer) and "secret" not in caplog.text
 
 
+@pytest.mark.parametrize(("kind", "method"), [("messages", "get_message_thread_page"), ("unread", "get_notifications")])
+async def test_the_messages_and_what_is_unread_never_read_are_read_at_the_start_or_refused(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, kind: str, method: str
+) -> None:
+    with patch.object(aula, method, side_effect=ConnectionError("down")):
+        await set_up(hass, freezer)
+        answer = await _ask(client, {"type": f"aula_connect/{kind}/subscribe", "entry_id": _entry_id(hass)})
+    assert answer["error"]["code"] == "home_assistant_error"
+    aula.notifications = [message_note(3)]
+    aula.message_threads = [thread("Trip", id=3, read=False)]
+    _, sent = await subscribe(client, hass, kind)
+    threads = sent["threads"] if kind == "messages" else sent["unread"]["messages"]
+    assert [found["id"] for found in threads] == [3]
+
+
 async def test_what_is_shown_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
