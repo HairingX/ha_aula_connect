@@ -8,16 +8,18 @@ may tell Aula it was read: it is told by its notification's title.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from datetime import date
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime
 from typing import Any
 
 from aula_connect.api.models.aula_notification_models import MODULE_AREAS, NotificationArea, NotificationModule, NotificationType
 from aula_connect.api.models.module import AulaNotification, AulaVacationRequest
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from . import family_actions
 from .aula_data import AulaConfigEntry
+from .aula_data_coordinator import NOTIFICATIONS
 from .family_actions import FamilyActionError, NotSupportedError, ids_answer
 from .notifications import AREAS, Kind, NotifiedIds, event_type_of, ids_of, occurrence_of, title_of, unread, unread_threads
 
@@ -169,65 +171,55 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
     return {"kind": kind.value, "clearable": kind in MODULES, "items": found}
 
 
-def _badged(notes: list[AulaNotification], areas: set[NotificationArea]) -> bool:
-    return any(note.notification_type == NotificationType.BADGE and note.area in areas for note in notes)
+def _badged(notes: Sequence[AulaNotification], areas: set[NotificationArea], before: datetime | None = None) -> bool:
+    """Whether a badge in `areas` is among `notes`; only one Aula notified before `before`, where given."""
+    return any(
+        note.notification_type == NotificationType.BADGE
+        and note.area in areas
+        and (before is None or note.triggered is None or dt_util.as_utc(note.triggered) < before)
+        for note in notes
+    )
 
 
-def _modules(kind: Kind | None) -> list[NotificationModule]:
-    """The part of Aula `kind` is in, or every part.
-
-    Raises:
-        NotSupportedError: Aula clears the notifications of `kind` with none of its parts.
-    """
-    if kind is None:
-        return list(CLEARED)
-    if kind not in MODULES:
-        raise NotSupportedError("not_cleared", f"Aula clears no notifications of {kind.value} at once", {"kind": kind.value})
-    return [MODULES[kind]]
-
-
-def cleared(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) -> family_actions.Check:
-    """Whether Aula's notifications, read anew, have no badge in the part of Aula `kind` is in,
-    or in any part.
-
-    Raises:
-        NotSupportedError: Aula clears the notifications of `kind` with none of its parts.
-    """
-    areas = {area for module in _modules(kind) for area in CLEARED[module]}
+def cleared(hass: HomeAssistant, entry: AulaConfigEntry, modules: Sequence[NotificationModule], before: datetime) -> family_actions.Check:
+    """Whether Aula's notifications, read anew, have no badge Aula notified before `before` in
+    `modules`, parts of Aula."""
+    areas = {area for module in modules for area in CLEARED[module]}
 
     async def check() -> bool:
-        return not _badged(await family_actions.fresh_notifications(hass, entry), areas)
+        return not _badged(await family_actions.fresh_notifications(hass, entry), areas, before)
 
     return check
 
 
-async def clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) -> dict[str, Any]:
+async def prepare_clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) -> family_actions.Prepared[None]:
     """Tell Aula to clear the guardian's badge notifications of the part of Aula `kind` is in, or
-    of every part that has one unread, as Aula's "Ryd notifikationer fra" does, once; how many
-    unread items of each kind that cleared, among the notifications last read, and, where the
-    messages were cleared, how many threads stay unread by their own read mark. Where every part
-    is asked for and none has one unread, nothing is sent.
+    of every part that has one unread, as Aula's "Ryd notifikationer fra" does, once; it answers
+    how many unread items of each kind that cleared, among the notifications last read, and, where
+    the messages were cleared, how many threads stay unread by their own read mark. Where every
+    part is asked for and none has one unread, nothing is sent. The entry reads its notifications
+    again after.
 
     Raises:
         NotSupportedError: Aula clears the notifications of `kind` with none of its parts.
     """
-    check = cleared(hass, entry, kind)
+    if kind is not None and kind not in MODULES:
+        raise NotSupportedError("not_cleared", f"Aula clears no notifications of {kind.value} at once", {"kind": kind.value})
     data = entry.runtime_data.data_coordinator.data
-    notes = data.notifications
-    every = {each: list(unread(notes, each).values()) for each in Kind}
+    every = {each: list(unread(data.notifications, each).values()) for each in Kind}
     if kind is None:
-        modules = [
-            module for module, areas in CLEARED.items() if any(_badged(item, set(areas)) for items in every.values() for item in items)
-        ]
+        modules = [module for module, areas in CLEARED.items() if any(_badged(item, set(areas)) for items in every.values() for item in items)]
     else:
         modules = [MODULES[kind]]
     areas = {area for module in modules for area in CLEARED[module]}
     counts = {each.value: sum(1 for item in items if _badged(item, areas)) for each, items in every.items()}
     answer: dict[str, Any] = {"cleared": {name: count for name, count in counts.items() if count}}
-    if not modules:
-        return answer
-    if await family_actions.clear_notifications(hass, entry, modules, check):
-        answer.update(family_actions.AFTER_ERROR)
-    if NotificationModule.MESSAGES in modules:
-        answer["threads_unread"] = len(unread_threads(data.message_threads))
-    return answer
+
+    async def finish(changed: family_actions.Changed[None]) -> dict[str, Any]:
+        entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
+        if NotificationModule.MESSAGES not in modules:
+            return changed.answer(**answer)
+        return changed.answer(**answer, threads_unread=len(unread_threads(data.message_threads)))
+
+    send = (lambda: entry.runtime_data.client.clear_notifications(modules)) if modules else None
+    return family_actions.Prepared(cleared(hass, entry, modules, dt_util.utcnow()), send, finish, answer)

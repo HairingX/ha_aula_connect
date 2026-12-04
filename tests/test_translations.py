@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 import yaml
 
+from .conftest import untranslated
+
 TRANSLATIONS = Path(__file__).parents[1] / "custom_components" / "aula_connect" / "translations"
 
 
@@ -84,3 +86,9 @@ def test_every_error_translated_is_one_the_integration_raises(language: str) -> 
     exceptions = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))["exceptions"]
     built = tuple(re.findall(r'f"([a-z_]+)\{', code))
     assert [key for key in exceptions if f'"{key}"' not in code and not key.startswith(built)] == []
+
+
+def test_an_error_without_a_text_or_a_value_its_text_names_is_caught() -> None:
+    assert untranslated("no_such_error", {}) == ["en: no_such_error", "da: no_such_error"]
+    assert untranslated("not_sent", {}) == ["en: not_sent {error}", "da: not_sent {error}"]
+    assert untranslated("not_sent", {"error": "Aula answered HTTP 403"}) == []

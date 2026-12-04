@@ -8,8 +8,9 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from aula_connect.api.aula_errors import AulaCredentialError
+from aula_connect.api.aula_errors import AulaCredentialError, WriteUnconfirmedError
 from aula_connect.api.models.module import (
+    AulaChildProfile,
     AulaClosedDay,
     AulaOpeningDay,
     AulaPresenceActivityType,
@@ -427,6 +428,16 @@ async def test_a_plan_with_no_way_home_is_sent_as_none(
     assert (change.activity_type, change.exit_time, change.repeat_pattern) == (None, None, AulaRepeatPattern.NEVER)
 
 
+async def test_a_plan_for_a_child_aula_tells_nothing_of_how_it_comes_and_goes_is_not_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.presence_configurations = []
+    await set_up(hass, freezer)
+    error = await _error(client, _child(hass, "plan/save", **SAVE))
+    assert error["code"] == "invalid_format"
+    assert aula.writes == []
+
+
 @pytest.mark.parametrize(
     ("day", "reason"),
     [("2026-12-24", "past"), ("2027-01-02", "weekend"), ("2027-12-29", "too_far"), ("2026-12-31", "closed"), ("2027-01-01", "vacation")],
@@ -579,6 +590,21 @@ async def test_a_name_to_fetch_the_children_is_added_and_deleted_once_each(
     # Read again after, but not to find the child, which is kept.
     assert _read(aula, "get_pickup_responsibles") == reads + 1
     assert aula.writes == [("add_pickup_name", ([CHILD.id], "Farmor")), ("delete_pickup_suggestion", (32,))]
+
+
+async def test_a_name_found_saved_after_an_error_is_held_to_its_words_not_its_spacing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    add = aula.add_pickup_name
+
+    async def trimmed(children: list[AulaChildProfile], name: str) -> None:
+        await add(children, " ".join(name.split()))
+        raise WriteUnconfirmedError("Aula answered HTTP 500")
+
+    with patch.object(aula, "add_pickup_name", trimmed):
+        added = await _result(client, {"type": "aula_connect/pickup/add", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": " Farmor  Hansen "})
+    assert added == {"added": True, "after_error": True}
 
 
 async def test_a_name_to_fetch_a_child_not_shown_is_found_in_aula_before_it_is_deleted(

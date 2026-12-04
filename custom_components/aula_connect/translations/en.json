@@ -834,7 +834,10 @@
       "message": "No name saved to fetch the children has the id {pickup_id}."
     },
     "not_done": {
-      "message": "Aula answered with an error, and it was not done."
+      "message": "Aula did not confirm it, and it was not done."
+    },
+    "not_sent": {
+      "message": "Aula could not be reached, or refused it, so it was not done: {error}"
     },
     "unknown": {
       "message": "Aula is not answering right now, so we cannot see whether it went through."

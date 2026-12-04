@@ -9,7 +9,7 @@ from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from functools import partial
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 import aiohttp
@@ -454,6 +454,39 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
         assert named.value.translation_key == "meeting_time_not_booked"
         assert await call("decline_meeting", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"declined": True}
         assert api.declined_meetings == {(53, 11)}
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_an_occurrence_starting_near_midnight_is_its_local_day_listed_read_and_answered(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    day = next_monday(2) + timedelta(days=1)
+    local = day + timedelta(days=1)
+
+    def arrange(api: SimulatedAulaApi) -> None:
+        weekly = {"id": 52, "title": "Natløb", "type": "event", "repeating": {"pattern": "weekly"}}
+        api.events = [{**weekly, "startDateTime": f"{day.isoformat()}T23:30:00+00:00", "endDateTime": f"{local.isoformat()}T01:00:00+00:00"}]
+        api.event_details = {52: {"invitees": [invitee(21, "guardian")], "responseRequired": True, "repeating": {"pattern": "weekly"}}}
+
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        week = {"type": "aula_connect/week/subscribe", "entry_id": entry.entry_id, "child_id": 11, "start": next_monday(2).isoformat(), "end": next_monday(3).isoformat()}
+        await client.send_json_auto_id(week)
+        assert (await client.receive_json())["success"]
+        [shown] = (await client.receive_json())["event"]["events"]
+        assert shown["occurrence"] == local.isoformat()
+
+        async def call(service: str, data: dict[str, Any]) -> Any:
+            return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
+
+        invitation = await call("get_event", {"event_id": 52, "occurrence": shown["occurrence"]})
+        assert invitation["series"]["occurrence"] == local.isoformat()
+        assert await call("answer_event", {"event_id": 52, "answer": "declined", "occurrence": shown["occurrence"]}) == {"answered": True}
+        sent = cast(list[dict[str, Any]], api.bodies["calendar.respondToSimpleEvent"])
+        assert [body["occurrenceDateTime"] for body in sent] == [local.isoformat()]
         await hass.async_block_till_done(wait_background_tasks=True)
 
 

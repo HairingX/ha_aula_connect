@@ -407,11 +407,12 @@ by a script or an automation, or a tap in the Aula Connect cards, which ask for 
 first. The one exception is the pictures: as in Aula, a picture opened in the cards is marked
 seen, and an album opened has its own notifications - that it was shared, or had pictures added -
 deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself.
-Where Aula answers it with an error, Aula may have done it all the same, so where it would show
-is read at once: found done, it answers as done, with `after_error` true in the websocket
-answer, and in the action's response where it has one; found not done, the error says so
-(`not_done`), and it can be sent again; where that cannot be read, the error says Aula is not
-answering, so it cannot be seen whether it went through (`unknown`), and
+Where Aula could not be reached, or refused it, it was not done, and the error says so
+(`not_sent`). Where it went out but no good answer came back, Aula may have done it all the same,
+so where it would show is read at once: found done, it answers as done, with `after_error` true
+in the websocket answer, and in the action's response where it has one; found not done, the error
+says so (`not_done`), and it can be sent again; where that cannot be read, the error says Aula is
+not answering, so it cannot be seen whether it went through (`unknown`), and
 `aula_connect/check` reads it again later, sending nothing. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the

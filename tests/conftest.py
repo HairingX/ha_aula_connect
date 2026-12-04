@@ -3,11 +3,16 @@ made-up Aula accounts."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import json
+import re
+from collections.abc import Iterator, Mapping
 from datetime import timedelta
+from pathlib import Path
+from typing import Any
 
 import pytest
 from aula_connect import read_marks
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,6 +20,7 @@ from custom_components.aula_connect.aula_calendar_coordinator import AulaCalenda
 from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinatorData
 
 from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.family_actions import FamilyActionError
 
 from .fake_aula import PARENT, FakeAula
 
@@ -82,6 +88,48 @@ def no_deprecated_usage(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
         or " was used from aula_connect" in record.getMessage()
     ]
     assert reports == []
+
+
+EXCEPTIONS = {
+    language: json.loads(
+        (Path(__file__).parents[1] / "custom_components" / "aula_connect" / "translations" / f"{language}.json").read_text("utf-8")
+    )["exceptions"]
+    for language in ("en", "da")
+}
+"""The integration's texts of its errors, by language and key."""
+
+
+def untranslated(key: str, placeholders: Mapping[str, object]) -> list[str]:
+    """What is missing for an error of the integration to be shown in each language: its key, or a value its text names."""
+    missing: list[str] = []
+    for language, texts in EXCEPTIONS.items():
+        if key not in texts:
+            missing.append(f"{language}: {key}")
+            continue
+        missing += [f"{language}: {key} {{{name}}}" for name in re.findall(r"\{(\w+)\}", texts[key]["message"]) if name not in placeholders]
+    return missing
+
+
+@pytest.fixture(autouse=True)
+def every_error_raised_is_translated(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Fail a test in which the integration makes an error whose text is missing in a language."""
+    made: list[tuple[str, Mapping[str, object]]] = []
+    family_init = FamilyActionError.__init__
+    home_assistant_init = HomeAssistantError.__init__
+
+    def family_error(self: FamilyActionError, translation_key: str, message: str, placeholders: dict[str, str] | None = None) -> None:
+        made.append((translation_key, placeholders or {}))
+        family_init(self, translation_key, message, placeholders)
+
+    def home_assistant_error(self: HomeAssistantError, *args: Any, **kwargs: Any) -> None:
+        if kwargs.get("translation_domain") == DOMAIN:
+            made.append((kwargs["translation_key"], kwargs.get("translation_placeholders") or {}))
+        home_assistant_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(FamilyActionError, "__init__", family_error)
+    monkeypatch.setattr(HomeAssistantError, "__init__", home_assistant_error)
+    yield
+    assert [missing for key, placeholders in made for missing in untranslated(key, placeholders)] == []
 
 
 @pytest.fixture(autouse=True)

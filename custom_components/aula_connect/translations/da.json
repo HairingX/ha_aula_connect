@@ -834,7 +834,10 @@
       "message": "Intet navn gemt til at hente børnene har id'et {pickup_id}."
     },
     "not_done": {
-      "message": "Aula svarede med en fejl, og det blev ikke gjort."
+      "message": "Aula bekræftede det ikke, og det blev ikke gjort."
+    },
+    "not_sent": {
+      "message": "Aula kunne ikke nås eller afviste det, så det blev ikke gjort: {error}"
     },
     "unknown": {
       "message": "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem."

@@ -4,6 +4,7 @@ marked seen as they are shown."""
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -229,6 +230,23 @@ async def test_clearing_a_kind_clears_the_part_of_aula_it_is_in_once_and_tells_w
     assert (await _result(client, hass, "notifications/items", kind="pictures"))["items"] == []
     assert await _code(client, hass, "notifications/clear", kind="schedule") == "not_supported"
     assert len(aula.writes) == 2
+
+
+async def test_clearing_found_done_after_an_error_is_held_only_to_the_parts_cleared_and_the_badges_from_before_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.notifications = [_post(2), invitation("5")]
+    await set_up(hass, freezer)
+    clear = aula.clear_notifications
+
+    async def clear_then_notify(modules: Any) -> None:
+        await clear(modules)
+        aula.notifications.append(replace(_post(9), triggered=at(28, 9) + timedelta(days=30)))
+
+    aula.clear_notifications = clear_then_notify
+    aula.failing["clear_notifications"] = True
+    assert await _result(client, hass, "notifications/clear", kind="posts") == {"cleared": {"posts": 1}, "after_error": True}
+    await hass.async_block_till_done()
 
 
 async def test_clearing_everything_sends_only_the_parts_of_aula_with_something_unread(

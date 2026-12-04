@@ -12,19 +12,22 @@ from __future__ import annotations
 import logging
 import re
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from html import unescape
+from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any, cast
 
 from aula_connect.api.aula_errors import (
     AulaCredentialError,
     NoSickReportRouteError,
     SickReportFinalError,
+    TabulexError,
     TimeSlotTakenError,
+    WriteUnconfirmedError,
 )
-from aula_connect.tabulex import TabulexError
-from aula_connect.api.models.aula_notification_models import NotificationModule, opened_album, shown_media
+from aula_connect.api.models.aula_notification_models import opened_album, shown_media
 from aula_connect.api.models.module import (
     AulaAlbum,
     AulaAlbumMedia,
@@ -37,6 +40,7 @@ from aula_connect.api.models.module import (
     AulaNotification,
     AulaThreadRecipient,
     AulaPresenceActivityType,
+    AulaPresenceConfiguration,
     AulaPresencePlanChange,
     AulaPresenceStatus,
     AulaRepeatPattern,
@@ -112,7 +116,11 @@ class NotAllowedError(FamilyActionError):
     """What was asked is not among what the entry's options let the user asking do."""
 
 
-class AulaError(FamilyActionError):
+class AulaSideError(FamilyActionError):
+    """Aula kept an action from being done, or from being known to be done: not what was asked."""
+
+
+class AulaError(AulaSideError):
     """Aula refused, or could not be reached."""
 
 
@@ -120,25 +128,63 @@ class SlotTakenError(FamilyActionError):
     """The meeting time chosen is taken, as read or as Aula answered; it was not booked."""
 
 
-class NotDoneError(FamilyActionError):
-    """Aula answered a change with an error, and where its result would be shows it was not done."""
+class NotDoneError(AulaSideError):
+    """A change went out without a good answer, and where its result would be shows it was not done."""
 
 
-class UnknownError(FamilyActionError):
-    """Aula answered a change with an error, and whether it was done could not be read."""
+class UnknownError(AulaSideError):
+    """A change went out without a good answer, and whether it was done could not be read."""
 
 
-DONE, NOT_DONE, UNKNOWN = "done", "not_done", "unknown"
-"""What reading back after a change finds: done, not done, or not known."""
+class Result(StrEnum):
+    """What reading back after a change finds."""
 
-AFTER_ERROR = {"after_error": True}
-"""What a change's answer adds where Aula answered with an error, and the change was found done."""
+    DONE = "done"
+    NOT_DONE = "not_done"
+    UNKNOWN = "unknown"
 
-type Check = Callable[[], Awaitable[bool | None]]
-"""Whether a change is found done where its result would be; None where that cannot be told."""
 
-class _Unconfirmed(Exception):
-    """A write that was sent, and that Aula or Tabulex answered with an error: it may have been done."""
+@dataclass(frozen=True)
+class Done[T]:
+    """A change found done where its result would be, with what was found of it."""
+
+    value: T
+
+
+type Check[T = Any] = Callable[[], Awaitable[Done[T] | bool | None]]
+"""Whether a change is found done where its result would be, with what was found of it where it
+tells that; None where that cannot be told."""
+
+
+@dataclass(frozen=True)
+class Changed[T]:
+    """A change sent once: Aula's answer to it; or, where that answer failed and the change was
+    found done, what was found of it, None where nothing was told."""
+
+    value: T | None
+    after_error: bool = False
+
+    def answer(self, **fields: Any) -> dict[str, Any]:
+        """`fields`, with `after_error` where Aula's answer failed and the change was found done."""
+        return {**fields, "after_error": True} if self.after_error else fields
+
+
+@dataclass(frozen=True)
+class Prepared[T]:
+    """A change made ready, all it needs read first: what reads it back, what sends it once (None
+    where there is nothing to send), what it answers once sent, what it answers unsent, and why it
+    is refused, where it is."""
+
+    check: Check[T]
+    send: Callable[[], Awaitable[T]] | None
+    finish: Callable[[Changed[T]], Awaitable[dict[str, Any]]]
+    unsent: dict[str, Any] = field(default_factory=dict[str, Any])
+    refused: FamilyActionError | None = None
+    """Why it is not to be sent, found in what was read; what was read can still tell whether it was done."""
+
+
+class _Unconfirmed(UnknownError):
+    """A write that went out without a good answer, not yet read back: it may have been done."""
 
 
 def loaded_entry(hass: HomeAssistant, entry_id: str) -> AulaConfigEntry:
@@ -172,7 +218,7 @@ def entry_child(hass: HomeAssistant, entry: AulaConfigEntry, child_id: int) -> A
     raise NotFoundError("child_not_found", "No such child", {"child_id": str(child_id)})
 
 
-async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[], Awaitable[T]], write: bool) -> T:
+async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[], Awaitable[T]]) -> T:
     """What `call` gives, its errors told as the actions tell them.
 
     Raises:
@@ -180,20 +226,21 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
         NotSupportedError: Aula offers no way to report the child sick, or its report cannot be
             taken back.
         SlotTakenError: The meeting time chosen is taken, as read or as Aula answered.
-        AulaError: Aula or Tabulex could not be read, or refused the login, for which a login
-            is asked.
-        _Unconfirmed: A write, `write` true, was answered with an error.
+        AulaError: Aula or Tabulex could not be reached or read, or refused it, or the login, for
+            which a login is asked.
+        _Unconfirmed: A write went out, and no answer came, or one telling the server failed.
     """
     try:
         return await call()
+    except WriteUnconfirmedError as err:
+        text = error_text(err)
+        raise _Unconfirmed("unknown", f"Aula did not confirm it: {text}") from None
     except SickReportFinalError as err:
         raise NotSupportedError("sick_report_final", f"The child is reported sick through {err.route}, which takes no report back") from None
     except TabulexError as err:
         # What Tabulex answered is for the log: a user knows the report only as Aula's.
         text = error_text(err)
-        _LOGGER.warning("A sick report through IST's Tabulex failed: %s", text)
-        if write:
-            raise _Unconfirmed(f"Tabulex did not confirm it: {text}") from None
+        _LOGGER.warning("Reading or reporting through IST's Tabulex failed: %s", text)
         raise AulaError("sick_report_unprepared", f"Tabulex could not be read: {text}") from None
     except NoSickReportRouteError:
         raise NotSupportedError("no_sick_route", "Aula offers no way to report the child sick") from None
@@ -207,67 +254,95 @@ async def _aula[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[
     except Exception as err:
         # Not chained: the error's own text can hold the access token, which a traceback would log.
         text = error_text(err)
-        if write:
-            raise _Unconfirmed(f"Aula did not confirm it: {text}") from None
         raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
 
 
-async def read_back(check: Check) -> str:
-    """What `check` finds of a change: DONE, NOT_DONE, or UNKNOWN where it cannot be read."""
+async def read_back[T](check: Check[T]) -> tuple[Result, T | None]:
+    """What `check` finds of a change, and what it found of it where it tells that; UNKNOWN where
+    it cannot be read."""
     try:
         found = await check()
-    except Exception as err:
-        _LOGGER.warning("Whether a change was done in Aula could not be read: %s", error_text(err))
-        return UNKNOWN
-    return UNKNOWN if found is None else DONE if found else NOT_DONE
+    except FamilyActionError as err:
+        _LOGGER.warning("Whether a change was done in Aula could not be read: %s", err)
+        return Result.UNKNOWN, None
+    if isinstance(found, Done):
+        return Result.DONE, found.value
+    if found is None:
+        return Result.UNKNOWN, None
+    return (Result.DONE if found else Result.NOT_DONE), None
 
 
-async def read_back_from(make: Callable[[], Awaitable[Check]]) -> str:
-    """What the check `make` gives finds of a change, as `read_back` tells it; UNKNOWN where Aula
-    cannot be read to make it.
+async def read_back_from(prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Result:
+    """What the check of the change `prepare` makes ready finds, as `read_back` tells it, sending
+    nothing; UNKNOWN where Aula cannot be read to make it ready.
 
     Raises:
-        FamilyActionError: `make` raises it, but for an error of Aula's.
+        FamilyActionError: `prepare` raises it, but for an error of Aula's.
     """
     try:
-        check = await make()
+        prepared = await prepare()
     except AulaError as err:
         _LOGGER.warning("Whether a change was done in Aula could not be read: %s", err)
-        return UNKNOWN
-    return await read_back(check)
+        return Result.UNKNOWN
+    found, _ = await read_back(prepared.check)
+    return found
 
 
-async def _change[T](hass: HomeAssistant, entry: AulaConfigEntry, call: Callable[[], Awaitable[T]], check: Check) -> tuple[T | None, bool]:
-    """Send a change once: what `call` gives, and False; None and True where Aula answered it
-    with an error and `check` finds it done.
+async def _change[T](hass: HomeAssistant, entry: AulaConfigEntry, send: Callable[[], Awaitable[T]], check: Check[T]) -> Changed[T]:
+    """Send a change once: Aula's answer; or, where it went out without a good answer and `check`
+    finds it done, what the check found.
 
     Raises:
-        NotDoneError: Aula answered with an error, and `check` finds it not done.
-        UnknownError: Aula answered with an error, and `check` cannot tell.
-        FamilyActionError: As `_aula` raises, but for an error of Aula's after sending.
+        NotDoneError: It went out without a good answer, and `check` finds it not done.
+        UnknownError: It went out without a good answer, and `check` cannot tell.
+        AulaError: It could not be sent, or Aula refused it: it was not done.
+        FamilyActionError: As `_aula` raises.
     """
     try:
-        return await _aula(hass, entry, call, write=True), False
+        return Changed(await _aula(hass, entry, send))
     except _Unconfirmed as err:
-        _LOGGER.warning("Aula answered a change with an error; reading back whether it was done: %s", err)
-    found = await read_back(check)
-    if found == NOT_DONE:
-        raise NotDoneError("not_done", "Aula answered with an error, and it was not done")
-    if found == UNKNOWN:
+        _LOGGER.warning("A change went out without a good answer; reading back whether it was done: %s", err)
+    except AulaError as err:
+        if err.translation_key != "cannot_connect":
+            raise
+        text = err.placeholders["error"]
+        raise AulaError("not_sent", f"It was not done: {text}", {"error": text}) from None
+    found, value = await read_back(check)
+    if found is Result.NOT_DONE:
+        raise NotDoneError("not_done", "It went out without a good answer, and it was not done")
+    if found is Result.UNKNOWN:
         raise UnknownError("unknown", "Aula is not answering now, so whether it was done cannot be seen")
-    return None, True
+    return Changed(value, after_error=True)
 
 
-def _after(after_error: bool) -> dict[str, Any]:
-    """What a change's answer adds where Aula answered it with an error and it was found done."""
-    return dict(AFTER_ERROR) if after_error else {}
+def _plans_changed(entry: AulaConfigEntry, child_ids: Iterable[int], **fields: Any) -> Callable[[Changed[None]], Awaitable[dict[str, Any]]]:
+    """What a change of the children's plans answers, `fields`; their plans are read again after."""
+
+    async def finish(changed: Changed[None]) -> dict[str, Any]:
+        entry.runtime_data.plans.async_changed(child_ids)
+        return changed.answer(**fields)
+
+    return finish
+
+
+async def run(hass: HomeAssistant, entry: AulaConfigEntry, prepared: Prepared[Any]) -> dict[str, Any]:
+    """Send a change made ready, once, where there is something to send; what it answers.
+
+    Raises:
+        FamilyActionError: The change is refused, or as `_change` raises.
+    """
+    if prepared.refused is not None:
+        raise prepared.refused
+    if prepared.send is None:
+        return prepared.unsent
+    return await prepared.finish(await _change(hass, entry, prepared.send, prepared.check))
 
 
 async def fresh_notifications(hass: HomeAssistant, entry: AulaConfigEntry) -> list[AulaNotification]:
     """Aula's notifications to the entry's guardian, read now."""
     coordinator = entry.runtime_data.data_coordinator
     children = coordinator.data.children if coordinator.data else []
-    return await _aula(hass, entry, lambda: entry.runtime_data.client.get_notifications(children), write=False)
+    return await _aula(hass, entry, lambda: entry.runtime_data.client.get_notifications(children))
 
 
 def _clock(value: time | None) -> str | None:
@@ -301,34 +376,34 @@ def today(entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
     }
 
 
-def sick_done(
-    hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, sick: bool, routes: list[AulaSickReportRoute] | None = None
-) -> Check:
-    """Whether the child is told as reported sick today where it is to be `sick`, or as not; the
-    way it is reported along is added to `routes`, where given."""
+def sick_done(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, sick: bool) -> Check[AulaSickReportRoute]:
+    """Whether the child is told as reported sick today where it is to be `sick`, or as not, with
+    the way it is reported along where it is."""
 
-    async def check() -> bool | None:
-        found = await _aula(hass, entry, lambda: entry.runtime_data.client.check_sick_report(child), write=False)
-        if routes is not None:
-            routes.append(found.route)
-        return None if found.sick_today is None else found.sick_today is sick
+    async def check() -> Done[AulaSickReportRoute] | bool | None:
+        found = await _aula(hass, entry, lambda: entry.runtime_data.client.check_sick_report(child))
+        if found.sick_today is None:
+            return None
+        return Done(found.route) if found.sick_today is sick else False
 
     return check
 
 
-async def report_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
-    """Report the child sick today, the way Aula offers; the way it was reported."""
+async def prepare_report_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> Prepared[AulaSickReportRoute]:
+    """Report the child sick today, the way Aula offers; it answers the way it was reported."""
     runtime = entry.runtime_data
-    routes: list[AulaSickReportRoute] = []
-    route, after_error = await _change(hass, entry, lambda: runtime.client.report_sick(child), sick_done(hass, entry, child, True, routes))
-    runtime.memory.note_sick(child.id, dt_util.now().date())
-    runtime.data_coordinator.async_read_soon(DAILY_OVERVIEWS)
-    return {"route": (route or routes[0]).value, **_after(after_error)}
+
+    async def finish(changed: Changed[AulaSickReportRoute]) -> dict[str, Any]:
+        runtime.memory.note_sick(child.id, dt_util.now().date())
+        runtime.data_coordinator.async_read_soon(DAILY_OVERVIEWS)
+        return changed.answer(route=(changed.value or AulaSickReportRoute.AULA).value)
+
+    return Prepared(sick_done(hass, entry, child, True), lambda: runtime.client.report_sick(child), finish)
 
 
 async def check_sick_report(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
     """What reporting the child sick would do, found without sending anything."""
-    check = await _aula(hass, entry, lambda: entry.runtime_data.client.check_sick_report(child), write=False)
+    check = await _aula(hass, entry, lambda: entry.runtime_data.client.check_sick_report(child))
     return {
         "route": check.route.value,
         "child_found": check.found,
@@ -338,13 +413,21 @@ async def check_sick_report(hass: HomeAssistant, entry: AulaConfigEntry, child: 
     }
 
 
-async def undo_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
-    """Take back today's report that the child is sick; the way it was taken back."""
+async def prepare_undo_sick(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> Prepared[AulaSickReportRoute]:
+    """Take back today's report that the child is sick, which only Aula's presence module takes;
+    it answers the way it was taken back."""
     runtime = entry.runtime_data
-    _, after_error = await _change(hass, entry, lambda: runtime.client.undo_sick(child), sick_done(hass, entry, child, False))
-    runtime.memory.forget_sick(child.id, dt_util.now().date())
-    runtime.data_coordinator.async_read_soon(DAILY_OVERVIEWS)
-    return {"route": AulaSickReportRoute.AULA.value, **_after(after_error)}
+
+    async def undo() -> AulaSickReportRoute:
+        await runtime.client.undo_sick(child)
+        return AulaSickReportRoute.AULA
+
+    async def finish(changed: Changed[AulaSickReportRoute]) -> dict[str, Any]:
+        runtime.memory.forget_sick(child.id, dt_util.now().date())
+        runtime.data_coordinator.async_read_soon(DAILY_OVERVIEWS)
+        return changed.answer(route=AulaSickReportRoute.AULA.value)
+
+    return Prepared(sick_done(hass, entry, child, False), undo, finish)
 
 
 def _household(hass: HomeAssistant) -> set[int]:
@@ -383,7 +466,7 @@ async def _about(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildPr
     Aula's list of threads, from the newest page, as far as it is searched; the newest page is
     read once.
     """
-    return await _aula(hass, entry, lambda: entry.runtime_data.client.threads_about(child, wanted), write=False)
+    return await _aula(hass, entry, lambda: entry.runtime_data.client.threads_about(child, wanted))
 
 
 async def threads(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, wanted: Sequence[int] = ()) -> dict[str, Any]:
@@ -421,15 +504,17 @@ def _plain(html: str) -> str:
     return " ".join(unescape(re.sub(r"<[^>]*>", " ", html)).split())
 
 
-def replied(hass: HomeAssistant, entry: AulaConfigEntry, thread: AulaMessageThread, text: str) -> Check:
-    """Whether the newest message of the guardian's in the thread holds `text`, as plain text."""
+def replied(hass: HomeAssistant, entry: AulaConfigEntry, thread: AulaMessageThread, text: str) -> Check[str | None]:
+    """Whether the newest message of the guardian's in the thread holds `text`, as plain text,
+    with that message's id where it does."""
 
-    async def check() -> bool | None:
-        messages = await _aula(hass, entry, lambda: entry.runtime_data.client.get_messages(thread), write=False)
+    async def check() -> Done[str | None] | bool:
+        messages = await _aula(hass, entry, lambda: entry.runtime_data.client.get_messages(thread))
         guardian, _ = _own(entry)
         own = [message for message in messages if message.sender is not None and message.sender.institution_profile_id in guardian]
         newest = max(own, key=lambda message: _aware(message.send_datetime), default=None)
-        return newest is not None and newest.text is not None and _plain(newest.text.html) == " ".join(text.split())
+        found = newest is not None and newest.text is not None and _plain(newest.text.html) == " ".join(text.split())
+        return Done(newest.id) if found and newest is not None else False
 
     return check
 
@@ -447,27 +532,22 @@ async def _thread_about(hass: HomeAssistant, entry: AulaConfigEntry, child: Aula
     return thread
 
 
-async def reply_check(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, thread_id: int, text: str) -> Check:
-    """Whether a reply of `text` in the thread about the child is found there.
-
-    Raises:
-        NotFoundError: There is no such thread about the child.
-    """
-    return replied(hass, entry, await _thread_about(hass, entry, child, thread_id), text)
-
-
-async def reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, thread_id: int, text: str) -> dict[str, Any]:
-    """Reply in a thread about the child, and remember it as the child's.
+async def prepare_reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, thread_id: int, text: str) -> Prepared[str | None]:
+    """Reply in a thread about the child, remember it as the child's, and mark the thread read to
+    the reply.
 
     Raises:
         NotFoundError: The thread is not one about the child that can be replied in.
     """
     runtime = entry.runtime_data
     thread = await _thread_about(hass, entry, child, thread_id)
-    sent, after_error = await _change(hass, entry, lambda: runtime.client.reply(thread_id, text), replied(hass, entry, thread, text))
-    runtime.memory.note_wrote(child.id, thread_id, dt_util.now())
-    await _read_after_reply(entry, thread, sent)
-    return _after(after_error)
+
+    async def finish(changed: Changed[str | None]) -> dict[str, Any]:
+        runtime.memory.note_wrote(child.id, thread_id, dt_util.now())
+        await _read_after_reply(entry, thread, changed.value)
+        return changed.answer()
+
+    return Prepared(replied(hass, entry, thread, text), lambda: runtime.client.reply(thread_id, text), finish)
 
 
 async def _read_after_reply(entry: AulaConfigEntry, thread: AulaMessageThread, sent: str | None) -> bool:
@@ -543,7 +623,7 @@ def message_threads(entry: AulaConfigEntry, unread: bool) -> dict[str, Any]:
 async def thread_page(hass: HomeAssistant, entry: AulaConfigEntry, page: int, unread: bool) -> dict[str, Any]:
     """The `page`th page of the entry's message threads, 0 the newest, as `message_threads`
     answers; read from Aula now, once, and kept nowhere."""
-    read = await _aula(hass, entry, lambda: entry.runtime_data.client.get_message_thread_page(page), write=False)
+    read = await _aula(hass, entry, lambda: entry.runtime_data.client.get_message_thread_page(page))
     return _threads_answer(entry, read.threads, read.more, unread)
 
 
@@ -566,7 +646,7 @@ def thread_answer(entry: AulaConfigEntry, thread: AulaMessageThread, unread: boo
 async def _on_page(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int) -> tuple[AulaMessageThread | None, bool]:
     """The thread `thread_id` on the `page`th page of the entry's threads, 0 the newest, or None,
     and whether more pages follow it."""
-    read = await _aula(hass, entry, lambda: entry.runtime_data.client.get_message_thread_page(page), write=False)
+    read = await _aula(hass, entry, lambda: entry.runtime_data.client.get_message_thread_page(page))
     return next((thread for thread in read.threads if thread.id == thread_id), None), read.more
 
 
@@ -597,7 +677,7 @@ async def _found_thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: 
     except NotFoundError:
         further = None if page is None else await _near(hass, entry, thread_id, page)
     if further is None:
-        further = (await _aula(hass, entry, lambda: entry.runtime_data.client.find_threads([thread_id]), write=False)).get(thread_id)
+        further = (await _aula(hass, entry, lambda: entry.runtime_data.client.find_threads([thread_id]))).get(thread_id)
     if further is None:
         raise NotFoundError("thread_not_found", "No such thread", {"thread_id": str(thread_id)})
     if further.sensitive:
@@ -613,7 +693,7 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
     threads it was listed on, where known."""
     client = entry.runtime_data.client
     thread = await _found_thread(hass, entry, thread_id, page)
-    messages = await _aula(hass, entry, lambda: client.get_messages(thread), write=False)
+    messages = await _aula(hass, entry, lambda: client.get_messages(thread))
     guardian, children = _own(entry)
     return {
         "thread": {
@@ -640,19 +720,21 @@ async def thread_messages(hass: HomeAssistant, entry: AulaConfigEntry, thread_id
     }
 
 
-async def reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str, page: int | None = None) -> dict[str, Any]:
+async def prepare_reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str, page: int | None = None) -> Prepared[str | None]:
     """Reply to everyone in a thread, once, found further back than the newest page of threads
-    too, and mark the thread read to the reply; whether it was marked. `page` is the page of
-    threads it was listed on, where known.
+    too, and mark the thread read to the reply; it answers whether it was marked. `page` is the
+    page of threads it was listed on, where known.
 
     Raises:
         NotFoundError: Aula's list has no such thread, or it cannot be replied in.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
-    runtime = entry.runtime_data
     thread = await _repliable(hass, entry, thread_id, page)
-    sent, after_error = await _change(hass, entry, lambda: runtime.client.reply(thread_id, text), replied(hass, entry, thread, text))
-    return {"read": await _read_after_reply(entry, thread, sent), **_after(after_error)}
+
+    async def finish(changed: Changed[str | None]) -> dict[str, Any]:
+        return changed.answer(read=await _read_after_reply(entry, thread, changed.value))
+
+    return Prepared(replied(hass, entry, thread, text), lambda: entry.runtime_data.client.reply(thread_id, text), finish)
 
 
 async def _repliable(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None) -> AulaMessageThread:
@@ -668,21 +750,11 @@ async def _repliable(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int
     return thread
 
 
-async def reply_all_check(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, text: str, page: int | None = None) -> Check:
-    """Whether a reply of `text` to everyone in the thread is found there.
-
-    Raises:
-        NotFoundError: Aula's list has no such thread, or it cannot be replied in.
-        NotSupportedError: It is marked sensitive, to be read in Aula alone.
-    """
-    return replied(hass, entry, await _repliable(hass, entry, thread_id, page), text)
-
-
-async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> dict[str, Any]:
+async def prepare_mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> Prepared[bool]:
     """Tell Aula the guardian has read the thread to its newest message, as opening it in Aula
-    does, once, found further back than the newest page of threads too; whether there was a
-    message to read. The threads are read again after, in the background. `page` is the page of
-    threads it was listed on, where known.
+    does, once, found further back than the newest page of threads too; it answers whether there
+    was a message to read. The threads are read again after, in the background. `page` is the page
+    of threads it was listed on, where known.
 
     Raises:
         NotFoundError: Aula's list has no such thread.
@@ -690,32 +762,39 @@ async def mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_i
     """
     runtime = entry.runtime_data
     thread = await _found_thread(hass, entry, thread_id, page)
-    marked, after_error = await _change(
-        hass, entry, lambda: runtime.client.mark_thread_read(thread), thread_marked(hass, entry, thread_id, page, True)
-    )
-    runtime.data_coordinator.async_read_soon(MESSAGE_THREADS)
-    return {"marked": marked is not None or after_error, **_after(after_error)}
+
+    async def mark() -> bool:
+        return await runtime.client.mark_thread_read(thread) is not None
+
+    async def finish(changed: Changed[bool]) -> dict[str, Any]:
+        runtime.data_coordinator.async_read_soon(MESSAGE_THREADS)
+        return changed.answer(marked=bool(changed.value))
+
+    return Prepared(thread_marked(hass, entry, thread_id, page, True), mark, finish)
 
 
-def thread_marked(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None, read: bool) -> Check:
+def thread_marked(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None, read: bool) -> Check[bool]:
     """Whether the thread `thread_id`, read anew as `_found_thread` reads it from further back,
-    is read by its own read mark where it is to be `read`, or unread; None where it is not found."""
+    is read by its own read mark where it is to be `read`, or unread, telling that it was marked;
+    None where it is not found."""
 
-    async def check() -> bool | None:
+    async def check() -> Done[bool] | bool | None:
         found = None if page is None else await _near(hass, entry, thread_id, page)
         if found is None:
-            found = (await _aula(hass, entry, lambda: entry.runtime_data.client.find_threads([thread_id]), write=False)).get(thread_id)
-        return None if found is None else found.read is read
+            found = (await _aula(hass, entry, lambda: entry.runtime_data.client.find_threads([thread_id]))).get(thread_id)
+        if found is None:
+            return None
+        return Done(True) if found.read is read else False
 
     return check
 
 
-async def mark_thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> dict[str, Any]:
+async def prepare_mark_thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> Prepared[bool]:
     """Tell Aula the guardian has not read the thread, as "Markér som ulæst" in Aula does, once,
-    found further back than the newest page of threads too; whether it was sent, which it is not
-    where Aula told no subscription to the thread. The threads and the notifications, to which
-    Aula adds one of the thread, are read again after, in the background. `page` is the page of
-    threads it was listed on, where known.
+    found further back than the newest page of threads too; it answers whether it was sent, which
+    it is not where Aula told no subscription to the thread. The threads and the notifications, to
+    which Aula adds one of the thread, are read again after, in the background. `page` is the page
+    of threads it was listed on, where known.
 
     Raises:
         NotFoundError: Aula's list has no such thread.
@@ -723,20 +802,12 @@ async def mark_thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, thread
     """
     runtime = entry.runtime_data
     thread = await _found_thread(hass, entry, thread_id, page)
-    marked, after_error = await _change(
-        hass, entry, lambda: runtime.client.mark_thread_unread(thread), thread_marked(hass, entry, thread_id, page, False)
-    )
-    runtime.data_coordinator.async_read_soon(MESSAGE_THREADS, NOTIFICATIONS)
-    return {"marked": bool(marked) or after_error, **_after(after_error)}
 
+    async def finish(changed: Changed[bool]) -> dict[str, Any]:
+        runtime.data_coordinator.async_read_soon(MESSAGE_THREADS, NOTIFICATIONS)
+        return changed.answer(marked=bool(changed.value))
 
-async def clear_notifications(hass: HomeAssistant, entry: AulaConfigEntry, modules: Sequence[NotificationModule], check: Check) -> bool:
-    """Tell Aula once to clear the guardian's badge notifications of `modules`, parts of Aula, as
-    its "Ryd notifikationer fra" does; the entry reads its notifications again after. Whether Aula
-    answered with an error and `check` found them cleared."""
-    _, after_error = await _change(hass, entry, lambda: entry.runtime_data.client.clear_notifications(modules), check)
-    entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
-    return after_error
+    return Prepared(thread_marked(hass, entry, thread_id, page, False), lambda: runtime.client.mark_thread_unread(thread), finish)
 
 
 def _notifications(entry: AulaConfigEntry) -> list[AulaNotification]:
@@ -808,27 +879,28 @@ async def post(hass: HomeAssistant, entry: AulaConfigEntry, post_id: int, unread
     Raises:
         NotFoundError: Aula has no such post for the guardian.
     """
-    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_post(post_id), write=False)
+    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_post(post_id))
     if found is None:
         raise NotFoundError("post_not_found", "No such post", {"post_id": str(post_id)})
     return {"post": _post(found, _unread_posts(entry, unread))}
 
 
-async def mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: int) -> dict[str, Any]:
-    """Tell Aula the guardian has seen the post, as opening it in Aula does, once.
+async def prepare_mark_post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: int) -> Prepared[list[AulaNotification]]:
+    """Tell Aula the guardian has seen the post, as opening it in Aula does, once; it answers how
+    many of Aula's notifications of it went.
 
     Aula's notifications of the post are deleted, read anew first; where there are none, nothing
     is sent. The entry reads its notifications again after.
     """
     client = entry.runtime_data.client
-    coordinator = entry.runtime_data.data_coordinator
-    notes = await fresh_notifications(hass, entry)
-    seen = about_post(notes, post_id)
-    after_error = False
-    if seen:
-        _, after_error = await _change(hass, entry, lambda: client.delete_notifications(list(seen)), post_seen(hass, entry, post_id))
-        coordinator.async_read_soon(NOTIFICATIONS)
-    return {"marked": len(seen), **_after(after_error)}
+    seen = about_post(await fresh_notifications(hass, entry), post_id)
+
+    async def finish(changed: Changed[list[AulaNotification]]) -> dict[str, Any]:
+        entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
+        return changed.answer(marked=len(seen))
+
+    send = (lambda: client.delete_notifications(list(seen))) if seen else None
+    return Prepared(post_seen(hass, entry, post_id), send, finish, {"marked": 0})
 
 
 def post_seen(hass: HomeAssistant, entry: AulaConfigEntry, post_id: int) -> Check:
@@ -905,7 +977,7 @@ async def album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, inde
     async def read() -> AulaAlbumMedia:
         return await client.get_album_media(coordinator.data.profiles, album_id, index, MEDIA)
 
-    page = await _aula(hass, entry, read, write=False)
+    page = await _aula(hass, entry, read)
     unseen = _unseen(entry, unread)
     own = _own_children(entry)
     return {
@@ -923,7 +995,7 @@ async def media(hass: HomeAssistant, entry: AulaConfigEntry, media_id: int, unre
     Raises:
         NotFoundError: Aula has no such picture or video for the guardian, or has deleted it.
     """
-    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_media(media_id), write=False)
+    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_media(media_id))
     if found is None:
         raise NotFoundError("media_not_found", "No such picture or video", {"media_id": str(media_id)})
     return {"media": _media(found, _own_children(entry), _unseen(entry, unread).media)}
@@ -943,9 +1015,23 @@ async def _album_media_ids(entry: AulaConfigEntry, album_id: int) -> set[int]:
             return found
 
 
-async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> dict[str, Any]:
+def _marked(entry: AulaConfigEntry, expected: list[AulaNotification]) -> Callable[[Changed[list[AulaNotification]]], Awaitable[dict[str, Any]]]:
+    """What a change deleting notifications answers: how many went, as Aula told it, or as
+    `expected` where it told nothing; the entry reads its notifications again after one went."""
+
+    async def finish(changed: Changed[list[AulaNotification]]) -> dict[str, Any]:
+        marked = expected if changed.value is None else changed.value
+        if marked:
+            entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
+        return changed.answer(marked=len(marked))
+
+    return finish
+
+
+async def prepare_mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> Prepared[list[AulaNotification]]:
     """Tell Aula the guardian has seen every unseen picture and video of the album, as showing them
-    in Aula does, once: the badges of those new and of those the guardian is tagged in are deleted.
+    in Aula does, once: the badges of those new and of those the guardian is tagged in are deleted;
+    it answers how many went.
 
     The notifications are read anew first. A notification that the guardian is tagged in a picture
     names no album, so where there is one, the album's pictures are read to know whether it is
@@ -953,17 +1039,10 @@ async def mark_album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id:
     again after.
     """
     client = entry.runtime_data.client
-    coordinator = entry.runtime_data.data_coordinator
     notes = await fresh_notifications(hass, entry)
-    shown = await _unseen_of_album(hass, entry, album_id, notes)
-    if not shown:
-        return {"marked": 0}
-    marked, after_error = await _change(hass, entry, lambda: client.mark_media_shown(sorted(shown), notes), album_seen(hass, entry, album_id))
-    if marked is None:
-        marked = shown_media(notes, sorted(shown))
-    if marked:
-        coordinator.async_read_soon(NOTIFICATIONS)
-    return {"marked": len(marked), **_after(after_error)}
+    shown = sorted(await _unseen_of_album(hass, entry, album_id, notes))
+    send = (lambda: client.mark_media_shown(shown, notes)) if shown else None
+    return Prepared(album_seen(hass, entry, album_id), send, _marked(entry, shown_media(notes, shown)), {"marked": 0})
 
 
 async def _unseen_of_album(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int, notes: Sequence[AulaNotification]) -> set[int]:
@@ -976,7 +1055,7 @@ async def _unseen_of_album(hass: HomeAssistant, entry: AulaConfigEntry, album_id
     shown = set(unseen.albums.get(album_id, frozenset[int]()))
     loose = unseen.media.difference(*unseen.albums.values())
     if loose:
-        shown |= loose & await _aula(hass, entry, lambda: _album_media_ids(entry, album_id), write=False)
+        shown |= loose & await _aula(hass, entry, lambda: _album_media_ids(entry, album_id))
     return shown
 
 
@@ -989,21 +1068,17 @@ def album_seen(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> Ch
     return check
 
 
-async def mark_media_shown(hass: HomeAssistant, entry: AulaConfigEntry, media_id: int) -> dict[str, Any]:
+async def prepare_mark_media_shown(hass: HomeAssistant, entry: AulaConfigEntry, media_id: int) -> Prepared[list[AulaNotification]]:
     """Tell Aula the guardian has seen the picture or video `media_id`, as showing it in Aula does,
     once: the badges that it is new or that the guardian is tagged in it are deleted, found among
-    the notifications last read. Where there are none, nothing is sent. The entry reads its
-    notifications again after one is deleted."""
-    coordinator = entry.runtime_data.data_coordinator
+    the notifications last read; it answers how many went. Where there are none, nothing is sent.
+    The entry reads its notifications again after one is deleted."""
     notes = _notifications(entry)
-    marked, after_error = await _change(
-        hass, entry, lambda: entry.runtime_data.client.mark_media_shown([media_id], notes), media_seen(hass, entry, media_id)
+    return Prepared(
+        media_seen(hass, entry, media_id),
+        lambda: entry.runtime_data.client.mark_media_shown([media_id], notes),
+        _marked(entry, shown_media(notes, [media_id])),
     )
-    if marked is None:
-        marked = shown_media(notes, [media_id])
-    if marked:
-        coordinator.async_read_soon(NOTIFICATIONS)
-    return {"marked": len(marked), **_after(after_error)}
 
 
 def media_seen(hass: HomeAssistant, entry: AulaConfigEntry, media_id: int) -> Check:
@@ -1016,21 +1091,17 @@ def media_seen(hass: HomeAssistant, entry: AulaConfigEntry, media_id: int) -> Ch
     return check
 
 
-async def mark_album_opened(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> dict[str, Any]:
+async def prepare_mark_album_opened(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> Prepared[list[AulaNotification]]:
     """Tell Aula the guardian has opened the album `album_id`, as opening it in Aula does, once: the
     notifications that it was shared or had pictures added are deleted, found among the
-    notifications last read. Where there are none, nothing is sent. The entry reads its
-    notifications again after one is deleted."""
-    coordinator = entry.runtime_data.data_coordinator
+    notifications last read; it answers how many went. Where there are none, nothing is sent. The
+    entry reads its notifications again after one is deleted."""
     notes = _notifications(entry)
-    marked, after_error = await _change(
-        hass, entry, lambda: entry.runtime_data.client.mark_album_opened(album_id, notes), album_opened(hass, entry, album_id)
+    return Prepared(
+        album_opened(hass, entry, album_id),
+        lambda: entry.runtime_data.client.mark_album_opened(album_id, notes),
+        _marked(entry, opened_album(notes, album_id)),
     )
-    if marked is None:
-        marked = opened_album(notes, album_id)
-    if marked:
-        coordinator.async_read_soon(NOTIFICATIONS)
-    return {"marked": len(marked), **_after(after_error)}
 
 
 def album_opened(hass: HomeAssistant, entry: AulaConfigEntry, album_id: int) -> Check:
@@ -1051,8 +1122,8 @@ async def opening_hours(hass: HomeAssistant, entry: AulaConfigEntry, child: Aula
     if end < start or (end - start).days > MAX_HOURS_DAYS:
         raise InvalidError("invalid_period", f"The period must run forward and be at most {MAX_HOURS_DAYS} days", {"days": str(MAX_HOURS_DAYS)})
     client = entry.runtime_data.client
-    closed = await _aula(hass, entry, lambda: client.get_closed_days([child]), write=False)
-    days = await _aula(hass, entry, lambda: client.get_opening_hours([child], start, end), write=False)
+    closed = await _aula(hass, entry, lambda: client.get_closed_days([child]))
+    days = await _aula(hass, entry, lambda: client.get_opening_hours([child], start, end))
     code = child.institution_code
     return {
         "closed_days": [
@@ -1075,7 +1146,7 @@ async def opening_hours(hass: HomeAssistant, entry: AulaConfigEntry, child: Aula
 
 async def vacations(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
     """The vacations registered for the child."""
-    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacations([child]), write=False)
+    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacations([child]))
     return {
         "vacations": [
             {
@@ -1091,26 +1162,24 @@ async def vacations(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChil
     }
 
 
-async def add_vacation(
+async def prepare_add_vacation(
     hass: HomeAssistant, entry: AulaConfigEntry, children: list[AulaChildProfile], start: date, end: date, comment: str
-) -> dict[str, Any]:
+) -> Prepared[None]:
     """Register a vacation for the children, `start` to `end` included; the children's plans are
     read again after, in the background."""
-    _, after_error = await _change(
-        hass,
-        entry,
-        lambda: entry.runtime_data.client.add_vacation(children, start, end, comment),
+
+    return Prepared(
         vacation_added(hass, entry, children, start, end),
+        lambda: entry.runtime_data.client.add_vacation(children, start, end, comment),
+        _plans_changed(entry, [child.id for child in children]),
     )
-    entry.runtime_data.plans.async_changed(child.id for child in children)
-    return _after(after_error)
 
 
 def vacation_added(hass: HomeAssistant, entry: AulaConfigEntry, children: Sequence[AulaChildProfile], start: date, end: date) -> Check:
     """Whether each of the children has a vacation registered from `start` to `end`."""
 
     async def check() -> bool:
-        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacations(list(children)), write=False)
+        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacations(list(children)))
         return all(
             any(vacation.child_id == child.id and (vacation.start_date, vacation.end_date) == (start, end) for vacation in found)
             for child in children
@@ -1119,14 +1188,14 @@ def vacation_added(hass: HomeAssistant, entry: AulaConfigEntry, children: Sequen
     return check
 
 
-async def delete_vacation(hass: HomeAssistant, entry: AulaConfigEntry, vacation_id: int) -> dict[str, Any]:
+async def prepare_delete_vacation(hass: HomeAssistant, entry: AulaConfigEntry, vacation_id: int) -> Prepared[None]:
     """Delete a vacation of one of the entry's children; the children's plans are read again
     after, in the background."""
-    _, after_error = await _change(
-        hass, entry, lambda: entry.runtime_data.client.delete_vacation(vacation_id), vacation_deleted(hass, entry, vacation_id)
+
+    children = [child.id for child in entry.runtime_data.data_coordinator.data.children]
+    return Prepared(
+        vacation_deleted(hass, entry, vacation_id), lambda: entry.runtime_data.client.delete_vacation(vacation_id), _plans_changed(entry, children)
     )
-    entry.runtime_data.plans.async_changed(child.id for child in entry.runtime_data.data_coordinator.data.children)
-    return _after(after_error)
 
 
 def vacation_deleted(hass: HomeAssistant, entry: AulaConfigEntry, vacation_id: int) -> Check:
@@ -1134,7 +1203,7 @@ def vacation_deleted(hass: HomeAssistant, entry: AulaConfigEntry, vacation_id: i
 
     async def check() -> bool:
         children = entry.runtime_data.data_coordinator.data.children
-        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacations(children), write=False)
+        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacations(children))
         return all(vacation.id != vacation_id for vacation in found)
 
     return check
@@ -1155,7 +1224,7 @@ async def vacation_requests(hass: HomeAssistant, entry: AulaConfigEntry, child: 
         if request.child_id != child.id:
             continue
         response_id = request.response_id
-        detail = await _aula(hass, entry, lambda: client.get_vacation_request(response_id), write=False)
+        detail = await _aula(hass, entry, lambda: client.get_vacation_request(response_id))
         answered = {} if detail is None else {day.day: day for day in detail.days}
         times = request.is_presence_times_required if detail is None else detail.is_presence_times_required
         days = list[dict[str, Any]]()
@@ -1181,28 +1250,31 @@ async def vacation_requests(hass: HomeAssistant, entry: AulaConfigEntry, child: 
     return {"requests": requests}
 
 
-async def answer_vacation_request(
+async def prepare_answer_vacation_request(
     hass: HomeAssistant,
     entry: AulaConfigEntry,
     child: AulaChildProfile,
     response_id: int,
     days: Sequence[AulaVacationDay],
     comment: str,
-) -> dict[str, Any]:
+) -> Prepared[None]:
     """Answer the child's vacation request day by day.
 
     Raises:
         NotFoundError: The child has no such request.
     """
     client = entry.runtime_data.client
-    detail = await _aula(hass, entry, lambda: client.get_vacation_request(response_id), write=False)
+    detail = await _aula(hass, entry, lambda: client.get_vacation_request(response_id))
     if detail is None or detail.child_id != child.id:
         raise NotFoundError("request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
-    _, after_error = await _change(
-        hass, entry, lambda: client.answer_vacation_request(response_id, days, comment), vacation_request_answered(hass, entry, response_id, days)
+
+    async def finish(changed: Changed[None]) -> dict[str, Any]:
+        entry.runtime_data.data_coordinator.async_read_soon(VACATION_REQUESTS, NOTIFICATIONS)
+        return changed.answer()
+
+    return Prepared(
+        vacation_request_answered(hass, entry, response_id, days), lambda: client.answer_vacation_request(response_id, days, comment), finish
     )
-    entry.runtime_data.data_coordinator.async_read_soon(VACATION_REQUESTS, NOTIFICATIONS)
-    return _after(after_error)
 
 
 def vacation_request_answered(hass: HomeAssistant, entry: AulaConfigEntry, response_id: int, days: Sequence[AulaVacationDay]) -> Check:
@@ -1210,7 +1282,7 @@ def vacation_request_answered(hass: HomeAssistant, entry: AulaConfigEntry, respo
     the request is gone."""
 
     async def check() -> bool | None:
-        detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacation_request(response_id), write=False)
+        detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacation_request(response_id))
         if detail is None:
             return None
         answered = {day.day: (day.is_coming, day.entry_time, day.exit_time) for day in detail.days}
@@ -1257,7 +1329,7 @@ async def plan_overlap(
     if repeat is AulaRepeatPattern.NEVER:
         return {"overlap": None}
     client = entry.runtime_data.client
-    found = await _aula(hass, entry, lambda: client.get_presence_plan_overlap(child, day, repeat, repeat_to), write=False)
+    found = await _aula(hass, entry, lambda: client.get_presence_plan_overlap(child, day, repeat, repeat_to))
     if found is None:
         return {"overlap": None}
     return {"overlap": {"start": found.start.isoformat(), "end": None if found.end is None else found.end.isoformat()}}
@@ -1279,7 +1351,7 @@ def _outside(hours: tuple[time, time], change: AulaPresencePlanChange, fields: d
     return out(change.exit_time)
 
 
-async def save_plan(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, change: AulaPresencePlanChange) -> dict[str, Any]:
+async def prepare_save_plan(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, change: AulaPresencePlanChange) -> Prepared[None]:
     """Save the child's plan for a day, and from it on where it repeats, once, as Aula's portal
     saves it; the child's plans are read again after, in the background.
 
@@ -1294,10 +1366,10 @@ async def save_plan(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChil
     _require_custody(child)
     client = entry.runtime_data.client
     day = change.day
-    opening = await _aula(hass, entry, lambda: client.get_opening_hours([child], day, day), write=False)
-    closed = await _aula(hass, entry, lambda: client.get_closed_days([child]), write=False)
-    vacations = await _aula(hass, entry, lambda: client.get_vacations([child]), write=False)
-    configurations = await _aula(hass, entry, lambda: client.get_presence_configurations([child]), write=False)
+    opening = await _aula(hass, entry, lambda: client.get_opening_hours([child], day, day))
+    closed = await _aula(hass, entry, lambda: client.get_closed_days([child]))
+    vacations = await _aula(hass, entry, lambda: client.get_vacations([child]))
+    configurations = await _aula(hass, entry, lambda: client.get_presence_configurations([child]))
     code = child.institution_code
     hours = [found for found in opening if found.institution_code == code]
     locked = day_locked(
@@ -1311,42 +1383,35 @@ async def save_plan(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChil
         raise InvalidError(f"plan_day_{locked}", f"Not sent: {day.isoformat()} cannot be planned ({locked})", {"date": day.isoformat()})
     held = hours_of(day, hours)
     configuration = next((found for found in configurations if found.child_id == child.id), None)
+    if configuration is None:
+        raise InvalidError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
     if held is not None and _outside(held, change, fields_of(configuration)):
         first, last = (at.strftime("%H:%M") for at in held)
         raise InvalidError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
-    _, after_error = await _change(hass, entry, lambda: client.save_presence_plan(child, change), plan_saved(hass, entry, child, change))
-    entry.runtime_data.plans.async_changed([child.id])
-    return {"saved": True, **_after(after_error)}
+
+    return Prepared(
+        plan_saved(hass, entry, child, change, configuration),
+        lambda: client.save_presence_plan(child, change),
+        _plans_changed(entry, [child.id], saved=True),
+    )
 
 
-def plan_saved(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, change: AulaPresencePlanChange) -> Check:
-    """Whether the child's plan for the change's day is as the change says: its type, its times
-    and its repeat, and each other part the change gives."""
+def plan_saved(
+    hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, change: AulaPresencePlanChange, configuration: AulaPresenceConfiguration
+) -> Check:
+    """Whether the child's plan for the change's day holds what the change sent, as the child's
+    presence configuration lets it be sent."""
 
     async def check() -> bool:
         day = change.day
-        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_presence_plans([child], day, day), write=False)
+        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_presence_plans([child], day, day))
         plan = next((plan for plan in found if plan.child_id == child.id and plan.day == day), None)
-        if plan is None:
-            return False
-        given = {
-            "exit_with": change.exit_with,
-            "self_decider_start": change.self_decider_start,
-            "self_decider_end": change.self_decider_end,
-            "comment": change.comment,
-            "spare_time_activity": change.spare_time_activity,
-            "repeat_to": change.repeat_to,
-        }
-        return (
-            (plan.activity_type, plan.entry_time, plan.exit_time) == (change.activity_type, change.entry_time, change.exit_time)
-            and (plan.repeat_pattern or AulaRepeatPattern.NEVER) is change.repeat_pattern
-            and all(getattr(plan, name) == value for name, value in given.items() if value is not None)
-        )
+        return plan is not None and change.saved_in(plan, configuration)
 
     return check
 
 
-async def delete_plan_repeat(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, plan_id: int, day: date) -> dict[str, Any]:
+async def prepare_delete_plan_repeat(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, plan_id: int, day: date) -> Prepared[None]:
     """End the child's repeating plan `plan_id` the day before `day`, once, as Aula's portal's
     "Fjern denne gentagelse" does; the child's plans are read again after, in the background.
 
@@ -1355,27 +1420,25 @@ async def delete_plan_repeat(hass: HomeAssistant, entry: AulaConfigEntry, child:
         InvalidError: The day has passed, or the child's plan that day is not a repeating plan of the id.
     """
     _require_custody(child)
-    _, after_error = await _change(
-        hass,
-        entry,
-        lambda: entry.runtime_data.client.delete_presence_plan_repeat(child, plan_id, day),
+
+    return Prepared(
         plan_repeat_deleted(hass, entry, child, plan_id, day),
+        lambda: entry.runtime_data.client.delete_presence_plan_repeat(child, plan_id, day),
+        _plans_changed(entry, [child.id], deleted=True),
     )
-    entry.runtime_data.plans.async_changed([child.id])
-    return {"deleted": True, **_after(after_error)}
 
 
 def plan_repeat_deleted(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, plan_id: int, day: date) -> Check:
     """Whether the child's repeating plan `plan_id` no longer holds on `day`."""
 
     async def check() -> bool:
-        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_presence_plans([child], day, day), write=False)
+        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_presence_plans([child], day, day))
         return not any(plan.id == plan_id and plan.child_id == child.id and plan.day == day for plan in found)
 
     return check
 
 
-async def add_pickup(hass: HomeAssistant, entry: AulaConfigEntry, children: Sequence[AulaChildProfile], name: str) -> dict[str, Any]:
+async def prepare_add_pickup(hass: HomeAssistant, entry: AulaConfigEntry, children: Sequence[AulaChildProfile], name: str) -> Prepared[None]:
     """Save `name` as one who may fetch the children, once; who may fetch them is read again
     after, in the background.
 
@@ -1385,47 +1448,56 @@ async def add_pickup(hass: HomeAssistant, entry: AulaConfigEntry, children: Sequ
     """
     for child in children:
         _require_custody(child)
-    _, after_error = await _change(
-        hass, entry, lambda: entry.runtime_data.client.add_pickup_name(list(children), name), pickup_added(hass, entry, children, name)
+
+    return Prepared(
+        pickup_added(hass, entry, children, name),
+        lambda: entry.runtime_data.client.add_pickup_name(list(children), name),
+        _plans_changed(entry, [child.id for child in children], added=True),
     )
-    entry.runtime_data.plans.async_changed(child.id for child in children)
-    return {"added": True, **_after(after_error)}
+
+
+def _words(text: str) -> str:
+    """`text` with one space between its words, and none around them."""
+    return " ".join(text.split())
 
 
 def pickup_added(hass: HomeAssistant, entry: AulaConfigEntry, children: Sequence[AulaChildProfile], name: str) -> Check:
-    """Whether `name` is among the others who may fetch each of the children."""
+    """Whether `name`, its spacing aside, is among the others who may fetch each of the children."""
 
     async def check() -> bool:
-        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_pickup_responsibles(list(children)), write=False)
-        named = {(each.child_id, other.name) for each in found for other in each.suggestions}
-        return all((child.id, name) in named for child in children)
+        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_pickup_responsibles(list(children)))
+        named = {(each.child_id, _words(other.name)) for each in found for other in each.suggestions}
+        return all((child.id, _words(name)) in named for child in children)
 
     return check
 
 
-async def delete_pickup(hass: HomeAssistant, entry: AulaConfigEntry, pickup_id: int) -> dict[str, Any]:
+async def prepare_delete_pickup(hass: HomeAssistant, entry: AulaConfigEntry, pickup_id: int) -> Prepared[None]:
     """Delete the name `pickup_id` saved as one who may fetch one of the entry's children, once;
     who may fetch it is read again after, in the background. The people Aula relates to a child
     are never deleted.
 
+    It is refused where no name saved for a child of the entry whose device is enabled has the
+    id (`NotFoundError`).
+
     Raises:
-        NotFoundError: No name saved for a child of the entry whose device is enabled has the id.
+        NotFoundError: The name's child's device is disabled.
         NotAllowedError: The guardian has no custody of its child.
     """
     store = entry.runtime_data.plans
     client = entry.runtime_data.client
+    check = pickup_deleted(hass, entry, pickup_id)
     child_id = store.suggestion_child(pickup_id)
     if child_id is None:
         children = enabled_children(hass, entry)
-        found = await _aula(hass, entry, lambda: client.get_pickup_responsibles(children), write=False)
+        found = await _aula(hass, entry, lambda: client.get_pickup_responsibles(children))
         child_id = next((each.child_id for each in found for other in each.suggestions if other.id == pickup_id), None)
     if child_id is None:
-        raise NotFoundError("pickup_not_found", "No name saved to fetch the children has that id", {"pickup_id": str(pickup_id)})
+        missing = NotFoundError("pickup_not_found", "No name saved to fetch the children has that id", {"pickup_id": str(pickup_id)})
+        return Prepared(check, None, _plans_changed(entry, [], deleted=True), refused=missing)
     child = entry_child(hass, entry, child_id)
     _require_custody(child)
-    _, after_error = await _change(hass, entry, lambda: client.delete_pickup_suggestion(pickup_id), pickup_deleted(hass, entry, pickup_id))
-    store.async_changed([child.id])
-    return {"deleted": True, **_after(after_error)}
+    return Prepared(check, lambda: client.delete_pickup_suggestion(pickup_id), _plans_changed(entry, [child.id], deleted=True))
 
 
 def pickup_deleted(hass: HomeAssistant, entry: AulaConfigEntry, pickup_id: int) -> Check:
@@ -1433,7 +1505,7 @@ def pickup_deleted(hass: HomeAssistant, entry: AulaConfigEntry, pickup_id: int) 
 
     async def check() -> bool:
         children = enabled_children(hass, entry)
-        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_pickup_responsibles(children), write=False)
+        found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_pickup_responsibles(children))
         return all(other.id != pickup_id for each in found for other in each.suggestions)
 
     return check
@@ -1442,14 +1514,14 @@ def pickup_deleted(hass: HomeAssistant, entry: AulaConfigEntry, pickup_id: int) 
 async def go_home_with(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
     """The children the child may go home with, as Aula's portal lists them to choose from, each
     with its main group; read now, and kept nowhere."""
-    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_go_home_with(child), write=False)
+    found = await _aula(hass, entry, lambda: entry.runtime_data.client.get_go_home_with(child))
     return {"children": [{"name": other.name, "group": other.main_group} for other in found]}
 
 
 async def probe_widgets(hass: HomeAssistant, entry: AulaConfigEntry, reads: list[str]) -> dict[str, Any]:
     """Follow once how each widget with a login of its own logs the guardian in, read what its service names and `reads`, and tell what was found; no value of a secret."""
     # The library follows each chain on a session of its own, closed after it: a service's cookies are not Aula's.
-    report = await _aula(hass, entry, lambda: entry.runtime_data.client.probe_widgets(reads=reads), write=False)
+    report = await _aula(hass, entry, lambda: entry.runtime_data.client.probe_widgets(reads=reads))
     return report.as_dict()
 
 
@@ -1513,7 +1585,7 @@ async def contacts(hass: HomeAssistant, entry: AulaConfigEntry, group_id: int) -
             raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text})
     if not any(group["id"] == group_id for group in contact_groups(entry)["groups"]):
         raise NotFoundError("group_not_found", "None of the children is in that group", {"group_id": str(group_id)})
-    found = await _aula(hass, entry, lambda: coordinator.async_contacts(group_id), write=False)
+    found = await _aula(hass, entry, lambda: coordinator.async_contacts(group_id))
     household = _household(hass)
     return {
         "contacts": [
@@ -1612,9 +1684,9 @@ def _participants(detail: AulaEventDetail, invitation: AulaEventInvitation | Non
 def _series(detail: AulaEventDetail) -> dict[str, Any] | None:
     """The occurrence of a repeating event read, by the day Aula's portal answers it by, and
     whether the whole series may be answered at once; None for an event that does not repeat."""
-    if not detail.repeating:
+    if detail.occurrence is None:
         return None
-    return {"occurrence": detail.start_datetime.date().isoformat(), "can_answer_series": detail.can_answer_for_series}
+    return {"occurrence": detail.occurrence.isoformat(), "can_answer_series": detail.can_answer_for_series}
 
 
 def _meeting(detail: AulaEventDetail, invitation: AulaEventInvitation | None, child: AulaChildProfile | None) -> dict[str, Any] | None:
@@ -1705,7 +1777,7 @@ async def _read_event(hass: HomeAssistant, entry: AulaConfigEntry, event_id: int
     Raises:
         NotFoundError: Aula has no such event.
     """
-    detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_event(event_id, occurrence), write=False)
+    detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_event(event_id, occurrence))
     if detail is None:
         raise NotFoundError("event_not_found", "No such event", {"event_id": str(event_id)})
     return detail
@@ -1725,17 +1797,23 @@ async def event(
     return event_details(detail, enabled_children(hass, entry), _guardian(entry), child)
 
 
-def _event_changed(entry: AulaConfigEntry, event_id: int) -> None:
-    """Forget the event `event_id` kept for the overview, so that it is read anew, and read the
-    calendar's events and the notifications again, in the background."""
-    runtime = entry.runtime_data
-    for key in [key for key in runtime.unread_events if key[0] == event_id]:
-        del runtime.unread_events[key]
-    runtime.calendar_coordinator.async_read_events_soon()
-    runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
+def _event_finish(entry: AulaConfigEntry, event_id: int, done: str) -> Callable[[Changed[None]], Awaitable[dict[str, Any]]]:
+    """What a change of the event `event_id` answers, `done` true: the event kept for the overview
+    is forgotten first, so that it is read anew, and the calendar's events and the notifications
+    are read again, in the background."""
+
+    async def finish(changed: Changed[None]) -> dict[str, Any]:
+        runtime = entry.runtime_data
+        for key in [key for key in runtime.unread_events if key[0] == event_id]:
+            del runtime.unread_events[key]
+        runtime.calendar_coordinator.async_read_events_soon()
+        runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
+        return changed.answer(**{done: True})
+
+    return finish
 
 
-async def answer_event(
+async def prepare_answer_event(
     hass: HomeAssistant,
     entry: AulaConfigEntry,
     event_id: int,
@@ -1743,7 +1821,7 @@ async def answer_event(
     occurrence: date | None,
     adults: int | None,
     children: int | None,
-) -> dict[str, Any]:
+) -> Prepared[None]:
     """Answer the guardian's invitation to the event `event_id`, once, as Aula's portal does: for
     the occurrence on `occurrence` of a repeating event, or for the whole event, with how many
     adults and children come where it asks.
@@ -1751,15 +1829,11 @@ async def answer_event(
     Raises:
         InvalidError: The event cannot be answered so, as Aula's portal holds it; nothing was sent.
     """
-    client = entry.runtime_data.client
-    _, after_error = await _change(
-        hass,
-        entry,
-        lambda: client.answer_event(event_id, answer, occurrence, adults, children),
+    return Prepared(
         event_answered(hass, entry, event_id, answer, occurrence, adults, children),
+        lambda: entry.runtime_data.client.answer_event(event_id, answer, occurrence, adults, children),
+        _event_finish(entry, event_id, "answered"),
     )
-    _event_changed(entry, event_id)
-    return {"answered": True, **_after(after_error)}
 
 
 def event_answered(
@@ -1805,29 +1879,25 @@ def meeting_declined(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChi
     return check
 
 
-async def book_meeting_time(
+async def prepare_book_meeting_time(
     hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, event_id: int, slot_id: int, index: int
-) -> dict[str, Any]:
+) -> Prepared[None]:
     """Book the time `index` of the slot `slot_id` of the meeting `event_id` for the child, once.
 
     Raises:
         InvalidError: The time cannot be booked for the child, as Aula's portal holds it.
         SlotTakenError: The time is taken.
     """
-    client = entry.runtime_data.client
-    _, after_error = await _change(
-        hass,
-        entry,
-        lambda: client.book_meeting_time(event_id, child, slot_id, index),
+    return Prepared(
         meeting_booked(hass, entry, child, event_id, slot_id, index),
+        lambda: entry.runtime_data.client.book_meeting_time(event_id, child, slot_id, index),
+        _event_finish(entry, event_id, "booked"),
     )
-    _event_changed(entry, event_id)
-    return {"booked": True, **_after(after_error)}
 
 
-async def move_meeting_time(
+async def prepare_move_meeting_time(
     hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, event_id: int, slot_id: int, index: int
-) -> dict[str, Any]:
+) -> Prepared[None]:
     """Move the child's time booked in the meeting `event_id` to the time `index` of the slot
     `slot_id`, once.
 
@@ -1835,36 +1905,30 @@ async def move_meeting_time(
         InvalidError: The child has no time booked, or the time cannot be booked, as Aula's portal holds it.
         SlotTakenError: The time is taken.
     """
-    client = entry.runtime_data.client
-    _, after_error = await _change(
-        hass,
-        entry,
-        lambda: client.move_meeting_time(event_id, child, slot_id, index),
+    return Prepared(
         meeting_booked(hass, entry, child, event_id, slot_id, index),
+        lambda: entry.runtime_data.client.move_meeting_time(event_id, child, slot_id, index),
+        _event_finish(entry, event_id, "moved"),
     )
-    _event_changed(entry, event_id)
-    return {"moved": True, **_after(after_error)}
 
 
-async def decline_meeting(
+async def prepare_decline_meeting(
     hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, event_id: int, slot_id: int | None, index: int | None
-) -> dict[str, Any]:
+) -> Prepared[None]:
     """Decline the meeting `event_id` for the child, by the time booked for it, once, as Aula's
     portal's "Afslå samtale for mit barn" does: for every guardian of the child, after which no
-    time can be booked. Where `slot_id` or `index` is given, the meeting is read first, and they
-    must name the time booked.
+    time can be booked. Where `slot_id` or `index` is given, the meeting is read first, and it is
+    refused (`InvalidError`) where they do not name the time booked.
 
     Raises:
         NotFoundError: Aula has no such event.
-        InvalidError: The time named is not the child's time booked, or the meeting cannot be
-            declined, as Aula's portal holds it.
     """
-    client = entry.runtime_data.client
+    check = meeting_declined(hass, entry, child, event_id)
+    finish = _event_finish(entry, event_id, "declined")
     if slot_id is not None or index is not None:
         booked = (await _read_event(hass, entry, event_id, None)).booked_time(child.id)
         named = booked is not None and slot_id in (None, booked[0].id) and index in (None, booked[1].index)
         if not named:
-            raise InvalidError("meeting_time_not_booked", "Not sent: the time named is not the one booked for the child")
-    _, after_error = await _change(hass, entry, lambda: client.decline_meeting(event_id, child), meeting_declined(hass, entry, child, event_id))
-    _event_changed(entry, event_id)
-    return {"declined": True, **_after(after_error)}
+            other = InvalidError("meeting_time_not_booked", "Not sent: the time named is not the one booked for the child")
+            return Prepared(check, None, finish, refused=other)
+    return Prepared(check, lambda: entry.runtime_data.client.decline_meeting(event_id, child), finish)

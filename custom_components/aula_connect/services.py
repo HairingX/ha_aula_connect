@@ -23,16 +23,15 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError,
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import VolDictType
 
-from . import access, family_actions, overview
+from . import access, family_actions
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .diagnostics import pseudonym_key
-from .family_actions import AulaError, FamilyActionError, NotDoneError, UnknownError
+from .family_actions import AulaSideError, FamilyActionError
 from .redact import error_text
-from .notifications import Kind
 from .packing import CHANGE_KINDS, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS
-from .websocket_api import KINDS, async_child_lessons, plan_change, vacation_days
+from .websocket_api import CHANGES, KINDS, async_child_lessons
 
 SERVICE_READ = "read"
 SERVICE_REPORT_SICK = "report_sick"
@@ -204,6 +203,28 @@ ADD_PICKUP_SCHEMA = _schema(
 DELETE_PICKUP_SCHEMA = _schema({probatio.Required("pickup_id"): cv.positive_int})
 
 
+CHANGING: dict[str, tuple[str, probatio.Schema, SupportsResponse]] = {
+    SERVICE_REPORT_SICK: ("sick/report", CHILD_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_UNDO_SICK: ("sick/undo", CHILD_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_ADD_VACATION: ("vacation/add", ADD_VACATION_SCHEMA, SupportsResponse.NONE),
+    SERVICE_DELETE_VACATION: ("vacation/delete", DELETE_VACATION_SCHEMA, SupportsResponse.NONE),
+    SERVICE_ANSWER_VACATION_REQUEST: ("vacation_request/answer", ANSWER_VACATION_REQUEST_SCHEMA, SupportsResponse.NONE),
+    SERVICE_SEND_MESSAGE: ("message/reply", SEND_MESSAGE_SCHEMA, SupportsResponse.NONE),
+    SERVICE_MARK_POST_SEEN: ("post/seen", MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_CLEAR_NOTIFICATIONS: ("notifications/clear", CLEAR_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_SAVE_PLAN: ("plan/save", SAVE_PLAN_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_DELETE_PLAN_REPEAT: ("plan/delete_repeat", DELETE_PLAN_REPEAT_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_ADD_PICKUP: ("pickup/add", ADD_PICKUP_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_DELETE_PICKUP: ("pickup/delete", DELETE_PICKUP_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_ANSWER_EVENT: ("event/answer", ANSWER_EVENT_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_BOOK_MEETING_TIME: ("meeting/book", MEETING_TIME_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_MOVE_MEETING_TIME: ("meeting/move", MEETING_TIME_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_DECLINE_MEETING: ("meeting/decline", DECLINE_MEETING_SCHEMA, SupportsResponse.OPTIONAL),
+}
+"""Each action that sends a change to Aula: the change it sends, by its command without
+"aula_connect/", its schema, and whether it answers."""
+
+
 class _Actions(Protocol):
     """The part of Home Assistant's action registry this integration uses, fully typed."""
 
@@ -235,7 +256,7 @@ async def _caller(hass: HomeAssistant, call: ServiceCall) -> User | None:
 
 def _raised(err: FamilyActionError) -> HomeAssistantError:
     """The error an action raises for one of the family's actions that could not be done."""
-    kind = HomeAssistantError if isinstance(err, AulaError | NotDoneError | UnknownError) else ServiceValidationError
+    kind = HomeAssistantError if isinstance(err, AulaSideError) else ServiceValidationError
     return kind(translation_domain=DOMAIN, translation_key=err.translation_key, translation_placeholders=err.placeholders)
 
 
@@ -292,40 +313,9 @@ def async_register_services(hass: HomeAssistant) -> None:
 
         return handle
 
-    async def report_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.report_sick(hass, entry, child)
-
     async def check_sick_report(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(hass, entry, call.data["child_id"])
         return await family_actions.check_sick_report(hass, entry, child)
-
-    async def undo_sick(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.undo_sick(hass, entry, child)
-
-    async def add_vacation(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        children = [family_actions.entry_child(hass, entry, child_id) for child_id in call.data["child_ids"]]
-        await family_actions.add_vacation(hass, entry, children, call.data["start"], call.data["end"], call.data["comment"])
-        return None
-
-    async def delete_vacation(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        await family_actions.delete_vacation(hass, entry, call.data["vacation_id"])
-        return None
-
-    async def answer_vacation_request(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        days = vacation_days(call.data["days"])
-        await family_actions.answer_vacation_request(hass, entry, child, call.data["request_id"], days, call.data["comment"])
-        return None
-
-    async def mark_post_seen(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.mark_post_seen(hass, entry, call.data["post_id"])
-
-    async def send_message(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        await family_actions.reply(hass, entry, child, call.data["thread_id"], call.data["text"])
-        return None
 
     async def probe_widgets(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return await family_actions.probe_widgets(hass, entry, call.data["reads"])
@@ -378,9 +368,6 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def get_notifications(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return family_actions.unread_items(entry)
 
-    async def clear_notifications(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await overview.clear(hass, entry, Kind(call.data["kind"]) if "kind" in call.data else None)
-
     async def add_pack_change(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
         children = [family_actions.entry_child(hass, entry, child_id).id for child_id in call.data["child_ids"]]
         data = call.data
@@ -410,81 +397,31 @@ def async_register_services(hass: HomeAssistant) -> None:
         repeat = AulaRepeatPattern(call.data["repeat"])
         return await family_actions.plan_overlap(hass, entry, child, call.data["date"], repeat, call.data.get("repeat_to"))
 
-    async def save_plan(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.save_plan(hass, entry, child, plan_change(call.data["date"], dict(call.data)))
-
-    async def delete_plan_repeat(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.delete_plan_repeat(hass, entry, child, call.data["plan_id"], call.data["date"])
-
-    async def add_pickup(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        children = [family_actions.entry_child(hass, entry, child_id) for child_id in call.data["child_ids"]]
-        return await family_actions.add_pickup(hass, entry, children, call.data["name"])
-
-    async def delete_pickup(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.delete_pickup(hass, entry, call.data["pickup_id"])
-
     async def get_go_home_with(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return await family_actions.go_home_with(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
 
-    async def answer_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        data = call.data
-        return await family_actions.answer_event(
-            hass, entry, data["event_id"], data["answer"], data.get("occurrence"), data.get("adults"), data.get("children")
-        )
+    def changing(command: str, supports: SupportsResponse) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
+        """The action that sends the change `command` names once, answering as `supports` lets it."""
+        change = CHANGES[command]
 
-    async def book_meeting_time(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.book_meeting_time(hass, entry, child, call.data["event_id"], call.data["slot_id"], call.data["index"])
+        async def work(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
+            answer = await family_actions.run(hass, entry, await change.prepare(hass, entry, call.data))
+            return None if supports is SupportsResponse.NONE else answer
 
-    async def move_meeting_time(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.move_meeting_time(hass, entry, child, call.data["event_id"], call.data["slot_id"], call.data["index"])
-
-    async def decline_meeting(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        data = call.data
-        return await family_actions.decline_meeting(hass, entry, child, data["event_id"], data.get("slot_id"), data.get("index"))
+        return family(work, change.right)
 
     actions = _actions(hass)
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
-    actions.async_register(DOMAIN, SERVICE_REPORT_SICK, family(report_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
-    actions.async_register(DOMAIN, SERVICE_UNDO_SICK, family(undo_sick, "sick_reports"), CHILD_SCHEMA, SupportsResponse.OPTIONAL)
     actions.async_register(DOMAIN, SERVICE_CHECK_SICK_REPORT, family(check_sick_report, "sick_reports"), CHILD_SCHEMA, SupportsResponse.ONLY)
-    actions.async_register(DOMAIN, SERVICE_ADD_VACATION, family(add_vacation, "vacations"), ADD_VACATION_SCHEMA, SupportsResponse.NONE)
-    actions.async_register(DOMAIN, SERVICE_DELETE_VACATION, family(delete_vacation, "vacations"), DELETE_VACATION_SCHEMA, SupportsResponse.NONE)
-    actions.async_register(
-        DOMAIN, SERVICE_ANSWER_VACATION_REQUEST, family(answer_vacation_request, "vacation_requests"), ANSWER_VACATION_REQUEST_SCHEMA, SupportsResponse.NONE
-    )
-    actions.async_register(DOMAIN, SERVICE_SEND_MESSAGE, family(send_message, "messages_reply"), SEND_MESSAGE_SCHEMA, SupportsResponse.NONE)
-    actions.async_register(DOMAIN, SERVICE_MARK_POST_SEEN, family(mark_post_seen, "news_seen"), MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL)
     actions.async_register(DOMAIN, SERVICE_PROBE_WIDGETS, family(probe_widgets, "tools"), PROBE_SCHEMA, SupportsResponse.ONLY)
-    actions.async_register(
-        DOMAIN, SERVICE_CLEAR_NOTIFICATIONS, family(clear_notifications, "clear_notifications"), CLEAR_SCHEMA, SupportsResponse.OPTIONAL
-    )
     actions.async_register(
         DOMAIN, SERVICE_ADD_PACK_CHANGE, family(add_pack_change, "pack_changes"), ADD_PACK_CHANGE_SCHEMA, SupportsResponse.OPTIONAL
     )
     actions.async_register(
         DOMAIN, SERVICE_DELETE_PACK_CHANGE, family(delete_pack_change, "pack_changes"), DELETE_PACK_CHANGE_SCHEMA, SupportsResponse.NONE
     )
-    changes = [
-        (SERVICE_SAVE_PLAN, save_plan, SAVE_PLAN_SCHEMA),
-        (SERVICE_DELETE_PLAN_REPEAT, delete_plan_repeat, DELETE_PLAN_REPEAT_SCHEMA),
-        (SERVICE_ADD_PICKUP, add_pickup, ADD_PICKUP_SCHEMA),
-        (SERVICE_DELETE_PICKUP, delete_pickup, DELETE_PICKUP_SCHEMA),
-    ]
-    for service, change, schema in changes:
-        actions.async_register(DOMAIN, service, family(change, "presence_plans"), schema, SupportsResponse.OPTIONAL)
-    answers = [
-        (SERVICE_ANSWER_EVENT, answer_event, ANSWER_EVENT_SCHEMA),
-        (SERVICE_BOOK_MEETING_TIME, book_meeting_time, MEETING_TIME_SCHEMA),
-        (SERVICE_MOVE_MEETING_TIME, move_meeting_time, MEETING_TIME_SCHEMA),
-        (SERVICE_DECLINE_MEETING, decline_meeting, DECLINE_MEETING_SCHEMA),
-    ]
-    for service, change, schema in answers:
-        actions.async_register(DOMAIN, service, family(change, "event_answers"), schema, SupportsResponse.OPTIONAL)
+    for service, (command, schema, supports) in CHANGING.items():
+        actions.async_register(DOMAIN, service, changing(command, supports), schema, supports)
     reads: list[tuple[str, Callable[[ServiceCall, AulaConfigEntry, User | None], Coroutine[Any, Any, ServiceResponse]], str | None, probatio.Schema]] = [
         ("get_event", get_event, None, EVENT_SCHEMA),
         ("get_posts", get_posts, "news_read", ENTRY_SCHEMA),

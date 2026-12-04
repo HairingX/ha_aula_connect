@@ -9,7 +9,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from aula_connect.api.aula_errors import AulaCredentialError
+from aula_connect.api.aula_errors import AulaCredentialError, WriteUnconfirmedError
 from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
 from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessageAttachment, AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import AulaNewMediaNotification, AulaTaggedInMediaNotification
@@ -263,11 +263,12 @@ async def test_a_write_aula_fails_that_cannot_be_read_back_is_unknown_and_logged
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, caplog: pytest.LogCaptureFixture
 ) -> None:
     await set_up(hass, freezer)
-    aula.error = ConnectionError("url: /api?access_token=s3cr3t")
+    aula.error = WriteUnconfirmedError("url: /api?access_token=s3cr3t")
     error = await _error(client, _child(hass, "sick/report"))
     assert error == {"code": "unknown", "message": "Aula is not answering now, so whether it was done cannot be seen"}
     assert len(aula.writes) == 1
     assert "s3cr3t" not in caplog.text and "access_token=REDACTED" in caplog.text
+    aula.error = ConnectionError("url: /api?access_token=s3cr3t")
     error = await _error(client, _child(hass, "threads"))
     assert error["message"] == "Aula could not be read: url: /api?access_token=REDACTED"
     aula.error = ValueError("The vacation starts before today, 2026-12-28")
@@ -544,12 +545,16 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     with pytest.raises(ServiceValidationError) as final:
         await _call(hass, "undo_sick", child)
     assert (final.value.translation_key, final.value.translation_placeholders) == ("sick_report_final", {})
-    for write, key in ((True, "unknown"), (False, "sick_report_unprepared")):
+    for service, data in (("report_sick", child), ("probe_widgets", {"config_entry_id": entry_id})):
         aula.error = TabulexError("Tabulex answered HTTP 500 for the children")
         with pytest.raises(HomeAssistantError) as tabulex:
-            await _call(hass, "report_sick" if write else "probe_widgets", child if write else {"config_entry_id": entry_id})
+            await _call(hass, service, data)
         assert not isinstance(tabulex.value, ServiceValidationError)
-        assert (tabulex.value.translation_key, tabulex.value.translation_placeholders) == (key, {})
+        assert (tabulex.value.translation_key, tabulex.value.translation_placeholders) == ("sick_report_unprepared", {})
+    aula.error = WriteUnconfirmedError("Tabulex gave no answer to the sick report")
+    with pytest.raises(HomeAssistantError) as unconfirmed:
+        await _call(hass, "report_sick", child)
+    assert unconfirmed.value.translation_key == "unknown"
     aula.error = None
     aula.routes = {}
     aula.sick.clear()
@@ -1739,7 +1744,9 @@ async def test_checking_a_change_takes_its_arguments_and_right_and_sends_nothing
     reply = {**check, "change": "message/reply", "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
     assert await _result(client, reply) == {"result": "not_done"}
     request = {**check, "change": "vacation_request/answer", "child_id": CHILD.id, "request_id": 9, "days": [{"date": "2026-12-30", "is_coming": False}]}
-    assert await _result(client, request) == {"result": "unknown"}
+    assert (await _error(client, request))["code"] == "not_found"
+    aula.vacation_request_details = {9: AulaVacationRequestDetail(9, 99, date(2026, 12, 28), date(2026, 12, 30), None, False, True, None, [])}
+    assert (await _error(client, request))["code"] == "not_found"
     aula.error = ConnectionError("down")
     assert await _result(client, reply) == {"result": "unknown"}
     assert aula.writes == []

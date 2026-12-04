@@ -3,7 +3,7 @@ answer the write with an error after doing it, without doing it, or with nothing
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
@@ -16,7 +16,8 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.websocket_api import CHECKS
+from custom_components.aula_connect.services import CHANGING
+from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED
 
 from .test_end_to_end import invitee, meeting_times, next_monday, local_cookies, set_up
 
@@ -29,6 +30,14 @@ WEDNESDAY = next_monday(2) + timedelta(days=2)
 MEETING_DAY = next_monday(2) + timedelta(days=3)
 VACATION = (next_monday(6), next_monday(6) + timedelta(days=2))
 REQUEST_START = next_monday(2)
+REQUEST_ANSWER = {
+    "child_id": 11,
+    "request_id": 501,
+    "days": [
+        {"date": REQUEST_START.isoformat(), "is_coming": True, "entry_time": "08:00", "exit_time": "15:30"},
+        {"date": (REQUEST_START + timedelta(days=1)).isoformat(), "is_coming": False},
+    ],
+}
 PLAN = {"child_id": 11, "date": WEDNESDAY.isoformat(), "exit_type": "picked_up_by", "entry": "08:00", "exit": "15:30", "exit_with": "Kim Sample"}
 
 
@@ -148,7 +157,7 @@ CHANGES = [
     Change("sick/report", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}),
     Change("sick/undo", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}, also=_sick),
     Change("message/reply", "messaging.reply", "messaging.getMessagesForThread", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}, {}),
-    Change("thread/reply", "messaging.reply", "messaging.getMessagesForThread", {"thread_id": 7, "text": "Alma er syg"}, {"read": False}),
+    Change("thread/reply", "messaging.reply", "messaging.getMessagesForThread", {"thread_id": 7, "text": "Alma er syg"}, {"read": True}),
     Change("thread/read", "messaging.setLastReadMessage", "messaging.getThreads", {"thread_id": 7}, {"marked": True}),
     Change("thread/unread", "messaging.updateSubscriptionStatus", "messaging.getThreads", {"thread_id": 8}, {"marked": True}),
     Change("post/seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"post_id": 501}, {"marked": 1}),
@@ -168,14 +177,7 @@ CHANGES = [
         "vacation_request/answer",
         "calendar.respondToVacationRegistrationRequest",
         "presence.getVacationRegistrationResponse",
-        {
-            "child_id": 11,
-            "request_id": 501,
-            "days": [
-                {"date": REQUEST_START.isoformat(), "is_coming": True, "entry_time": "08:00", "exit_time": "15:30"},
-                {"date": (REQUEST_START + timedelta(days=1)).isoformat(), "is_coming": False},
-            ],
-        },
+        REQUEST_ANSWER,
         {},
     ),
     Change("plan/save", "presence.updatePresenceTemplate", "presence.getPresenceTemplates", PLAN, {"saved": True}),
@@ -265,4 +267,108 @@ async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_agai
 
 
 def test_every_change_sent_to_aula_is_read_back() -> None:
-    assert sorted(change.command for change in CHANGES) == sorted(CHECKS)
+    assert sorted(change.command for change in CHANGES) == sorted(REGISTERED)
+
+
+def test_every_action_that_changes_aula_sends_a_change_of_the_cards() -> None:
+    assert {command for command, _, _ in CHANGING.values()} <= set(REGISTERED)
+
+
+@pytest.mark.parametrize(
+    ("modules", "plan"),
+    [
+        ({"drop_off_time": "readable", "pickup_times": "editable"}, PLAN),
+        ({"drop_off_time": "editable", "pickup_times": "editable"}, {"child_id": 11, "date": WEDNESDAY.isoformat(), "entry": "08:00", "comment": "Syg"}),
+    ],
+    ids=["a_time_the_institution_sets", "no_way_home"],
+)
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_plan_found_saved_after_an_error_is_held_to_what_was_sent_not_to_what_was_asked(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, modules: dict[str, str], plan: dict[str, Any]
+) -> None:
+    def arranged(api: SimulatedAulaApi) -> None:
+        arrange(api)
+        api.presence_modules = {**api.presence_modules, **modules}
+
+    async with set_up(hass, arranged) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        api.failing_writes["presence.updatePresenceTemplate"] = True
+        answer = await _ask(client, {"type": "aula_connect/plan/save", "entry_id": entry.entry_id, **plan})
+        assert answer["result"] == {"saved": True, "after_error": True}
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _refusing(api: SimulatedAulaApi) -> Callable[[web.Request], Awaitable[web.Response]]:
+    async def refused(request: web.Request) -> web.Response:
+        api.requests.append(request.query["method"])
+        return web.json_response({"status": {"code": 40, "message": "Bad request"}, "data": None}, status=400)
+
+    return refused
+
+
+@pytest.mark.parametrize("change", CHANGES, ids=[change.command for change in CHANGES])
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_change_aula_refuses_says_it_was_not_done_and_reads_nothing_back(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, change: Change
+) -> None:
+    def arranged(api: SimulatedAulaApi) -> None:
+        arrange(api)
+        change.also(api)
+
+    async with set_up(hass, arranged) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        for command, fields in change.before:
+            assert (await _ask(client, {"type": f"aula_connect/{command}", "entry_id": entry.entry_id, **fields}))["success"]
+        fields = {"entry_id": entry.entry_id, **change.fields, **change.later(api)}
+        api.answers[change.method] = _refusing(api)
+        answer = await _ask(client, {"type": f"aula_connect/{change.command}", **fields})
+        assert answer["error"]["code"] == "home_assistant_error"
+        assert answer["error"]["message"].startswith("It was not done: ")
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert change.reads not in api.requests[api.requests.index(change.method) :]
+
+
+def _gone(api: SimulatedAulaApi, remove: Callable[[SimulatedAulaApi], None]) -> Callable[[web.Request], Awaitable[web.Response]]:
+    """Answer the change's write with an error, after what it changes has gone from Aula."""
+
+    async def write(request: web.Request) -> web.Response:
+        api.requests.append(request.query["method"])
+        remove(api)
+        return await _failed(request)
+
+    return write
+
+
+def _thread_gone(api: SimulatedAulaApi) -> None:
+    api.threads = [thread for thread in api.threads if thread["id"] != 7]
+
+
+def _request_gone(api: SimulatedAulaApi) -> None:
+    async def no_content(_: web.Request) -> web.Response:
+        return web.Response(status=204)
+
+    api.vacation_requests = []
+    api.answers["presence.getVacationRegistrationResponse"] = no_content
+
+
+@pytest.mark.parametrize(
+    ("command", "method", "fields", "remove"),
+    [
+        ("thread/read", "messaging.setLastReadMessage", {"thread_id": 7}, _thread_gone),
+        ("vacation_request/answer", "calendar.respondToVacationRegistrationRequest", REQUEST_ANSWER, _request_gone),
+    ],
+    ids=["thread", "vacation_request"],
+)
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_change_whose_subject_is_gone_from_aula_after_an_error_cannot_be_told_done_or_not(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, command: str, method: str, fields: dict[str, Any], remove: Callable[[SimulatedAulaApi], None]
+) -> None:
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        api.answers[method] = _gone(api, remove)
+        answer = await _ask(client, {"type": f"aula_connect/{command}", "entry_id": entry.entry_id, **fields})
+        assert answer["error"]["code"] == "unknown"
+        await hass.async_block_till_done(wait_background_tasks=True)

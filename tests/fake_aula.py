@@ -8,7 +8,7 @@ from datetime import date, datetime
 from typing import Any
 
 from aula_connect import Anomaly
-from aula_connect.api.aula_errors import NoSickReportRouteError, SickReportFinalError
+from aula_connect.api.aula_errors import NoSickReportRouteError, SickReportFinalError, WriteUnconfirmedError
 from aula_connect.widget_probe import WidgetProbeReport
 from aula_connect.api.models.aula_notification_models import (
     MODULE_AREAS,
@@ -179,7 +179,7 @@ class FakeAula:
 
         async def done_then_failed(*args: Any, **kwargs: Any) -> Any:
             await found(*args, **kwargs)
-            raise ConnectionError("Aula answered with an error")
+            raise WriteUnconfirmedError("Aula answered HTTP 500")
 
         return done_then_failed
 
@@ -191,7 +191,7 @@ class FakeAula:
         if self.error is not None:
             raise self.error
         if write and self.failing.get(method) is False:
-            raise ConnectionError("Aula answered with an error")
+            raise WriteUnconfirmedError("Aula answered HTTP 500")
 
     async def get_vacation_requests(self, children: list[AulaChildProfile]) -> list[AulaVacationRequest]:
         self.asked.extend(child.id for child in children)
