@@ -391,6 +391,22 @@ async def test_a_thread_remembered_or_asked_for_is_found_further_back_where_it_i
     assert len(aula.writes) == 2
 
 
+async def test_the_threads_wanted_further_back_are_looked_for_in_one_pass_over_the_pages(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.older_per_page = 1
+    aula.older_threads = [message_thread(100 + index, f"m{100 + index}") for index in range(12)]
+    await set_up(hass, freezer)
+    aula.pages.clear()
+    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [8, 9]})
+    assert answer["threads"] == []
+    assert aula.pages == list(range(1, 10))
+    aula.pages.clear()
+    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [101, 102]})
+    assert {thread["thread_id"] for thread in answer["threads"]} == {101, 102}
+    assert aula.pages == [1, 2, 3]
+
+
 async def test_vacations_are_listed_added_and_deleted(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -586,6 +602,25 @@ async def test_a_sickness_goes_back_over_the_weekend_and_old_days_are_forgotten(
     assert later.thread(CHILD.id) == {"id": 5, "at": at(28, 10).isoformat()}
     await later.async_remove()
     assert "aula_connect.family.entry" not in hass_storage
+
+
+async def test_the_thread_written_in_is_forgotten_sixty_days_after_it_was_written_in(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(at(28, 10, month=10))
+    memory = FamilyMemory(hass, "entry")
+    await memory.async_load()
+    memory.note_wrote(CHILD.id, 5, at(28, 10, month=10))
+    await memory.async_save()
+    freezer.move_to(at(27, 10))
+    kept = FamilyMemory(hass, "entry")
+    await kept.async_load()
+    assert kept.thread(CHILD.id) == {"id": 5, "at": at(28, 10, month=10).isoformat()}
+    freezer.move_to(at(28, 10))
+    later = FamilyMemory(hass, "entry")
+    await later.async_load()
+    assert later.thread(CHILD.id) is None
 
 
 async def test_a_child_seen_sick_in_the_presence_read_is_remembered_and_its_route_read_hourly(

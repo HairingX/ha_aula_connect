@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 
 KEPT = timedelta(days=60)
-"""How long a sick day, a day written and a tick are remembered."""
+"""How long a sick day, a day written, the thread written in and a tick are remembered."""
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -84,6 +84,8 @@ class FamilyMemory:
                 child["wrote"] = [day for day in child["wrote"] if day >= oldest]
             if "done" in child:
                 child["done"] = {task: due for task, due in child["done"].items() if due >= oldest}
+            if "thread" in child and dt_util.as_local(datetime.fromisoformat(child["thread"]["at"])).date().isoformat() < oldest:
+                del child["thread"]
 
     def note_sick(self, child_id: int, day: date) -> None:
         """Remember that the child was sick on `day`."""
