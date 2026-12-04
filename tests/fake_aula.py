@@ -11,6 +11,7 @@ from aula_connect.api.aula_errors import NoSickReportRouteError, SickReportFinal
 from aula_connect.widget_probe import WidgetProbeReport
 from aula_connect.api.models.aula_notification_models import (
     MODULE_AREAS,
+    NotificationArea,
     NotificationModule,
     NotificationType,
     opened_album,
@@ -308,6 +309,9 @@ class FakeAula:
     async def clear_notifications(self, modules: Sequence[NotificationModule]) -> None:
         self._call("clear_notifications", [str(module) for module in modules])
         areas = {area for module in modules for area in MODULE_AREAS[module]}
+        if NotificationModule.GALLERY in modules:
+            # Aula deletes the new pictures' badges in the Album area with Galleri's.
+            areas.add(NotificationArea.ALBUM)
         self.notifications = [note for note in self.notifications if not (note.area in areas and note.notification_type == NotificationType.BADGE)]
 
     async def get_post(self, post_id: int) -> AulaPost | None:

@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from . import family_actions
 from .aula_data import AulaConfigEntry
 from .family_actions import FamilyActionError, NotSupportedError, ids_answer
-from .notifications import Kind, NotifiedIds, event_type_of, ids_of, occurrence_of, title_of, unread, unread_threads
+from .notifications import AREAS, Kind, NotifiedIds, event_type_of, ids_of, occurrence_of, title_of, unread, unread_threads
 
 MODULES: Mapping[Kind, NotificationModule] = {
     Kind.CALENDAR: NotificationModule.CALENDAR,
@@ -32,6 +32,14 @@ MODULES: Mapping[Kind, NotificationModule] = {
 }
 """The part of Aula whose notifications Aula clears at once with those of each kind; a kind not
 here Aula clears with none."""
+
+CLEARED: Mapping[NotificationModule, frozenset[NotificationArea]] = {
+    module: frozenset(MODULE_AREAS[module]).union(*(AREAS[kind] for kind, part in MODULES.items() if part is module))
+    for module in NotificationModule
+}
+"""The areas whose badges Aula deletes when a part of it is cleared: those its portal counts under
+the part, and those of each kind cleared with it, as clearing Galleri deletes the badges of the
+new pictures in the Album area too."""
 
 
 def _request(request: AulaVacationRequest) -> dict[str, Any]:
@@ -173,13 +181,11 @@ async def clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind | None) 
     every = {each: list(unread(notes, each).values()) for each in Kind}
     if kind is None:
         modules = [
-            module
-            for module in NotificationModule
-            if any(_badged(item, set(MODULE_AREAS[module])) for items in every.values() for item in items)
+            module for module, areas in CLEARED.items() if any(_badged(item, set(areas)) for items in every.values() for item in items)
         ]
     else:
         modules = [MODULES[kind]]
-    areas = {area for module in modules for area in MODULE_AREAS[module]}
+    areas = {area for module in modules for area in CLEARED[module]}
     cleared = {each.value: sum(1 for item in items if _badged(item, areas)) for each, items in every.items()}
     answer: dict[str, Any] = {"cleared": {name: count for name, count in cleared.items() if count}}
     if not modules:

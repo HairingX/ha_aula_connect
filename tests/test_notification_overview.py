@@ -223,10 +223,9 @@ async def test_clearing_a_kind_clears_the_part_of_aula_it_is_in_once_and_tells_w
     assert aula.writes == [("clear_notifications", (["overview"],))]
     await hass.async_block_till_done()
     assert (await _result(client, hass, "notifications/items", kind="posts"))["items"] == []
-    # Unverified: that Aula's Galleri leaves the Album area's badges is how its portal counts them,
-    # not proven of what Aula deletes; the owner's test between two diagnostics will tell.
-    assert await _result(client, hass, "notifications/clear", kind="pictures") == {"cleared": {"pictures": 1}}
+    assert await _result(client, hass, "notifications/clear", kind="pictures") == {"cleared": {"pictures": 2}}
     await hass.async_block_till_done()
+    assert (await _result(client, hass, "notifications/items", kind="pictures"))["items"] == []
     assert await _code(client, hass, "notifications/clear", kind="schedule") == "not_supported"
     assert len(aula.writes) == 2
 
@@ -243,6 +242,16 @@ async def test_clearing_everything_sends_only_the_parts_of_aula_with_something_u
     answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
     assert answer == {"cleared": {}}
     assert len(aula.writes) == 1
+
+
+async def test_clearing_everything_clears_galleri_where_only_new_pictures_are_unread(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.notifications = [album_note(7, 71), album_note(7, 72)]
+    await set_up(hass, freezer)
+    answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
+    assert answer == {"cleared": {"pictures": 2}}
+    assert aula.writes == [("clear_notifications", (["gallery"],))]
 
 
 async def test_clearing_the_messages_tells_that_threads_unread_by_their_own_mark_stay_unread(
