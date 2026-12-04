@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from zoneinfo import ZoneInfo
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from aula_connect.api.models.aula_parser import now as aula_now
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
@@ -47,6 +49,18 @@ async def test_an_entry_sets_up_and_unloads(hass: HomeAssistant) -> None:
     assert entry.state is ConfigEntryState.LOADED
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+@pytest.mark.usefixtures("offline")
+async def test_aula_s_times_take_home_assistant_s_time_zone_and_follow_it_when_changed(hass: HomeAssistant) -> None:
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="Aula", title="Aula", data=DATA, version=2)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert aula_now().tzinfo == ZoneInfo("Europe/Copenhagen")
+    await hass.config.async_update(time_zone="America/New_York")
+    await hass.async_block_till_done()
+    assert aula_now().tzinfo == ZoneInfo("America/New_York")
 
 
 @pytest.mark.usefixtures("offline")

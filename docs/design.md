@@ -15,6 +15,10 @@ MitID's cookies are the login's, and must not mix with other integrations' or ot
 Home Assistant lets go of an entry's session when the entry is unloaded; a login lets go of its
 own when it ends, or when the dialog is closed, which also stops it.
 
+Aula sends some of an institution's local times as UTC. The library takes Home Assistant's time
+zone as the institutions' (`set_time_zone`), set when the integration is set up and again when
+the zone is changed in Home Assistant's settings.
+
 ## The entry
 
 An entry is one MitID account. Its unique id is the SHA-256 of the MitID user ID, as the user ID

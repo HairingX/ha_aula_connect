@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 import aiohttp
-from homeassistant.const import Platform
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, Platform
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -14,9 +14,10 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import UNDEFINED, ConfigType
+from homeassistant.util import dt as dt_util
 import logging
 
-from aula_connect import AnomalyKind
+from aula_connect import AnomalyKind, set_time_zone
 from aula_connect.client import AulaClient
 from aula_connect.login import AulaLoginClient
 
@@ -71,7 +72,16 @@ CONFIG_SCHEMA = _config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the integration's websocket commands and actions."""
+    """Register the integration's websocket commands and actions, and give Aula's times Home
+    Assistant's time zone, now and whenever it is changed."""
+    # Aula sends some of the institution's local times as UTC; Home Assistant's zone is taken as the institution's.
+    set_time_zone(dt_util.get_default_time_zone())
+
+    @callback
+    def time_zone_changed(_: Event) -> None:
+        set_time_zone(dt_util.get_default_time_zone())
+
+    hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, time_zone_changed)
     async_register_websocket_api(hass)
     async_register_services(hass)
     return True
