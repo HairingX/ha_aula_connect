@@ -1002,15 +1002,15 @@ async def _async_subscribe(
     payload: Callable[[AulaConfigEntry, bool], dict[str, Any]],
     coordinator: Callable[[AulaConfigEntry], ShownCoordinator[Any]] | None = None,
     part: str | None = None,
-    sent: str | None = None,
+    reads: tuple[str, ...] = (),
 ) -> None:
     """Subscribe the connection to what `payload` makes of an entry's data, as a user with or without
     the right to see what is unread is shown it, where they have `right`.
 
     Where the data comes from a `coordinator` of what is read only while shown, it is read first
     where it is not fresh; a `part` of the data coordinator's is counted as shown. Where it comes
-    from the data coordinator's part `sent`, that part is read first where it never was. Either
-    that cannot be read is an error.
+    from the data coordinator's parts `reads`, those never read are read first, together. Any of
+    them that cannot be read is an error.
     """
     try:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
@@ -1034,9 +1034,9 @@ async def _async_subscribe(
             if connection.subscriptions.pop(msg["id"], None) is not None:
                 connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
             return
-    if sent is not None and not data_coordinator.has_read(sent):
-        await data_coordinator.async_read(sent)
-        if not data_coordinator.has_read(sent):
+    if missing := [read for read in reads if not data_coordinator.has_read(read)]:
+        await data_coordinator.async_read(*missing)
+        if not all(data_coordinator.has_read(read) for read in missing):
             subscription.async_unsubscribe()
             if connection.subscriptions.pop(msg["id"], None) is not None:
                 connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, "Aula could not be read")
@@ -1087,14 +1087,16 @@ async def ws_subscribe_contact_groups(hass: HomeAssistant, connection: ActiveCon
 @_async_response
 async def ws_subscribe_messages(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the newest threads of the entry's messages, and again when they change."""
-    await _async_subscribe(hass, connection, msg, "messages_read", family_actions.message_threads, part=MESSAGE_THREADS, sent=MESSAGE_THREADS)
+    await _async_subscribe(hass, connection, msg, "messages_read", family_actions.message_threads, part=MESSAGE_THREADS, reads=(MESSAGE_THREADS,))
 
 
 @_websocket_command(UNREAD_SCHEMA)
 @_async_response
 async def ws_subscribe_unread(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send what Aula's notifications leave unread to the entry's guardian, by kind, and again when it changes."""
-    await _async_subscribe(hass, connection, msg, "unread", lambda entry, _: family_actions.unread_items(entry), sent=NOTIFICATIONS)
+    await _async_subscribe(
+        hass, connection, msg, "unread", lambda entry, _: family_actions.unread_items(entry), reads=(NOTIFICATIONS, MESSAGE_THREADS)
+    )
 
 
 @_websocket_command(CONTACTS_SCHEMA)

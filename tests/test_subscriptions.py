@@ -247,7 +247,9 @@ async def test_what_is_shown_that_cannot_be_read_is_refused_without_its_token(
     assert "secret" not in str(answer) and "secret" not in caplog.text
 
 
-@pytest.mark.parametrize(("kind", "method"), [("messages", "get_message_thread_page"), ("unread", "get_notifications")])
+@pytest.mark.parametrize(
+    ("kind", "method"), [("messages", "get_message_thread_page"), ("unread", "get_notifications"), ("unread", "get_message_thread_page")]
+)
 async def test_the_messages_and_what_is_unread_never_read_are_read_at_the_start_or_refused(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, kind: str, method: str
 ) -> None:
