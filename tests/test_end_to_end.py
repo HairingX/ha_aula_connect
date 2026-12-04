@@ -440,3 +440,28 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
         assert await call("decline_meeting", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"declined": True}
         assert api.declined_meetings == {(53, 11)}
         await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_guardian_reads_and_answers_one_occurrence_of_a_repeating_event_in_aula(hass: HomeAssistant) -> None:
+    day = _next_monday(2) + timedelta(days=1)
+    later = day + timedelta(days=7)
+
+    def arrange(api: SimulatedAulaApi) -> None:
+        start, end = f"{day.isoformat()}T13:00:00+00:00", f"{day.isoformat()}T14:00:00+00:00"
+        api.events = [{"id": 52, "title": "Lektiecafé", "type": "event", "startDateTime": start, "endDateTime": end}]
+        api.event_details = {
+            52: {"invitees": [_invitee(21, "guardian")], "responseRequired": True, "repeating": {"pattern": "weekly"}},
+        }
+
+    async with set_up(hass, arrange):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+
+        async def call(service: str, data: dict[str, Any]) -> Any:
+            return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
+
+        invitation = await call("get_event", {"event_id": 52, "occurrence": later.isoformat()})
+        assert (invitation["can_answer"], invitation["series"]) == (True, {"occurrence": later.isoformat(), "can_answer_series": False})
+        answer = {"event_id": 52, "answer": "declined", "occurrence": later.isoformat()}
+        assert await call("answer_event", answer) == {"answered": True}
+        await hass.async_block_till_done(wait_background_tasks=True)

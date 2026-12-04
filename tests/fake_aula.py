@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
@@ -433,7 +434,12 @@ class FakeAula:
         self.occurrences.append(occurrence)
         if self.event_error is not None:
             raise self.event_error
-        return self.event_details.get(event_id)
+        detail = self.event_details.get(event_id)
+        if detail is None or occurrence is None or not detail.repeating:
+            return detail
+        # Aula tells the occurrence asked of a repeating event, its times moved to its day.
+        shift = occurrence - detail.start_datetime.date()
+        return replace(detail, start_datetime=detail.start_datetime + shift, end_datetime=detail.end_datetime + shift)
 
     async def answer_event(
         self, event_id: int, answer: str, occurrence: date | None = None, adults: int | None = None, children: int | None = None

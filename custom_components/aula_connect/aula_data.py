@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from aula_connect.client import AulaClient
@@ -37,9 +38,11 @@ class AulaRuntimeData:
     contacts_coordinator: AulaContactsCoordinator
     packing: PackingStore
     plans: PresencePlans
-    unread_events: dict[int, dict[str, Any]] = field(default_factory=lambda: dict[int, dict[str, Any]]())
-    """Each event an unread notification names, by its id, as read alone from Aula: kept in memory
-    while a notification names it, so that it is read once."""
+    unread_events: dict[tuple[int, date | None], dict[str, Any]] = field(
+        default_factory=lambda: dict[tuple[int, date | None], dict[str, Any]]()
+    )
+    """Each event an unread notification names, by its id and the day of the occurrence it names, as
+    read alone from Aula: kept in memory while a notification names it, so that it is read once."""
 
 
 type AulaConfigEntry = ConfigEntry[AulaRuntimeData]

@@ -1399,7 +1399,8 @@ def _event_changed(entry: AulaConfigEntry, event_id: int) -> None:
     """Forget the event `event_id` kept for the overview, so that it is read anew, and read the
     calendar's events and the notifications again, in the background."""
     runtime = entry.runtime_data
-    runtime.unread_events.pop(event_id, None)
+    for key in [key for key in runtime.unread_events if key[0] == event_id]:
+        del runtime.unread_events[key]
     runtime.calendar_coordinator.async_read_events_soon()
     runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
 

@@ -362,7 +362,7 @@ async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again
     await set_up(hass, freezer)
     await _result(client, hass, "notifications/items", kind="calendar")
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    assert set(entry.runtime_data.unread_events) == {5}
+    assert set(entry.runtime_data.unread_events) == {(5, None)}
     calendar_reads = aula.calendar_reads
     aula.reads.clear()
     await _result(client, hass, "event/answer", event_id=5, answer="accepted", adults=1, children=1)
@@ -385,6 +385,21 @@ async def test_the_overview_reads_an_invitation_s_event_of_the_occurrence_its_no
     [item] = (await _result(client, hass, "notifications/items", kind="calendar"))["items"]
     assert item["event"]["can_answer"] is True
     assert aula.occurrences == [date(2026, 12, 29)]
+
+
+async def test_the_overview_reads_each_occurrence_of_a_series_its_invitations_name_apart(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[5] = _party(id=5)
+    first, second = invitation("5"), invitation("6")
+    first.occurrence_datetime, second.occurrence_datetime = at(29, 10), at(30, 10)
+    aula.notifications = [first, second]
+    await set_up(hass, freezer)
+    items = (await _result(client, hass, "notifications/items", kind="calendar"))["items"]
+    assert [item["event"]["series"]["occurrence"] for item in items] == ["2026-12-29", "2026-12-30"]
+    assert set(aula.occurrences) == {date(2026, 12, 29), date(2026, 12, 30)}
+    await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-30", adults=1, children=0)
+    assert aula.writes == [("answer_event", (5, "accepted", date(2026, 12, 30), 1, 0))]
 
 
 def test_the_occurrence_of_an_item_is_the_local_day_its_first_invitation_names() -> None:

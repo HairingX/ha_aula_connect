@@ -374,8 +374,10 @@ an older card.
   title, from the notification itself; an item naming an event has the `event`, read alone from
   Aula (`calendar.getEventById`), of the occurrence the invitation's notification names where it
   names one (`occurrence_of`), and told as `aula_connect/event` tells it, or None where it
-  cannot be read. Each event is read once while an unread notification names it, and kept in
-  memory (`unread_events` of the entry's runtime data) until none does, so that asking again at
+  cannot be read. Each event is read once for each occurrence while an unread notification names
+  it, and kept in memory (`unread_events` of the entry's runtime data, by the event's id and the
+  occurrence's day, as two invitations of one series name two occurrences) until none does, so
+  that asking again at
   each change of what is unread reads nothing again. The pictures of one album are one item, with
   every unseen picture's id and how many are `unseen`; a picture whose notification names no album
   is one alone. Its title is the album's only where the albums coordinator already holds it and the

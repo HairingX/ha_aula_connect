@@ -95,17 +95,26 @@ def _by_album(found: dict[str, list[AulaNotification]]) -> dict[str, list[AulaNo
     return grouped
 
 
-async def _events(hass: HomeAssistant, entry: AulaConfigEntry, named: dict[int, date | None]) -> dict[int, dict[str, Any]]:
+def _named(notes: list[AulaNotification]) -> tuple[int, date | None] | None:
+    """The event an item's notifications name, by its id and the day of the occurrence they name."""
+    event_id = ids_of(notes).event_id
+    return None if event_id is None else (event_id, occurrence_of(notes))
+
+
+async def _events(
+    hass: HomeAssistant, entry: AulaConfigEntry, named: set[tuple[int, date | None]]
+) -> dict[tuple[int, date | None], dict[str, Any]]:
     """The events `named`, each read alone from Aula, of the occurrence its notification names,
     only where it is not kept already; those kept that no unread notification names any more are
     forgotten, and one that cannot be read is left out, to be read again when asked."""
     kept = entry.runtime_data.unread_events
-    named_now = {ids_of(notes).event_id for kind in Kind for notes in unread(entry.runtime_data.data_coordinator.data.notifications, kind).values()}
-    for event_id in set(kept) - named_now:
-        del kept[event_id]
-    for event_id in sorted(set(named) - set(kept)):
+    notifications = entry.runtime_data.data_coordinator.data.notifications
+    named_now = {_named(notes) for kind in Kind for notes in unread(notifications, kind).values()}
+    for key in set(kept) - named_now:
+        del kept[key]
+    for event_id, occurrence in sorted(named - set(kept), key=lambda key: (key[0], key[1] or date.min)):
         try:
-            kept[event_id] = await family_actions.event(hass, entry, event_id, None, named[event_id])
+            kept[event_id, occurrence] = await family_actions.event(hass, entry, event_id, None, occurrence)
         except FamilyActionError:
             continue
     return kept
@@ -133,8 +142,7 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
         unread_items = _by_album(unread_items)
     held = runtime.albums_coordinator
     albums = {album.id: album for album in held.data} if "gallery_read" in rights and held.read_at is not None else {}
-    named = {event_id: occurrence_of(notes) for notes in unread_items.values() if (event_id := ids_of(notes).event_id) is not None}
-    events = await _events(hass, entry, named)
+    events = await _events(hass, entry, {key for notes in unread_items.values() if (key := _named(notes)) is not None})
     found = list[dict[str, Any]]()
     for key, notes in unread_items.items():
         ids = ids_of(notes)
@@ -145,8 +153,8 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
             **ids_answer(ids),
             "title": title_of(notes),
         }
-        if ids.event_id is not None:
-            item["event"] = events.get(ids.event_id)
+        if (key := _named(notes)) is not None:
+            item["event"] = events.get(key)
         if kind is Kind.POSTS and "news_read" not in rights:
             item["title"] = None
         if kind is Kind.PICTURES:
