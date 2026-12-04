@@ -260,9 +260,11 @@ class PresencePlans:
         """
         await self._async_read(child, weeks, PLANS_INTERVAL)
         kept = self._children[child.id]
-        if kept.read_at is None or any(monday not in kept.weeks for monday in weeks):
-            assert kept.error is not None
-            raise kept.error
+        # A change made meanwhile may have forgotten what the read just kept.
+        while kept.read_at is None or any(monday not in kept.weeks for monday in weeks):
+            if kept.error is not None:
+                raise kept.error
+            await self._async_read(child, weeks, PLANS_INTERVAL)
 
     @callback
     def async_changed(self, child_ids: Iterable[int]) -> None:
@@ -356,7 +358,8 @@ class PresencePlans:
     def _async_schedule(self) -> None:
         """Read again when what is shown is next due."""
         self.async_stop()
-        due = [at for kept in self._children.values() if (at := self._next_read(kept)) is not None]
+        listed = {child.id for child in self._data.data.children}
+        due = [at for child_id, kept in self._children.items() if child_id in listed and (at := self._next_read(kept)) is not None]
         if due:
             delay = max(min(due) - dt_util.utcnow(), timedelta(0))
             self._due = async_call_later(self._hass, delay, HassJob(self._async_due_now, cancel_on_shutdown=True))
@@ -365,11 +368,16 @@ class PresencePlans:
     def _async_due_now(self, _: datetime) -> None:
         self._due = None
         now = dt_util.utcnow()
+        started = False
         for child_id, kept in self._children.items():
             due = self._next_read(kept)
             child = next((found for found in self._data.data.children if found.id == child_id), None)
             if due is None or due > now or child is None:
                 continue
+            started = True
             self._entry.async_create_background_task(
                 self._hass, self._async_read(child, kept.shown_weeks(), PLANS_INTERVAL), "aula_connect presence plans", eager_start=False
             )
+        # Each read sets the timer again when it ends; without one, it is set here.
+        if not started:
+            self._async_schedule()

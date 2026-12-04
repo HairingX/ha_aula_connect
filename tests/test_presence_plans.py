@@ -643,6 +643,43 @@ async def test_the_plans_of_a_child_gone_from_aula_are_not_read(
     assert _read(aula, "get_presence_plans") == 1
 
 
+async def test_a_child_gone_from_aula_keeps_no_other_shown_child_from_being_read(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    other = replace(CHILD, id=12, first_name="Bo", name="Bo Example", profile_id=102, short_name="BE", user_id="bo")
+    aula.parent = replace(PARENT, children=[CHILD, other])
+    await set_up(hass, freezer)
+    await _subscribe(client, hass)
+    assert (await _ask(client, {**_child(hass, "plans/subscribe", **WEEK), "child_id": other.id}))["success"]
+    await client.receive_json()
+    aula.parent = replace(PARENT, children=[CHILD])
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_refresh()
+    reads = _read(aula, "get_presence_plans")
+    await _round(hass, freezer, 15, client)
+    await _round(hass, freezer, 0, client)
+    await _round(hass, freezer, 15, client)
+    assert _read(aula, "get_presence_plans") == reads + 2
+
+
+async def test_the_plans_action_reads_again_what_a_change_made_meanwhile_forgot(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    store = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.plans
+    read = aula.get_presence_plans
+    changes = [CHILD.id]
+
+    async def changed_meanwhile(*args: Any) -> Any:
+        store.async_changed(changes)
+        changes.clear()
+        return await read(*args)
+
+    with patch.object(aula, "get_presence_plans", changed_meanwhile):
+        plans = await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
+    assert len(plans["days"]) == 5
+    assert _read(aula, "get_presence_configurations") == 2
+
+
 async def test_the_actions_do_what_the_cards_do(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_read_only_user: MockUser
 ) -> None:
