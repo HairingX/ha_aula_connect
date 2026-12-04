@@ -11,7 +11,6 @@ from __future__ import annotations
 import logging
 
 from collections.abc import Awaitable, Callable, Sequence
-from functools import partial
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, cast
 
@@ -279,30 +278,20 @@ def _can_reply(thread: AulaMessageThread) -> bool:
     return not thread.is_thread_or_subscription_deleted
 
 
-FURTHER_PAGES = 9
-"""How many pages of threads further back than the newest are looked through for those wanted."""
-
-
 async def _about(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, wanted: Sequence[int]) -> list[AulaMessageThread]:
     """The threads of the newest page about the child, and those `wanted` about it from further back.
 
-    The pages further back are read once for every thread wanted, until all are found, Aula has no
-    more, or FURTHER_PAGES were read.
+    Those wanted that are not among the newest about the child are looked for in one pass over
+    Aula's list of threads, from the newest page, as far as it is searched.
     """
     client = entry.runtime_data.client
     found = await _aula(hass, entry, lambda: client.threads_about(child), write=False)
     missing = set(wanted) - {thread.id for thread in found}
-    for page in range(1, FURTHER_PAGES + 1):
-        if not missing:
-            break
-        read = await _aula(hass, entry, partial(client.get_message_thread_page, page), write=False)
-        for thread in read.threads:
-            if thread.id in missing:
-                missing.discard(thread.id)
-                if any(about.profile_id == child.profile_id for about in thread.regarding_children):
-                    found.append(thread)
-        if not read.more:
-            break
+    if missing:
+        further = await _aula(hass, entry, lambda: client.find_threads(missing), write=False)
+        found.extend(
+            thread for thread in further.values() if any(about.profile_id == child.profile_id for about in thread.regarding_children)
+        )
     return found
 
 
@@ -479,7 +468,7 @@ async def _found_thread(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: 
     except NotFoundError:
         further = None if page is None else await _near(hass, entry, thread_id, page)
     if further is None:
-        further = await _aula(hass, entry, lambda: entry.runtime_data.client.find_thread(thread_id), write=False)
+        further = (await _aula(hass, entry, lambda: entry.runtime_data.client.find_threads([thread_id]), write=False)).get(thread_id)
     if further is None:
         raise NotFoundError("thread_not_found", "No such thread", {"thread_id": str(thread_id)})
     if further.sensitive:

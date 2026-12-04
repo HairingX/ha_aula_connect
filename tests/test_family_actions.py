@@ -400,11 +400,24 @@ async def test_the_threads_wanted_further_back_are_looked_for_in_one_pass_over_t
     aula.pages.clear()
     answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [8, 9]})
     assert answer["threads"] == []
-    assert aula.pages == list(range(1, 10))
+    assert aula.pages == list(range(10))
     aula.pages.clear()
     answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [101, 102]})
     assert {thread["thread_id"] for thread in answer["threads"]} == {101, 102}
-    assert aula.pages == [1, 2, 3]
+    assert aula.pages == [0, 1, 2, 3]
+
+
+async def test_a_thread_asked_for_on_the_newest_page_about_another_child_reads_no_page_further_back(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1"), message_thread(5, "m5", regarding_children=[])]
+    aula.older_per_page = 1
+    aula.older_threads = [message_thread(100 + index, f"m{100 + index}") for index in range(12)]
+    await set_up(hass, freezer)
+    aula.pages.clear()
+    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [5]})
+    assert [thread["thread_id"] for thread in answer["threads"]] == [1]
+    assert aula.pages == [0]
 
 
 async def test_vacations_are_listed_added_and_deleted(
@@ -1224,7 +1237,7 @@ async def test_a_thread_further_back_than_aula_is_searched_is_found_by_the_page_
         aula.pages.clear()
         assert (await _result(client, {**opened, "page": listed_on}))["thread"]["id"] == 7
         assert aula.pages == pages
-    for thread_id, listed_on, pages, code in ((7, 1, [1, 2], "not_found"), (99, 14, [14, 13], "not_found"), (8, 14, [14], "not_supported")):
+    for thread_id, listed_on, pages, code in ((7, 1, [1, 2, *range(10)], "not_found"), (99, 14, [14, 13, *range(10)], "not_found"), (8, 14, [14], "not_supported")):
         aula.pages.clear()
         assert (await _error(client, {**opened, "thread_id": thread_id, "page": listed_on}))["code"] == code
         assert aula.pages == pages

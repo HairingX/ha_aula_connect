@@ -406,9 +406,10 @@ an older card.
   (`threads_unread`).
 - `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
   that can be written about it in: those of the newest page, and the one remembered for it and
-  those `thread_ids` names from further back, the list read a page at a time as Aula's portal does
-  when it is scrolled, once for all of them, nine pages after the newest at most - where they are
-  about the child. A reply is taken in such a thread too.
+  those `thread_ids` names from further back - where they are about the child. Those not among
+  the newest about it are looked for once for all of them, the list read a page at a time from
+  the newest, as Aula's portal does when it is scrolled, ten pages at most, until all are found.
+  A reply is taken in such a thread too.
 - `aula_connect/messages/subscribe` takes an entry and, with `messages_read`, sends
   the newest page of its threads as the data coordinator last read them, the one with the newest message first: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the

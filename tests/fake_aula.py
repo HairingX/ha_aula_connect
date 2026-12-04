@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
@@ -330,10 +330,23 @@ class FakeAula:
         self._call("threads_about", write=False)
         return [thread for thread in self.threads if any(about.profile_id == child.profile_id for about in thread.regarding_children)]
 
-    async def find_thread(self, thread_id: int, pages: int = 10) -> AulaMessageThread | None:
-        self._call("find_thread", write=False)
-        searched = [*self.threads, *self.older_threads[: (pages - 1) * self.older_per_page]]
-        return next((thread for thread in searched if thread.id == thread_id), None)
+    async def find_threads(self, thread_ids: Iterable[int], pages: int = 10) -> dict[int, AulaMessageThread]:
+        self._call("find_threads", write=False)
+        missing = set(thread_ids)
+        found: dict[int, AulaMessageThread] = {}
+        for page in range(pages):
+            if not missing:
+                break
+            self.pages.append(page)
+            start = (page - 1) * self.older_per_page
+            listed = self.threads if page == 0 else self.older_threads[start : start + self.older_per_page]
+            for thread in listed:
+                if thread.id in missing:
+                    missing.discard(thread.id)
+                    found[thread.id] = thread
+            if len(self.older_threads) <= start + self.older_per_page:
+                break
+        return found
 
     async def get_groups(self, children: list[AulaChildProfile]) -> dict[int, list[AulaGroup]]:
         self._call("get_groups", write=False)
