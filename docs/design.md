@@ -552,10 +552,13 @@ shows them: per child, its presence configuration (the ways home it is offered, 
 the guardian may set), who may fetch it (`presence.getPickupResponsibles`), its vacations and its
 institution's closed days; per week shown, its plans (`presence.getPresenceTemplates`) and its
 institution's hours. A part is read when a subscription starts and it is a quarter of an hour
-old, and once a quarter of an hour while one shows it, for every screen alike; a read that fails
-keeps what was read and is tried again a quarter of an hour after. A change made through Aula
-Connect - a plan, a repeat ended, a name added or deleted, a vacation registered or deleted -
-forgets what of the child is not shown and reads what is again, in the background.
+old, and once a quarter of an hour while one shows it, for every screen alike, while the data
+coordinator lists the child: one Aula lists again is read at its next round. A read keeps what it
+read only where all of it could be read; one that fails keeps what was read before and is tried
+again a quarter of an hour after. A change made through Aula Connect - a plan, a repeat ended, a
+name added or deleted, a vacation registered or deleted - forgets what of the child is not shown
+and reads what is again, in the background; a read it overlapped keeps what it read, as due to be
+read again.
 
 Aula's portal keeps a day from being planned that has passed, is in a weekend, is more than a
 year ahead, is closed, or is on vacation, and holds a time the guardian may set to the

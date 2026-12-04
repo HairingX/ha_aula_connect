@@ -145,7 +145,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     await packing.async_load()
     entry.async_on_unload(packing.async_follow())
     plans = PresencePlans(hass, entry, client, data_coordinator)
-    entry.async_on_unload(plans.async_stop)
+    entry.async_on_unload(plans.async_follow())
     entry.runtime_data = AulaRuntimeData(
         client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing, plans
     )

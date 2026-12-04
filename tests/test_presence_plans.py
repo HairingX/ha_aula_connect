@@ -27,6 +27,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
@@ -661,23 +662,62 @@ async def test_a_child_gone_from_aula_keeps_no_other_shown_child_from_being_read
     assert _read(aula, "get_presence_plans") == reads + 2
 
 
-async def test_the_plans_action_reads_again_what_a_change_made_meanwhile_forgot(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+async def test_a_child_back_in_aula_has_what_is_shown_of_it_read_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
+    other = replace(CHILD, id=12, first_name="Bo", name="Bo Example", profile_id=102, short_name="BE", user_id="bo")
+    aula.parent = replace(PARENT, children=[CHILD, other])
+    await set_up(hass, freezer)
+    coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
+    assert (await _ask(client, {**_child(hass, "plans/subscribe", **WEEK), "child_id": other.id}))["success"]
+    await client.receive_json()
+    aula.parent = replace(PARENT, children=[CHILD])
+    await coordinator.async_refresh()
+    await _round(hass, freezer, 15, client)
+    reads = _read(aula, "get_presence_plans")
+    aula.parent = replace(PARENT, children=[CHILD, other])
+    await coordinator.async_refresh()
+    await _round(hass, freezer, 0, client)
+    assert _read(aula, "get_presence_plans") == reads + 1
+
+
+async def test_a_timer_that_fires_before_anything_is_due_is_set_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    """The data coordinator's rounds are moved a minute on, so that none comes between the timer
+    firing early and the plans being due."""
+    await set_up(hass, freezer)
+    await _subscribe(client, hass)
+    await _round(hass, freezer, 1, client)
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_refresh()
+    await _round(hass, freezer, 10, client)
+    reads = _read(aula, "get_presence_plans")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=4))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _read(aula, "get_presence_plans") == reads
+    await _round(hass, freezer, 4, client)
+    assert _read(aula, "get_presence_plans") == reads + 1
+
+
+@pytest.mark.parametrize("meanwhile", ["get_presence_configurations", "get_presence_plans"])
+async def test_the_plans_action_answers_after_one_read_and_reads_again_what_a_change_made_meanwhile_outdated(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, meanwhile: str
+) -> None:
+    aula.presence_plans = [PLAN]
     await set_up(hass, freezer)
     store = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.plans
-    read = aula.get_presence_plans
-    changes = [CHILD.id]
+    read = getattr(aula, meanwhile)
 
     async def changed_meanwhile(*args: Any) -> Any:
-        store.async_changed(changes)
-        changes.clear()
+        store.async_changed([CHILD.id])
         return await read(*args)
 
-    with patch.object(aula, "get_presence_plans", changed_meanwhile):
+    with patch.object(aula, meanwhile, changed_meanwhile):
         plans = await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
-    assert len(plans["days"]) == 5
-    assert _read(aula, "get_presence_configurations") == 2
+    assert plans["days"][1]["plan"] == PLAN_ANSWER
+    assert (_read(aula, "get_presence_configurations"), _read(aula, "get_presence_plans")) == (1, 1)
+    await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
+    assert (_read(aula, "get_presence_configurations"), _read(aula, "get_presence_plans")) == (2, 2)
 
 
 async def test_the_actions_do_what_the_cards_do(

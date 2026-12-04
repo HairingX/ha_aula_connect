@@ -173,6 +173,8 @@ class _Child:
     shown: dict[date, int] = field(default_factory=lambda: dict[date, int]())
     """How many show each week, by its Monday."""
     listeners: list[CALLBACK_TYPE] = field(default_factory=lambda: list[CALLBACK_TYPE]())
+    changes: int = 0
+    """How many changes made through Aula Connect have touched the child."""
 
     def shown_weeks(self) -> list[date]:
         return [monday for monday, viewers in self.shown.items() if viewers]
@@ -260,11 +262,21 @@ class PresencePlans:
         """
         await self._async_read(child, weeks, PLANS_INTERVAL)
         kept = self._children[child.id]
-        # A change made meanwhile may have forgotten what the read just kept.
-        while kept.read_at is None or any(monday not in kept.weeks for monday in weeks):
-            if kept.error is not None:
-                raise kept.error
-            await self._async_read(child, weeks, PLANS_INTERVAL)
+        if kept.error is not None and (kept.read_at is None or any(monday not in kept.weeks for monday in weeks)):
+            raise kept.error
+
+    @callback
+    def async_follow(self) -> CALLBACK_TYPE:
+        """Read what is shown of the children at an interval, by the children the data coordinator
+        last read, until the returned callback is called."""
+        stop_listening = self._data.async_add_listener(self._async_schedule)
+
+        @callback
+        def stop() -> None:
+            stop_listening()
+            self.async_stop()
+
+        return stop
 
     @callback
     def async_changed(self, child_ids: Iterable[int]) -> None:
@@ -274,6 +286,7 @@ class PresencePlans:
             kept = self._children.get(child_id)
             if kept is None:
                 continue
+            kept.changes += 1
             shown = kept.shown_weeks()
             kept.weeks = {monday: week for monday, week in kept.weeks.items() if monday in shown}
             child = next((found for found in self._data.data.children if found.id == child_id), None)
@@ -293,52 +306,64 @@ class PresencePlans:
             self._due = None
 
     async def _async_read(self, child: AulaChildProfile, weeks: Sequence[date], older_than: timedelta) -> None:
-        """Read what of the child and its `weeks` was read `older_than` ago or more, or not at all;
-        a part that cannot be read keeps what was read of it before."""
+        """Read what of the child and its `weeks` was read `older_than` ago or more, or not at all,
+        and keep it where all of it could be read; else keep what was read before."""
         async with self._lock:
             kept = self._children.setdefault(child.id, _Child())
+            changes = kept.changes
             now = dt_util.utcnow()
             # What is no longer shown is kept only while it would not be read again.
             kept.weeks = {
                 monday: week for monday, week in kept.weeks.items() if kept.shown.get(monday) or now - week.read_at < PLANS_INTERVAL
             }
-            changed = False
+            parts: tuple[list[AulaPresenceConfiguration], list[AulaPickupResponsibles], list[AulaVacation], list[AulaClosedDay]] | None = None
+            read = dict[date, tuple[list[AulaPresencePlan], list[AulaOpeningDay]]]()
             try:
                 if kept.read_at is None or now - kept.read_at >= older_than:
-                    configurations = await self._client.get_presence_configurations([child])
-                    pickup = await self._client.get_pickup_responsibles([child])
-                    vacations = await self._client.get_vacations([child])
-                    closed = await self._client.get_closed_days([child])
-                    kept.configuration = next((found for found in configurations if found.child_id == child.id), None)
-                    kept.pickup = next((found for found in pickup if found.child_id == child.id), None)
-                    kept.vacations = [found for found in vacations if found.child_id == child.id]
-                    kept.closed = [found for found in closed if found.institution_code == child.institution_code]
-                    kept.read_at = now
-                    changed = True
+                    parts = (
+                        await self._client.get_presence_configurations([child]),
+                        await self._client.get_pickup_responsibles([child]),
+                        await self._client.get_vacations([child]),
+                        await self._client.get_closed_days([child]),
+                    )
                 for monday in weeks:
                     week = kept.weeks.get(monday)
                     if week is None or now - week.read_at >= older_than:
                         sunday = monday + timedelta(days=6)
-                        plans = await self._client.get_presence_plans([child], monday, sunday)
-                        opening = await self._client.get_opening_hours([child], monday, sunday)
-                        kept.weeks[monday] = _Week(
-                            now,
-                            [found for found in plans if found.child_id == child.id],
-                            [found for found in opening if found.institution_code == child.institution_code],
+                        read[monday] = (
+                            await self._client.get_presence_plans([child], monday, sunday),
+                            await self._client.get_opening_hours([child], monday, sunday),
                         )
-                        changed = True
-                kept.failed_at = kept.error = None
             except AulaCredentialError:
                 self._entry.async_start_reauth(self._hass)
                 kept.failed_at = now
                 kept.error = UpdateFailed(translation_domain=DOMAIN, translation_key="login_expired")
+                parts, read = None, {}
             except Exception as err:
                 # Not raised, so that no traceback logs the access token its text may hold.
                 text = error_text(err)
                 _LOGGER.warning("Aula could not be read for a child's coming and going: %s", text)
                 kept.failed_at = now
                 kept.error = UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": text})
-        if changed:
+                parts, read = None, {}
+            else:
+                kept.failed_at = kept.error = None
+            # What a change made meanwhile may have outdated is kept, but due to be read again.
+            read_at = now if kept.changes == changes else now - PLANS_INTERVAL
+            if parts is not None:
+                configurations, pickup, vacations, closed = parts
+                kept.configuration = next((found for found in configurations if found.child_id == child.id), None)
+                kept.pickup = next((found for found in pickup if found.child_id == child.id), None)
+                kept.vacations = [found for found in vacations if found.child_id == child.id]
+                kept.closed = [found for found in closed if found.institution_code == child.institution_code]
+                kept.read_at = read_at
+            for monday, (plans, opening) in read.items():
+                kept.weeks[monday] = _Week(
+                    read_at,
+                    [found for found in plans if found.child_id == child.id],
+                    [found for found in opening if found.institution_code == child.institution_code],
+                )
+        if parts is not None or read:
             for listener in list(kept.listeners):
                 listener()
         self._async_schedule()
@@ -378,6 +403,6 @@ class PresencePlans:
             self._entry.async_create_background_task(
                 self._hass, self._async_read(child, kept.shown_weeks(), PLANS_INTERVAL), "aula_connect presence plans", eager_start=False
             )
-        # Each read sets the timer again when it ends; without one, it is set here.
+        # Each read sets the timer again when it ends; a timer that fired early is set again here.
         if not started:
             self._async_schedule()
