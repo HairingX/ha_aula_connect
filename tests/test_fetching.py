@@ -233,3 +233,28 @@ async def test_a_round_that_times_out_leaves_what_it_read_to_be_read_again(
     freezer.move_to(at(28, 11, 15))
     await coordinator.async_refresh()
     assert [found.id for found in coordinator.data.message_threads] == [3]
+
+
+async def test_a_round_that_times_out_counts_no_mismatch_of_the_threads_it_read(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    coordinator = entry.runtime_data.data_coordinator
+    aula.notifications = [message_note(3)]
+    aula.message_threads = [thread("Trip", id=3, read=False), thread("Party", id=4, read=False)]
+
+    async def hanging(child: AulaChildProfile) -> AulaSickReportRoute:
+        freezer.tick(timedelta(minutes=5))
+        await asyncio.sleep(3600)
+        return AulaSickReportRoute.AULA
+
+    freezer.move_to(at(28, 11, 5))
+    with patch.object(aula, "get_sick_report_route", hanging):
+        await coordinator.async_refresh()
+    assert not coordinator.last_update_success
+
+    freezer.move_to(at(28, 11, 15))
+    await coordinator.async_refresh()
+    assert {found.id for found in coordinator.data.message_threads} == {3, 4}
+    assert coordinator.mismatches == 1

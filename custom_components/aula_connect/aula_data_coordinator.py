@@ -95,18 +95,24 @@ def pending_vacation_requests(data: AulaDataCoordinatorData, child: AulaChildPro
     ]
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Bookkeeping:
-    """What the coordinator knows of what it read and was asked to read, at the start of a round."""
+    """What the coordinator knows of what it has read from Aula, besides the data itself."""
 
-    read_at: dict[str, datetime]
-    notified: dict[str, frozenset[int]]
-    presence_due: datetime | None
-    opening: List[AulaOpeningDay]
-    opening_read: date | None
-    routes_read: datetime | None
-    forced: bool
-    asked: frozenset[str]
+    read_at: dict[str, datetime] = field(default_factory=lambda: dict[str, datetime]())
+    """When each part was last read."""
+    notified: dict[str, frozenset[int]] = field(default_factory=lambda: dict[str, frozenset[int]]())
+    """What the notifications told of the threads and the vacation requests when they were read."""
+    presence_due: datetime | None = None
+    opening: List[AulaOpeningDay] = field(default_factory=lambda: list[AulaOpeningDay]())
+    opening_read: date | None = None
+    routes_read: datetime | None = None
+    mismatches: int = 0
+    """How many times the unread threads read did not match the notifications of messages."""
+
+    def copy(self) -> _Bookkeeping:
+        """A copy to change, apart from this one."""
+        return replace(self, read_at=dict(self.read_at), notified=dict(self.notified))
 
 
 MAX_DETAILS = 10
@@ -139,24 +145,18 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._client = client
         self._memory = memory
         self._partly_unreadable = False
-        self._routes_read: datetime | None = None
         self.device_id = device_id
         self._entry_id = config_entry.entry_id
         self._report_new = config_entry.options.get(CONF_REPORT_NEW) is True
         self._watching_since = dt_util.utcnow()
         self.aula_version = client.aula_version
         self._forced = False
-        self._read_at = dict[str, datetime]()
-        self._notified = dict[str, frozenset[int]]()
-        self._presence_due: datetime | None = None
-        self._opening = list[AulaOpeningDay]()
-        self._opening_read: date | None = None
+        # A read works on a copy, kept only once its data is: a read thrown away leaves no trace.
+        self._book = _Bookkeeping()
         self._asked = set[str]()
         self._shown = dict[str, int]()
         # A round and a read of parts apart from it each build on what the other read.
         self._lock = asyncio.Lock()
-        self.mismatches = 0
-        """How many times the unread threads read did not match the notifications of messages."""
 
         _LOGGER.debug(f"Coordinator {device_id} initialized")
 
@@ -180,16 +180,21 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         """
         try:
             async with self._lock:
-                kept = self._bookkeeping()
+                forced, self._forced = self._forced, False
+                asked, self._asked = self._asked, set[str]()
+                book = self._book.copy()
                 try:
                     async with asyncio.timeout(UPDATE_TIMEOUT.total_seconds()):
-                        data = await self._fetch_data()
+                        data = await self._fetch_data(book, forced, asked)
                     if isinstance(data, Exception):
                         raise data
-                    return data
                 except Exception:
-                    self._restore(kept)
+                    # What a failed round was asked to read is asked of the next.
+                    self._forced = self._forced or forced
+                    self._asked.update(asked)
                     raise
+                self._book = book
+                return data
         except AulaCredentialError as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_expired") from err
         except Exception as err:
@@ -199,29 +204,6 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             ) from None
         finally:
             self._report_anomalies()
-
-    def _bookkeeping(self) -> _Bookkeeping:
-        return _Bookkeeping(
-            dict(self._read_at),
-            dict(self._notified),
-            self._presence_due,
-            self._opening,
-            self._opening_read,
-            self._routes_read,
-            self._forced,
-            frozenset(self._asked),
-        )
-
-    def _restore(self, kept: _Bookkeeping) -> None:
-        self._read_at = kept.read_at
-        self._notified = kept.notified
-        self._presence_due = kept.presence_due
-        self._opening = kept.opening
-        self._opening_read = kept.opening_read
-        self._routes_read = kept.routes_read
-        # Asked meanwhile, a refresh is not to be forgotten either.
-        self._forced = self._forced or kept.forced
-        self._asked.update(kept.asked)
 
     def _report_anomalies(self) -> None:
         """Ask for the diagnostics, one issue a kind, while Aula sends what is not known, where
@@ -278,9 +260,14 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._asked.update(parts)
         await super().async_request_refresh()
 
+    @property
+    def mismatches(self) -> int:
+        """How many times the unread threads read did not match the notifications of messages."""
+        return self._book.mismatches
+
     def has_read(self, part: str) -> bool:
         """Whether `part` was ever read from Aula, rather than left empty as it could not be."""
-        return part in self._read_at
+        return part in self._book.read_at
 
     @callback
     def async_show(self, what: str) -> CALLBACK_TYPE:
@@ -312,20 +299,22 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         async with self._lock:
             data = self.data
             now = dt_util.now()
-            due = {part for part in parts if (read_at := self._read_at.get(part)) is None or now - read_at >= older_than}
+            due = {part for part in parts if (read_at := self._book.read_at.get(part)) is None or now - read_at >= older_than}
             if not due:
                 return
+            book = self._book.copy()
             try:
-                found = await self._read_parts(data, due, now)
+                found = await self._read_parts(book, data, due, now)
             except AulaCredentialError:
                 entry = self.config_entry
                 assert entry is not None
                 entry.async_start_reauth(self.hass)
                 return
+            self._book = book
             self.data = replace(data, **found)
         self.async_update_listeners()
 
-    async def _read_parts(self, data: AulaDataCoordinatorData, parts: set[str], now: datetime) -> dict[str, Any]:
+    async def _read_parts(self, book: _Bookkeeping, data: AulaDataCoordinatorData, parts: set[str], now: datetime) -> dict[str, Any]:
         """The fields of `data` read anew of `parts`, and of what the notifications read have made due."""
         entry = self.config_entry
         assert entry is not None
@@ -342,16 +331,16 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                 # Not raised, so that no traceback logs the access token its text may hold.
                 _LOGGER.warning("Aula could not be read for %s: %s", what, error_text(err))
                 return None
-            self._read_at[what] = now
+            book.read_at[what] = now
             return value
 
         if NOTIFICATIONS in parts:
             notifications = await part(NOTIFICATIONS, lambda: self._client.get_notifications(children))
             if notifications is not None:
                 found["notifications"] = notifications
-                if self._notified.get(MESSAGE_THREADS, notified_threads(notifications)) != notified_threads(notifications):
+                if book.notified.get(MESSAGE_THREADS, notified_threads(notifications)) != notified_threads(notifications):
                     parts = {*parts, MESSAGE_THREADS}
-                if self._notified.get(VACATION_REQUESTS, unread_vacation_requests(notifications)) != unread_vacation_requests(notifications):
+                if book.notified.get(VACATION_REQUESTS, unread_vacation_requests(notifications)) != unread_vacation_requests(notifications):
                     parts = {*parts, VACATION_REQUESTS}
         notifications = found.get("notifications", data.notifications)
         if MESSAGE_THREADS in parts and wanted & {"unread", "messages_read"}:
@@ -359,29 +348,31 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             if newest is not None:
                 found["message_threads"] = newest.threads
                 found["more_threads"] = newest.more
-                self._threads_read(newest.threads, notified_threads(notifications))
+                self._threads_read(book, newest.threads, notified_threads(notifications))
         if VACATION_REQUESTS in parts and children:
             requests = await part(VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children))
             if requests is not None:
                 found["vacation_requests"] = requests
-                self._notified[VACATION_REQUESTS] = unread_vacation_requests(notifications)
+                book.notified[VACATION_REQUESTS] = unread_vacation_requests(notifications)
         if DAILY_OVERVIEWS in parts and children:
             overviews = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(data.profiles))
             if overviews is not None:
                 found["daily_overviews"] = overviews
                 found["overviews_read_on"] = now.date()
-                self._presence_due = self._next_presence(now, children, overviews)
+                book.presence_due = self._next_presence(book, now, children, overviews)
         return found
 
-    def _threads_read(self, threads: List[AulaMessageThread], notified: frozenset[int]) -> None:
+    @staticmethod
+    def _threads_read(book: _Bookkeeping, threads: List[AulaMessageThread], notified: frozenset[int]) -> None:
         """Take in threads just read, the threads Aula notified of when they were read being `notified`."""
-        self._notified[MESSAGE_THREADS] = notified
+        book.notified[MESSAGE_THREADS] = notified
         if unread_threads(threads) != notified:
-            self.mismatches += 1
+            book.mismatches += 1
 
-    def _next_presence(self, now: datetime, children: List[AulaChildProfile], overviews: List[AulaDailyOverview]) -> datetime:
+    @staticmethod
+    def _next_presence(book: _Bookkeeping, now: datetime, children: List[AulaChildProfile], overviews: List[AulaDailyOverview]) -> datetime:
         return min(
-            presence_due(now, child, next((found for found in overviews if found.institution_profile.id == child.id), None), self._opening)
+            presence_due(now, child, next((found for found in overviews if found.institution_profile.id == child.id), None), book.opening)
             for child in children
         )
 
@@ -405,7 +396,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         """Whether the login's institutions offer MinUddannelse assignments."""
         return self._client.has_widget(AulaWidgetId.MY_EDUCATION_ASSIGNMENTS)
 
-    async def _fetch_data(self) -> AulaDataCoordinatorData|Exception:
+    async def _fetch_data(self, book: _Bookkeeping, forced: bool, asked: set[str]) -> AulaDataCoordinatorData|Exception:
         try:
             logindata = await read_twice("the login", self._client.login)
             profiles = logindata.profiles
@@ -427,8 +418,6 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         before = self.data
         failures = dict[str, str]()
         now = dt_util.now()
-        forced, self._forced = self._forced, False
-        asked, self._asked = self._asked, set[str]()
 
         entry = self.config_entry
         assert entry is not None
@@ -437,11 +426,11 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         def due(what: str, interval: timedelta, notified: frozenset[int]) -> bool:
             # Read where asked, where it is not yet, where its interval passed, or where the
             # notifications of it changed: one came, or one went as it was seen in Aula.
-            read_at = self._read_at.get(what)
+            read_at = book.read_at.get(what)
             if self._shown.get(what):
                 interval = min(interval, SHOWN_INTERVAL)
             return (
-                forced or what in asked or read_at is None or now - read_at >= interval or self._notified.get(what) != notified
+                forced or what in asked or read_at is None or now - read_at >= interval or book.notified.get(what) != notified
             )
 
         async def part[T](
@@ -454,7 +443,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             except Exception as ex:
                 failures[what] = error_text(ex)
                 return kept, False
-            self._read_at[what] = now
+            book.read_at[what] = now
             return found, True
 
         def every_child(overviews: List[AulaDailyOverview]) -> bool:
@@ -472,16 +461,16 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         elif due(MESSAGE_THREADS, THREADS_INTERVAL, about_messages):
             newest, read = await part(MESSAGE_THREADS, lambda: self._client.get_message_thread_page(0), newest)
             if read:
-                self._threads_read(newest.threads, about_messages)
+                self._threads_read(book, newest.threads, about_messages)
 
         vacation_requests = before.vacation_requests if before else []
         if due(VACATION_REQUESTS, VACATION_REQUESTS_INTERVAL, about_requests):
             vacation_requests, read = await part(VACATION_REQUESTS, lambda: self._client.get_vacation_requests(children), vacation_requests)
             if read:
-                self._notified[VACATION_REQUESTS] = about_requests
+                book.notified[VACATION_REQUESTS] = about_requests
 
         today = now.date()
-        await self._read_opening_hours(children, today, failures)
+        await self._read_opening_hours(book, children, today, failures)
         # An overview tells of the day it was read on alone, so one of an earlier day is not kept.
         overviews_read_on = before.overviews_read_on if before else None
         daily_overviews = before.daily_overviews if before and overviews_read_on == today else []
@@ -489,15 +478,15 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             forced
             or DAILY_OVERVIEWS in asked
             or overviews_read_on != today
-            or self._presence_due is None
-            or now >= self._presence_due
+            or book.presence_due is None
+            or now >= book.presence_due
         ):
             daily_overviews, read = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), daily_overviews, every_child)
             if read:
                 overviews_read_on = today
-                self._presence_due = self._next_presence(now, children, daily_overviews)
+                book.presence_due = self._next_presence(book, now, children, daily_overviews)
 
-        sick_routes = await self._sick_routes(children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
+        sick_routes = await self._sick_routes(book, children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 
         for overview in daily_overviews:
             if overview.status == AulaPresenceStatus.SICK and any(child.id == overview.institution_profile.id for child in children):
@@ -528,14 +517,14 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             overviews_read_on=overviews_read_on,
         )
 
-    async def _read_opening_hours(self, children: List[AulaChildProfile], today: date, failures: dict[str, str]) -> None:
+    async def _read_opening_hours(self, book: _Bookkeeping, children: List[AulaChildProfile], today: date, failures: dict[str, str]) -> None:
         """Read the institutions' hours for the days ahead once a day, to know when presence is worth reading."""
-        if not children or self._opening_read == today:
+        if not children or book.opening_read == today:
             return
         # Read once a day even where it fails: presence is read by the fallback hours meanwhile.
-        self._opening_read = today
+        book.opening_read = today
         try:
-            self._opening = await read_twice(
+            book.opening = await read_twice(
                 OPENING_HOURS, lambda: self._client.get_opening_hours(children, today, today + timedelta(days=LOOK_AHEAD))
             )
         except AulaCredentialError:
@@ -544,11 +533,11 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             failures[OPENING_HOURS] = error_text(ex)
 
     async def _sick_routes(
-        self, children: List[AulaChildProfile], kept: dict[int, AulaSickReportRoute], failures: dict[str, str]
+        self, book: _Bookkeeping, children: List[AulaChildProfile], kept: dict[int, AulaSickReportRoute], failures: dict[str, str]
     ) -> dict[int, AulaSickReportRoute]:
         """The way each child is reported sick, read again once SICK_ROUTES_INTERVAL has passed."""
         now = dt_util.utcnow()
-        if self._routes_read is not None and now - self._routes_read < SICK_ROUTES_INTERVAL and all(
+        if book.routes_read is not None and now - book.routes_read < SICK_ROUTES_INTERVAL and all(
             child.id in kept for child in children
         ):
             return kept
@@ -563,5 +552,5 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         except Exception as ex:
             failures[SICK_ROUTES] = error_text(ex)
             return kept
-        self._routes_read = now
+        book.routes_read = now
         return routes
