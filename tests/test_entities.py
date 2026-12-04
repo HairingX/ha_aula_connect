@@ -409,14 +409,17 @@ async def test_the_unread_posts_count_each_post_with_a_badge_once_and_describe_t
     )
 
 
-async def test_a_post_s_title_is_told_from_any_notification_of_the_posts_that_names_one(
+async def test_an_unread_notification_of_the_posts_that_names_no_post_is_neither_counted_nor_described(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.notifications = [notification(AulaPostWasDeletedNotification, notification_area="Posts", title="Slettet", post_title="Juleklip")]
+    aula.notifications = [
+        notification(AulaPostWasDeletedNotification, notification_area="Posts", title="Slettet", post_title="Juleklip"),
+        notification(AulaPostNotification, True, title="Second", post_id=2),
+    ]
     await set_up(hass, freezer)
     assert _attributes(hass, "binary_sensor.aula_unread_post", "total", "alert", "title") == (
-        "off",
-        {"total": 0, "alert": False, "title": "Juleklip"},
+        "on",
+        {"total": 1, "alert": False, "title": "Second"},
     )
 
 

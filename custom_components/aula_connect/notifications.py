@@ -282,11 +282,14 @@ def ids_of(notes: Sequence[AulaNotification]) -> NotifiedIds:
     )
 
 
+def unread_post_items(notifications: Iterable[AulaNotification]) -> list[list[AulaNotification]]:
+    """The notifications of each unread item of the posts that names a post."""
+    return [notes for notes in unread(notifications, Kind.POSTS).values() if ids_of(notes).post_id is not None]
+
+
 def unread_posts(notifications: Iterable[AulaNotification]) -> frozenset[int]:
     """The ids of the posts the notifications leave unread."""
-    return frozenset(
-        post_id for notes in unread(notifications, Kind.POSTS).values() if (post_id := ids_of(notes).post_id) is not None
-    )
+    return frozenset(post_id for notes in unread_post_items(notifications) if (post_id := ids_of(notes).post_id) is not None)
 
 
 @dataclass(frozen=True)
@@ -335,9 +338,14 @@ def unread_threads(threads: Iterable[AulaMessageThread]) -> frozenset[int]:
 
 
 def first_thing(notifications: Iterable[AulaNotification], kind: Kind) -> list[AulaNotification] | None:
-    """The notifications of the first item of `kind` unread, one that also has an alert before one
-    that has none; None where there is none."""
-    found = list(unread(notifications, kind).values())
+    """The notifications of the first item of `kind` unread, as `first_of` picks it."""
+    return first_of(unread(notifications, kind).values())
+
+
+def first_of(items: Iterable[list[AulaNotification]]) -> list[AulaNotification] | None:
+    """The notifications of the first of `items`, one that also has an alert before one that has
+    none; None where there is none."""
+    found = list(items)
     return next((notes for notes in found if alerted(notes)), found[0] if found else None)
 
 

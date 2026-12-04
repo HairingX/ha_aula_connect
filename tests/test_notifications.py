@@ -21,6 +21,7 @@ from custom_components.aula_connect.notifications import (
     event_notified,
     ids_of,
     snake_case,
+    title_of,
     unread_pictures,
 )
 
@@ -59,3 +60,8 @@ def test_what_a_calendar_notification_tells_of_its_event_is_read_from_its_model(
     assert event_notified([cancelled]) == EventNotified("Udflugt", at(29, 8))
     assert event_notified([substitute]) == EventNotified("Dansk")
     assert event_notified([deleted]) == EventNotified()
+
+
+def test_a_deleted_post_is_titled_by_the_post_s_title_its_notification_tells() -> None:
+    deleted = _note(AulaPostWasDeletedNotification, "p:1", "Posts", title="Slettet", post_title="Juleklip")
+    assert title_of([deleted]) == "Juleklip"

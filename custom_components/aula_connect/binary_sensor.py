@@ -21,10 +21,12 @@ from .notifications import (
     Kind,
     alerted,
     event_notified,
+    first_of,
     first_thing,
     post_title,
     unread,
     unread_pictures,
+    unread_post_items,
     unread_posts,
     unread_threads,
     vacation_request,
@@ -202,7 +204,7 @@ class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
 
     def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
         total = len(unread_posts(data.notifications))
-        first = first_thing(data.notifications, Kind.POSTS)
+        first = first_of(unread_post_items(data.notifications))
         shown = first is not None and self._shares("news_read")
         self._attr_is_on = total > 0
         self._attr_icon = "mdi:bulletin-board"
