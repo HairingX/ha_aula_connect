@@ -95,6 +95,20 @@ def pending_vacation_requests(data: AulaDataCoordinatorData, child: AulaChildPro
     ]
 
 
+@dataclass(frozen=True)
+class _Bookkeeping:
+    """What the coordinator knows of what it read and was asked to read, at the start of a round."""
+
+    read_at: dict[str, datetime]
+    notified: dict[str, frozenset[int]]
+    presence_due: datetime | None
+    opening: List[AulaOpeningDay]
+    opening_read: date | None
+    routes_read: datetime | None
+    forced: bool
+    asked: frozenset[str]
+
+
 MAX_DETAILS = 10
 """How many details a repair issue names before it says how many more there are."""
 
@@ -159,13 +173,23 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             ) from None
 
     async def _async_update_data(self) -> AulaDataCoordinatorData:
-        """Read the login's data from Aula, a part it cannot read left empty."""
+        """Read the login's data from Aula, a part it cannot read left empty.
+
+        A round that fails is thrown away whole: what it read counts as not read, and what it was
+        asked to read is asked of the next.
+        """
         try:
-            async with self._lock, asyncio.timeout(UPDATE_TIMEOUT.total_seconds()):
-                data = await self._fetch_data()
-                if isinstance(data, Exception):
-                    raise data
-                return data
+            async with self._lock:
+                kept = self._bookkeeping()
+                try:
+                    async with asyncio.timeout(UPDATE_TIMEOUT.total_seconds()):
+                        data = await self._fetch_data()
+                    if isinstance(data, Exception):
+                        raise data
+                    return data
+                except Exception:
+                    self._restore(kept)
+                    raise
         except AulaCredentialError as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_expired") from err
         except Exception as err:
@@ -175,6 +199,29 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             ) from None
         finally:
             self._report_anomalies()
+
+    def _bookkeeping(self) -> _Bookkeeping:
+        return _Bookkeeping(
+            dict(self._read_at),
+            dict(self._notified),
+            self._presence_due,
+            self._opening,
+            self._opening_read,
+            self._routes_read,
+            self._forced,
+            frozenset(self._asked),
+        )
+
+    def _restore(self, kept: _Bookkeeping) -> None:
+        self._read_at = kept.read_at
+        self._notified = kept.notified
+        self._presence_due = kept.presence_due
+        self._opening = kept.opening
+        self._opening_read = kept.opening_read
+        self._routes_read = kept.routes_read
+        # Asked meanwhile, a refresh is not to be forgotten either.
+        self._forced = self._forced or kept.forced
+        self._asked.update(kept.asked)
 
     def _report_anomalies(self) -> None:
         """Ask for the diagnostics, one issue a kind, while Aula sends what is not known, where

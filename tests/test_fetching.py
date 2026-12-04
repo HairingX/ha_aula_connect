@@ -3,17 +3,20 @@ the rest when it is due or the notifications of it change."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+import asyncio
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from unittest.mock import patch
 
 from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.aula_notification_models import AulaVacationResponseRequiredNotification
 from aula_connect.api.models.module import (
+    AulaChildProfile,
     AulaDailyOverview,
     AulaMessageNotification,
     AulaOpeningDay,
     AulaPresenceStatus,
+    AulaSickReportRoute,
 )
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -205,3 +208,28 @@ async def test_opening_hours_whose_login_aula_no_longer_accepts_ask_to_log_in_ag
         await set_up(hass, freezer, loads=False)
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
+
+
+async def test_a_round_that_times_out_leaves_what_it_read_to_be_read_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    coordinator = entry.runtime_data.data_coordinator
+    aula.notifications = [message_note(3)]
+    aula.message_threads = [thread("Trip", id=3, read=False)]
+
+    async def hanging(child: AulaChildProfile) -> AulaSickReportRoute:
+        freezer.tick(timedelta(minutes=5))
+        await asyncio.sleep(3600)
+        return AulaSickReportRoute.AULA
+
+    freezer.move_to(at(28, 11, 5))
+    with patch.object(aula, "get_sick_report_route", hanging):
+        await coordinator.async_refresh()
+    assert not coordinator.last_update_success
+    assert coordinator.data.message_threads == []
+
+    freezer.move_to(at(28, 11, 15))
+    await coordinator.async_refresh()
+    assert [found.id for found in coordinator.data.message_threads] == [3]
