@@ -196,8 +196,7 @@ def today(entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
     runtime = entry.runtime_data
     data = runtime.data_coordinator.data
     day = dt_util.now().date()
-    overviews = data.daily_overviews if data.overviews_read_on == day else []
-    overview = next((found for found in overviews if found.institution_profile.id == child.id), None)
+    overview = data.overview(child.id)
     sick_today = overview.status == AulaPresenceStatus.SICK if overview is not None else runtime.memory.was_sick(child.id, day)
     since = runtime.memory.sick_since(child.id, day, sick_today)
     return {

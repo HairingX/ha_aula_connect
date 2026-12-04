@@ -16,7 +16,7 @@ import logging
 from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import DAILY_OVERVIEWS, AulaDataCoordinator, AulaDataCoordinatorData
-from aula_connect.api.models.aula_profile_models import AulaChildProfile, AulaDailyOverview
+from aula_connect.api.models.aula_profile_models import AulaChildProfile
 from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities
 from .school_day import school_day
 
@@ -63,7 +63,7 @@ class _ChildPresenceSensor(AulaEntityBase[AulaChildProfile], SensorEntity):
 
     def _readable(self, data: AulaDataCoordinatorData) -> bool:
         child = self.coordinator_context
-        return super()._readable(data) and any(item.institution_profile.id == child.id for item in data.daily_overviews)
+        return super()._readable(data) and data.overview(child.id) is not None
 
 
 class AulaStatusSensor(_ChildPresenceSensor):
@@ -82,10 +82,7 @@ class AulaStatusSensor(_ChildPresenceSensor):
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview: AulaDailyOverview | None = None
-        for item in data.daily_overviews:
-            if item.institution_profile.id == context.id:
-                daily_overview = item
+        daily_overview = data.overview(context.id)
 
         self._attr_icon = "mdi:map-marker-off"
         attributes["check_in_time"] = None
@@ -134,10 +131,7 @@ class AulaPresenceSensor(_ChildPresenceSensor):
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview: AulaDailyOverview | None = None
-        for item in data.daily_overviews:
-            if item.institution_profile.id == context.id:
-                daily_overview = item
+        daily_overview = data.overview(context.id)
 
         self._attr_icon = "mdi:map-marker-off"
         attributes["check_in_time"] = None
@@ -191,10 +185,7 @@ class AulaPresenceDurationSensor(_ChildPresenceSensor):
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview: AulaDailyOverview | None = None
-        for item in data.daily_overviews:
-            if item.institution_profile.id == context.id:
-                daily_overview = item
+        daily_overview = data.overview(context.id)
 
         self._attr_icon = "mdi:timer"
         attributes["check_in_time"] = None

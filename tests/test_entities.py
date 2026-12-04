@@ -33,6 +33,9 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import async_fire_time_changed
+
+from custom_components.aula_connect.const import DOMAIN
 
 from .fake_aula import SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
@@ -89,6 +92,21 @@ async def test_the_status_shows_where_the_child_is(
     assert state.attributes["location_description"] == "By the lake"
     assert state.attributes["location_icon"] == "tree"
     assert state.attributes["institution_name"] == "School"
+
+
+async def test_the_status_shows_the_new_day_s_from_midnight_not_yesterday_s(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=7)]
+    await set_up(hass, freezer)
+    freezer.move_to(at(28, 23, 58))
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_refresh()
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
+    freezer.move_to(at(29, 0, 0))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.aula_status_alma_school")
+    assert state is not None and state.state == "0"
 
 
 async def test_a_status_aula_has_not_documented_is_unknown(

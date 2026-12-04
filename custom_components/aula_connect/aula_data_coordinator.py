@@ -6,6 +6,7 @@ from typing import Any, List
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -85,6 +86,12 @@ class AulaDataCoordinatorData:
     """Whether Aula has threads further back than `message_threads`."""
     overviews_read_on: date | None = None
     """The local day `daily_overviews` were read on; they tell of that day alone."""
+
+    def overview(self, child_id: int) -> AulaDailyOverview | None:
+        """The child's daily overview of today, as last read; None where none of today's is."""
+        if self.overviews_read_on != dt_util.now().date():
+            return None
+        return next((found for found in self.daily_overviews if found.institution_profile.id == child_id), None)
 
 def pending_vacation_requests(data: AulaDataCoordinatorData, child: AulaChildProfile) -> List[AulaVacationRequest]:
     """The child's vacation requests that wait for an answer and can still be answered today."""
@@ -248,6 +255,14 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         the cooldown, once at its end."""
         self._forced = True
         await super().async_request_refresh()
+
+    @callback
+    def async_follow_days(self) -> CALLBACK_TYPE:
+        """Read Aula at each local midnight, as the children's days begin anew; returns how to stop."""
+        return async_track_time_change(self.hass, self._async_midnight, hour=0, minute=0, second=0)
+
+    async def _async_midnight(self, _: datetime) -> None:
+        await self.async_request_refresh()
 
     async def async_read_everything(self) -> None:
         """Read everything anew at once, whatever is due."""

@@ -95,8 +95,9 @@ more, as Aula's own app has push notifications to say so and the integration non
   after closing, at night, at weekends and on closed days, with no limit at midnight, as Aula
   checks children out by itself late at night or early in the morning - and not at all once it
   has gone home, until its institution opens again. An overview tells of the day it was read
-  on alone, so the first round of each day reads them, and one of an earlier day is neither kept,
-  shown nor noted as a sick day. The institutions' hours
+  on alone, so a round starts at each local midnight and the first round of each day reads them,
+  and one of an earlier day is neither kept, shown - by the sensors or the cards - nor noted as a
+  sick day. The institutions' hours
   for the next two weeks are read once a day for this; a weekday Aula tells no hours for is 6 to
   18, a weekend day closed. The sick-report routes it reads hourly, where someone may report sick.
   `homeassistant.update_entity` reads everything at once (`async_request_refresh` is forced).

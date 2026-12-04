@@ -133,6 +133,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
 
     await data_coordinator.async_config_entry_first_refresh()
     await calendar_coordinator.async_config_entry_first_refresh()
+    entry.async_on_unload(data_coordinator.async_follow_days())
 
     posts = AulaPostsCoordinator(hass, entry, client, data_coordinator)
     albums = AulaAlbumsCoordinator(hass, entry, client, data_coordinator)

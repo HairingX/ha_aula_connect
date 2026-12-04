@@ -258,7 +258,7 @@ can, and lets Aula's notifications say when to ask for more.
   not at all once it has gone home, or on a day off, until the institution opens again. A child
   still checked in while the institution is closed - after closing, at night, on a weekend or a
   closed day - is read every hour until it is checked out, as Aula checks it out by itself, late at
-  night or early in the morning. It is also read once at the start of each day, as what Aula tells
+  night or early in the morning. It is also read at midnight, as what Aula tells
   is of the day it is read on: a day's presence is never shown, nor taken as sick, on the next.
   The hours are read once a day; an institution that tells none in Aula is taken
   as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
