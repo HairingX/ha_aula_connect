@@ -342,7 +342,7 @@ async def test_an_album_shared_without_pictures_is_unseen_with_none_counted(
     assert _attributes(hass, "binary_sensor.aula_unread_gallery", "total") == ("on", {"total": 0})
 
 
-async def test_the_unread_calendar_counts_each_item_with_a_badge_and_describes_the_first_alert(
+async def test_the_unread_calendar_counts_each_item_with_a_badge_and_describes_the_first_unread(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     def invitation(title: str, badge: bool) -> AulaInvitedToEventResponseRequiredNotification:
@@ -365,8 +365,8 @@ async def test_the_unread_calendar_counts_each_item_with_a_badge_and_describes_t
         "on",
         {
             "total": 1,
-            "alert": True,
-            "title": "Alert",
+            "alert": False,
+            "title": "Badge",
             "all_day": True,
             "start_datetime": at(30, 0),
             "end_datetime": at(31, 0),
@@ -374,7 +374,7 @@ async def test_the_unread_calendar_counts_each_item_with_a_badge_and_describes_t
     )
 
 
-async def test_the_unread_posts_count_each_post_with_a_badge_once_and_describe_the_first_alert(
+async def test_the_unread_posts_count_each_post_with_a_badge_once_and_describe_the_first_unread_with_an_alert(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.notifications = [
@@ -394,21 +394,22 @@ async def test_the_unread_posts_count_each_post_with_a_badge_once_and_describe_t
 async def test_a_post_s_title_is_told_from_any_notification_of_the_posts_that_names_one(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.notifications = [notification(AulaPostWasDeletedNotification, False, notification_area="Posts", title="Slettet", post_title="Juleklip")]
+    aula.notifications = [notification(AulaPostWasDeletedNotification, notification_area="Posts", title="Slettet", post_title="Juleklip")]
     await set_up(hass, freezer)
     assert _attributes(hass, "binary_sensor.aula_unread_post", "total", "alert", "title") == (
         "off",
-        {"total": 0, "alert": True, "title": "Juleklip"},
+        {"total": 0, "alert": False, "title": "Juleklip"},
     )
 
 
-async def test_the_unread_presence_counts_each_request_with_a_badge_and_describes_the_first_alert(
+async def test_the_unread_presence_counts_each_request_with_a_badge_and_describes_the_first_unread_with_an_alert(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     def request(name: str, badge: bool) -> AulaVacationResponseRequiredNotification:
         return notification(
             AulaVacationResponseRequiredNotification,
             badge,
+            notification_id=f"VacationRequest:{name}:{'Badge' if badge else 'Alert'}",
             notification_area="Presence",
             end_datetime=at(31, 0),
             is_presence_times_required=False,
@@ -421,7 +422,7 @@ async def test_the_unread_presence_counts_each_request_with_a_badge_and_describe
             vacation_request_name=name,
         )
 
-    aula.notifications = [request("Christmas", True), request("Winter", True), request("Easter", False)]
+    aula.notifications = [request("Easter", False), request("Christmas", True), request("Winter", True), request("Winter", False)]
     await set_up(hass, freezer)
     assert _attributes(
         hass, "binary_sensor.aula_unread_presence", "total", "alert", "title", "text", "start_datetime", "end_datetime"
@@ -430,15 +431,15 @@ async def test_the_unread_presence_counts_each_request_with_a_badge_and_describe
         {
             "total": 2,
             "alert": True,
-            "title": "Easter",
-            "text": "Will Easter be there?",
+            "title": "Winter",
+            "text": "Will Winter be there?",
             "start_datetime": at(30, 0),
             "end_datetime": at(31, 0),
         },
     )
 
 
-async def test_an_alert_alone_is_described_but_does_not_count_as_unread(
+async def test_an_alert_alone_is_neither_counted_nor_described_as_unread(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     """Aula counts only badges unread, and an alert can outlive its badge."""
@@ -446,7 +447,7 @@ async def test_an_alert_alone_is_described_but_does_not_count_as_unread(
     await set_up(hass, freezer)
     assert _attributes(hass, "binary_sensor.aula_unread_post", "total", "alert", "title") == (
         "off",
-        {"total": 0, "alert": True, "title": "Alert"},
+        {"total": 0, "alert": False, "title": None},
     )
 
 

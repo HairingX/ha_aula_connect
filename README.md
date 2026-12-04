@@ -218,7 +218,7 @@ counts as a day off. The day moves on within 10 minutes of midnight.
 | `event.aula_administration` | The same, for what Aula tells a group's administrators. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 | `event.aula_file_scanning` | The same, for files Aula's scan refused. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 
-The attributes of the unread sensors describe the first unread item, an alert before a badge. A
+The attributes of the unread sensors describe the first unread item, one Aula also alerts of before the others. A
 sensitive message shows no subject or text; read it in Aula.
 
 Unread is what Aula's notifications say, and nothing else: an item is unread while Aula has a

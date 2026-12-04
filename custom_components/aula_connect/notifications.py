@@ -335,9 +335,9 @@ def unread_threads(threads: Iterable[AulaMessageThread]) -> frozenset[int]:
 
 
 def first_thing(notifications: Iterable[AulaNotification], kind: Kind) -> list[AulaNotification] | None:
-    """The notifications of the first item of `kind` unread, an alert's before a badge's; None where
-    there is none."""
-    found = list(things(notifications, kind).values())
+    """The notifications of the first item of `kind` unread, one that also has an alert before one
+    that has none; None where there is none."""
+    found = list(unread(notifications, kind).values())
     return next((notes for notes in found if alerted(notes)), found[0] if found else None)
 
 

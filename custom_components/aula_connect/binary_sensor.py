@@ -114,7 +114,7 @@ class AulaUnreadGalleryBinarySensor(AulaEntityBase[None], BinarySensorEntity):
 
 
 class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEntity):
-    """Whether Aula's calendar has anything unread, with how much and the first, an alert's before others."""
+    """Whether Aula's calendar has anything unread, with how much and the first unread, one with an alert before others."""
 
     _reads = NOTIFICATIONS
 
@@ -192,7 +192,7 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         self._attr_extra_state_attributes = attributes
 
 class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
-    """Whether posts are unread, with how many and the first, an alert's before others."""
+    """Whether posts are unread, with how many and the first unread, one with an alert before others."""
 
     _reads = NOTIFICATIONS
 
@@ -215,7 +215,7 @@ class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
 
 class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
     """Whether Aula's presence has anything unread, such as a vacation request, with how much and
-    the first, an alert's before others."""
+    the first unread, one with an alert before others."""
 
     _reads = NOTIFICATIONS
 
