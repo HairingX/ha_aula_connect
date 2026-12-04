@@ -137,14 +137,16 @@ async def test_updating_an_entity_reads_everything_at_once(
     assert {"get_notifications", "get_message_thread_page", "get_vacation_requests", "get_daily_overviews"} <= set(aula.reads)
 
 
-async def test_a_child_gone_home_is_not_read_again_before_its_institution_opens(
+async def test_a_child_gone_home_is_read_at_the_start_of_the_day_and_not_again_before_its_institution_opens(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), "general_opening_hours", time(6, 30), time(17, 0))]
     aula.daily_overviews = [_overview(AulaPresenceStatus.CHECKED_OUT)]
     await set_up(hass, freezer)
-    for when in (at(28, 10, 5), at(28, 16, 0), at(29, 6, 25)):
+    for when in (at(28, 10, 5), at(28, 16, 0)):
         assert "get_daily_overviews" not in await _at(hass, freezer, when), when
+    assert "get_daily_overviews" in await _at(hass, freezer, at(29, 0, 0))
+    assert "get_daily_overviews" not in await _at(hass, freezer, at(29, 6, 25))
     assert "get_daily_overviews" in await _at(hass, freezer, at(29, 6, 30))
 
 

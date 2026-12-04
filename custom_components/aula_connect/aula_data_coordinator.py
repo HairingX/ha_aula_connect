@@ -83,6 +83,8 @@ class AulaDataCoordinatorData:
     """Every child Aula lists for the login, those whose device is disabled included."""
     more_threads: bool = False
     """Whether Aula has threads further back than `message_threads`."""
+    overviews_read_on: date | None = None
+    """The local day `daily_overviews` were read on; they tell of that day alone."""
 
 def pending_vacation_requests(data: AulaDataCoordinatorData, child: AulaChildProfile) -> List[AulaVacationRequest]:
     """The child's vacation requests that wait for an answer and can still be answered today."""
@@ -316,6 +318,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             overviews = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(data.profiles))
             if overviews is not None:
                 found["daily_overviews"] = overviews
+                found["overviews_read_on"] = now.date()
                 self._presence_due = self._next_presence(now, children, overviews)
         return found
 
@@ -426,16 +429,25 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             if read:
                 self._notified[VACATION_REQUESTS] = about_requests
 
-        await self._read_opening_hours(children, now.date(), failures)
-        daily_overviews = before.daily_overviews if before else []
-        if children and (forced or DAILY_OVERVIEWS in asked or self._presence_due is None or now >= self._presence_due):
+        today = now.date()
+        await self._read_opening_hours(children, today, failures)
+        # An overview tells of the day it was read on alone, so one of an earlier day is not kept.
+        overviews_read_on = before.overviews_read_on if before else None
+        daily_overviews = before.daily_overviews if before and overviews_read_on == today else []
+        if children and (
+            forced
+            or DAILY_OVERVIEWS in asked
+            or overviews_read_on != today
+            or self._presence_due is None
+            or now >= self._presence_due
+        ):
             daily_overviews, read = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), daily_overviews, every_child)
             if read:
+                overviews_read_on = today
                 self._presence_due = self._next_presence(now, children, daily_overviews)
 
         sick_routes = await self._sick_routes(children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 
-        today = dt_util.now().date()
         for overview in daily_overviews:
             if overview.status == AulaPresenceStatus.SICK and any(child.id == overview.institution_profile.id for child in children):
                 self._memory.note_sick(overview.institution_profile.id, today)
@@ -462,6 +474,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             vacation_requests=vacation_requests,
             sick_routes=sick_routes,
             listed_children=listed,
+            overviews_read_on=overviews_read_on,
         )
 
     async def _read_opening_hours(self, children: List[AulaChildProfile], today: date, failures: dict[str, str]) -> None:

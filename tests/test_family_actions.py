@@ -50,6 +50,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
+from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.websocket_api import CARD_CHANGES
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
@@ -199,6 +200,45 @@ async def test_reporting_sick_sends_it_once_remembers_the_day_and_reads_presence
     assert aula.writes[-1] == ("undo_sick", (CHILD.id,))
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 28))
+
+
+async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
+    await set_up(hass, freezer)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    coordinator = entry.runtime_data.data_coordinator
+    freezer.move_to(at(28, 17, 10))
+    await coordinator.async_refresh()
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
+
+    freezer.move_to(at(29, 0, 5))
+    with patch.object(aula, "get_daily_overviews", AsyncMock(side_effect=ConnectionError("down"))):
+        await coordinator.async_refresh()
+    today = family_actions.today(entry, CHILD)
+    assert today["presence"] is None
+    assert today["sick"] == {"route": "aula", "today": False, "since": "2026-12-28", "wrote_yesterday": False}
+    assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
+    state = hass.states.get("sensor.aula_status_alma_school")
+    assert state is not None and state.state == "unavailable"
+
+    freezer.move_to(at(29, 0, 10))
+    await coordinator.async_refresh()
+    today = family_actions.today(entry, CHILD)
+    assert today["presence"]["status"] == 0 and not today["sick"]["today"]
+    assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
+
+
+async def test_the_overviews_kept_from_before_midnight_are_not_today_s_until_a_round_reads_them(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
+    await set_up(hass, freezer)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    freezer.move_to(at(29, 0, 1))
+    today = family_actions.today(entry, CHILD)
+    assert today["presence"] is None and not today["sick"]["today"]
 
 
 @pytest.mark.parametrize(
