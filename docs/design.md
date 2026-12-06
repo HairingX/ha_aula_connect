@@ -264,11 +264,13 @@ an older card.
   `subject` or `day`, and the thing's or the subject's `name`), `thing`, `replaces` and `request`
   (1 to 64 characters, or left out), and, with `pack_changes`, keeps the change with the
   connection's user as its `author`, and the `request` where given, answering with it (`change`).
+  The `request` is the store's own: no answer and no subscription sends it.
   `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the same right,
   forgets it, answering `{}`. They touch only the entry's store, never Aula. Both can be sent
   again harmlessly, as a card cannot tell whether a command lost on the connection was kept. An
-  add whose `request` a kept change was made with answers with that change, whatever the add
-  says, keeping, saving and sending nothing; any other add is kept, the same as one kept or not,
+  add is checked first as any other - the right, the children, what it says - and one allowed
+  and valid whose `request` a kept change was made with answers with that change, keeping,
+  saving and sending nothing; any other add is kept, the same as one kept or not,
   so a change made again after a later one decides once more. Telling a resend from a new
   decision by what it says would mean working out whether keeping it again changes the day's
   pack, so the card says which it is: one `request` for each window, sent with every Gem of it.

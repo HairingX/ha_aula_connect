@@ -48,6 +48,13 @@ def _name(value: str | None) -> str | None:
     return value.strip() if value is not None and value.strip() else None
 
 
+def _shown(change: Change) -> Change:
+    """`change` without the request it was made with, which is the store's own."""
+    shown = change.copy()
+    shown.pop("request", None)
+    return shown
+
+
 class PackingStore:
     """The standard of one entry and its changes, telling its listeners when either changes."""
 
@@ -61,8 +68,8 @@ class PackingStore:
 
     @property
     def changes(self) -> list[Change]:
-        """The changes kept, in the order they were made."""
-        return list(self._changes)
+        """The changes kept, in the order they were made, without the request each was made with."""
+        return [_shown(change) for change in self._changes]
 
     async def async_load(self) -> None:
         """Read the changes kept, leaving out those ended long enough ago."""
@@ -131,10 +138,10 @@ class PackingStore:
         request: str | None = None,
     ) -> Change:
         """Keep a change for `children` from `start` to `end`, both included, or until further
-        notice where `end` is None, and return it.
+        notice where `end` is None, and return it without its `request`.
 
-        Where a change made with the same `request` is kept, nothing is kept, saved or told, and
-        that change is returned, whatever this one says; without `request`, a change is always kept.
+        Once the change is found valid, where one made with the same `request` is kept, nothing is
+        kept, saved or told, and that one is returned; without `request`, a change is always kept.
 
         Raises:
             InvalidError: It ends before it starts; it changes a thing or a subject without naming
@@ -166,11 +173,11 @@ class PackingStore:
         }
         if request is not None:
             if (made := next((earlier for earlier in self._changes if earlier.get("request") == request), None)) is not None:
-                return made
+                return _shown(made)
             change["request"] = request
         self._changes.append(change)
         self._save_and_tell()
-        return change
+        return _shown(change)
 
     @callback
     def async_rename(self, old: str, new: str) -> None:
@@ -209,7 +216,7 @@ class PackingStore:
             pack[day.isoformat()] = day_pack(things, rules, self._changes, child, day, held.get(day, []))
             day += timedelta(days=1)
         changes = [
-            {**change, "ends": None if (end := ends(self._changes, change, child)) is None else end.isoformat()}
+            {**_shown(change), "ends": None if (end := ends(self._changes, change, child)) is None else end.isoformat()}
             for change in covering(self._changes, child, first, after - timedelta(days=1))
         ]
         book = [{"name": thing["name"], "icon": thing.get("icon")} for thing in things]

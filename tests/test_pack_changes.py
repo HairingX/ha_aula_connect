@@ -277,8 +277,9 @@ async def test_a_change_sent_again_with_its_request_answers_the_one_kept_keeping
     earlier = [(await _result(client, _change(hass, **fields)))["change"] for fields in before]
     await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
     made = (await _result_and_days(client, _change(hass, request="gem-1")))[0]["change"]
-    assert made == {**_made(made), "request": "gem-1"}
-    assert await _saved_after_a_while(hass, freezer, hass_storage) == [*earlier, made]
+    assert made == _made(made)
+    stored = [{**change, **{key: value for key, value in fields.items() if key == "request"}} for change, fields in zip(earlier, before, strict=True)]
+    assert await _saved_after_a_while(hass, freezer, hass_storage) == [*stored, {**made, "request": "gem-1"}]
     del hass_storage[f"{DOMAIN}.pack.{_entry_id(hass)}"]
 
     assert await _result(client, _change(hass, request="gem-1")) == {"change": made}
@@ -287,7 +288,7 @@ async def test_a_change_sent_again_with_its_request_answers_the_one_kept_keeping
     assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [*earlier, made]
 
 
-async def test_a_change_sent_again_with_its_request_after_others_were_made_answers_the_one_kept_whatever_it_says(
+async def test_a_valid_change_sent_again_with_its_request_after_others_were_made_answers_the_one_kept(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await _set_up(hass, aula, freezer)
@@ -295,6 +296,28 @@ async def test_a_change_sent_again_with_its_request_after_others_were_made_answe
     other = (await _result(client, _change(hass, thing="Udesko", request="gem-2")))["change"]
     assert await _result(client, _change(hass, thing="Sandaler", request="gem-1")) == {"change": made}
     assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made, other]
+
+
+async def test_no_answer_or_subscription_carries_the_request(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    made = (await _result(client, _change(hass, request="gem-1")))["change"]
+    again = (await _result(client, _change(hass, request="gem-1")))["change"]
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
+    monday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-28"})
+    kept = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes
+    for change in (made, again, days["changes"][0], monday["changes"][0], kept[0]):
+        assert "request" not in change
+
+
+@pytest.mark.parametrize(("fields", "code"), [({"to": "2026-12-27"}, "invalid_format"), ({"child_ids": [99]}, "not_found")])
+async def test_a_change_sent_again_with_its_request_is_refused_where_it_cannot_be_kept(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any], code: str
+) -> None:
+    await _set_up(hass, aula, freezer)
+    await _result(client, _change(hass, request="gem-1"))
+    assert await _error(client, _change(hass, request="gem-1", **fields)) == code
 
 
 async def test_a_request_is_kept_across_a_reload(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket) -> None:
