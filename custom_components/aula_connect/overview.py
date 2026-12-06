@@ -224,4 +224,14 @@ async def prepare_clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind 
         entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
 
     send = (lambda: entry.runtime_data.client.clear_notifications(modules)) if modules else None
-    return family_actions.Prepared(cleared(hass, entry, modules, dt_util.utcnow()), send, finish, answer, baseline=True, after=after)
+    before = dt_util.utcnow()
+    baseline = family_actions.Baseline[None](
+        {"modules": [module.value for module in modules], "before": before.isoformat()},
+        lambda kept: cleared(hass, entry, [NotificationModule(module) for module in kept["modules"]], _utc(kept["before"])),
+    )
+    return family_actions.Prepared(cleared(hass, entry, modules, before), send, finish, answer, baseline=baseline, after=after)
+
+
+def _utc(value: str) -> datetime:
+    """The time `value` tells in ISO text, kept as written."""
+    return dt_util.as_utc(datetime.fromisoformat(value))

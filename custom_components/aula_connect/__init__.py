@@ -28,7 +28,7 @@ from .event import has_events
 from .family import FamilyMemory
 from .notification_events import NotificationEvents, async_forget as async_forget_notifications
 from .packing_store import PackingStore, async_forget as async_forget_packing
-from .unsettled import UnsettledChanges, async_forget as async_forget_unsettled
+from .unsettled import async_forget_own as async_forget_own_unsettled, async_set_up as async_set_up_unsettled, unsettled_of
 from .presence_plans import PresencePlans
 from .notifications import Kind
 from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
@@ -72,8 +72,8 @@ CONFIG_SCHEMA = _config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the integration's websocket commands and actions, and give Aula's times Home
-    Assistant's time zone, now and whenever it is changed."""
+    """Register the integration's websocket commands and actions, read the changes sent to Aula not
+    yet settled, and give Aula's times Home Assistant's time zone, now and whenever it is changed."""
     # Aula sends some of the institution's local times as UTC; Home Assistant's zone is taken as the institution's.
     set_time_zone(dt_util.get_default_time_zone())
 
@@ -82,6 +82,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         set_time_zone(dt_util.get_default_time_zone())
 
     hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, time_zone_changed)
+    await async_set_up_unsettled(hass)
     async_register_websocket_api(hass)
     async_register_services(hass)
     return True
@@ -146,11 +147,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     entry.async_on_unload(packing.async_follow())
     plans = PresencePlans(hass, entry, client, data_coordinator)
     entry.async_on_unload(plans.async_follow())
-    unsettled = UnsettledChanges(hass, entry.entry_id)
-    await unsettled.async_load()
-    entry.async_on_unload(unsettled.async_follow())
+    await async_forget_own_unsettled(hass, entry.entry_id)
     entry.runtime_data = AulaRuntimeData(
-        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing, plans, unsettled
+        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing, plans
     )
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))
@@ -226,7 +225,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> boo
         await entry.runtime_data.memory.async_save()
         await entry.runtime_data.notification_events.async_save()
         await entry.runtime_data.packing.async_save()
-        await entry.runtime_data.unsettled.async_save()
     return unloaded
 
 
@@ -238,7 +236,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> Non
     await FamilyMemory(hass, entry.entry_id).async_remove()
     await async_forget_notifications(hass, entry.entry_id)
     await async_forget_packing(hass, entry.entry_id)
-    await async_forget_unsettled(hass, entry.entry_id)
+    unsettled = unsettled_of(hass)
+    unsettled.async_forget_entry(entry.entry_id)
+    await unsettled.async_save()
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool:

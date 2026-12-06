@@ -836,6 +836,9 @@
     "not_sent": {
       "message": "Aula could not be reached, or refused it, so it was not done: {error}"
     },
+    "not_written": {
+      "message": "It could not be written down before it was sent, so it was not sent: {error}"
+    },
     "unknown": {
       "message": "Aula is not answering right now, so we cannot see whether it went through."
     },

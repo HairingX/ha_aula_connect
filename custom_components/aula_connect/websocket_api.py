@@ -77,7 +77,7 @@ from .family_actions import (
 from .notifications import Kind
 from .packing import CHANGE_KINDS, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS, weeks_of
-from .unsettled import change_key
+from .unsettled import Unsettled, unsettled_of
 from . import overview
 
 MAX_DAYS = 21
@@ -666,12 +666,16 @@ def change_arguments(command: str, arguments: Mapping[str, Any]) -> dict[str, An
     return probatio.Schema(CHANGES[command].schema)({**arguments, "type": f"aula_connect/{command}"})
 
 
-async def check_change(hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any]) -> Result:
+async def check_change(
+    hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any], listed: Unsettled | None = None
+) -> Result:
     """Read back whether the change `command` names, with its own arguments `given`, as its schema
-    validated them, was done, sending nothing. See `family_actions.read_back_from`."""
+    validated them, was done, sending nothing: the change `listed` unsettled, or else the one
+    listed that does the same, if any. See `family_actions.read_back_from`."""
     change = CHANGES[command]
-    same = family_actions.sending_same(entry, command, given)
-    return await family_actions.read_back_from(hass, entry, change_key(command, given), same, lambda: change.prepare(hass, entry, given))
+    if listed is None:
+        listed = unsettled_of(hass).find(family_actions.sending_same(entry, command, given))
+    return await family_actions.read_back_from(hass, entry, listed, lambda: change.prepare(hass, entry, given))
 
 
 def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
@@ -724,15 +728,19 @@ async def _check_unsettled(hass: HomeAssistant, connection: ActiveConnection, ms
     Raises:
         NotFoundError: The entry is not loaded, or lists no such change.
         NotAllowedError: The user may not make the change.
+        InvalidError: The arguments kept are not the change's.
     """
     entry = family_actions.loaded_entry(hass, str(msg.get("entry_id")))
-    listed = entry.runtime_data.unsettled.get(str(msg["unsettled_id"]))
-    if listed is None:
+    listed = unsettled_of(hass).get(str(msg["unsettled_id"]))
+    if listed is None or not family_actions.listed_through(hass, entry, listed):
         raise NotFoundError("unsettled_not_found", "No such unsettled change")
     command = listed["change"]
     access.require(hass, entry, connection.user, CHANGES[command].right)
-    given = change_arguments(command, listed["arguments"])
-    return {"result": await check_change(hass, entry, command, given)}
+    try:
+        given = change_arguments(command, {**listed["arguments"], "entry_id": entry.entry_id})
+    except probatio.Invalid as err:
+        raise InvalidError("invalid_request", f"Not checked: {err}", {"reason": str(err)}) from None
+    return {"result": await check_change(hass, entry, command, given, listed)}
 
 
 @_websocket_command(CHECK_SICK_SCHEMA)
@@ -1088,32 +1096,41 @@ async def ws_subscribe_unread(hass: HomeAssistant, connection: ActiveConnection,
 @_websocket_command(UNSETTLED_SCHEMA)
 @callback
 def ws_subscribe_unsettled(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Send the changes sent to Aula through the entry and not yet settled, and again when they
-    change: those the user may make, a message's text only where they may read the messages."""
+    """Send the changes sent to Aula not yet settled through the entry, and those of the entry's
+    children through any entry, and again when they change: those the user may make through the
+    entry, a message's text only where they may read the messages."""
     try:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
     except NotFoundError as err:
         connection.send_error(msg["id"], ERR_NOT_FOUND, str(err))
         return
     rights = access.rights(hass, entry, connection.user)
-    subscription = _EntrySubscription(hass, connection, msg["id"], entry, lambda: unsettled_changes(entry, rights))
+    subscription = _EntrySubscription(hass, connection, msg["id"], entry, lambda: unsettled_changes(hass, entry, rights))
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
-    subscription.async_follow(entry.runtime_data.unsettled.async_listen(subscription.async_send))
+    subscription.async_follow(unsettled_of(hass).async_listen(subscription.async_send))
     subscription.async_answer()
 
 
-def unsettled_changes(entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
-    """The entry's unsettled changes whose right is among `rights`, a message's text only where
-    they read messages too."""
+def unsettled_changes(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
+    """The unsettled changes listed through the entry, as `family_actions.listed_through` tells it,
+    whose right is among `rights`, as a card is told them, a message's text only where they read
+    messages too."""
     changes = list[dict[str, Any]]()
-    for listed in entry.runtime_data.unsettled.changes:
+    for listed in unsettled_of(hass).changes:
         change = CHANGES.get(listed["change"])
-        if change is None or change.right not in rights:
+        if change is None or change.right not in rights or not family_actions.listed_through(hass, entry, listed):
             continue
         arguments = listed["arguments"]
         if "text" in arguments and "messages_read" not in rights:
             arguments = {**arguments, "text": None}
-        changes.append({**listed, "arguments": arguments})
+        changes.append({
+            "id": listed["id"],
+            "change": listed["change"],
+            "arguments": arguments,
+            "user_id": listed["user_id"],
+            "sent": listed["sent"],
+            "status": listed["status"],
+        })
     return {"changes": changes}
 
 

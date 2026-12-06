@@ -836,6 +836,9 @@
     "not_sent": {
       "message": "Aula kunne ikke nås eller afviste det, så det blev ikke gjort: {error}"
     },
+    "not_written": {
+      "message": "Den kunne ikke skrives ned, før den blev sendt, så den blev ikke sendt: {error}"
+    },
     "unknown": {
       "message": "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem."
     },

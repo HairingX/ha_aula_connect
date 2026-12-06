@@ -5,25 +5,31 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from aula_connect.api.aula_errors import WriteUnconfirmedError
+from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation
+from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
+from aula_connect.api.models.module import AulaMessage, AulaMessageText
 from aula_connect.api.models.module import AulaSickReportRoute
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
+from homeassistant.util.file import WriteError
 from pytest_homeassistant.common import MockConfigEntry, MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.unsettled import same_change
+from custom_components.aula_connect.unsettled import same_change, unsettled_of
 
-from .fake_aula import CHILD, FakeAula
-from .test_calendars import ALL_ALLOWED, NOW, set_up, without
+from .fake_aula import CHILD, PARENT_AT_SCHOOL, FakeAula
+from .test_calendars import ALL_ALLOWED, NOW, at, set_up, without
 from .test_family_entities import message_thread
 from .test_init import DATA
+from .test_websocket_api import event_detail
 
 SENT = dt_util.as_utc(NOW).isoformat()
 
@@ -250,22 +256,51 @@ async def test_the_unsettled_changes_of_an_entry_not_loaded_are_not_found(
     assert (await _ask(client, {"type": "aula_connect/check", "entry_id": _entry_id(hass)}))["error"]["code"] == "invalid_format"
 
 
-async def test_the_unsettled_changes_are_kept_across_a_reload_one_sending_becomes_unknown_and_an_old_one_goes(
+STORE = f"{DOMAIN}.unsettled"
+"""The store of every entry's unsettled changes."""
+
+ENTRY_ID = "entry"
+
+
+def _kept(listed_id: str, change: str, arguments: dict[str, Any], status: str, **fields: Any) -> dict[str, Any]:
+    """A change as kept on disk."""
+    return {
+        "id": listed_id,
+        "change": change,
+        "arguments": {"entry_id": ENTRY_ID, **arguments},
+        "user_id": None,
+        "sent": SENT,
+        "status": status,
+        "children": [],
+        "baseline": None,
+        **fields,
+    }
+
+
+async def _started_with(hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any], kept: list[dict[str, Any]]) -> None:
+    """Start Aula Connect with `kept` on disk, and set up the entry ENTRY_ID."""
+    hass_storage[STORE] = {"version": 1, "minor_version": 1, "key": STORE, "data": {"changes": kept}}
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(NOW)
+    entry = MockConfigEntry(
+        domain=DOMAIN, entry_id=ENTRY_ID, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"}, options=ALL_ALLOWED, version=2, minor_version=2
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_the_unsettled_changes_are_kept_across_a_restart_one_sending_becomes_unknown_and_an_old_one_goes(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
     hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture,
 ) -> None:
-    await set_up(hass, freezer)
-    entry_id = _entry_id(hass)
-    assert await hass.config_entries.async_unload(entry_id)
     old = (NOW - timedelta(days=8)).astimezone(dt_util.UTC).isoformat()
     kept = [
-        {"id": "a", "change": "sick/report", "arguments": {"entry_id": entry_id, "child_id": CHILD.id}, "user_id": None, "sent": SENT, "status": "sending"},
-        {"id": "b", "change": "sick/undo", "arguments": {"entry_id": entry_id, "child_id": CHILD.id}, "user_id": None, "sent": SENT, "status": "checking"},
-        {"id": "c", "change": "thread/reply", "arguments": {"entry_id": entry_id, "thread_id": 1, "text": "Hemmelig"}, "user_id": None, "sent": old, "status": "unknown"},
+        _kept("a", "sick/report", {"child_id": CHILD.id}, "sending", children=[CHILD.id]),
+        _kept("b", "sick/undo", {"child_id": CHILD.id}, "checking", children=[CHILD.id]),
+        _kept("c", "thread/reply", {"thread_id": 1, "text": "Hemmelig"}, "unknown", sent=old),
     ]
-    hass_storage[f"{DOMAIN}.unsettled.{entry_id}"] = {"version": 1, "minor_version": 1, "key": f"{DOMAIN}.unsettled.{entry_id}", "data": {"changes": kept}}
-    assert await hass.config_entries.async_setup(entry_id)
-    await hass.async_block_till_done()
+    await _started_with(hass, freezer, hass_storage, kept)
     assert [(change["id"], change["status"]) for change in await _subscribe(client, hass)] == [("a", "unknown"), ("b", "unknown")]
     assert "thread/reply" in caplog.text and "Hemmelig" not in caplog.text
     writes = len(aula.writes)
@@ -277,26 +312,230 @@ async def test_the_unsettled_changes_are_kept_across_a_reload_one_sending_become
     assert await _next(client) == []
 
 
+async def test_a_reply_not_known_done_before_a_restart_is_read_back_by_what_was_read_before_it_was_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
+    watcher: MockHAClientWebSocket, hass_storage: dict[str, Any],
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    guardian = PARENT_AT_SCHOOL.id
+    reply = AulaMessage("m2", "Message", NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
+    aula.thread_messages = {1: [reply]}
+    newest = {"message_id": "m1", "sent": at(28, 9).isoformat()}
+    await _started_with(hass, freezer, hass_storage, [_kept("a", "thread/reply", {"thread_id": 1, "text": "Alma er syg"}, "unknown", baseline=newest)])
+    [listed] = await _subscribe(watcher, hass)
+    assert set(listed) == {"id", "change", "arguments", "user_id", "sent", "status"}
+    check = {"type": "aula_connect/check", "entry_id": ENTRY_ID, "unsettled_id": "a"}
+    assert (await _ask(client, check))["result"] == {"result": "done"}
+    assert "reply" not in [write for write, _ in aula.writes]
+
+
+async def test_a_reply_not_known_done_is_read_back_after_its_entry_reloads_and_then_may_be_sent_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    await set_up(hass, freezer)
+    entry_id = _entry_id(hass)
+    _unanswered(aula, "reply")
+    reply = {"type": "aula_connect/thread/reply", "entry_id": entry_id, "thread_id": 1, "text": "Alma er syg"}
+    assert (await _ask(client, reply))["error"]["code"] == "unknown"
+    aula.error = None
+    setattr(aula, "reply", FakeAula.reply.__get__(aula))
+    assert await hass.config_entries.async_reload(entry_id)
+    await hass.async_block_till_done()
+    [listed] = unsettled_of(hass).changes
+    checked = await _ask(client, {"type": "aula_connect/check", "entry_id": entry_id, "unsettled_id": listed["id"]})
+    assert checked["result"] == {"result": "not_done"}
+    assert unsettled_of(hass).changes == []
+    assert (await _ask(client, reply))["success"]
+
+
+def _held(aula: FakeAula, method: str) -> asyncio.Event:
+    """Hold the write `method` until the event returned is set."""
+    gate = asyncio.Event()
+    write = getattr(aula, method)
+
+    async def held(*arguments: Any) -> Any:
+        await gate.wait()
+        return await write(*arguments)
+
+    setattr(aula, method, held)
+    return gate
+
+
+async def _out(hass: HomeAssistant, sender: MockHAClientWebSocket, message: dict[str, Any]) -> None:
+    """Send `message`, and wait until its change is out."""
+    await sender.send_json_auto_id(message)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert [change["status"] for change in unsettled_of(hass).changes] == ["sending"]
+
+
+async def test_a_change_done_while_its_entry_reloads_is_listed_no_more(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    gate = _held(aula, "report_sick")
+    await _out(hass, watcher, _sick(hass))
+    assert await hass.config_entries.async_reload(_entry_id(hass))
+    await hass.async_block_till_done()
+    gate.set()
+    assert (await watcher.receive_json())["success"]
+    assert unsettled_of(hass).changes == []
+    assert (await _ask(client, _sick(hass, "sick/undo")))["success"]
+
+
+async def test_a_change_out_while_its_entry_is_removed_leaves_nothing_of_the_entry_kept(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, watcher: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer)
+    gate = _held(aula, "report_sick")
+    await _out(hass, watcher, _sick(hass))
+    assert await hass.config_entries.async_remove(_entry_id(hass))
+    await hass.async_block_till_done()
+    assert unsettled_of(hass).changes == []
+    assert hass_storage[STORE]["data"]["changes"] == []
+    gate.set()
+    await watcher.receive_json()
+    freezer.tick(timedelta(seconds=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass_storage[STORE]["data"]["changes"] == []
+
+
+async def _second_login(hass: HomeAssistant) -> str:
+    other = MockConfigEntry(
+        domain=DOMAIN, unique_id="other", title="Aula 2", data={**DATA, "entity_prefix": "Aula 2"}, options=ALL_ALLOWED, version=2, minor_version=2
+    )
+    other.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(other.entry_id)
+    await hass.async_block_till_done()
+    return other.entry_id
+
+
+async def test_a_change_of_the_child_s_listed_through_a_login_not_loaded_is_not_sent_again_through_another(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = await _second_login(hass)
+    _unanswered(aula, "report_sick")
+    assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
+    aula.error = None
+    setattr(aula, "report_sick", FakeAula.report_sick.__get__(aula))
+    assert await hass.config_entries.async_unload(first)
+    await hass.async_block_till_done()
+    writes = len(aula.writes)
+    answer = await _ask(client, {"type": "aula_connect/sick/report", "entry_id": other, "child_id": CHILD.id})
+    assert answer["error"]["code"] == "unsettled"
+    assert len(aula.writes) == writes
+
+
+async def test_a_card_of_another_login_is_listed_the_child_s_changes_and_may_check_them_but_not_the_login_s_own(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = await _second_login(hass)
+    _unanswered(aula, "reply")
+    reply = {"type": "aula_connect/thread/reply", "entry_id": first, "thread_id": 1, "text": "Alma er syg"}
+    assert (await _ask(client, reply))["error"]["code"] == "unknown"
+    _unanswered(aula, "report_sick")
+    assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
+    aula.error = None
+    answer = await _ask(watcher, {"type": "aula_connect/unsettled/subscribe", "entry_id": other})
+    assert answer["success"]
+    [sick] = await _next(watcher)
+    assert (sick["change"], sick["arguments"]["entry_id"]) == ("sick/report", first)
+    [own] = [change for change in unsettled_of(hass).changes if change["change"] == "thread/reply"]
+    not_shown = await _ask(client, {"type": "aula_connect/check", "entry_id": other, "unsettled_id": own["id"]})
+    assert not_shown["error"]["code"] == "not_found"
+    checked = await _ask(client, {"type": "aula_connect/check", "entry_id": other, "unsettled_id": sick["id"]})
+    assert checked["result"] == {"result": "not_done"}
+    assert [change["status"] for change in await _next(watcher)] == ["checking"]
+    assert await _next(watcher) == []
+    assert [change["id"] for change in unsettled_of(hass).changes] == [own["id"]]
+
+
+def _invited(response: str, **fields: Any) -> Any:
+    """An invitation to an event asking how many come, as the guardian has answered it."""
+    answered = AulaEventInvitation(PARENT_AT_SCHOOL.id, response, None, role="guardian", **fields)
+    return event_detail(type="event", deadline_exceeded=False, invitations=[answered], asks_participants=True, max_participants=30, actual_participants=12)
+
+
+async def test_a_check_of_another_answer_does_not_settle_the_answer_listed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.event_details[5] = _invited("waiting")
+    await set_up(hass, freezer)
+    entry_id = _entry_id(hass)
+
+    async def unanswered(*_: Any) -> None:
+        aula.event_error = ConnectionError("down")
+        raise WriteUnconfirmedError("Aula gave no answer")
+
+    setattr(aula, "answer_event", unanswered)
+    answer = {"type": "aula_connect/event/answer", "entry_id": entry_id, "event_id": 5, "answer": "accepted", "adults": 1, "children": 0}
+    assert (await _ask(client, answer))["error"]["code"] == "unknown"
+    aula.event_error = None
+    aula.event_details[5] = _invited("accepted", adults=1, children=0)
+    [listed] = unsettled_of(hass).changes
+    check = {**answer, "type": "aula_connect/check", "change": "event/answer", "adults": 2}
+    assert (await _ask(client, check))["result"] == {"result": "not_done"}
+    assert unsettled_of(hass).changes == [listed]
+
+
+async def test_a_change_that_cannot_be_written_down_before_it_is_sent_is_not_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    writes = len(aula.writes)
+    with patch("homeassistant.helpers.storage._FileStoreIO.async_write", side_effect=WriteError("The disk is full")):
+        answer = await _ask(client, _sick(hass))
+    assert answer["error"]["code"] == "home_assistant_error"
+    assert len(aula.writes) == writes
+    assert unsettled_of(hass).changes == []
+
+
+async def test_a_listed_change_whose_kept_arguments_are_not_a_change_s_is_checked_as_invalid(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    listed = unsettled_of(hass).async_add("sick/report", {"entry_id": _entry_id(hass), "child_id": "Alma"}, None, [CHILD.id], None)
+    check = {"type": "aula_connect/check", "entry_id": _entry_id(hass), "unsettled_id": listed}
+    assert (await _ask(client, check))["error"]["code"] == "invalid_format"
+
+
+async def test_the_unsettled_changes_a_login_kept_on_its_own_are_not_taken_over_and_are_removed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    own = f"{DOMAIN}.unsettled.{ENTRY_ID}"
+    kept = [_kept("a", "sick/report", {"child_id": CHILD.id}, "unknown", children=[CHILD.id])]
+    hass_storage[own] = {"version": 1, "minor_version": 1, "key": own, "data": {"changes": kept}}
+    await _started_with(hass, freezer, hass_storage, [])
+    assert own not in hass_storage
+    assert await _subscribe(client, hass) == []
+
+
 async def test_a_change_listed_is_kept_on_disk_before_it_is_sent_and_forgotten_with_the_entry(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
     await set_up(hass, freezer)
     entry_id = _entry_id(hass)
-    key = f"{DOMAIN}.unsettled.{entry_id}"
     on_disk: list[Any] = []
 
     async def report_sick(child: Any) -> AulaSickReportRoute:
-        on_disk.extend(change["status"] for change in hass_storage[key]["data"]["changes"])
+        on_disk.extend(change["status"] for change in hass_storage[STORE]["data"]["changes"])
         raise WriteUnconfirmedError("Aula gave no answer")
 
     setattr(aula, "report_sick", report_sick)
-    aula.error = None
     assert (await _ask(client, _sick(hass)))["error"]["code"] == "not_done"
     assert on_disk == ["sending"]
+    _unanswered(aula, "report_sick")
+    assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
     assert await hass.config_entries.async_remove(entry_id)
     await hass.async_block_till_done()
-    assert key not in hass_storage
-
+    assert hass_storage[STORE]["data"]["changes"] == []
 
 
 SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
@@ -306,8 +545,9 @@ SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("vacation/add", {"child_ids": [11, 12], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, "vacation/add", {"child_ids": [12, 11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri "}),
     ("vacation/delete", {"vacation_id": 4}, "vacation/delete", {"vacation_id": 4}),
     ("vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}], "comment": ""}, "vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}),
-    ("event/answer", {"event_id": 5, "answer": "accepted", "adults": 1}, "event/answer", {"event_id": 5, "answer": "accepted", "adults": 2}),
-    ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}),
+    ("event/answer", {"event_id": 5, "answer": "declined", "adults": None}, "event/answer", {"event_id": 5, "answer": "declined"}),
+    ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}),
+    ("meeting/decline", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, "meeting/decline", {"event_id": 3, "child_id": 11}),
     ("notifications/clear", {"kind": "posts"}, "notifications/clear", {"kind": "posts"}),
     ("post/seen", {"post_id": 7}, "post/seen", {"post_id": 7}),
     ("album/seen", {"album_id": 7}, "album/seen", {"album_id": 7}),
@@ -322,7 +562,11 @@ NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("vacation/add", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16"}, "vacation/add", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-17"}),
     ("vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, "vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": True}]}),
     ("event/answer", {"event_id": 5, "answer": "accepted"}, "event/answer", {"event_id": 5, "answer": "accepted", "occurrence": "2027-01-04"}),
+    ("event/answer", {"event_id": 5, "answer": "accepted", "adults": 1, "children": 0}, "event/answer", {"event_id": 5, "answer": "accepted", "adults": 2, "children": 0}),
+    ("event/answer", {"event_id": 5, "answer": "accepted", "adults": 1, "children": 0}, "event/answer", {"event_id": 5, "answer": "accepted", "adults": 1, "children": 1}),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4}, "meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4}),
+    ("meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 2}),
+    ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 5, "index": 1}),
     ("notifications/clear", {"kind": "posts"}, "notifications/clear", {}),
     ("post/seen", {"post_id": 7}, "album/seen", {"album_id": 7}),
 ]
@@ -364,7 +608,7 @@ async def test_a_reply_sent_again_on_another_page_with_its_text_trimmed_is_not_s
     assert len(aula.writes) == writes
 
 
-async def test_a_sick_report_leaves_the_list_at_the_end_of_its_day_and_its_check_then_cannot_tell(
+async def test_a_sick_report_leaves_the_list_at_the_end_of_its_day(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
@@ -377,11 +621,10 @@ async def test_a_sick_report_leaves_the_list_at_the_end_of_its_day_and_its_check
     freezer.move_to(NOW.replace(hour=0) + timedelta(days=1))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    entry: Any = hass.config_entries.async_entries(DOMAIN)[0]
-    assert entry.runtime_data.unsettled.changes == []
+    assert unsettled_of(hass).changes == []
     assert await _next(watcher) == []
-    check = {"type": "aula_connect/check", "change": "sick/report", "entry_id": _entry_id(hass), "child_id": CHILD.id}
-    assert (await _ask(client, check))["result"] == {"result": "unknown"}
+    check = {"type": "aula_connect/check", "entry_id": _entry_id(hass), "unsettled_id": listed["id"]}
+    assert (await _ask(client, check))["error"]["code"] == "not_found"
 
 
 THROUGH_TWO_LOGINS: list[tuple[str, dict[str, Any], bool]] = [
@@ -433,3 +676,18 @@ async def test_a_change_of_the_child_s_listed_through_one_login_is_not_sent_agai
     writes = len(aula.writes)
     assert (await _ask(client, {**vacation, "entry_id": other.entry_id}))["error"]["code"] == "unsettled"
     assert len(aula.writes) == writes
+
+
+async def test_a_sick_report_whose_answer_fails_after_midnight_cannot_be_told_done_or_not(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    report_sick = aula.report_sick
+
+    async def past_midnight(child: Any) -> AulaSickReportRoute:
+        await report_sick(child)
+        freezer.move_to(NOW.replace(hour=0) + timedelta(days=1))
+        raise WriteUnconfirmedError("Aula gave no answer")
+
+    setattr(aula, "report_sick", past_midnight)
+    assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"

@@ -1,19 +1,22 @@
-"""The changes sent to Aula through an entry that are not yet settled - out, or gone out without
-telling whether they were done - kept in a private store of the entry's own."""
+"""The changes sent to Aula through any entry that are not yet settled - out, or gone out without
+telling whether they were done - kept in one private store for every entry."""
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, TypedDict
 
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
@@ -42,7 +45,9 @@ class Status(StrEnum):
 
 class Unsettled(TypedDict):
     """A change sent to Aula and not yet settled: its id, its command without "aula_connect/", its
-    arguments as sent but the message's id and type, the user who sent it, when, and its status."""
+    arguments as sent but the message's id and type, with the entry's, the user who sent it, when,
+    and its status; the children it is a change of, none for a change of the login's own; and what
+    its check holds to that was read before it was sent, as plain data, None for nothing."""
 
     id: str
     change: str
@@ -50,26 +55,62 @@ class Unsettled(TypedDict):
     user_id: str | None
     sent: str
     status: str
+    children: list[int]
+    baseline: dict[str, Any] | None
 
 
 class _Saved(TypedDict):
     changes: list[Unsettled]
 
 
-def _store(hass: HomeAssistant, entry_id: str) -> Store[_Saved]:
-    return Store(hass, 1, f"{DOMAIN}.unsettled.{entry_id}", private=True)
+class WriteFailedError(HomeAssistantError):
+    """The unsettled changes could not be written."""
 
 
-async def async_forget(hass: HomeAssistant, entry_id: str) -> None:
-    """Forget the unsettled changes of the entry `entry_id`, for good."""
-    await _store(hass, entry_id).async_remove()
+class _Store(Store[_Saved]):
+    """A store that tells whether its last write failed, as Home Assistant's only logs it."""
+
+    failed: Exception | None = None
+
+    async def _async_write_data(self, data: dict[str, Any]) -> None:
+        # Home Assistant's annotation of it leaves a type unknown to a strict check, a bare `dict`;
+        # it is taken by name, with the type it has.
+        write: Callable[[dict[str, Any]], Awaitable[None]] = getattr(super(), "_async_write_data")
+        try:
+            await write(data)
+        except Exception as err:
+            self.failed = err
+            raise
+        self.failed = None
 
 
-def change_key(command: str, arguments: Mapping[str, Any]) -> str:
-    """What tells a change apart from others: its command and its own arguments, as validated or as
-    kept, without the message's or the entry's and without those given empty."""
-    given = {name: value for name, value in arguments.items() if name not in _NOT_ARGUMENTS and value not in (None, "")}
-    return json.dumps([command, given], sort_keys=True, default=str)
+UNSETTLED: HassKey[UnsettledChanges] = HassKey(f"{DOMAIN}_unsettled")
+"""Where Home Assistant holds the unsettled changes of every entry."""
+
+
+def unsettled_of(hass: HomeAssistant) -> UnsettledChanges:
+    """The unsettled changes of every entry, once `async_set_up` has read them."""
+    return hass.data[UNSETTLED]
+
+
+async def async_set_up(hass: HomeAssistant) -> None:
+    """Read the unsettled changes of every entry, and leave out the old ones each midnight until
+    Home Assistant stops."""
+    changes = UnsettledChanges(hass)
+    await changes.async_load()
+    stop = changes.async_follow()
+
+    @callback
+    def stopping(_: Event) -> None:
+        stop()
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopping)
+    hass.data[UNSETTLED] = changes
+
+
+async def async_forget_own(hass: HomeAssistant, entry_id: str) -> None:
+    """Remove the store the entry `entry_id` kept its unsettled changes in on its own, unread."""
+    await Store[_Saved](hass, 1, f"{DOMAIN}.unsettled.{entry_id}", private=True).async_remove()
 
 
 type _Same = Callable[[str, dict[str, Any], date], list[Any]]
@@ -112,11 +153,16 @@ def _request_answer(command: str, arguments: dict[str, Any], _: date) -> list[An
 
 
 def _event_answer(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    return [command, arguments.get("entry_id"), arguments.get("event_id"), arguments.get("occurrence"), arguments.get("answer")]
+    numbers = [arguments.get("adults"), arguments.get("children")]
+    return [command, arguments.get("entry_id"), arguments.get("event_id"), arguments.get("occurrence"), arguments.get("answer"), numbers]
 
 
 def _meeting(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    return [command, arguments.get("event_id"), arguments.get("child_id"), arguments.get("slot_id")]
+    return [command, arguments.get("event_id"), arguments.get("child_id"), arguments.get("slot_id"), arguments.get("index")]
+
+
+def _decline(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
+    return [command, arguments.get("event_id"), arguments.get("child_id")]
 
 
 def _clear(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
@@ -140,13 +186,19 @@ SAME: dict[str, _Same] = {
     "event/answer": _event_answer,
     "meeting/book": _meeting,
     "meeting/move": _meeting,
-    "meeting/decline": _meeting,
+    "meeting/decline": _decline,
     "notifications/clear": _clear,
     "post/seen": _seen,
     "album/seen": _seen,
 }
-"""What tells what each change does in Aula, by its command without "aula_connect/": the routing
-hints, such as a thread's page, and the sender left out."""
+"""What tells what each change does in Aula, by its command without "aula_connect/": everything
+its read back compares, without the routing hints, such as a thread's page, and without the
+sender of a change of the child's."""
+
+CHILD_CHANGES = frozenset({
+    "sick/report", "sick/undo", "vacation/add", "vacation/delete", "vacation_request/answer", "meeting/book", "meeting/move", "meeting/decline"
+})
+"""The changes of the child's in Aula, the same whichever login sends them."""
 
 DAY_BOUND = frozenset({"sick/report", "sick/undo"})
 """The changes that can be read back on the day they are sent alone, as Aula tells only today's
@@ -164,6 +216,18 @@ def same_change(command: str, arguments: Mapping[str, Any], day: date) -> str:
         return json.dumps(same(command, kept, day), sort_keys=True)
     own = {name: value for name, value in kept.items() if name not in _NOT_ARGUMENTS | {"page"} and value not in (None, "")}
     return json.dumps([command, kept.get("entry_id"), own], sort_keys=True)
+
+
+def children_of(command: str, arguments: Mapping[str, Any], entry_children: list[int]) -> list[int]:
+    """The children the change `command` with its own `arguments` is a change of: those it names,
+    or else `entry_children`, those of the entry sending it; none for a change of the login's own."""
+    if command not in CHILD_CHANGES:
+        return []
+    if "child_ids" in arguments:
+        return sorted(arguments["child_ids"])
+    if "child_id" in arguments:
+        return [arguments["child_id"]]
+    return sorted(entry_children)
 
 
 def as_sent(entry_id: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -199,12 +263,12 @@ def _same(change: Unsettled) -> str:
 
 
 class UnsettledChanges:
-    """The unsettled changes of one entry, in the order they were sent, telling its listeners when
+    """The unsettled changes of every entry, in the order they were sent, telling its listeners when
     they change."""
 
-    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+    def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
-        self._store = _store(hass, entry_id)
+        self._store = _Store(hass, 1, f"{DOMAIN}.unsettled", private=True, atomic_writes=True)
         self._changes: list[Unsettled] = []
         self._listeners: list[Callable[[], None]] = []
 
@@ -222,8 +286,19 @@ class UnsettledChanges:
         self._drop_old()
 
     async def async_save(self) -> None:
-        """Write the changes now, rather than after SAVE_DELAY."""
+        """Write the changes now, rather than after SAVE_DELAY; a failure is logged alone."""
         await self._store.async_save({"changes": self._changes})
+
+    async def async_write(self) -> None:
+        """Write the changes now, rather than after SAVE_DELAY.
+
+        Raises:
+            WriteFailedError: They could not be written.
+        """
+        self._store.failed = None
+        await self.async_save()
+        if self._store.failed is not None:
+            raise WriteFailedError(str(self._store.failed))
 
     @callback
     def async_listen(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
@@ -246,10 +321,20 @@ class UnsettledChanges:
         return next((change.copy() for change in self._changes if change["id"] == change_id), None)
 
     @callback
-    def async_add(self, command: str, arguments: dict[str, Any], user_id: str | None) -> str:
-        """List a change as it is sent, with its arguments as kept; its id. Not yet written."""
+    def async_add(
+        self, command: str, arguments: dict[str, Any], user_id: str | None, children: list[int], baseline: dict[str, Any] | None
+    ) -> str:
+        """List a change as it is sent, with its arguments as kept, the children it is a change of
+        and what its check holds to; its id. Not yet written."""
         change = Unsettled(
-            id=ulid_now(), change=command, arguments=arguments, user_id=user_id, sent=dt_util.utcnow().isoformat(), status=Status.SENDING.value
+            id=ulid_now(),
+            change=command,
+            arguments=arguments,
+            user_id=user_id,
+            sent=dt_util.utcnow().isoformat(),
+            status=Status.SENDING.value,
+            children=children,
+            baseline=baseline,
         )
         self._changes.append(change)
         self._tell()
@@ -266,7 +351,15 @@ class UnsettledChanges:
     @callback
     def async_settle(self, change_id: str) -> None:
         """List the change `change_id` no more."""
-        still = [change for change in self._changes if change["id"] != change_id]
+        self._keep(lambda change: change["id"] != change_id)
+
+    @callback
+    def async_forget_entry(self, entry_id: str) -> None:
+        """List the changes sent through the entry `entry_id` no more."""
+        self._keep(lambda change: change["arguments"].get("entry_id") != entry_id)
+
+    def _keep(self, kept: Callable[[Unsettled], bool]) -> None:
+        still = [change for change in self._changes if kept(change)]
         if len(still) != len(self._changes):
             self._changes = still
             self._save_and_tell()

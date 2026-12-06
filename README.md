@@ -418,10 +418,10 @@ read at once; found done, it answers as done, with `after_error` true in the web
 and in the action's response where it has one; found not done, the error says so (`not_done`),
 and it can be sent again; where that cannot be read, the error says Aula is not answering, so it
 cannot be seen whether it went through (`unknown`). Then `aula_connect/check`, and the action
-`aula_connect.check_change`, read it again later, sending nothing, with what was read when it was
-sent, kept in memory until the entry is unloaded, and what a change found done touched is read
-again in the background, as after a change Aula answered well; a reply, notifications cleared and an album's
-pictures marked seen are held to what was read before they were sent, so without it they answer
+`aula_connect.check_change`, read it again later, sending nothing, and what a change found done
+touched is read again in the background, as after a change Aula answered well; a reply,
+notifications cleared and an album's pictures marked seen are held to what was read before they
+were sent, kept with the change while it is listed unsettled, so without it they answer
 `unknown`. A check only reads, so what would now keep a change from being sent - a day passed,
 given a vacation or closed since, the guardian's custody, a request, a thread, an event or a name
 gone, a time no longer booked - never keeps it from being read back: it answers what Aula shows,
@@ -431,14 +431,18 @@ Aula Connect keeps every change sent to Aula that is not yet settled, so that a 
 phone or the wall screen knows of a change that may have gone, and none is sent twice. A change is
 listed from the moment it is sent - `sending` while it is out, `unknown` once it went out without
 telling whether it was done, `checking` while a check reads it back - until Aula's answer or a
-check tells it done or not done, or Aula refused it. The list is kept in Home Assistant's storage
-across a restart and a reload, a change out when Home Assistant stopped being `unknown` after it,
-and deleted with the entry; a change unsettled for 7 days is no longer kept, which the log says,
-naming the kind of change alone. While a change is listed, a change that does the same in Aula is
+check tells it done or not done, or Aula refused it. There is one list for every login, kept in
+Home Assistant's storage across a restart and a reload, a change out when Home Assistant stopped
+being `unknown` after it; a change is written to it before it is sent, and one that cannot be
+written is not sent (`not_written`). The changes sent through a login are deleted with it; a
+change unsettled for 7 days is no longer kept, which the log says, naming the kind of change
+alone. While a change is listed, a change that does the same in Aula is
 not sent again (`unsettled`), whoever sends it and from where; a different one is sent, as the
 cards decide which changes clash. Two changes are the same where they do the same, though sent
-apart - a thread's page and who sent it never count, and a text counts trimmed. A change of the
-child's in Aula is the same through any login; one of the login's own only through that login:
+apart: everything its read back compares counts, a thread's page and who sent it never do, and a text
+counts trimmed. A change of the child's in Aula is the same through any login, whether that login
+is loaded or not; one of the login's own only through that login. A check by a change's own
+arguments settles only the listed change that is the same as it:
 
 | Change | The same where it has the same | Through |
 |--------|--------------------------------|---------|
@@ -446,26 +450,31 @@ child's in Aula is the same through any login; one of the login's own only throu
 | `vacation/add` | children, first and last day, and comment | any login |
 | `vacation/delete` | vacation | any login |
 | `vacation_request/answer` | request, child and answer: the days and the comment | any login |
-| `meeting/book`, `meeting/move`, `meeting/decline` | command, event, child and slot | any login |
+| `meeting/book`, `meeting/move` | command, event, child, slot and the time's index | any login |
+| `meeting/decline` | event and child, with or without the time booked | any login |
 | `message/reply`, `thread/reply` | thread and text: a reply is the same by either command | the same login |
 | `thread/read`, `thread/unread` | command and thread | the same login |
 | `notifications/clear` | kind, or none for every part | the same login |
 | `post/seen`, `album/seen` | command, and the post or the album | the same login |
-| `event/answer` | event, occurrence and answer (`accepted` or `declined`): the guardian's own | the same login |
+| `event/answer` | event, occurrence, answer (`accepted` or `declined`), and the adults and children coming: the guardian's own | the same login |
 | any other | command and its own arguments | the same login |
 
 A sick report and taking one back are read back on their day alone, as Aula tells only today's
-presence: checked on another day, they answer `unknown`, and they leave the list at the end of
-their day. What is packed is no change in Aula, and is never listed.
-`aula_connect/unsettled/subscribe`, with `entry_id`, sends `{"changes": [...]}` at once and each
-time it changes, and `{"ended": true}` when the entry is unloaded. Each change has `id`, Aula
+presence: they leave the list at the end of their day, after which a check by their arguments is
+that of the same change sent the day it is asked. What is packed is no change in Aula, and is
+never listed.
+`aula_connect/unsettled/subscribe`, with `entry_id`, sends `{"changes": [...]}`, the changes sent
+through that login and the changes of its children sent through any login, at once and each
+time they change, and `{"ended": true}` when the entry is unloaded. Each change has `id`, Aula
 Connect's own, `change`, its command without `aula_connect/`, `arguments`, as it was sent but the
 message's id and type, with `entry_id`, dates and times as ISO text, `user_id`, the Home Assistant
 user who sent it (null for an automation), `sent`, when (ISO, UTC), and `status`. Only the changes
 the user subscribing may make are listed, a message's text only where they may read the messages
 too (null otherwise); an entry not loaded is `not_found`. `aula_connect/check` takes
 `unsettled_id` with `entry_id` in place of the change and its arguments, and reads back that
-listed change with the arguments kept; a check that finds a listed change done or not done, by
+listed change through that login, with the arguments kept, where the login's subscription lists
+it (`not_found` otherwise, and `invalid_format` where the arguments kept are no longer a
+change's); a check that finds a listed change done or not done, by
 its id or by its own arguments, lists it no more, for every card. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the

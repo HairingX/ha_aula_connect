@@ -3,24 +3,22 @@ answer the write with an error after doing it, without doing it, or with nothing
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Iterator
-from dataclasses import dataclass, field, fields, replace
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from types import FunctionType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 from aiohttp import web
-from aula_connect.api.models.module import AulaNotification
 from aula_connect.testing import SimulatedAulaApi
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinatorData
 from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.family_actions import Kept
+from custom_components.aula_connect.unsettled import unsettled_of
 from custom_components.aula_connect.services import CHANGING
 from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED
 
@@ -234,27 +232,13 @@ def _then_unreadable(api: SimulatedAulaApi, reads: str) -> None:
         api.answers[method] = write
 
 
-def _held(found: object, seen: set[int] | None = None) -> Iterator[object]:
-    """`found`, and what it holds: a function's captured values and a collection's items, through each other."""
-    seen = set[int]() if seen is None else seen
-    if id(found) in seen:
-        return
-    seen.add(id(found))
-    yield found
-    items: list[object] = []
-    if isinstance(found, FunctionType):
-        items = [cell.cell_contents for cell in found.__closure__ or ()]
-    elif isinstance(found, (list, tuple, set, frozenset)):
-        items = list(cast(Iterable[object], found))
-    for item in items:
-        yield from _held(item, seen)
-
-
-def _keeps_only_what_reads(kept: Kept) -> None:
-    """Assert that a kept change holds what reads it back and what reads again, and no notifications or data read."""
-    assert {each.name for each in fields(kept)} == {"check", "after"}
-    held = [found for part in (kept.check, kept.after) for found in _held(part)]
-    assert not [found for found in held if isinstance(found, (AulaNotification, AulaDataCoordinatorData))]
+def _plain(found: object) -> bool:
+    """Whether `found` is plain data: text, numbers, and lists and dicts of them."""
+    if isinstance(found, dict):
+        return all(isinstance(key, str) and _plain(value) for key, value in cast(dict[object, object], found).items())
+    if isinstance(found, list):
+        return all(_plain(item) for item in cast(list[object], found))
+    return found is None or isinstance(found, (str, int, float, bool))
 
 
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
@@ -292,8 +276,9 @@ async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_agai
             assert answer["error"]["code"] == found
         assert api.requests.count(change.method) == sent + 1
         if mode is None:
-            [kept] = entry.runtime_data.kept_changes.values()
-            _keeps_only_what_reads(kept)
+            [listed] = unsettled_of(hass).changes
+            assert _plain(listed)
+            assert (listed["baseline"] is not None) is (change.command in BASELINE)
         checked = await _ask(client, {"type": "aula_connect/check", "change": change.command, **fields})
         assert checked["result"] == {"result": "unknown" if mode is not None and change.command in BASELINE else found}
         assert api.requests.count(change.method) == sent + 1
@@ -466,7 +451,7 @@ def _later_badge() -> dict[str, object]:
 
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
-async def test_a_change_not_told_done_or_not_is_checked_again_with_what_was_read_when_it_was_sent_until_the_entry_unloads(
+async def test_a_change_not_told_done_or_not_is_checked_with_what_was_read_when_it_was_sent_after_a_reload_while_it_is_listed(
     hass: HomeAssistant, hass_ws_client: WebSocketGenerator
 ) -> None:
     async with set_up(hass, arrange) as (_, api):
@@ -484,18 +469,15 @@ async def test_a_change_not_told_done_or_not_is_checked_again_with_what_was_read
         answer = await _ask(client, {"type": "aula_connect/notifications/clear", **fields})
         assert answer["error"]["code"] == "unknown"
         del api.answers[NOTIFICATIONS]
-        checked = await _ask(client, {"type": "aula_connect/check", "change": "notifications/clear", **fields})
-        assert checked["result"] == {"result": "done"}
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
         response: Any = await hass.services.async_call(
             DOMAIN, "check_change", {"config_entry_id": entry.entry_id, "change": "notifications/clear", "kind": "posts"}, blocking=True, return_response=True
         )
         assert response == {"result": "done"}
-        assert api.requests.count("notifications.deleteBadgeNotificationByModule") == 1
-
-        assert await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
         checked = await _ask(client, {"type": "aula_connect/check", "change": "notifications/clear", **fields})
         assert checked["result"] == {"result": "unknown"}
+        assert api.requests.count("notifications.deleteBadgeNotificationByModule") == 1
         await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -624,7 +606,7 @@ async def test_a_change_is_read_back_though_it_could_not_be_sent_now_and_is_stil
         fields = {"entry_id": entry.entry_id, **change.fields, **change.later(api)}
         if locked.sent:
             assert (await _ask(client, {"type": f"aula_connect/{change.command}", **fields}))["success"]
-        assert entry.runtime_data.kept_changes == {}
+        assert unsettled_of(hass).changes == []
         locked.lock(api)
         await entry.runtime_data.data_coordinator.async_read_everything()
         if not locked.custody:
@@ -649,7 +631,7 @@ async def test_a_series_saved_is_still_read_back_once_its_first_day_has_passed(
         client = await hass_ws_client(hass)
         fields = {"entry_id": entry.entry_id, **PLAN, "repeat": "weekly"}
         assert (await _ask(client, {"type": "aula_connect/plan/save", **fields}))["success"]
-        assert entry.runtime_data.kept_changes == {}
+        assert unsettled_of(hass).changes == []
         later = datetime.combine(WEDNESDAY + timedelta(days=1), datetime.min.time(), dt_util.get_default_time_zone()).replace(hour=9)
         monkeypatch.setattr(family_actions, "dt_util", SimpleNamespace(now=lambda: later))
         sent = api.requests.count("presence.updatePresenceTemplate")
