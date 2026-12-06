@@ -437,22 +437,22 @@ and deleted with the entry; a change unsettled for 7 days is no longer kept, whi
 naming the kind of change alone. While a change is listed, a change that does the same in Aula is
 not sent again (`unsettled`), whoever sends it and from where; a different one is sent, as the
 cards decide which changes clash. Two changes are the same where they do the same, though sent
-apart - a thread's page and who sent it never count, and a text counts trimmed - through the same
-login, but for a sick report:
+apart - a thread's page and who sent it never count, and a text counts trimmed. A change of the
+child's in Aula is the same through any login; one of the login's own only through that login:
 
-| Change | The same where it has the same |
-|--------|--------------------------------|
-| `message/reply`, `thread/reply` | thread and text: a reply is the same by either command |
-| `thread/read`, `thread/unread` | command and thread |
-| `sick/report`, `sick/undo` | command, child and day, through any login |
-| `vacation/add` | children, first and last day, and comment |
-| `vacation/delete` | vacation |
-| `vacation_request/answer` | request, child and answer: the days and the comment |
-| `event/answer` | event, occurrence and answer (`accepted` or `declined`) |
-| `meeting/book`, `meeting/move`, `meeting/decline` | command, event, child and slot |
-| `notifications/clear` | kind, or none for every part |
-| `post/seen`, `album/seen` | command, and the post or the album |
-| any other | command and its own arguments |
+| Change | The same where it has the same | Through |
+|--------|--------------------------------|---------|
+| `sick/report`, `sick/undo` | command, child and day | any login |
+| `vacation/add` | children, first and last day, and comment | any login |
+| `vacation/delete` | vacation | any login |
+| `vacation_request/answer` | request, child and answer: the days and the comment | any login |
+| `meeting/book`, `meeting/move`, `meeting/decline` | command, event, child and slot | any login |
+| `message/reply`, `thread/reply` | thread and text: a reply is the same by either command | the same login |
+| `thread/read`, `thread/unread` | command and thread | the same login |
+| `notifications/clear` | kind, or none for every part | the same login |
+| `post/seen`, `album/seen` | command, and the post or the album | the same login |
+| `event/answer` | event, occurrence and answer (`accepted` or `declined`): the guardian's own | the same login |
+| any other | command and its own arguments | the same login |
 
 A sick report and taking one back are read back on their day alone, as Aula tells only today's
 presence: checked on another day, they answer `unknown`, and they leave the list at the end of

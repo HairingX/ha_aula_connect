@@ -88,23 +88,27 @@ def _thread(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
     return [command, arguments.get("entry_id"), arguments.get("thread_id")]
 
 
+# A change of the child's in Aula - its presence, its vacations, its time in a meeting - is the
+# same whichever guardian's login sends it; one of the login's own - its threads, its
+# notifications, the guardian's answer - is not.
+
+
 def _sick(command: str, arguments: dict[str, Any], day: date) -> list[Any]:
-    # Aula keeps one presence for a child, whichever guardian's login reports it.
     return [command, arguments.get("child_id"), day.isoformat()]
 
 
 def _vacation_add(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
     children = sorted(arguments.get("child_ids") or [])
-    return [command, arguments.get("entry_id"), children, arguments.get("start"), arguments.get("end"), _trimmed(arguments.get("comment"))]
+    return [command, children, arguments.get("start"), arguments.get("end"), _trimmed(arguments.get("comment"))]
 
 
 def _vacation_delete(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    return [command, arguments.get("entry_id"), arguments.get("vacation_id")]
+    return [command, arguments.get("vacation_id")]
 
 
 def _request_answer(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
     answer: list[Any] = [arguments.get("days"), _trimmed(arguments.get("comment"))]
-    return [command, arguments.get("entry_id"), arguments.get("request_id"), arguments.get("child_id"), answer]
+    return [command, arguments.get("request_id"), arguments.get("child_id"), answer]
 
 
 def _event_answer(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
@@ -112,7 +116,7 @@ def _event_answer(command: str, arguments: dict[str, Any], _: date) -> list[Any]
 
 
 def _meeting(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    return [command, arguments.get("entry_id"), arguments.get("event_id"), arguments.get("child_id"), arguments.get("slot_id")]
+    return [command, arguments.get("event_id"), arguments.get("child_id"), arguments.get("slot_id")]
 
 
 def _clear(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
@@ -151,8 +155,8 @@ presence."""
 
 def same_change(command: str, arguments: Mapping[str, Any], day: date) -> str:
     """What `command` does in Aula with `arguments` as kept, with the entry's, sent on `day`: equal
-    for two changes that do the same. It holds the entry's, but for a sick report and taking one
-    back. A change not in SAME does what its own arguments tell, without those given empty and the
+    for two changes that do the same. It holds the entry's only for a change of the login's own,
+    not of the child's. A change not in SAME does what its own arguments tell, without those given empty and the
     thread's page."""
     kept: dict[str, Any] = json.loads(json.dumps(dict(arguments), default=str))
     same = SAME.get(command)

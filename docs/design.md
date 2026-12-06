@@ -686,8 +686,12 @@ and times as ISO text (`unsettled.as_sent`) - the Home Assistant user who sent i
 automation, when it was sent, in UTC, and its status. Two changes are the same where they do
 the same in Aula (`unsettled.same_change`, one function per command in `unsettled.SAME`, the
 table the README gives and the cards follow): the routing hints, such as a thread's page, and the
-sender are left out, the entry kept but for a sick report and taking one back, which Aula keeps
-once for the child, and the day they are sent kept for those. While one is listed through any
+sender are left out. The entry - the login a change was sent through - is left out where the
+change is the child's in Aula, whoever sends it: a sick report and taking one back (with the day
+they are sent), a vacation registered or deleted, a vacation request answered, and a meeting's
+time booked, moved or declined. It is kept where the change is the login's own: a reply, a
+thread's read mark, notifications cleared, a post or an album seen, and the guardian's answer to
+an invitation. While one is listed through any
 loaded entry, the same change is refused, made ready but not sent (`UnsettledError`: `unsettled` in the
 websocket API, and in an action), so no client sends a change twice, whatever it remembers. A
 change that clashes with a listed one without being the same - another time for the same day -

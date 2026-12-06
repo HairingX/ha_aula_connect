@@ -14,15 +14,16 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import MockUser, async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry, MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.unsettled import same_change
 
 from .fake_aula import CHILD, FakeAula
-from .test_calendars import NOW, set_up, without
+from .test_calendars import ALL_ALLOWED, NOW, set_up, without
 from .test_family_entities import message_thread
+from .test_init import DATA
 
 SENT = dt_util.as_utc(NOW).isoformat()
 
@@ -324,7 +325,6 @@ NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4}, "meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4}),
     ("notifications/clear", {"kind": "posts"}, "notifications/clear", {}),
     ("post/seen", {"post_id": 7}, "album/seen", {"album_id": 7}),
-    ("vacation/delete", {"entry_id": "a", "vacation_id": 4}, "vacation/delete", {"entry_id": "b", "vacation_id": 4}),
 ]
 """Changes that do different things in Aula."""
 
@@ -382,3 +382,54 @@ async def test_a_sick_report_leaves_the_list_at_the_end_of_its_day_and_its_check
     assert await _next(watcher) == []
     check = {"type": "aula_connect/check", "change": "sick/report", "entry_id": _entry_id(hass), "child_id": CHILD.id}
     assert (await _ask(client, check))["result"] == {"result": "unknown"}
+
+
+THROUGH_TWO_LOGINS: list[tuple[str, dict[str, Any], bool]] = [
+    ("sick/report", {"child_id": 11}, True),
+    ("sick/undo", {"child_id": 11}, True),
+    ("vacation/add", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, True),
+    ("vacation/delete", {"vacation_id": 4}, True),
+    ("vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, True),
+    ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
+    ("meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
+    ("meeting/decline", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
+    ("message/reply", {"child_id": 11, "thread_id": 1, "text": "Hej"}, False),
+    ("thread/reply", {"thread_id": 1, "text": "Hej"}, False),
+    ("thread/read", {"thread_id": 1}, False),
+    ("thread/unread", {"thread_id": 1}, False),
+    ("notifications/clear", {"kind": "posts"}, False),
+    ("post/seen", {"post_id": 7}, False),
+    ("album/seen", {"album_id": 7}, False),
+    ("event/answer", {"event_id": 5, "answer": "accepted"}, False),
+]
+"""Each change sent through two logins, and whether it is then the same: a change of the child's
+in Aula is, whoever sent it; a login's own is not."""
+
+
+@pytest.mark.parametrize(("command", "arguments", "same"), THROUGH_TWO_LOGINS, ids=[command for command, _, _ in THROUGH_TWO_LOGINS])
+def test_a_change_of_the_child_s_is_the_same_through_any_login_and_a_login_s_own_is_not(
+    command: str, arguments: dict[str, Any], same: bool
+) -> None:
+    day = NOW.date()
+    through = [same_change(command, {"entry_id": entry_id, **arguments}, day) for entry_id in ("a", "b")]
+    assert (through[0] == through[1]) is same
+
+
+async def test_a_change_of_the_child_s_listed_through_one_login_is_not_sent_again_through_another(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = MockConfigEntry(
+        domain=DOMAIN, unique_id="other", title="Aula 2", data={**DATA, "entity_prefix": "Aula 2"}, options=ALL_ALLOWED, version=2, minor_version=2
+    )
+    other.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(other.entry_id)
+    await hass.async_block_till_done()
+    _unanswered(aula, "add_vacation")
+    vacation = {"type": "aula_connect/vacation/add", "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}
+    assert (await _ask(client, {**vacation, "entry_id": first}))["error"]["code"] == "unknown"
+    aula.error = None
+    writes = len(aula.writes)
+    assert (await _ask(client, {**vacation, "entry_id": other.entry_id}))["error"]["code"] == "unsettled"
+    assert len(aula.writes) == writes
