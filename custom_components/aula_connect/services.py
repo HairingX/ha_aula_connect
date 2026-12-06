@@ -407,7 +407,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         change = CHANGES[command]
 
         async def work(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-            answer = await send_change(hass, entry, command, call.data)
+            answer = await send_change(hass, entry, command, call.data, call.context.user_id)
             return None if supports is SupportsResponse.NONE else answer
 
         return family(work, change.right)

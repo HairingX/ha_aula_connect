@@ -9,7 +9,6 @@ done, or not known where that cannot be read.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 
@@ -65,6 +64,7 @@ from .family import previous_school_day, school_year_start
 from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, weeks_of
 from .redact import error_text
 from .schedule import planned_in, planned_out
+from .unsettled import Status, Unsettled, as_sent, change_key, same_change
 from .notifications import (
     AREAS,
     Kind,
@@ -140,6 +140,11 @@ class UnknownError(AulaSideError):
     """A change went out without a good answer, and whether it was done could not be read."""
 
 
+class UnsettledError(FamilyActionError):
+    """The same change was sent before, and whether it was done is not yet known: it was not sent
+    again."""
+
+
 class Result(StrEnum):
     """What reading back after a change finds."""
 
@@ -192,6 +197,16 @@ class Prepared[T]:
     after: Callable[[Changed[T]], None] | None = None
     """What reads again, in the background, what the change touched once it is done; it sends
     nothing to Aula."""
+
+
+@dataclass(frozen=True)
+class Sending:
+    """A change about to be sent: its command without "aula_connect/", its own arguments as its
+    schema validated them, and the user sending it, None for none."""
+
+    command: str
+    arguments: Mapping[str, Any]
+    user_id: str | None
 
 
 @dataclass(frozen=True)
@@ -300,16 +315,6 @@ async def read_back[T](check: Check[T]) -> tuple[Result, T | None]:
 KEPT_CHANGES = 32
 """How many changes that could not be told done or not an entry keeps."""
 
-_NOT_ARGUMENTS = frozenset({"id", "type", "entry_id", "config_entry_id", "change"})
-
-
-def change_key(command: str, arguments: Mapping[str, Any]) -> str:
-    """What tells a change apart from others: its command and its own arguments, as validated,
-    without the message's or the entry's and without those given empty."""
-    given = {name: value for name, value in arguments.items() if name not in _NOT_ARGUMENTS and value not in (None, "")}
-    return json.dumps([command, given], sort_keys=True, default=str)
-
-
 def _keep(entry: AulaConfigEntry, key: str, prepared: Prepared[Any]) -> None:
     """Keep what reads back the change `key` tells and what reads again what it touched, as made
     ready when it was sent, the newest KEPT_CHANGES alone."""
@@ -320,16 +325,53 @@ def _keep(entry: AulaConfigEntry, key: str, prepared: Prepared[Any]) -> None:
         del kept[next(iter(kept))]
 
 
-async def read_back_from(entry: AulaConfigEntry, key: str, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Result:
+def _listed(hass: HomeAssistant, same: str) -> tuple[AulaConfigEntry, Unsettled] | None:
+    """The change listed unsettled through any loaded entry that does what `same` tells, with its
+    entry."""
+    for loaded in cast(list[AulaConfigEntry], hass.config_entries.async_loaded_entries(DOMAIN)):
+        if (listed := loaded.runtime_data.unsettled.find(same)) is not None:
+            return loaded, listed
+    return None
+
+
+def sending_same(entry: AulaConfigEntry, command: str, arguments: Mapping[str, Any]) -> str:
+    """What the change `command` with its own `arguments`, as validated, does in Aula sent
+    through the entry today, as `same_change` tells it."""
+    return same_change(command, as_sent(entry.entry_id, arguments), dt_util.now().date())
+
+
+async def read_back_from(
+    hass: HomeAssistant, entry: AulaConfigEntry, key: str, same: str, prepare: Callable[[], Awaitable[Prepared[Any]]]
+) -> Result:
     """What the check of the change `key` tells finds, as `read_back` tells it, sending nothing:
     the check made when it was sent, where the entry keeps it, or else one `prepare` makes ready;
     UNKNOWN where Aula cannot be read to make it ready, or where that check holds to what was read
     before the change was sent. Where it finds the change done, what the change touched is read
-    again, in the background; for a change the entry keeps, only the first time.
+    again, in the background; for a change the entry keeps, only the first time. Where a change
+    that does what `same` tells is listed unsettled and not out, it is listed as checking while
+    it is read, and no more once it is found done or not done.
 
     Raises:
         FamilyActionError: `prepare` raises it, but for an error of Aula's.
     """
+    listed = _listed(hass, same)
+    checking = listed if listed is not None and listed[1]["status"] == Status.UNKNOWN else None
+    if checking is not None:
+        checking[0].runtime_data.unsettled.async_set(checking[1]["id"], Status.CHECKING)
+    found = Result.UNKNOWN
+    try:
+        found = await _read_back_from(entry, key, prepare)
+    finally:
+        if checking is not None:
+            unsettled = checking[0].runtime_data.unsettled
+            if found is Result.UNKNOWN:
+                unsettled.async_set(checking[1]["id"], Status.UNKNOWN)
+            else:
+                unsettled.async_settle(checking[1]["id"])
+    return found
+
+
+async def _read_back_from(entry: AulaConfigEntry, key: str, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Result:
     kept = entry.runtime_data.kept_changes.get(key)
     if kept is None:
         try:
@@ -403,24 +445,48 @@ def _reading(entry: AulaConfigEntry, *parts: str) -> Callable[[Changed[Any]], No
     return after
 
 
-async def run(hass: HomeAssistant, entry: AulaConfigEntry, key: str, prepared: Prepared[Any]) -> dict[str, Any]:
-    """Send the change `key` tells, made ready, once, where there is something to send; what it
+async def run(hass: HomeAssistant, entry: AulaConfigEntry, sending: Sending, prepared: Prepared[Any]) -> dict[str, Any]:
+    """Send the change `sending` tells, made ready, once, where there is something to send; what it
     answers. Once it is done, as Aula answered or as its check found, what it touched is read
     again, in the background. Where it cannot be told done or not, the entry keeps it as made
     ready, in memory alone.
 
+    It is listed unsettled from before it is sent, written first, until Aula's answer or its check
+    tells it done or not done, or Aula refused it; where neither can tell, it stays listed.
+
     Raises:
+        UnsettledError: A change that does the same in Aula is listed unsettled, through any
+            entry; nothing is sent.
         FamilyActionError: The change is refused, or as `_change` raises.
     """
+    key = change_key(sending.command, sending.arguments)
+    unsettled = entry.runtime_data.unsettled
+    if _listed(hass, sending_same(entry, sending.command, sending.arguments)) is not None:
+        raise UnsettledError("unsettled", "Not sent: the same change was sent before, and whether it was done is not yet known")
     if prepared.refused is not None:
         raise prepared.refused
     if prepared.send is None:
         return prepared.unsent
+    # Listed before anything awaits, so that the same change sent meanwhile finds it.
+    listed = unsettled.async_add(sending.command, as_sent(entry.entry_id, sending.arguments), sending.user_id)
+    # Settled until it is sent, so that a write or a cancel before then lists it no more.
+    settled = True
     try:
+        await unsettled.async_save()
+        settled = False
         changed = await _change(hass, entry, prepared.send, prepared.check)
+        settled = True
     except UnknownError:
         _keep(entry, key, prepared)
         raise
+    except FamilyActionError:
+        settled = True
+        raise
+    finally:
+        if settled:
+            unsettled.async_settle(listed)
+        else:
+            unsettled.async_set(listed, Status.UNKNOWN)
     try:
         return await prepared.finish(changed)
     finally:
@@ -469,9 +535,13 @@ def today(entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
 
 def sick_done(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, sick: bool) -> Check[AulaSickReportRoute]:
     """Whether the child is told as reported sick today where it is to be `sick`, or as not, with
-    the way it is reported along where it is."""
+    the way it is reported along where it is; None on a day after the check was made, as Aula tells
+    only today's presence."""
+    day = dt_util.now().date()
 
     async def check() -> Done[AulaSickReportRoute] | bool | None:
+        if dt_util.now().date() != day:
+            return None
         found = await _aula(hass, entry, lambda: entry.runtime_data.client.check_sick_report(child))
         if found.sick_today is None:
             return None

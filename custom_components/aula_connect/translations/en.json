@@ -839,6 +839,12 @@
     "unknown": {
       "message": "Aula is not answering right now, so we cannot see whether it went through."
     },
+    "unsettled": {
+      "message": "The same change was sent before, and whether it was done is not yet known, so it was not sent again. Check it first."
+    },
+    "unsettled_not_found": {
+      "message": "No such change is waiting to be told done or not."
+    },
     "slot_taken": {
       "message": "The time is taken, and was not booked. Choose another."
     },

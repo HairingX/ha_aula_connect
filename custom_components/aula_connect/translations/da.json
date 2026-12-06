@@ -839,6 +839,12 @@
     "unknown": {
       "message": "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem."
     },
+    "unsettled": {
+      "message": "Den samme ændring blev sendt før, og det vides endnu ikke, om den blev gjort, så den blev ikke sendt igen. Tjek den først."
+    },
+    "unsettled_not_found": {
+      "message": "Ingen sådan ændring venter på at blive kendt som gjort eller ej."
+    },
     "slot_taken": {
       "message": "Tiden er taget og blev ikke booket. Vælg en anden."
     },

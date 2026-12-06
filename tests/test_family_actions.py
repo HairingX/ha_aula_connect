@@ -56,6 +56,7 @@ from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.websocket_api import CARD_CHANGES
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
 from custom_components.aula_connect.family import FamilyMemory, previous_school_day, school_year_start
+from custom_components.aula_connect.unsettled import change_key
 
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
 from .test_calendars import without, TZ, at, set_up
@@ -593,6 +594,11 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     aula.error = None
     aula.routes = {}
     aula.sick.clear()
+    with pytest.raises(ServiceValidationError) as unsettled:
+        await _call(hass, "report_sick", child)
+    assert (unsettled.value.translation_key, unsettled.value.translation_placeholders) == ("unsettled", {})
+    checked = await hass.services.async_call(DOMAIN, "check_change", {**child, "change": "sick/report"}, blocking=True, return_response=True)
+    assert checked == {"result": "not_done"}
     aula.failing = {"report_sick": False}
     with pytest.raises(HomeAssistantError) as failed:
         await _call(hass, "report_sick", child)
@@ -1814,14 +1820,23 @@ async def test_an_entry_keeps_the_newest_changes_not_told_done_or_not(
     async def cannot_tell() -> None:
         return None
 
+    def sending(index: int) -> family_actions.Sending:
+        return family_actions.Sending(str(index), {}, None)
+
+    def key(index: int) -> str:
+        return change_key(str(index), {})
+
     for index in range(family_actions.KEPT_CHANGES + 1):
         with pytest.raises(family_actions.UnknownError):
-            await family_actions.run(hass, entry, str(index), family_actions.Prepared(cannot_tell, unconfirmed, finish))
+            await family_actions.run(hass, entry, sending(index), family_actions.Prepared(cannot_tell, unconfirmed, finish))
     kept: dict[str, Any] = entry.runtime_data.kept_changes
-    assert list(kept) == [str(index) for index in range(1, family_actions.KEPT_CHANGES + 1)]
+    assert list(kept) == [key(index) for index in range(1, family_actions.KEPT_CHANGES + 1)]
+    unsettled = entry.runtime_data.unsettled
+    [listed] = [change for change in unsettled.changes if change["change"] == "1"]
+    unsettled.async_settle(listed["id"])
     with pytest.raises(family_actions.UnknownError):
-        await family_actions.run(hass, entry, "1", family_actions.Prepared(cannot_tell, unconfirmed, finish))
-    assert list(kept)[-1] == "1" and len(kept) == family_actions.KEPT_CHANGES
+        await family_actions.run(hass, entry, sending(1), family_actions.Prepared(cannot_tell, unconfirmed, finish))
+    assert list(kept)[-1] == key(1) and len(kept) == family_actions.KEPT_CHANGES
 
 
 async def test_a_change_found_done_with_nothing_to_read_again_reads_nothing(
@@ -1843,8 +1858,8 @@ async def test_a_change_found_done_with_nothing_to_read_again_reads_nothing(
         return family_actions.Prepared(done, sent, finish)
 
     reads = list(aula.reads)
-    assert await family_actions.run(hass, entry, "sent", await prepare()) == {}
-    assert await family_actions.read_back_from(entry, "checked", prepare) is family_actions.Result.DONE
+    assert await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), await prepare()) == {}
+    assert await family_actions.read_back_from(hass, entry, "checked", "checked", prepare) is family_actions.Result.DONE
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.reads == reads
 

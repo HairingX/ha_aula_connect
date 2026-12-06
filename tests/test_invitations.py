@@ -317,7 +317,7 @@ async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_say
     aula.error = ConnectionError("down")
     reads = len(aula.reads)
     with pytest.raises(HomeAssistantError) as unreached:
-        await _call(hass, "answer_event", {"event_id": 5, "answer": "declined"})
+        await _call(hass, "answer_event", {"event_id": 5, "answer": "accepted"})
     assert (unreached.value.translation_key, unreached.value.translation_placeholders) == ("not_sent", {"error": "down"})
     assert len(aula.reads) == reads
     assert [method for method, _ in aula.writes] == ["book_meeting_time", "move_meeting_time", "answer_event", "decline_meeting", "answer_event", "answer_event"]

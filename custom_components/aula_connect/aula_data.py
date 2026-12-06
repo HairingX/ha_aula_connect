@@ -15,6 +15,7 @@ from .family import FamilyMemory
 from .notification_events import NotificationEvents
 from .presence_plans import PresencePlans
 from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
+from .unsettled import UnsettledChanges
 
 if TYPE_CHECKING:
     # Imported for the type check alone, as importing it here would be circular.
@@ -26,8 +27,8 @@ if TYPE_CHECKING:
 class AulaRuntimeData:
     """The Aula client of an entry, the coordinators that read Aula with it, those that read it only
     while it is shown, what it remembers, what Aula notified of anew, the family's standard of what
-    to bring with its changes, the children's planned coming and going, and the events of what is
-    unread as Aula told them alone."""
+    to bring with its changes, the children's planned coming and going, the changes sent to Aula
+    not yet settled, and the events of what is unread as Aula told them alone."""
 
     client: AulaClient
     data_coordinator: AulaDataCoordinator
@@ -39,6 +40,7 @@ class AulaRuntimeData:
     contacts_coordinator: AulaContactsCoordinator
     packing: PackingStore
     plans: PresencePlans
+    unsettled: UnsettledChanges
     unread_events: dict[tuple[int, date | None], dict[str, Any]] = field(
         default_factory=lambda: dict[tuple[int, date | None], dict[str, Any]]()
     )

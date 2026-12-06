@@ -68,13 +68,16 @@ from .family_actions import (
     NotSupportedError,
     Prepared,
     Result,
+    Sending,
     SlotTakenError,
     UnknownError,
+    UnsettledError,
     all_day_dates,
 )
 from .notifications import Kind
 from .packing import CHANGE_KINDS, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS, weeks_of
+from .unsettled import change_key
 from . import overview
 
 MAX_DAYS = 21
@@ -100,6 +103,8 @@ ERR_NOT_DONE = "not_done"
 """The error of a change Aula answered with an error, and that was read back as not done."""
 ERR_UNKNOWN = "unknown"
 """The error of a change Aula answered with an error, and whose result could not be read back."""
+ERR_UNSETTLED = "unsettled"
+"""The error of a change not sent, as the same change was sent before and is not yet settled."""
 _async_response: Callable[
     [Callable[[HomeAssistant, ActiveConnection, dict[str, Any]], Awaitable[None]]], WebSocketCommandHandler
 ] = getattr(websocket_api, "async_response")
@@ -134,6 +139,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_plan_overlap)
     _async_register_command(hass, ws_go_home_with)
     _async_register_command(hass, ws_check)
+    _async_register_command(hass, ws_subscribe_unsettled)
     for command, change in CHANGES.items():
         _async_register_command(hass, _change_command(command, change))
 
@@ -289,6 +295,7 @@ ALBUMS_SCHEMA = _entry_schema("aula_connect/albums/subscribe")
 MESSAGES_SCHEMA = _entry_schema("aula_connect/messages/subscribe")
 CONTACT_GROUPS_SCHEMA = _entry_schema("aula_connect/contact_groups/subscribe")
 UNREAD_SCHEMA = _entry_schema("aula_connect/unread/subscribe")
+UNSETTLED_SCHEMA = _entry_schema("aula_connect/unsettled/subscribe")
 CONTACTS_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/contacts",
     probatio.Required("entry_id"): str,
@@ -549,7 +556,8 @@ CHANGES: dict[str, Change] = {
 
 CHECK_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/check",
-    probatio.Required("change"): probatio.In(sorted(CHANGES)),
+    probatio.Optional("change"): probatio.In(sorted(CHANGES)),
+    probatio.Optional("unsettled_id"): str,
     probatio.Optional(str): object,
 }
 
@@ -626,6 +634,8 @@ async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Call
         connection.send_error(msg["id"], ERR_NOT_DONE, str(err))
     except UnknownError as err:
         connection.send_error(msg["id"], ERR_UNKNOWN, str(err))
+    except UnsettledError as err:
+        connection.send_error(msg["id"], ERR_UNSETTLED, str(err))
     except AulaError as err:
         connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
     else:
@@ -637,11 +647,14 @@ def _entry_and_child(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[AulaConf
     return entry, family_actions.entry_child(hass, entry, msg["child_id"])
 
 
-async def send_change(hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any]) -> dict[str, Any]:
+async def send_change(
+    hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any], user_id: str | None
+) -> dict[str, Any]:
     """Send the change `command` names once, with its own arguments `given`, as its schema
-    validated them; what it answers. See `family_actions.run`."""
+    validated them, for the user `user_id`, None for none; what it answers. See
+    `family_actions.run`."""
     prepared = await CHANGES[command].prepare(hass, entry, given)
-    return await family_actions.run(hass, entry, family_actions.change_key(command, given), prepared)
+    return await family_actions.run(hass, entry, Sending(command, given, user_id), prepared)
 
 
 def change_arguments(command: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -657,7 +670,8 @@ async def check_change(hass: HomeAssistant, entry: AulaConfigEntry, command: str
     """Read back whether the change `command` names, with its own arguments `given`, as its schema
     validated them, was done, sending nothing. See `family_actions.read_back_from`."""
     change = CHANGES[command]
-    return await family_actions.read_back_from(entry, family_actions.change_key(command, given), lambda: change.prepare(hass, entry, given))
+    same = family_actions.sending_same(entry, command, given)
+    return await family_actions.read_back_from(hass, entry, change_key(command, given), same, lambda: change.prepare(hass, entry, given))
 
 
 def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
@@ -667,7 +681,7 @@ def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
         async def work() -> dict[str, Any]:
             entry = family_actions.loaded_entry(hass, msg["entry_id"])
             access.require(hass, entry, connection.user, change.right)
-            return await send_change(hass, entry, command, msg)
+            return await send_change(hass, entry, command, msg, connection.user.id)
 
         await _respond(connection, msg, work)
 
@@ -679,7 +693,15 @@ def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
 async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Read back whether a change was done, sending nothing: `done`, `not_done`, or `unknown`
     where that cannot be read. The message holds the change's own arguments, and `change`, its
-    command without "aula_connect/"; it takes the change's right."""
+    command without "aula_connect/"; or `entry_id` and `unsettled_id`, a change listed unsettled,
+    whose arguments are those kept. It takes the change's right. A listed change found done or not
+    done is listed no more."""
+    if "unsettled_id" in msg:
+        await _respond(connection, msg, lambda: _check_unsettled(hass, connection, msg))
+        return
+    if "change" not in msg:
+        connection.send_error(msg["id"], ERR_INVALID_FORMAT, "A check names the change, or the unsettled change")
+        return
     command: str = msg["change"]
     arguments = {name: value for name, value in msg.items() if name not in ("id", "change")}
     try:
@@ -694,6 +716,23 @@ async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         return {"result": await check_change(hass, entry, command, given)}
 
     await _respond(connection, msg, work)
+
+
+async def _check_unsettled(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> dict[str, Any]:
+    """Read back the change `msg`'s `unsettled_id` lists, with the arguments kept, sending nothing.
+
+    Raises:
+        NotFoundError: The entry is not loaded, or lists no such change.
+        NotAllowedError: The user may not make the change.
+    """
+    entry = family_actions.loaded_entry(hass, str(msg.get("entry_id")))
+    listed = entry.runtime_data.unsettled.get(str(msg["unsettled_id"]))
+    if listed is None:
+        raise NotFoundError("unsettled_not_found", "No such unsettled change")
+    command = listed["change"]
+    access.require(hass, entry, connection.user, CHANGES[command].right)
+    given = change_arguments(command, listed["arguments"])
+    return {"result": await check_change(hass, entry, command, given)}
 
 
 @_websocket_command(CHECK_SICK_SCHEMA)
@@ -1044,6 +1083,38 @@ async def ws_subscribe_unread(hass: HomeAssistant, connection: ActiveConnection,
     await _async_subscribe(
         hass, connection, msg, "unread", lambda entry, _: family_actions.unread_items(entry), reads=(NOTIFICATIONS, MESSAGE_THREADS)
     )
+
+
+@_websocket_command(UNSETTLED_SCHEMA)
+@callback
+def ws_subscribe_unsettled(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the changes sent to Aula through the entry and not yet settled, and again when they
+    change: those the user may make, a message's text only where they may read the messages."""
+    try:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+    except NotFoundError as err:
+        connection.send_error(msg["id"], ERR_NOT_FOUND, str(err))
+        return
+    rights = access.rights(hass, entry, connection.user)
+    subscription = _EntrySubscription(hass, connection, msg["id"], entry, lambda: unsettled_changes(entry, rights))
+    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
+    subscription.async_follow(entry.runtime_data.unsettled.async_listen(subscription.async_send))
+    subscription.async_answer()
+
+
+def unsettled_changes(entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
+    """The entry's unsettled changes whose right is among `rights`, a message's text only where
+    they read messages too."""
+    changes = list[dict[str, Any]]()
+    for listed in entry.runtime_data.unsettled.changes:
+        change = CHANGES.get(listed["change"])
+        if change is None or change.right not in rights:
+            continue
+        arguments = listed["arguments"]
+        if "text" in arguments and "messages_read" not in rights:
+            arguments = {**arguments, "text": None}
+        changes.append({**listed, "arguments": arguments})
+    return {"changes": changes}
 
 
 @_websocket_command(CONTACTS_SCHEMA)
