@@ -3,19 +3,23 @@ answer the write with an error after doing it, without doing it, or with nothing
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Iterable, Iterator
+from dataclasses import dataclass, field, fields
 from datetime import timedelta
-from typing import Any
+from types import FunctionType
+from typing import Any, cast
 
 import pytest
 from aiohttp import web
+from aula_connect.api.models.module import AulaNotification
 from aula_connect.testing import SimulatedAulaApi
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
+from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinatorData
 from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.family_actions import Kept
 from custom_components.aula_connect.services import CHANGING
 from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED
 
@@ -229,6 +233,29 @@ def _then_unreadable(api: SimulatedAulaApi, reads: str) -> None:
         api.answers[method] = write
 
 
+def _held(found: object, seen: set[int] | None = None) -> Iterator[object]:
+    """`found`, and what it holds: a function's captured values and a collection's items, through each other."""
+    seen = set[int]() if seen is None else seen
+    if id(found) in seen:
+        return
+    seen.add(id(found))
+    yield found
+    items: list[object] = []
+    if isinstance(found, FunctionType):
+        items = [cell.cell_contents for cell in found.__closure__ or ()]
+    elif isinstance(found, (list, tuple, set, frozenset)):
+        items = list(cast(Iterable[object], found))
+    for item in items:
+        yield from _held(item, seen)
+
+
+def _keeps_only_what_reads(kept: Kept) -> None:
+    """Assert that a kept change holds what reads it back and what reads again, and no notifications or data read."""
+    assert {each.name for each in fields(kept)} == {"check", "after"}
+    held = [found for part in (kept.check, kept.after) for found in _held(part)]
+    assert not [found for found in held if isinstance(found, (AulaNotification, AulaDataCoordinatorData))]
+
+
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
     await client.send_json_auto_id(message)
     return await client.receive_json()
@@ -263,6 +290,9 @@ async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_agai
         else:
             assert answer["error"]["code"] == found
         assert api.requests.count(change.method) == sent + 1
+        if mode is None:
+            [kept] = entry.runtime_data.kept_changes.values()
+            _keeps_only_what_reads(kept)
         checked = await _ask(client, {"type": "aula_connect/check", "change": change.command, **fields})
         assert checked["result"] == {"result": "unknown" if mode is not None and change.command in BASELINE else found}
         assert api.requests.count(change.method) == sent + 1

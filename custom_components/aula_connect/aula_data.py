@@ -18,7 +18,7 @@ from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, 
 
 if TYPE_CHECKING:
     # Imported for the type check alone, as importing it here would be circular.
-    from .family_actions import Prepared
+    from .family_actions import Kept
     from .packing_store import PackingStore
 
 
@@ -44,10 +44,10 @@ class AulaRuntimeData:
     )
     """Each event an unread notification names, by its id and the day of the occurrence it names, as
     read alone from Aula: kept in memory while a notification names it, so that it is read once."""
-    kept_changes: dict[str, Prepared[Any]] = field(default_factory=lambda: {})
-    """Each change that could not be told done or not, as it was made ready when it was sent, by
-    what tells it apart, the oldest first: kept in memory alone, so that it is read back as it was
-    sent."""
+    kept_changes: dict[str, Kept] = field(default_factory=lambda: {})
+    """What reads back each change that could not be told done or not, and what reads again what it
+    touched, as made ready when it was sent, by what tells the change apart, the oldest first: kept
+    in memory alone, so that it is read back as it was sent."""
 
 
 type AulaConfigEntry = ConfigEntry[AulaRuntimeData]

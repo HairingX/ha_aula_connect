@@ -647,6 +647,23 @@ async def test_a_name_whose_delete_a_check_finds_done_is_gone_from_the_plans_sho
     assert aula.writes == [("delete_pickup_suggestion", (31,))]
 
 
+async def test_a_kept_change_a_check_finds_done_reads_again_only_the_first_time(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    await _subscribe(client, hass)
+    aula.failing = {"delete_pickup_suggestion": True}
+    with patch.object(aula, "get_pickup_responsibles", failing_once(aula.get_pickup_responsibles)):
+        assert (await _error(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)}))["code"] == "unknown"
+    check = {"type": "aula_connect/check", "change": "pickup/delete", **_delete_kim(hass)}
+    assert await _result(client, check) == {"result": "done"}
+    await _sent_meanwhile(hass, client)
+    reads = _read(aula, "get_presence_plans")
+    assert await _result(client, check) == {"result": "done"}
+    assert await _sent_meanwhile(hass, client) == []
+    assert _read(aula, "get_presence_plans") == reads
+
+
 @pytest.mark.parametrize("readable", [True, False], ids=["not_done", "unknown"])
 async def test_a_check_that_does_not_find_a_change_done_reads_nothing_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, readable: bool

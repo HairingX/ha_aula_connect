@@ -585,7 +585,8 @@ not be made, or timed out while it was being made), or that Aula refused with a 
 without a good answer is read back.
 
 The check a change made ready when it was sent is what reads it back. Where the change ends
-`unknown`, the entry keeps the change as made ready in memory (`AulaRuntimeData.kept_changes`), by the change's
+`unknown`, the entry keeps that check, and what reads again what the change touched, in memory
+(`AulaRuntimeData.kept_changes`), never what sends it, by the change's
 command and its own arguments as its schema validated them, without the entry's and without
 those given empty (`family_actions.change_key`); the newest 32 alone, forgotten when the entry is
 unloaded. `aula_connect/check` and `check_change` read back with the kept check where there is
@@ -625,7 +626,8 @@ where they changed, after a reply or a read mark; the calendar's events and the 
 after an answer or a meeting's time; the vacation requests and the notifications after a request
 answered; the notifications after a post, pictures or notifications marked. The answer does not
 wait for it, and nothing is sent to Aula for it. Found not done, or where that cannot be read,
-nothing is read again.
+nothing is read again. A change the entry keeps reads again only the first check that finds it
+done; a later check still answers `done` and reads nothing again.
 
 ## Planned coming and going
 

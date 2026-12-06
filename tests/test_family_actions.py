@@ -1764,7 +1764,7 @@ async def test_a_reply_into_a_thread_that_tells_no_newest_message_cannot_be_told
     assert "get_messages" not in aula.reads
 
 
-async def test_an_entry_keeps_the_checks_of_the_newest_changes_not_told_done_or_not(
+async def test_an_entry_keeps_the_newest_changes_not_told_done_or_not(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
@@ -1779,14 +1779,14 @@ async def test_an_entry_keeps_the_checks_of_the_newest_changes_not_told_done_or_
     async def cannot_tell() -> None:
         return None
 
-    for index in range(family_actions.KEPT_CHECKS + 1):
+    for index in range(family_actions.KEPT_CHANGES + 1):
         with pytest.raises(family_actions.UnknownError):
             await family_actions.run(hass, entry, str(index), family_actions.Prepared(cannot_tell, unconfirmed, finish))
     kept: dict[str, Any] = entry.runtime_data.kept_changes
-    assert list(kept) == [str(index) for index in range(1, family_actions.KEPT_CHECKS + 1)]
+    assert list(kept) == [str(index) for index in range(1, family_actions.KEPT_CHANGES + 1)]
     with pytest.raises(family_actions.UnknownError):
         await family_actions.run(hass, entry, "1", family_actions.Prepared(cannot_tell, unconfirmed, finish))
-    assert list(kept)[-1] == "1" and len(kept) == family_actions.KEPT_CHECKS
+    assert list(kept)[-1] == "1" and len(kept) == family_actions.KEPT_CHANGES
 
 
 async def test_a_change_found_done_with_nothing_to_read_again_reads_nothing(

@@ -188,9 +188,17 @@ class Prepared[T]:
     """Whether `check` holds to what was read before the change was sent, so that a check made
     ready after it was sent cannot tell whether it was done."""
     after: Callable[[Changed[T]], None] | None = None
-    """What reads again what the change touched, in the background, sending nothing to Aula: run
-    once it is found done, whether Aula answered it well or reading it back found it; None where
-    nothing is read again."""
+    """What reads again, in the background, what the change touched once it is done; it sends
+    nothing to Aula."""
+
+
+@dataclass(frozen=True)
+class Kept:
+    """What an entry keeps of a change that could not be told done or not: what reads it back, and
+    what reads again what it touched, None once that has read again."""
+
+    check: Check
+    after: Callable[[Changed[Any]], None] | None
 
 
 class _Unconfirmed(UnknownError):
@@ -282,8 +290,8 @@ async def read_back[T](check: Check[T]) -> tuple[Result, T | None]:
     return (Result.DONE if found else Result.NOT_DONE), None
 
 
-KEPT_CHECKS = 32
-"""How many checks of changes that could not be told done or not an entry keeps."""
+KEPT_CHANGES = 32
+"""How many changes that could not be told done or not an entry keeps."""
 
 _NOT_ARGUMENTS = frozenset({"id", "type", "entry_id", "config_entry_id", "change"})
 
@@ -296,11 +304,12 @@ def change_key(command: str, arguments: Mapping[str, Any]) -> str:
 
 
 def _keep(entry: AulaConfigEntry, key: str, prepared: Prepared[Any]) -> None:
-    """Keep the change `key` tells as it was made ready when it was sent, the newest KEPT_CHECKS alone."""
+    """Keep what reads back the change `key` tells and what reads again what it touched, as made
+    ready when it was sent, the newest KEPT_CHANGES alone."""
     kept = entry.runtime_data.kept_changes
     kept.pop(key, None)
-    kept[key] = prepared
-    while len(kept) > KEPT_CHECKS:
+    kept[key] = Kept(prepared.check, prepared.after)
+    while len(kept) > KEPT_CHANGES:
         del kept[next(iter(kept))]
 
 
@@ -309,13 +318,13 @@ async def read_back_from(entry: AulaConfigEntry, key: str, prepare: Callable[[],
     the check made when it was sent, where the entry keeps it, or else one `prepare` makes ready;
     UNKNOWN where Aula cannot be read to make it ready, or where that check holds to what was read
     before the change was sent. Where it finds the change done, what the change touched is read
-    again, in the background.
+    again, in the background; for a change the entry keeps, only the first time.
 
     Raises:
         FamilyActionError: `prepare` raises it, but for an error of Aula's.
     """
-    prepared = entry.runtime_data.kept_changes.get(key)
-    if prepared is None:
+    kept = entry.runtime_data.kept_changes.get(key)
+    if kept is None:
         try:
             prepared = await prepare()
         except AulaError as err:
@@ -323,16 +332,13 @@ async def read_back_from(entry: AulaConfigEntry, key: str, prepare: Callable[[],
             return Result.UNKNOWN
         if prepared.baseline:
             return Result.UNKNOWN
-    found, value = await read_back(prepared.check)
-    if found is Result.DONE:
-        _read_again(prepared, Changed(value, after_error=True))
+        kept = Kept(prepared.check, prepared.after)
+    found, value = await read_back(kept.check)
+    if found is Result.DONE and kept.after is not None:
+        if entry.runtime_data.kept_changes.get(key) is kept:
+            entry.runtime_data.kept_changes[key] = Kept(kept.check, None)
+        kept.after(Changed(value, after_error=True))
     return found
-
-
-def _read_again[T](prepared: Prepared[T], changed: Changed[T]) -> None:
-    """Read again what the change `prepared` made ready touched, done as `changed` tells, in the background."""
-    if prepared.after is not None:
-        prepared.after(changed)
 
 
 async def _change[T](hass: HomeAssistant, entry: AulaConfigEntry, send: Callable[[], Awaitable[T]], check: Check[T]) -> Changed[T]:
@@ -372,7 +378,7 @@ def _answering(**fields: Any) -> Callable[[Changed[Any]], Awaitable[dict[str, An
 
 
 def _plans_read(entry: AulaConfigEntry, child_ids: Iterable[int]) -> Callable[[Changed[Any]], None]:
-    """Read the children's plans again, in the background."""
+    """What reads the children's plans again, in the background."""
     children = tuple(child_ids)
 
     def after(_: Changed[Any]) -> None:
@@ -382,7 +388,7 @@ def _plans_read(entry: AulaConfigEntry, child_ids: Iterable[int]) -> Callable[[C
 
 
 def _reading(entry: AulaConfigEntry, *parts: str) -> Callable[[Changed[Any]], None]:
-    """Read the entry's `parts` again, in the background."""
+    """What reads the entry's `parts` again, in the background."""
 
     def after(_: Changed[Any]) -> None:
         entry.runtime_data.data_coordinator.async_read_soon(*parts)
@@ -411,7 +417,8 @@ async def run(hass: HomeAssistant, entry: AulaConfigEntry, key: str, prepared: P
     try:
         return await prepared.finish(changed)
     finally:
-        _read_again(prepared, changed)
+        if prepared.after is not None:
+            prepared.after(changed)
 
 
 async def fresh_notifications(hass: HomeAssistant, entry: AulaConfigEntry) -> list[AulaNotification]:
@@ -661,8 +668,8 @@ async def _read_after_reply(entry: AulaConfigEntry, thread: AulaMessageThread, s
 
 
 def _replied_read(entry: AulaConfigEntry, thread: AulaMessageThread) -> Callable[[Changed[Any]], None]:
-    """Read the threads again, in the background, after a reply in `thread`, and the notifications
-    too where it is not sensitive, as only then are its notifications deleted."""
+    """What reads again, in the background, after a reply in `thread`: the threads where it is
+    sensitive, and the threads and the notifications where it is not."""
     return _reading(entry, MESSAGE_THREADS) if thread.sensitive else _reading(entry, NOTIFICATIONS, MESSAGE_THREADS)
 
 
@@ -1125,11 +1132,12 @@ def _marked(expected: list[AulaNotification]) -> Callable[[Changed[list[AulaNoti
 
 
 def _marked_read(entry: AulaConfigEntry, expected: list[AulaNotification]) -> Callable[[Changed[list[AulaNotification]]], None]:
-    """Read the entry's notifications again, in the background, where a change deleting them
-    deleted one, as `_went` tells it."""
+    """What reads the entry's notifications again, in the background, where a change deleting them
+    deleted one: as Aula told it, or as `expected` tells it where Aula told nothing."""
+    any_expected = bool(expected)
 
     def after(changed: Changed[list[AulaNotification]]) -> None:
-        if _went(expected, changed):
+        if any_expected if changed.value is None else changed.value:
             entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
 
     return after
@@ -1916,8 +1924,8 @@ async def event(
 
 
 def _event_read(entry: AulaConfigEntry, event_id: int) -> Callable[[Changed[Any]], None]:
-    """Forget the event `event_id` kept for the overview, so that it is read anew, and read the
-    calendar's events and the notifications again, in the background."""
+    """What forgets the event `event_id` kept for the overview, so that it is read anew, and reads
+    the calendar's events and the notifications again, in the background."""
 
     def after(_: Changed[Any]) -> None:
         runtime = entry.runtime_data
