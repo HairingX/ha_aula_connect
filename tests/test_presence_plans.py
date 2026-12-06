@@ -607,6 +607,61 @@ async def test_a_name_found_saved_after_an_error_is_held_to_its_words_not_its_sp
     assert added == {"added": True, "after_error": True}
 
 
+async def _sent_meanwhile(hass: HomeAssistant, client: MockHAClientWebSocket) -> list[dict[str, Any]]:
+    """What `client` was sent once the background tasks are done, up to the answer to a ping."""
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await client.send_json_auto_id({"type": "ping"})
+    sent = list[dict[str, Any]]()
+    while (message := await client.receive_json())["type"] != "pong":
+        sent.append(message)
+    return sent
+
+
+def _delete_kim(hass: HomeAssistant) -> dict[str, Any]:
+    return {"entry_id": _entry_id(hass), "pickup_id": 31}
+
+
+async def test_a_name_found_deleted_after_an_error_is_gone_from_the_plans_shown(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    shown, _ = await _subscribe(client, hass)
+    aula.failing = {"delete_pickup_suggestion": True}
+    assert await _result(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)}) == {"deleted": True, "after_error": True}
+    [changed] = await _sent_meanwhile(hass, client)
+    assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [])
+
+
+async def test_a_name_whose_delete_a_check_finds_done_is_gone_from_the_plans_shown_without_sending_it_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    shown, _ = await _subscribe(client, hass)
+    aula.failing = {"delete_pickup_suggestion": True}
+    with patch.object(aula, "get_pickup_responsibles", failing_once(aula.get_pickup_responsibles)):
+        assert (await _error(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)}))["code"] == "unknown"
+    assert await _sent_meanwhile(hass, client) == []
+    assert await _result(client, {"type": "aula_connect/check", "change": "pickup/delete", **_delete_kim(hass)}) == {"result": "done"}
+    [changed] = await _sent_meanwhile(hass, client)
+    assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [])
+    assert aula.writes == [("delete_pickup_suggestion", (31,))]
+
+
+@pytest.mark.parametrize("readable", [True, False], ids=["not_done", "unknown"])
+async def test_a_check_that_does_not_find_a_change_done_reads_nothing_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, readable: bool
+) -> None:
+    await set_up(hass, freezer)
+    await _subscribe(client, hass)
+    reads = _read(aula, "get_presence_plans")
+    unreadable = AsyncMock(side_effect=ConnectionError("down"))
+    with patch.object(aula, "get_pickup_responsibles", aula.get_pickup_responsibles if readable else unreadable):
+        checked = await _result(client, {"type": "aula_connect/check", "change": "pickup/delete", **_delete_kim(hass)})
+        assert checked == {"result": "not_done" if readable else "unknown"}
+        assert await _sent_meanwhile(hass, client) == []
+    assert (_read(aula, "get_presence_plans"), aula.writes) == (reads, [])
+
+
 async def test_a_name_to_fetch_a_child_not_shown_is_found_in_aula_before_it_is_deleted(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

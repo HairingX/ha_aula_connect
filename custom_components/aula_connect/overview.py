@@ -216,10 +216,12 @@ async def prepare_clear(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind 
     answer: dict[str, Any] = {"cleared": {name: count for name, count in counts.items() if count}}
 
     async def finish(changed: family_actions.Changed[None]) -> dict[str, Any]:
-        entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
         if NotificationModule.MESSAGES not in modules:
             return changed.answer(**answer)
         return changed.answer(**answer, threads_unread=len(unread_threads(data.message_threads)))
 
+    def after(_: family_actions.Changed[None]) -> None:
+        entry.runtime_data.data_coordinator.async_read_soon(NOTIFICATIONS)
+
     send = (lambda: entry.runtime_data.client.clear_notifications(modules)) if modules else None
-    return family_actions.Prepared(cleared(hass, entry, modules, dt_util.utcnow()), send, finish, answer, baseline=True)
+    return family_actions.Prepared(cleared(hass, entry, modules, dt_util.utcnow()), send, finish, answer, baseline=True, after=after)

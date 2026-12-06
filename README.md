@@ -415,7 +415,8 @@ and in the action's response where it has one; found not done, the error says so
 and it can be sent again; where that cannot be read, the error says Aula is not answering, so it
 cannot be seen whether it went through (`unknown`). Then `aula_connect/check`, and the action
 `aula_connect.check_change`, read it again later, sending nothing, with what was read when it was
-sent, kept in memory until the entry is unloaded; a reply, notifications cleared and an album's
+sent, kept in memory until the entry is unloaded, and what a change found done touched is read
+again in the background, as after a change Aula answered well; a reply, notifications cleared and an album's
 pictures marked seen are held to what was read before they were sent, so without it they answer
 `unknown`. A name deleted from those who fetch the children, and a meeting declined, are read
 back even where sending them again would now be refused, as the name is gone or the time no

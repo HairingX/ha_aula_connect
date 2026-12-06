@@ -585,7 +585,7 @@ not be made, or timed out while it was being made), or that Aula refused with a 
 without a good answer is read back.
 
 The check a change made ready when it was sent is what reads it back. Where the change ends
-`unknown`, the entry keeps that check in memory (`AulaRuntimeData.kept_checks`), by the change's
+`unknown`, the entry keeps the change as made ready in memory (`AulaRuntimeData.kept_changes`), by the change's
 command and its own arguments as its schema validated them, without the entry's and without
 those given empty (`family_actions.change_key`); the newest 32 alone, forgotten when the entry is
 unloaded. `aula_connect/check` and `check_change` read back with the kept check where there is
@@ -616,6 +616,16 @@ picture seen, and notifications cleared, the thread's own read mark or Aula's ba
 for an album's pictures seen, only the badges of the pictures sent; for notifications cleared,
 only the badges of the parts of Aula cleared, and none made after the change. A refusal before sending, such as `invalid_format` or
 `slot_taken`, is no error of Aula's and reads nothing back.
+
+Whenever a change is found done - Aula answered it well, reading it back after an error found it,
+or `aula_connect/check` and `check_change` found it later - what it touched is read again, in the
+background, by the same hook (`Prepared.after`): the children's plans after a plan, a name who
+fetches or a vacation; the presence today after a sick report; the threads, and the notifications
+where they changed, after a reply or a read mark; the calendar's events and the notifications
+after an answer or a meeting's time; the vacation requests and the notifications after a request
+answered; the notifications after a post, pictures or notifications marked. The answer does not
+wait for it, and nothing is sent to Aula for it. Found not done, or where that cannot be read,
+nothing is read again.
 
 ## Planned coming and going
 

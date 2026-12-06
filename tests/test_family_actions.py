@@ -1782,11 +1782,36 @@ async def test_an_entry_keeps_the_checks_of_the_newest_changes_not_told_done_or_
     for index in range(family_actions.KEPT_CHECKS + 1):
         with pytest.raises(family_actions.UnknownError):
             await family_actions.run(hass, entry, str(index), family_actions.Prepared(cannot_tell, unconfirmed, finish))
-    kept: dict[str, Any] = entry.runtime_data.kept_checks
+    kept: dict[str, Any] = entry.runtime_data.kept_changes
     assert list(kept) == [str(index) for index in range(1, family_actions.KEPT_CHECKS + 1)]
     with pytest.raises(family_actions.UnknownError):
         await family_actions.run(hass, entry, "1", family_actions.Prepared(cannot_tell, unconfirmed, finish))
     assert list(kept)[-1] == "1" and len(kept) == family_actions.KEPT_CHECKS
+
+
+async def test_a_change_found_done_with_nothing_to_read_again_reads_nothing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    entry: Any = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def done() -> bool:
+        return True
+
+    async def sent() -> None:
+        return None
+
+    async def finish(_: family_actions.Changed[None]) -> dict[str, Any]:
+        return {}
+
+    async def prepare() -> family_actions.Prepared[None]:
+        return family_actions.Prepared(done, sent, finish)
+
+    reads = list(aula.reads)
+    assert await family_actions.run(hass, entry, "sent", await prepare()) == {}
+    assert await family_actions.read_back_from(entry, "checked", prepare) is family_actions.Result.DONE
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert aula.reads == reads
 
 
 async def test_checking_a_change_by_the_action_takes_its_fields_and_right(
