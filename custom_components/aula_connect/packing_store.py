@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
-from .family_actions import InvalidError, NotFoundError
+from .family_actions import InvalidError
 from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, rename_changes, stored_standard
 
 SAVE_DELAY = 1.0
@@ -46,6 +46,13 @@ async def async_rename(hass: HomeAssistant, entry: ConfigEntry, old: str, new: s
 
 def _name(value: str | None) -> str | None:
     return value.strip() if value is not None and value.strip() else None
+
+
+def _same(one: Change, other: Change) -> bool:
+    """Whether `one` and `other` change the same, whoever made either and whenever."""
+    return set(one["children"]) == set(other["children"]) and all(
+        one[field] == other[field] for field in ("from", "to", "kind", "where", "thing", "replaces")
+    )
 
 
 class PackingStore:
@@ -129,7 +136,11 @@ class PackingStore:
         author: str | None,
     ) -> Change:
         """Keep a change for `children` from `start` to `end`, both included, or until further
-        notice where `end` is None.
+        notice where `end` is None, and return it.
+
+        Where the same change is kept already - for the same children, whatever their order, and
+        the same names, whatever spaces surround them, whoever made it - nothing is kept, saved or
+        told, and the change kept is returned.
 
         Raises:
             InvalidError: It ends before it starts; it changes a thing or a subject without naming
@@ -159,6 +170,8 @@ class PackingStore:
             "author": author,
             "created": dt_util.utcnow().isoformat(),
         }
+        if (same := next((earlier for earlier in self._changes if _same(earlier, change)), None)) is not None:
+            return same
         self._changes.append(change)
         self._save_and_tell()
         return change
@@ -173,16 +186,11 @@ class PackingStore:
 
     @callback
     def async_delete(self, change_id: str) -> None:
-        """Forget the change `change_id`.
-
-        Raises:
-            NotFoundError: No such change is kept.
-        """
-        found = [change for change in self._changes if change["id"] == change_id]
-        if not found:
-            raise NotFoundError("pack_change_not_found", "No such change", {"change_id": change_id})
-        self._changes = [change for change in self._changes if change["id"] != change_id]
-        self._save_and_tell()
+        """Forget the change `change_id`; where none is kept, nothing is saved or told."""
+        still = [change for change in self._changes if change["id"] != change_id]
+        if len(still) != len(self._changes):
+            self._changes = still
+            self._save_and_tell()
 
     def days(self, child: int, first: date, after: date, lessons: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         """What `child` brings each day from `first` to the day before `after`, by its ISO day, as

@@ -749,7 +749,8 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
 @_websocket_command(PACK_CHANGE_SCHEMA)
 @_async_response
 async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Keep a change to what children of one entry bring, made by the connection's user."""
+    """Keep a change to what children of one entry bring, made by the connection's user, answering
+    with the same change kept already where there is one."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
@@ -766,7 +767,7 @@ async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, 
 @_websocket_command(DELETE_PACK_CHANGE_SCHEMA)
 @_async_response
 async def ws_delete_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Forget a change to what children of one entry bring."""
+    """Forget a change to what children of one entry bring, answering alike where it is not kept."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])

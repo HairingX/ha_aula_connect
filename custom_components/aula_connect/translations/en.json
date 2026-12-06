@@ -806,9 +806,6 @@
     "pack_change_replaces": {
       "message": "A change that replaces or removes a thing names the thing taken away, and an addition names none."
     },
-    "pack_change_not_found": {
-      "message": "No change to what is packed has the id {change_id}."
-    },
     "no_custody": {
       "message": "Aula lets only a guardian with custody of the child plan its coming and going."
     },
@@ -1279,7 +1276,7 @@
     },
     "add_pack_change": {
       "name": "Change what is packed",
-      "description": "Changes the family's standard of what to bring for some children, from one day to another or until further notice, and responds with the change. Nothing is told to Aula.",
+      "description": "Changes the family's standard of what to bring for some children, from one day to another or until further notice, and responds with the change; the same change made again is kept once, and responded with as it was kept. Nothing is told to Aula.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1317,7 +1314,7 @@
     },
     "delete_pack_change": {
       "name": "Delete a change to what is packed",
-      "description": "Deletes a change to the family's standard of what to bring.",
+      "description": "Deletes a change to the family's standard of what to bring; one not kept is deleted already, and is no error.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",

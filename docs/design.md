@@ -264,10 +264,15 @@ an older card.
   `subject` or `day`, and the thing's or the subject's `name`), `thing` and `replaces`, and, with
   `pack_changes`, keeps the change with the connection's user as its `author`, answering with it
   (`change`). `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the
-  same right, forgets it. They touch only the entry's store, never Aula. A change that ends before
-  it starts, names a thing or a subject where it should not or not where it should, or a thing to
-  bring or take away where its kind wants none or one, is `invalid_format`; a child not the
-  entry's, or a change not kept, is `not_found`.
+  same right, forgets it, answering `{}`. They touch only the entry's store, never Aula. Both can
+  be sent again harmlessly, as a card cannot tell whether a command lost on the connection was
+  kept: a change the same as one kept - the same children in any order, `from`, `to`, `kind`,
+  `where`, `thing` and `replaces`, names compared without the spaces around them, whoever its
+  author - is not kept again, and the answer is the change kept; a change not kept is deleted
+  already. Neither saves or sends anything then. A change that ends before it starts, names a
+  thing or a subject where it should not or not where it should, or a thing to bring or take away
+  where its kind wants none or one, is `invalid_format`; a child not the entry's is
+  `not_found`.
 - `aula_connect/plans/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), reads what of the child's coming and going is not read or a quarter of an
   hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends

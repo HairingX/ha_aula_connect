@@ -806,9 +806,6 @@
     "pack_change_replaces": {
       "message": "En rettelse, der erstatter eller fjerner en ting, nævner den ting, der tages væk, og en tilføjelse nævner ingen."
     },
-    "pack_change_not_found": {
-      "message": "Ingen rettelse af hvad der skal pakkes har id'et {change_id}."
-    },
     "no_custody": {
       "message": "Aula lader kun en forælder med forældremyndighed planlægge barnets komme/gå."
     },
@@ -1279,7 +1276,7 @@
     },
     "add_pack_change": {
       "name": "Ret hvad der skal pakkes",
-      "description": "Retter familiens standard for, hvad der skal med, for nogle børn, fra en dag til en anden eller indtil videre, og svarer med rettelsen. Aula får intet at vide.",
+      "description": "Retter familiens standard for, hvad der skal med, for nogle børn, fra en dag til en anden eller indtil videre, og svarer med rettelsen; den samme rettelse lavet igen gemmes én gang og svares med, som den blev gemt. Aula får intet at vide.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1317,7 +1314,7 @@
     },
     "delete_pack_change": {
       "name": "Slet en rettelse af hvad der skal pakkes",
-      "description": "Sletter en rettelse af familiens standard for, hvad der skal med.",
+      "description": "Sletter en rettelse af familiens standard for, hvad der skal med; en, der ikke er gemt, er allerede slettet og ingen fejl.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",

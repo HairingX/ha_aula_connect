@@ -3,7 +3,8 @@ changed from the cards and by the actions, and kept by the entry."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -16,7 +17,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 
-from .fake_aula import CHILD, SCHOOL, FakeAula
+from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 
 THINGS: list[dict[str, Any]] = [
@@ -35,6 +36,7 @@ BAG: dict[str, Any] = {
     "changed": False,
 }
 SHOES: dict[str, Any] = {"name": "Indesko", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True}
+SIBLING = replace(CHILD, id=12, profile_id=102, name="Bo Example", first_name="Bo", user_id="bo")
 
 
 @pytest.fixture
@@ -109,6 +111,21 @@ async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context
     return await hass.services.async_call(
         DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True, context=context, return_response=service != "delete_pack_change"
     )
+
+
+async def _saved_after_a_while(hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]) -> Any:
+    """What the entry's store holds once a change waiting to be written would have been, or None where nothing is written."""
+    freezer.tick(timedelta(seconds=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    saved = hass_storage.get(f"{DOMAIN}.pack.{_entry_id(hass)}")
+    return None if saved is None else saved["data"]
+
+
+async def _nothing_sent(client: MockHAClientWebSocket) -> None:
+    """Fail where the client was sent anything before the answer to a ping."""
+    await client.send_json_auto_id({"type": "ping"})
+    assert (await client.receive_json())["type"] == "pong"
 
 
 def _made(change: dict[str, Any], **fields: Any) -> dict[str, Any]:
@@ -220,14 +237,95 @@ async def test_a_change_is_made_and_deleted_only_with_the_right_to_change_what_i
     assert refused.value.translation_key == "not_allowed"
 
 
-async def test_a_change_not_kept_cannot_be_deleted(
+async def test_a_change_not_kept_is_deleted_without_error_saving_and_telling_nothing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer)
+    entry_id = _entry_id(hass)
+    await _subscribe(client, entry_id, "2026-12-28", "2026-12-29")
+    made = (await _result_and_days(client, _change(hass)))[0]["change"]
+    delete = {"type": "aula_connect/pack/change/delete", "entry_id": entry_id, "change_id": made["id"]}
+    await _result_and_days(client, delete)
+    assert await _saved_after_a_while(hass, freezer, hass_storage) == []
+    del hass_storage[f"{DOMAIN}.pack.{entry_id}"]
+
+    for change_id in (made["id"], "never-kept"):
+        assert await _result(client, {**delete, "change_id": change_id}) == {}
+        assert await _call(hass, "delete_pack_change", {"change_id": change_id}) is None
+    await _nothing_sent(client)
+    assert await _saved_after_a_while(hass, freezer, hass_storage) is None
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == []
+
+
+@pytest.mark.parametrize(
+    ("first", "again"),
+    [
+        ({}, {}),
+        ({}, {"child_ids": [SIBLING.id, CHILD.id, SIBLING.id]}),
+        ({}, {"where": {"kind": "subject", "name": " Idræt "}, "thing": "Indesko  ", "replaces": " Idrætstaske"}),
+        (
+            {"kind": "remove", "where": {"kind": "day"}, "thing": None, "replaces": "Madpakke", "to": None},
+            {"kind": "remove", "where": {"kind": "day", "name": " "}, "thing": " ", "replaces": "Madpakke", "to": None},
+        ),
+    ],
+)
+async def test_a_change_made_again_answers_the_one_kept_keeping_saving_and_telling_nothing_more(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_storage: dict[str, Any],
+    first: dict[str, Any],
+    again: dict[str, Any],
+) -> None:
+    aula.parent = replace(PARENT, children=[CHILD, SIBLING])
+    await _set_up(hass, aula, freezer)
+    await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
+    made = (await _result_and_days(client, _change(hass, child_ids=[CHILD.id, SIBLING.id], **first)))[0]["change"]
+    assert await _saved_after_a_while(hass, freezer, hass_storage) == [made]
+    del hass_storage[f"{DOMAIN}.pack.{_entry_id(hass)}"]
+
+    assert await _result(client, _change(hass, **{"child_ids": [CHILD.id, SIBLING.id], **first, **again})) == {"change": made}
+    await _nothing_sent(client)
+    assert await _saved_after_a_while(hass, freezer, hass_storage) is None
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made]
+
+
+async def test_a_change_made_again_by_someone_else_answers_the_one_kept_with_its_author(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await _set_up(hass, aula, freezer)
-    assert await _error(client, {"type": "aula_connect/pack/change/delete", "entry_id": _entry_id(hass), "change_id": "x"}) == "not_found"
-    with pytest.raises(ServiceValidationError) as refused:
-        await _call(hass, "delete_pack_change", {"change_id": "x"})
-    assert (refused.value.translation_key, refused.value.translation_placeholders) == ("pack_change_not_found", {"change_id": "x"})
+    made = (await _result(client, _change(hass)))["change"]
+    fields = {key: value for key, value in _change(hass).items() if key not in ("type", "entry_id")}
+    assert await _call(hass, "add_pack_change", fields) == {"change": made}
+    assert made["author"] == "Mock User"
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"child_ids": [CHILD.id, SIBLING.id]},
+        {"from": "2026-12-21"},
+        {"to": "2026-12-29"},
+        {"to": None},
+        {"kind": "add", "replaces": None},
+        {"kind": "remove", "thing": None},
+        {"where": {"kind": "thing", "name": "Idræt"}},
+        {"where": {"kind": "subject", "name": "Dansk"}},
+        {"thing": "Udesko"},
+        {"replaces": "Håndklæde"},
+    ],
+)
+async def test_a_change_differing_in_one_field_is_kept_beside_the_first(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any]
+) -> None:
+    aula.parent = replace(PARENT, children=[CHILD, SIBLING])
+    await _set_up(hass, aula, freezer)
+    made = (await _result(client, _change(hass)))["change"]
+    other = (await _result(client, _change(hass, **fields)))["change"]
+    assert other["id"] != made["id"]
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made, other]
 
 
 async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_day(

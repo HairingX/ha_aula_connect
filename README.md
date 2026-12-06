@@ -571,8 +571,8 @@ deleting one takes the right "Change what is to be packed", on by default for ev
 
 | Action | What it does |
 |--------|--------------|
-| `aula_connect.add_pack_change` | Keeps a change for `child_ids` from `from` to `to`, both included, or until further notice without `to`: `kind` is `replace`, `add` or `remove`; `where` is `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing` is the thing to bring, for `replace` and `add`; `replaces` the thing taken away, for `replace` and `remove`. Responds with the change, its `id` and its `author`: the user calling, or none for an automation. |
-| `aula_connect.delete_pack_change` | Deletes the change `change_id`. |
+| `aula_connect.add_pack_change` | Keeps a change for `child_ids` from `from` to `to`, both included, or until further notice without `to`: `kind` is `replace`, `add` or `remove`; `where` is `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing` is the thing to bring, for `replace` and `add`; `replaces` the thing taken away, for `replace` and `remove`. Responds with the change, its `id` and its `author`: the user calling, or none for an automation. The same change made again - for the same children in any order, with the same names whatever spaces surround them, by anyone - is kept once: it responds with the change kept, and nothing is saved again. |
+| `aula_connect.delete_pack_change` | Deletes the change `change_id`. A change not kept is deleted already: it is no error, and nothing is saved. |
 
 ```yaml
 action: aula_connect.add_pack_change
