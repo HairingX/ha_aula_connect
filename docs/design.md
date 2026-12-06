@@ -268,8 +268,11 @@ an older card.
   be sent again harmlessly, as a card cannot tell whether a command lost on the connection was
   kept: a change the same as one kept - the same children in any order, `from`, `to`, `kind`,
   `where`, `thing` and `replaces`, names compared without the spaces around them, whoever its
-  author - is not kept again, and the answer is the change kept; a change not kept is deleted
-  already. Neither saves or sends anything then. A change that ends before it starts, names a
+  author - is not kept again, and the answer is the change kept, where keeping it again would
+  change nothing: no change for one of its children of a part that can decide over it - the same
+  thing or subject, or a subject's and the day's - is later, by the order the day's pack decides
+  by (the later start, then the later made). Where one is, the change is kept again and decides
+  once more. A change not kept is deleted already. Neither saves or sends anything then. A change that ends before it starts, names a
   thing or a subject where it should not or not where it should, or a thing to bring or take away
   where its kind wants none or one, is `invalid_format`; a child not the entry's is
   `not_found`.

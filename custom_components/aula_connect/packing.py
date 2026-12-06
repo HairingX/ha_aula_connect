@@ -323,6 +323,25 @@ def ends(changes: Sequence[Change], change: Change, child: int) -> date | None:
     return min(later) - timedelta(days=1) if later else None
 
 
+def _competes(one: _Dated, other: _Dated) -> bool:
+    """Whether `one` and `other` can decide over each other: a change of the same thing or subject,
+    or a subject's and the day's."""
+    if one.part[:2] == other.part[:2]:
+        return True
+    return {one.part[0], other.part[0]} == {"subject", "day"}
+
+
+def overtaken(changes: Sequence[Change], change: Change) -> bool:
+    """Whether a change of `changes` for one of the children of `change`, of a part that can
+    decide over it, is later than it: starting later, or the same day and made later."""
+    dated = _dated(changes)
+    own = next(item for item in dated if item.change is change)
+    return any(
+        other.order > own.order and _competes(own, other) and not set(own.change["children"]).isdisjoint(other.change["children"])
+        for other in dated
+    )
+
+
 def last_day(changes: Sequence[Change], change: Change) -> date | None:
     """The last day `change` can apply to any of its children; None while it can apply to one
     until further notice."""

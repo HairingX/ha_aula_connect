@@ -750,7 +750,7 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
 @_async_response
 async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Keep a change to what children of one entry bring, made by the connection's user, answering
-    with the same change kept already where there is one."""
+    with the same change kept already where keeping it again would change nothing."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])

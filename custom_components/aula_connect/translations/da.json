@@ -1276,7 +1276,7 @@
     },
     "add_pack_change": {
       "name": "Ret hvad der skal pakkes",
-      "description": "Retter familiens standard for, hvad der skal med, for nogle børn, fra en dag til en anden eller indtil videre, og svarer med rettelsen; den samme rettelse lavet igen gemmes én gang og svares med, som den blev gemt. Aula får intet at vide.",
+      "description": "Retter familiens standard for, hvad der skal med, for nogle børn, fra en dag til en anden eller indtil videre, og svarer med rettelsen; den samme rettelse lavet igen gemmes én gang og svares med, som den blev gemt, medmindre en senere rettelse har taget over fra den siden. Aula får intet at vide.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",

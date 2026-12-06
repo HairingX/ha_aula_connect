@@ -17,7 +17,7 @@ from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
 from .family_actions import InvalidError
-from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, rename_changes, stored_standard
+from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, overtaken, rename_changes, stored_standard
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -139,8 +139,9 @@ class PackingStore:
         notice where `end` is None, and return it.
 
         Where the same change is kept already - for the same children, whatever their order, and
-        the same names, whatever spaces surround them, whoever made it - nothing is kept, saved or
-        told, and the change kept is returned.
+        the same names, whatever spaces surround them, whoever made it - and no later change of a
+        part that can decide over it is kept for one of its children, so that keeping it again would
+        change nothing, nothing is kept, saved or told, and the change kept is returned.
 
         Raises:
             InvalidError: It ends before it starts; it changes a thing or a subject without naming
@@ -170,7 +171,8 @@ class PackingStore:
             "author": author,
             "created": dt_util.utcnow().isoformat(),
         }
-        if (same := next((earlier for earlier in self._changes if _same(earlier, change)), None)) is not None:
+        same = next((earlier for earlier in self._changes if _same(earlier, change) and not overtaken(self._changes, earlier)), None)
+        if same is not None:
             return same
         self._changes.append(change)
         self._save_and_tell()

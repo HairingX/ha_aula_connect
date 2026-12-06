@@ -303,6 +303,46 @@ async def test_a_change_made_again_by_someone_else_answers_the_one_kept_with_its
 
 
 @pytest.mark.parametrize(
+    "between",
+    [
+        {"thing": "Udesko"},
+        {"where": {"kind": "day"}, "thing": "Udesko"},
+    ],
+)
+async def test_a_change_made_again_after_a_later_one_took_over_is_kept_again_and_decides(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, between: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer)
+    made = (await _result(client, _change(hass)))["change"]
+    other = (await _result(client, _change(hass, **between)))["change"]
+    again = (await _result(client, _change(hass)))["change"]
+    assert again["id"] not in (made["id"], other["id"])
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made, other, again]
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
+    assert days["pack"]["2026-12-28"] == [SHOES]
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        {"child_ids": [SIBLING.id], "thing": "Udesko"},
+        {"where": {"kind": "thing", "name": "Idrætstaske"}, "kind": "add", "thing": "Sæbe", "replaces": None},
+        {"where": {"kind": "subject", "name": "Dansk"}, "thing": "Udesko"},
+        {"from": "2026-12-21", "thing": "Udesko"},
+    ],
+)
+async def test_a_change_made_again_after_one_that_does_not_take_over_answers_the_one_kept(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, between: dict[str, Any]
+) -> None:
+    aula.parent = replace(PARENT, children=[CHILD, SIBLING])
+    await _set_up(hass, aula, freezer)
+    made = (await _result(client, _change(hass)))["change"]
+    other = (await _result(client, _change(hass, **between)))["change"]
+    assert await _result(client, _change(hass)) == {"change": made}
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made, other]
+
+
+@pytest.mark.parametrize(
     "fields",
     [
         {"child_ids": [CHILD.id, SIBLING.id]},
