@@ -418,9 +418,10 @@ cannot be seen whether it went through (`unknown`). Then `aula_connect/check`, a
 sent, kept in memory until the entry is unloaded, and what a change found done touched is read
 again in the background, as after a change Aula answered well; a reply, notifications cleared and an album's
 pictures marked seen are held to what was read before they were sent, so without it they answer
-`unknown`. A name deleted from those who fetch the children, and a meeting declined, are read
-back even where sending them again would now be refused, as the name is gone or the time no
-longer booked. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+`unknown`. A check only reads, so what would now keep a change from being sent - a day passed,
+given a vacation or closed since, the guardian's custody, a request, a thread, an event or a name
+gone, a time no longer booked - never keeps it from being read back: it answers what Aula shows,
+and `unknown` where what it would be held to is gone. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the
 shared ones.

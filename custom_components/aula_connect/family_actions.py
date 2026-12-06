@@ -183,7 +183,8 @@ class Prepared[T]:
     finish: Callable[[Changed[T]], Awaitable[dict[str, Any]]]
     unsent: dict[str, Any] = field(default_factory=dict[str, Any])
     refused: FamilyActionError | None = None
-    """Why it is not to be sent, found in what was read; what was read can still tell whether it was done."""
+    """Why it is not to be sent, found in what was read. It guards sending alone: `check` reads the
+    change back all the same."""
     baseline: bool = False
     """Whether `check` holds to what was read before the change was sent, so that a check made
     ready after it was sent cannot tell whether it was done."""
@@ -199,6 +200,11 @@ class Kept:
 
     check: Check
     after: Callable[[Changed[Any]], None] | None
+
+
+async def _untold() -> None:
+    """Tell nothing of a change: what reads back one whose subject can no longer be read."""
+    return None
 
 
 class _Unconfirmed(UnknownError):
@@ -613,28 +619,19 @@ def replied(hass: HomeAssistant, entry: AulaConfigEntry, thread: AulaMessageThre
     return check
 
 
-async def _thread_about(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, thread_id: int) -> AulaMessageThread:
-    """The thread `thread_id` about the child that can be replied in.
-
-    Raises:
-        NotFoundError: There is no such thread about the child.
-    """
-    found = await _about(hass, entry, child, [thread_id])
-    thread = next((thread for thread in found if thread.id == thread_id and _can_reply(thread)), None)
-    if thread is None:
-        raise NotFoundError("thread_not_found", "No thread about the child can be replied in with that id", {"thread_id": str(thread_id)})
-    return thread
+def _not_repliable(thread_id: int) -> NotFoundError:
+    return NotFoundError("thread_not_found", "No thread about the child can be replied in with that id", {"thread_id": str(thread_id)})
 
 
 async def prepare_reply(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, thread_id: int, text: str) -> Prepared[str | None]:
     """Reply in a thread about the child, remember it as the child's, and mark the thread read to
-    the reply.
-
-    Raises:
-        NotFoundError: The thread is not one about the child that can be replied in.
-    """
+    the reply. It is refused (`NotFoundError`) where the thread is not one about the child that
+    can be replied in."""
     runtime = entry.runtime_data
-    thread = await _thread_about(hass, entry, child, thread_id)
+    found = await _about(hass, entry, child, [thread_id])
+    thread = next((thread for thread in found if thread.id == thread_id), None)
+    if thread is None:
+        return Prepared(_untold, None, _answering(), refused=_not_repliable(thread_id), baseline=True)
 
     async def finish(changed: Changed[str | None]) -> dict[str, Any]:
         runtime.memory.note_wrote(child.id, thread_id, dt_util.now())
@@ -642,7 +639,12 @@ async def prepare_reply(hass: HomeAssistant, entry: AulaConfigEntry, child: Aula
         return changed.answer()
 
     return Prepared(
-        replied(hass, entry, thread, text), lambda: runtime.client.reply(thread_id, text), finish, baseline=True, after=_replied_read(entry, thread)
+        replied(hass, entry, thread, text),
+        lambda: runtime.client.reply(thread_id, text),
+        finish,
+        refused=None if _can_reply(thread) else _not_repliable(thread_id),
+        baseline=True,
+        after=_replied_read(entry, thread),
     )
 
 
@@ -822,11 +824,14 @@ async def prepare_reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_
     too, and mark the thread read to the reply; it answers whether it was marked. `page` is the
     page of threads it was listed on, where known.
 
-    Raises:
-        NotFoundError: Aula's list has no such thread, or it cannot be replied in.
-        NotSupportedError: It is marked sensitive, to be read in Aula alone.
+    It is refused where Aula's list has no such thread or it cannot be replied in
+    (`NotFoundError`), or it is marked sensitive, to be read in Aula alone (`NotSupportedError`).
     """
-    thread = await _repliable(hass, entry, thread_id, page)
+    try:
+        thread = await _found_thread(hass, entry, thread_id, page)
+    except (NotFoundError, NotSupportedError) as err:
+        return Prepared(_untold, None, _answering(), refused=err, baseline=True)
+    unrepliable = NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
 
     async def finish(changed: Changed[str | None]) -> dict[str, Any]:
         return changed.answer(read=await _read_after_reply(entry, thread, changed.value))
@@ -835,22 +840,10 @@ async def prepare_reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_
         replied(hass, entry, thread, text),
         lambda: entry.runtime_data.client.reply(thread_id, text),
         finish,
+        refused=None if _can_reply(thread) else unrepliable,
         baseline=True,
         after=_replied_read(entry, thread),
     )
-
-
-async def _repliable(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None) -> AulaMessageThread:
-    """The thread `thread_id`, found as `_found_thread` finds it, where it can be replied in.
-
-    Raises:
-        NotFoundError: Aula's list has no such thread, or it cannot be replied in.
-        NotSupportedError: It is marked sensitive, to be read in Aula alone.
-    """
-    thread = await _found_thread(hass, entry, thread_id, page)
-    if not _can_reply(thread):
-        raise NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
-    return thread
 
 
 async def prepare_mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None = None) -> Prepared[bool]:
@@ -859,20 +852,25 @@ async def prepare_mark_thread_read(hass: HomeAssistant, entry: AulaConfigEntry, 
     was a message to read. The threads are read again after, in the background. `page` is the page
     of threads it was listed on, where known.
 
-    Raises:
-        NotFoundError: Aula's list has no such thread.
-        NotSupportedError: It is marked sensitive, to be read in Aula alone.
+    It is refused where Aula's list has no such thread (`NotFoundError`), or it is marked
+    sensitive, to be read in Aula alone (`NotSupportedError`).
     """
     runtime = entry.runtime_data
-    thread = await _found_thread(hass, entry, thread_id, page)
-
-    async def mark() -> bool:
-        return await runtime.client.mark_thread_read(thread) is not None
+    check = thread_marked(hass, entry, thread_id, page, True)
+    after = _reading(entry, MESSAGE_THREADS)
 
     async def finish(changed: Changed[bool]) -> dict[str, Any]:
         return changed.answer(marked=bool(changed.value))
 
-    return Prepared(thread_marked(hass, entry, thread_id, page, True), mark, finish, after=_reading(entry, MESSAGE_THREADS))
+    try:
+        thread = await _found_thread(hass, entry, thread_id, page)
+    except (NotFoundError, NotSupportedError) as err:
+        return Prepared(check, None, finish, refused=err, after=after)
+
+    async def mark() -> bool:
+        return await runtime.client.mark_thread_read(thread) is not None
+
+    return Prepared(check, mark, finish, after=after)
 
 
 def thread_marked(hass: HomeAssistant, entry: AulaConfigEntry, thread_id: int, page: int | None, read: bool) -> Check[bool]:
@@ -898,22 +896,21 @@ async def prepare_mark_thread_unread(hass: HomeAssistant, entry: AulaConfigEntry
     which Aula adds one of the thread, are read again after, in the background. `page` is the page
     of threads it was listed on, where known.
 
-    Raises:
-        NotFoundError: Aula's list has no such thread.
-        NotSupportedError: It is marked sensitive, to be read in Aula alone.
+    It is refused where Aula's list has no such thread (`NotFoundError`), or it is marked
+    sensitive, to be read in Aula alone (`NotSupportedError`).
     """
     runtime = entry.runtime_data
-    thread = await _found_thread(hass, entry, thread_id, page)
+    check = thread_marked(hass, entry, thread_id, page, False)
+    after = _reading(entry, MESSAGE_THREADS, NOTIFICATIONS)
 
     async def finish(changed: Changed[bool]) -> dict[str, Any]:
         return changed.answer(marked=bool(changed.value))
 
-    return Prepared(
-        thread_marked(hass, entry, thread_id, page, False),
-        lambda: runtime.client.mark_thread_unread(thread),
-        finish,
-        after=_reading(entry, MESSAGE_THREADS, NOTIFICATIONS),
-    )
+    try:
+        thread = await _found_thread(hass, entry, thread_id, page)
+    except (NotFoundError, NotSupportedError) as err:
+        return Prepared(check, None, finish, refused=err, after=after)
+    return Prepared(check, lambda: runtime.client.mark_thread_unread(thread), finish, after=after)
 
 
 def _notifications(entry: AulaConfigEntry) -> list[AulaNotification]:
@@ -1383,31 +1380,32 @@ async def prepare_answer_vacation_request(
     days: Sequence[AulaVacationDay],
     comment: str,
 ) -> Prepared[None]:
-    """Answer the child's vacation request day by day.
-
-    Raises:
-        NotFoundError: The child has no such request.
-    """
+    """Answer the child's vacation request day by day. It is refused (`NotFoundError`) where the
+    child has no such request."""
     client = entry.runtime_data.client
     detail = await _aula(hass, entry, lambda: client.get_vacation_request(response_id))
+    missing = None
     if detail is None or detail.child_id != child.id:
-        raise NotFoundError("request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
+        missing = NotFoundError("request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
 
     return Prepared(
-        vacation_request_answered(hass, entry, response_id, days),
+        vacation_request_answered(hass, entry, child, response_id, days),
         lambda: client.answer_vacation_request(response_id, days, comment),
         _answering(),
+        refused=missing,
         after=_reading(entry, VACATION_REQUESTS, NOTIFICATIONS),
     )
 
 
-def vacation_request_answered(hass: HomeAssistant, entry: AulaConfigEntry, response_id: int, days: Sequence[AulaVacationDay]) -> Check:
-    """Whether the vacation request's answer for each of `days` is as answering it with the day
-    sends it; None where the request is gone."""
+def vacation_request_answered(
+    hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, response_id: int, days: Sequence[AulaVacationDay]
+) -> Check:
+    """Whether the child's vacation request's answer for each of `days` is as answering it with
+    the day sends it; None where the request is gone, or is no longer the child's."""
 
     async def check() -> bool | None:
         detail = await _aula(hass, entry, lambda: entry.runtime_data.client.get_vacation_request(response_id))
-        if detail is None:
+        if detail is None or detail.child_id != child.id:
             return None
         return all(day.answered_in(detail) for day in days)
 
@@ -1433,14 +1431,12 @@ async def plans(entry: AulaConfigEntry, child: AulaChildProfile, start: date, en
     return store.answer(child, start, end)
 
 
-def _require_custody(child: AulaChildProfile) -> None:
-    """Refuse a change to the child's coming and going where Aula says the guardian has no custody of it.
-
-    Raises:
-        NotAllowedError: The guardian has no custody of the child, nor extended access to it.
-    """
-    if child.has_custody_or_extended_access is False:
-        raise NotAllowedError("no_custody", "Aula lets only a guardian with custody of the child plan its coming and going")
+def _no_custody(children: Iterable[AulaChildProfile]) -> NotAllowedError | None:
+    """Why a change to the children's coming and going is refused where Aula says the guardian has
+    no custody of one of them, nor extended access to it; None where it is not."""
+    if any(child.has_custody_or_extended_access is False for child in children):
+        return NotAllowedError("no_custody", "Aula lets only a guardian with custody of the child plan its coming and going")
+    return None
 
 
 async def plan_overlap(
@@ -1479,14 +1475,15 @@ async def prepare_save_plan(hass: HomeAssistant, entry: AulaConfigEntry, child: 
     saves it; the child's plans are read again after, in the background.
 
     The child's institution's hours and closed days and the child's vacations are read first, as
-    the library does not hold the day to them.
+    the library does not hold the day to them. It is refused where the guardian has no custody of
+    the child (`NotAllowedError`), the day cannot be planned, Aula tells nothing of how the child
+    comes and goes, or a time the guardian may set is outside the institution's hours that day
+    (`InvalidError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
+    back.
 
     Raises:
-        NotAllowedError: The guardian has no custody of the child.
-        InvalidError: The day cannot be planned, a time the guardian may set is outside the
-            institution's hours that day, or the plan breaks another of Aula's rules.
+        InvalidError: The plan breaks another of Aula's rules.
     """
-    _require_custody(child)
     client = entry.runtime_data.client
     day = change.day
     opening = await _aula(hass, entry, lambda: client.get_opening_hours([child], day, day))
@@ -1502,21 +1499,25 @@ async def prepare_save_plan(hass: HomeAssistant, entry: AulaConfigEntry, child: 
         [found for found in closed if found.institution_code == code],
         [found for found in vacations if found.child_id == child.id],
     )
-    if locked is not None:
-        raise InvalidError(f"plan_day_{locked}", f"Not sent: {day.isoformat()} cannot be planned ({locked})", {"date": day.isoformat()})
     held = hours_of(day, hours)
     configuration = next((found for found in configurations if found.child_id == child.id), None)
+    refused = _no_custody([child])
+    if refused is None and locked is not None:
+        refused = InvalidError(f"plan_day_{locked}", f"Not sent: {day.isoformat()} cannot be planned ({locked})", {"date": day.isoformat()})
+    after = _plans_read(entry, [child.id])
     if configuration is None:
-        raise InvalidError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
-    if held is not None and _outside(held, change, fields_of(configuration)):
+        missing = InvalidError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
+        return Prepared(_untold, None, _answering(saved=True), refused=refused or missing, after=after)
+    if refused is None and held is not None and _outside(held, change, fields_of(configuration)):
         first, last = (at.strftime("%H:%M") for at in held)
-        raise InvalidError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
+        refused = InvalidError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
 
     return Prepared(
         plan_saved(hass, entry, child, change, configuration),
         lambda: client.save_presence_plan(child, change),
         _answering(saved=True),
-        after=_plans_read(entry, [child.id]),
+        refused=refused,
+        after=after,
     )
 
 
@@ -1539,16 +1540,16 @@ async def prepare_delete_plan_repeat(hass: HomeAssistant, entry: AulaConfigEntry
     """End the child's repeating plan `plan_id` the day before `day`, once, as Aula's portal's
     "Fjern denne gentagelse" does; the child's plans are read again after, in the background.
 
+    It is refused where the guardian has no custody of the child (`NotAllowedError`).
+
     Raises:
-        NotAllowedError: The guardian has no custody of the child.
         InvalidError: The day has passed, or the child's plan that day is not a repeating plan of the id.
     """
-    _require_custody(child)
-
     return Prepared(
         plan_repeat_deleted(hass, entry, child, plan_id, day),
         lambda: entry.runtime_data.client.delete_presence_plan_repeat(child, plan_id, day),
         _answering(deleted=True),
+        refused=_no_custody([child]),
         after=_plans_read(entry, [child.id]),
     )
 
@@ -1567,17 +1568,16 @@ async def prepare_add_pickup(hass: HomeAssistant, entry: AulaConfigEntry, childr
     """Save `name` as one who may fetch the children, once; who may fetch them is read again
     after, in the background.
 
+    It is refused where the guardian has no custody of one of the children (`NotAllowedError`).
+
     Raises:
-        NotAllowedError: The guardian has no custody of one of the children.
         InvalidError: The name is shorter than 2 characters or longer than 100.
     """
-    for child in children:
-        _require_custody(child)
-
     return Prepared(
         pickup_added(hass, entry, children, name),
         lambda: entry.runtime_data.client.add_pickup_name(list(children), name),
         _answering(added=True),
+        refused=_no_custody(children),
         after=_plans_read(entry, [child.id for child in children]),
     )
 
@@ -1604,11 +1604,10 @@ async def prepare_delete_pickup(hass: HomeAssistant, entry: AulaConfigEntry, pic
     are never deleted.
 
     It is refused where no name saved for a child of the entry whose device is enabled has the
-    id (`NotFoundError`).
+    id (`NotFoundError`), or the guardian has no custody of its child (`NotAllowedError`).
 
     Raises:
         NotFoundError: The name's child's device is disabled.
-        NotAllowedError: The guardian has no custody of its child.
     """
     store = entry.runtime_data.plans
     client = entry.runtime_data.client
@@ -1622,8 +1621,9 @@ async def prepare_delete_pickup(hass: HomeAssistant, entry: AulaConfigEntry, pic
         missing = NotFoundError("pickup_not_found", "No name saved to fetch the children has that id", {"pickup_id": str(pickup_id)})
         return Prepared(check, None, _answering(deleted=True), refused=missing)
     child = entry_child(hass, entry, child_id)
-    _require_custody(child)
-    return Prepared(check, lambda: client.delete_pickup_suggestion(pickup_id), _answering(deleted=True), after=_plans_read(entry, [child.id]))
+    return Prepared(
+        check, lambda: client.delete_pickup_suggestion(pickup_id), _answering(deleted=True), refused=_no_custody([child]), after=_plans_read(entry, [child.id])
+    )
 
 
 def pickup_deleted(hass: HomeAssistant, entry: AulaConfigEntry, pickup_id: int) -> Check:
@@ -2045,16 +2045,18 @@ async def prepare_decline_meeting(
     """Decline the meeting `event_id` for the child, by the time booked for it, once, as Aula's
     portal's "Afslå samtale for mit barn" does: for every guardian of the child, after which no
     time can be booked. Where `slot_id` or `index` is given, the meeting is read first, and it is
-    refused (`InvalidError`) where they do not name the time booked.
-
-    Raises:
-        NotFoundError: Aula has no such event.
+    refused where Aula has no such event (`NotFoundError`), or they do not name the time booked
+    (`InvalidError`).
     """
     check = meeting_declined(hass, entry, child, event_id)
     finish = _answering(declined=True)
     after = _event_read(entry, event_id)
     if slot_id is not None or index is not None:
-        booked = (await _read_event(hass, entry, event_id, None)).booked_time(child.id)
+        try:
+            detail = await _read_event(hass, entry, event_id, None)
+        except NotFoundError as err:
+            return Prepared(check, None, finish, refused=err, after=after)
+        booked = detail.booked_time(child.id)
         named = booked is not None and slot_id in (None, booked[0].id) and index in (None, booked[1].index)
         if not named:
             other = InvalidError("meeting_time_not_booked", "Not sent: the time named is not the one booked for the child")

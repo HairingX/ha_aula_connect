@@ -1745,9 +1745,9 @@ async def test_checking_a_change_takes_its_arguments_and_right_and_sends_nothing
     assert await _result(client, reply) == {"result": "unknown"}
     assert await _result(client, {**check, "change": "thread/read", "thread_id": 1}) == {"result": "not_done"}
     request = {**check, "change": "vacation_request/answer", "child_id": CHILD.id, "request_id": 9, "days": [{"date": "2026-12-30", "is_coming": False}]}
-    assert (await _error(client, request))["code"] == "not_found"
+    assert await _result(client, request) == {"result": "unknown"}
     aula.vacation_request_details = {9: AulaVacationRequestDetail(9, 99, date(2026, 12, 28), date(2026, 12, 30), None, False, True, None, [])}
-    assert (await _error(client, request))["code"] == "not_found"
+    assert await _result(client, request) == {"result": "unknown"}
     aula.error = ConnectionError("down")
     assert await _result(client, reply) == {"result": "unknown"}
     assert aula.writes == []

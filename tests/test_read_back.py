@@ -4,9 +4,9 @@ answer the write with an error after doing it, without doing it, or with nothing
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Iterator
-from dataclasses import dataclass, field, fields
-from datetime import timedelta
-from types import FunctionType
+from dataclasses import dataclass, field, fields, replace
+from datetime import datetime, timedelta
+from types import FunctionType, SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinatorData
+from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.family_actions import Kept
 from custom_components.aula_connect.services import CHANGING
@@ -532,4 +533,130 @@ async def test_a_vacation_request_answered_with_times_it_does_not_ask_for_is_fou
         api.failing_writes["calendar.respondToVacationRegistrationRequest"] = True
         answer = await _ask(client, {"type": "aula_connect/vacation_request/answer", "entry_id": entry.entry_id, **REQUEST_ANSWER})
         assert answer["result"] == {"after_error": True}
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _vacation_that_day(api: SimulatedAulaApi) -> None:
+    day = WEDNESDAY.isoformat()
+    api.vacations.append({"vacationId": 4002, "startDate": day, "endDate": day, "description": "", "isEditable": True, "childIds": [11]})
+
+
+def _no_custody(api: SimulatedAulaApi) -> None:
+    api.child["hasCustodyOrExtendedAccess"] = False
+
+
+def _later_opening(api: SimulatedAulaApi) -> None:
+    api.opening_hours = [{"date": WEDNESDAY.isoformat(), "type": "general_opening_hours", "openTime": "09:00", "closeTime": "17:00"}]
+
+
+def _no_configuration(api: SimulatedAulaApi) -> None:
+    async def none(_: web.Request) -> web.Response:
+        return web.json_response({"status": {"code": 0, "message": "OK"}, "data": [], "version": SimulatedAulaApi.VERSION})
+
+    api.answers["presence.getPresenceConfigurationByChildIds"] = none
+
+
+def _another_child_s_request(api: SimulatedAulaApi) -> None:
+    api.vacation_requests[0]["childId"] = 12
+
+
+def _thread_8_gone(api: SimulatedAulaApi) -> None:
+    api.threads = [thread for thread in api.threads if thread["id"] != 8]
+
+
+def _sensitive(api: SimulatedAulaApi) -> None:
+    api.threads[0]["sensitive"] = True
+
+
+def _meeting_gone(api: SimulatedAulaApi) -> None:
+    async def no_content(_: web.Request) -> web.Response:
+        return web.Response(status=204)
+
+    api.answers["calendar.getEventById"] = no_content
+
+
+@dataclass(frozen=True)
+class Locked:
+    """A change, and what in Aula since keeps it from being sent again: how its check finds it,
+    and how a send is refused."""
+
+    command: str
+    lock: Callable[[SimulatedAulaApi], None]
+    found: str
+    refused: str
+    sent: bool = True
+    """Whether the change was sent before it was locked."""
+    custody: bool = True
+    """Whether the guardian keeps custody of the child, which Aula tells only at a login."""
+
+
+LOCKED = [
+    Locked("plan/save", _vacation_that_day, "done", "invalid_format"),
+    Locked("plan/save", _no_custody, "done", "not_allowed", custody=False),
+    Locked("plan/save", _later_opening, "done", "invalid_format"),
+    Locked("plan/save", _no_configuration, "unknown", "invalid_format"),
+    Locked("plan/delete_repeat", _no_custody, "done", "not_allowed", custody=False),
+    Locked("pickup/add", _no_custody, "done", "not_allowed", custody=False),
+    Locked("pickup/delete", _no_custody, "not_done", "not_allowed", sent=False, custody=False),
+    Locked("vacation_request/answer", _request_gone, "unknown", "not_found"),
+    Locked("vacation_request/answer", _another_child_s_request, "unknown", "not_found"),
+    Locked("message/reply", _thread_gone, "unknown", "not_found"),
+    Locked("thread/reply", _thread_gone, "unknown", "not_found"),
+    Locked("thread/read", _thread_gone, "unknown", "not_found"),
+    Locked("thread/read", _sensitive, "done", "not_supported"),
+    Locked("thread/unread", _thread_8_gone, "unknown", "not_found"),
+    Locked("meeting/decline", _meeting_gone, "unknown", "not_found"),
+]
+"""Every change whose send Aula Connect refuses for what it reads in Aula, by each refusal."""
+
+
+@pytest.mark.parametrize("locked", LOCKED, ids=[f"{locked.command}-{locked.lock.__name__.strip('_')}" for locked in LOCKED])
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_change_is_read_back_though_it_could_not_be_sent_now_and_is_still_refused_a_send(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, locked: Locked
+) -> None:
+    change = next(change for change in CHANGES if change.command == locked.command)
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        for command, fields in change.before:
+            assert (await _ask(client, {"type": f"aula_connect/{command}", "entry_id": entry.entry_id, **fields}))["success"]
+        fields = {"entry_id": entry.entry_id, **change.fields, **change.later(api)}
+        if locked.sent:
+            assert (await _ask(client, {"type": f"aula_connect/{change.command}", **fields}))["success"]
+        assert entry.runtime_data.kept_changes == {}
+        locked.lock(api)
+        await entry.runtime_data.data_coordinator.async_read_everything()
+        if not locked.custody:
+            data = entry.runtime_data.data_coordinator.data
+            data.children = [replace(child, has_custody_or_extended_access=False) for child in data.children]
+        sent = api.requests.count(change.method)
+
+        checked = await _ask(client, {"type": "aula_connect/check", "change": change.command, **fields})
+        assert checked.get("result") == {"result": locked.found}, checked
+        answer = await _ask(client, {"type": f"aula_connect/{change.command}", **fields})
+        assert answer["error"]["code"] == locked.refused
+        assert api.requests.count(change.method) == sent
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.usefixtures("local_cookies", "socket_enabled")
+async def test_a_series_saved_is_still_read_back_once_its_first_day_has_passed(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with set_up(hass, arrange) as (_, api):
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        client = await hass_ws_client(hass)
+        fields = {"entry_id": entry.entry_id, **PLAN, "repeat": "weekly"}
+        assert (await _ask(client, {"type": "aula_connect/plan/save", **fields}))["success"]
+        assert entry.runtime_data.kept_changes == {}
+        later = datetime.combine(WEDNESDAY + timedelta(days=1), datetime.min.time(), dt_util.get_default_time_zone()).replace(hour=9)
+        monkeypatch.setattr(family_actions, "dt_util", SimpleNamespace(now=lambda: later))
+        sent = api.requests.count("presence.updatePresenceTemplate")
+
+        checked = await _ask(client, {"type": "aula_connect/check", "change": "plan/save", **fields})
+        assert checked.get("result") == {"result": "done"}, checked
+        answer = await _ask(client, {"type": "aula_connect/plan/save", **fields})
+        assert answer["error"]["code"] == "invalid_format"
+        assert api.requests.count("presence.updatePresenceTemplate") == sent
         await hass.async_block_till_done(wait_background_tasks=True)

@@ -605,11 +605,22 @@ one; otherwise they make the change ready again, sending nothing, and read with 
 checks hold to what was read before the change was sent (`Prepared.baseline`), so one made ready
 after it cannot tell, and without a kept check they answer `unknown`: a reply, held to the
 thread's newest message before it; notifications cleared, held to the badges notified before it;
-and an album's pictures marked seen, held to the pictures it sent. A change refused when it is
-made ready again still reads back where what was read tells it (`Prepared.refused`): deleting a
-name who fetches the children, which is refused once the name is gone, and declining a meeting
-with the time booked named, refused once that time is no longer booked, are read back all the
-same.
+and an album's pictures marked seen, held to the pictures it sent.
+
+A check only reads, so it never applies a refusal that guards sending. Each `prepare_*` reads
+what identifies the change and what reads it back apart from what decides whether it may be
+sent: a refusal found in what was read - a day that can no longer be planned (passed, a vacation,
+closed, a time outside the hours), the guardian's custody of the child, a vacation request Aula
+no longer lists or lists as another child's, a thread gone, marked sensitive or closed to replies,
+an event gone, a name who fetches gone, a time no longer booked - is `Prepared.refused`, which
+`run` raises before a send and `read_back_from` passes over. So a series whose first day has
+passed, or a plan whose day was given a vacation since, still reads back done. Where the read-back
+cannot be made without what is gone - a plan of a child Aula tells no presence configuration for,
+a vacation request gone or no longer the child's, a thread gone - the check answers what is
+known: `unknown`, as Aula shows nothing it could be held to. The check still takes the change's
+right, its arguments as its schema validates them, and the entry's child; and a kind of
+notifications no part of Aula clears is refused as an argument, as the schema refuses one, for
+it never could be sent.
 
 What is read back is what the change touches: the child's presence today for a sick report and
 taking it back (in Tabulex, its absence today, `unknown` where Tabulex does not tell it); the
