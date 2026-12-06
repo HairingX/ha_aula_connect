@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from dataclasses import replace
+from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -11,7 +12,7 @@ import pytest
 from aula_connect.api.aula_errors import WriteUnconfirmedError
 from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation
 from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
-from aula_connect.api.models.module import AulaMessage, AulaMessageText
+from aula_connect.api.models.module import AulaMessage, AulaMessageText, AulaVacation
 from aula_connect.api.models.module import AulaSickReportRoute
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant
@@ -23,12 +24,15 @@ from pytest_homeassistant.common import MockConfigEntry, MockUser, async_fire_ti
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.unsettled import same_change, unsettled_of
+from custom_components.aula_connect.services import CHANGING
+from custom_components.aula_connect.unsettled import DECLARED, same_change, unsettled_of
+from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED
 
-from .fake_aula import CHILD, PARENT_AT_SCHOOL, FakeAula
+from .fake_aula import CHILD, PARENT, PARENT_AT_SCHOOL, FakeAula
 from .test_calendars import ALL_ALLOWED, NOW, at, set_up, without
 from .test_family_entities import message_thread
 from .test_init import DATA
+from .test_presence_plans import SAVE
 from .test_websocket_api import event_detail
 
 SENT = dt_util.as_utc(NOW).isoformat()
@@ -446,7 +450,7 @@ async def test_a_card_of_another_login_is_listed_the_child_s_changes_and_may_che
     answer = await _ask(watcher, {"type": "aula_connect/unsettled/subscribe", "entry_id": other})
     assert answer["success"]
     [sick] = await _next(watcher)
-    assert (sick["change"], sick["arguments"]["entry_id"]) == ("sick/report", first)
+    assert (sick["change"], sick["arguments"]["entry_id"]) == ("sick/report", other)
     [own] = [change for change in unsettled_of(hass).changes if change["change"] == "thread/reply"]
     not_shown = await _ask(client, {"type": "aula_connect/check", "entry_id": other, "unsettled_id": own["id"]})
     assert not_shown["error"]["code"] == "not_found"
@@ -551,6 +555,9 @@ SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("notifications/clear", {"kind": "posts"}, "notifications/clear", {"kind": "posts"}),
     ("post/seen", {"post_id": 7}, "post/seen", {"post_id": 7}),
     ("album/seen", {"album_id": 7}, "album/seen", {"album_id": 7}),
+    ("plan/save", {"child_id": 11, **SAVE, "comment": "Mor henter"}, "plan/save", {"child_id": 11, **SAVE, "comment": " Mor henter "}),
+    ("plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}),
+    ("pickup/add", {"child_ids": [11, 12], "name": "Liv  Sample"}, "pickup/add", {"child_ids": [12, 11], "name": " Liv Sample"}),
 ]
 """Changes that do the same in Aula, though sent apart."""
 
@@ -569,6 +576,11 @@ NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 5, "index": 1}),
     ("notifications/clear", {"kind": "posts"}, "notifications/clear", {}),
     ("post/seen", {"post_id": 7}, "album/seen", {"album_id": 7}),
+    ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "exit": "16:00"}),
+    ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "repeat": "weekly"}),
+    ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 12, **SAVE}),
+    ("plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-13"}),
+    ("pickup/add", {"child_ids": [11], "name": "Liv Sample"}, "pickup/add", {"child_ids": [11, 12], "name": "Liv Sample"}),
 ]
 """Changes that do different things in Aula."""
 
@@ -631,7 +643,11 @@ THROUGH_TWO_LOGINS: list[tuple[str, dict[str, Any], bool]] = [
     ("sick/report", {"child_id": 11}, True),
     ("sick/undo", {"child_id": 11}, True),
     ("vacation/add", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, True),
-    ("vacation/delete", {"vacation_id": 4}, True),
+    ("vacation/delete", {"vacation_id": 4}, False),
+    ("plan/save", {"child_id": 11, **SAVE}, True),
+    ("plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, True),
+    ("pickup/add", {"child_ids": [11], "name": "Liv Sample"}, True),
+    ("pickup/delete", {"pickup_id": 31}, False),
     ("vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, True),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
     ("meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
@@ -646,7 +662,8 @@ THROUGH_TWO_LOGINS: list[tuple[str, dict[str, Any], bool]] = [
     ("event/answer", {"event_id": 5, "answer": "accepted"}, False),
 ]
 """Each change sent through two logins, and whether it is then the same: a change of the child's
-in Aula is, whoever sent it; a login's own is not."""
+in Aula is, whoever sent it; a login's own is not, nor is a change of children its arguments do not
+name, as a vacation or a name deleted."""
 
 
 @pytest.mark.parametrize(("command", "arguments", "same"), THROUGH_TWO_LOGINS, ids=[command for command, _, _ in THROUGH_TWO_LOGINS])
@@ -691,3 +708,178 @@ async def test_a_sick_report_whose_answer_fails_after_midnight_cannot_be_told_do
 
     setattr(aula, "report_sick", past_midnight)
     assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
+
+
+SIBLING = replace(CHILD, id=12, profile_id=102, first_name="Bo", name="Bo Example", short_name="BE", user_id="bo")
+"""A second child, of the first login alone."""
+
+
+async def _two_logins_apart(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> tuple[FakeAula, str, str]:
+    """A first login with Alma and Bo, and a second with Alma alone, each its own Aula account:
+    the first's account, and the two entries' ids."""
+    first = FakeAula(replace(PARENT, children=[CHILD, SIBLING]))
+    with patch("custom_components.aula_connect.AulaClient", side_effect=[first, FakeAula(PARENT)]):
+        await set_up(hass, freezer)
+        other = await _second_login(hass)
+    return first, _entry_id(hass), other
+
+
+@pytest.mark.parametrize(
+    ("message", "method"),
+    [
+        ({"type": "aula_connect/pickup/add", "child_ids": [CHILD.id], "name": "Farmor"}, "add_pickup_name"),
+        ({"type": "aula_connect/plan/save", "child_id": CHILD.id, **SAVE}, "save_presence_plan"),
+    ],
+    ids=["pickup-add", "plan-save"],
+)
+async def test_a_change_of_the_child_s_presence_listed_through_one_login_is_not_sent_again_through_another(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, message: dict[str, Any], method: str
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = await _second_login(hass)
+    original = getattr(aula, method)
+    _unanswered(aula, method)
+    assert (await _ask(client, {**message, "entry_id": first}))["error"]["code"] == "unknown"
+    aula.error = None
+    setattr(aula, method, original)
+    writes = len(aula.writes)
+    assert (await _ask(client, {**message, "entry_id": other}))["error"]["code"] == "unsettled"
+    assert len(aula.writes) == writes
+
+
+async def test_a_card_of_another_login_is_listed_a_name_added_to_fetch_the_child(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = await _second_login(hass)
+    _unanswered(aula, "add_pickup_name")
+    add = {"type": "aula_connect/pickup/add", "entry_id": first, "child_ids": [CHILD.id], "name": "Farmor"}
+    assert (await _ask(client, add))["error"]["code"] == "unknown"
+    assert (await _ask(watcher, {"type": "aula_connect/unsettled/subscribe", "entry_id": other}))["success"]
+    assert [(change["change"], change["arguments"]["entry_id"]) for change in await _next(watcher)] == [("pickup/add", other)]
+
+
+async def test_a_change_whose_entry_is_unloaded_while_it_is_made_ready_is_not_found_and_not_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, watcher: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    await set_up(hass, freezer)
+    entry_id = _entry_id(hass)
+    gate = _held(aula, "threads_about")
+    reply = {"type": "aula_connect/message/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Alma er syg"}
+    await watcher.send_json_auto_id(reply)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert await hass.config_entries.async_unload(entry_id)
+    await hass.async_block_till_done()
+    gate.set()
+    assert (await watcher.receive_json())["error"]["code"] == "not_found"
+    assert aula.writes == []
+    assert unsettled_of(hass).changes == []
+
+
+async def test_a_check_whose_entry_is_unloaded_while_it_is_made_ready_is_not_found(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, watcher: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    await set_up(hass, freezer)
+    entry_id = _entry_id(hass)
+    gate = _held(aula, "threads_about")
+    check = {"type": "aula_connect/check", "change": "message/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
+    await watcher.send_json_auto_id(check)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert await hass.config_entries.async_unload(entry_id)
+    await hass.async_block_till_done()
+    gate.set()
+    assert (await watcher.receive_json())["error"]["code"] == "not_found"
+
+
+async def test_a_vacation_deleted_through_one_login_is_the_change_of_its_own_child_alone(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    first, first_id, other_id = await _two_logins_apart(hass, freezer)
+    first.vacations = [AulaVacation(7, SIBLING.id, date(2027, 2, 15), date(2027, 2, 16), None, True)]
+    _unanswered(first, "delete_vacation")
+    assert (await _ask(client, {"type": "aula_connect/vacation/delete", "entry_id": first_id, "vacation_id": 7}))["error"]["code"] == "unknown"
+    first.error = None
+    [listed] = unsettled_of(hass).changes
+    assert listed["children"] == [SIBLING.id]
+    assert (await _ask(watcher, {"type": "aula_connect/unsettled/subscribe", "entry_id": other_id}))["success"]
+    assert await _next(watcher) == []
+    by_id = await _ask(client, {"type": "aula_connect/check", "entry_id": other_id, "unsettled_id": listed["id"]})
+    assert by_id["error"]["code"] == "not_found"
+    by_arguments = await _ask(client, {"type": "aula_connect/check", "change": "vacation/delete", "entry_id": other_id, "vacation_id": 7})
+    assert by_arguments["success"]
+    assert unsettled_of(hass).changes == [listed]
+
+
+async def test_a_card_of_another_login_is_told_a_change_with_its_own_children_alone_and_the_comment_only_where_all_are(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    first, first_id, other_id = await _two_logins_apart(hass, freezer)
+    _unanswered(first, "add_vacation")
+    vacation = {"type": "aula_connect/vacation/add", "child_ids": [CHILD.id, SIBLING.id], "start": "2027-02-15", "end": "2027-02-16"}
+    assert (await _ask(client, {**vacation, "entry_id": first_id, "comment": "Bo til tandlæge"}))["error"]["code"] == "unknown"
+    assert (await _ask(client, {**vacation, "entry_id": first_id, "child_ids": [CHILD.id], "comment": "Fri"}))["error"]["code"] == "unknown"
+    first.error = None
+    assert (await _ask(watcher, {"type": "aula_connect/unsettled/subscribe", "entry_id": other_id}))["success"]
+    told = [(change["arguments"]["entry_id"], change["arguments"]["child_ids"], change["arguments"]["comment"]) for change in await _next(watcher)]
+    assert told == [(other_id, [CHILD.id], None), (other_id, [CHILD.id], "Fri")]
+
+
+async def test_a_check_through_a_login_with_some_of_a_change_s_children_answers_its_part_and_leaves_the_change_listed(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    first, first_id, other_id = await _two_logins_apart(hass, freezer)
+    _unanswered(first, "add_vacation")
+    vacation = {"type": "aula_connect/vacation/add", "entry_id": first_id, "child_ids": [CHILD.id, SIBLING.id], "start": "2027-02-15", "end": "2027-02-16"}
+    assert (await _ask(client, vacation))["error"]["code"] == "unknown"
+    first.error = None
+    [listed] = unsettled_of(hass).changes
+    checked = await _ask(client, {"type": "aula_connect/check", "entry_id": other_id, "unsettled_id": listed["id"]})
+    assert checked["result"] == {"result": "not_done"}
+    assert unsettled_of(hass).changes == [listed]
+    checked = await _ask(client, {"type": "aula_connect/check", "entry_id": first_id, "unsettled_id": listed["id"]})
+    assert checked["result"] == {"result": "not_done"}
+    assert unsettled_of(hass).changes == []
+
+
+async def test_two_checks_of_one_listed_change_read_it_once_and_both_answer_what_was_found(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    report_sick = aula.report_sick
+    _unanswered(aula, "report_sick")
+    assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
+    aula.error = None
+    setattr(aula, "report_sick", report_sick)
+    [listed] = unsettled_of(hass).changes
+    gate = _held(aula, "check_sick_report")
+    reads = aula.reads.count("check_sick_report")
+    by_id = {"type": "aula_connect/check", "entry_id": _entry_id(hass), "unsettled_id": listed["id"]}
+    await watcher.send_json_auto_id(by_id)
+    await client.send_json_auto_id({"type": "aula_connect/check", "change": "sick/report", "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    for _ in range(20):
+        await asyncio.sleep(0)
+    gate.set()
+    assert (await watcher.receive_json())["result"] == {"result": "not_done"}
+    assert (await client.receive_json())["result"] == {"result": "not_done"}
+    assert aula.reads.count("check_sick_report") == reads + 1
+    assert unsettled_of(hass).changes == []
+    assert (await _ask(client, _sick(hass)))["success"]
+
+
+def test_every_change_sent_to_aula_is_declared_a_change_of_the_child_s_or_of_the_login_s_own() -> None:
+    assert set(REGISTERED) <= set(DECLARED)
+    assert {command for command, _, _ in CHANGING.values()} <= set(DECLARED)
+
+
+@pytest.mark.parametrize(("command", "arguments"), [("vacation/delete", {"vacation_id": 7}), ("pickup/delete", {"pickup_id": 31})])
+def test_a_change_whose_children_are_not_known_is_the_login_s_own_and_one_whose_are_is_the_child_s(command: str, arguments: dict[str, Any]) -> None:
+    day = NOW.date()
+    unknown = [same_change(command, {"entry_id": entry_id, **arguments}, day, []) for entry_id in ("a", "b")]
+    known = [same_change(command, {"entry_id": entry_id, **arguments}, day, [CHILD.id]) for entry_id in ("a", "b")]
+    assert unknown[0] != unknown[1] and known[0] == known[1]

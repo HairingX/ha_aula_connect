@@ -440,42 +440,58 @@ alone. While a change is listed, a change that does the same in Aula is
 not sent again (`unsettled`), whoever sends it and from where; a different one is sent, as the
 cards decide which changes clash. Two changes are the same where they do the same, though sent
 apart: everything its read back compares counts, a thread's page and who sent it never do, and a text
-counts trimmed. A change of the child's in Aula is the same through any login, whether that login
-is loaded or not; one of the login's own only through that login. A check by a change's own
-arguments settles only the listed change that is the same as it:
+counts trimmed. Every change is declared either a change of the child's in Aula - its presence, its
+vacations, its time in a meeting - or one of the login's own. A change of the child's is the same
+through any login, whether that login is loaded or not, and is listed to every login with one of
+its children; one of the login's own only through that login. A change whose children its
+arguments do not name - a vacation or a name deleted - is of the children read when it was made
+ready, those Aula registers the vacation or saves the name for, and, where the login reads none,
+the login's own. A check by a change's own arguments settles only the listed change that is the
+same as it, among those the login lists:
 
-| Change | The same where it has the same | Through |
-|--------|--------------------------------|---------|
-| `sick/report`, `sick/undo` | command, child and day | any login |
-| `vacation/add` | children, first and last day, and comment | any login |
-| `vacation/delete` | vacation | any login |
-| `vacation_request/answer` | request, child and answer: the days and the comment | any login |
-| `meeting/book`, `meeting/move` | command, event, child, slot and the time's index | any login |
-| `meeting/decline` | event and child, with or without the time booked | any login |
-| `message/reply`, `thread/reply` | thread and text: a reply is the same by either command | the same login |
-| `thread/read`, `thread/unread` | command and thread | the same login |
-| `notifications/clear` | kind, or none for every part | the same login |
-| `post/seen`, `album/seen` | command, and the post or the album | the same login |
-| `event/answer` | event, occurrence, answer (`accepted` or `declined`), and the adults and children coming: the guardian's own | the same login |
-| any other | command and its own arguments | the same login |
+| Change | The same where it has the same | Its children | Through |
+|--------|--------------------------------|--------------|---------|
+| `sick/report`, `sick/undo` | command, child and day | the child | any login |
+| `vacation/add` | children, first and last day, and comment | the children | any login |
+| `vacation/delete` | vacation | those the vacation is registered for, as read when it was made ready | any login; the login's own where none was read |
+| `vacation_request/answer` | request, child and answer: the days and the comment | the child | any login |
+| `plan/save` | child, day and every field of the plan: the way home (`exit_type`), `entry`, `exit`, `exit_with`, `self_decider_start` and `self_decider_end`, the comment, the spare time, `repeat` and `repeat_to` | the child | any login |
+| `plan/delete_repeat` | child, plan and day | the child | any login |
+| `pickup/add` | children and name, its spacing aside | the children | any login |
+| `pickup/delete` | name | the child the name is saved for, as read when it was made ready | any login; the login's own where none was read |
+| `meeting/book`, `meeting/move` | command, event, child, slot and the time's index | the child | any login |
+| `meeting/decline` | event and child, with or without the time booked | the child | any login |
+| `message/reply`, `thread/reply` | thread and text: a reply is the same by either command | none | the same login |
+| `thread/read`, `thread/unread` | command and thread | none | the same login |
+| `notifications/clear` | kind, or none for every part | none | the same login |
+| `post/seen`, `album/seen` | command, and the post or the album | none | the same login |
+| `album/opened`, `media/shown` | command, and the album or the picture | none | the same login |
+| `event/answer` | event, occurrence, answer (`accepted` or `declined`), and the adults and children coming: the guardian's own | none | the same login |
 
 A sick report and taking one back are read back on their day alone, as Aula tells only today's
 presence: they leave the list at the end of their day, after which a check by their arguments is
 that of the same change sent the day it is asked. What is packed is no change in Aula, and is
 never listed.
 `aula_connect/unsettled/subscribe`, with `entry_id`, sends `{"changes": [...]}`, the changes sent
-through that login and the changes of its children sent through any login, at once and each
-time they change, and `{"ended": true}` when the entry is unloaded. Each change has `id`, Aula
-Connect's own, `change`, its command without `aula_connect/`, `arguments`, as it was sent but the
-message's id and type, with `entry_id`, dates and times as ISO text, `user_id`, the Home Assistant
-user who sent it (null for an automation), `sent`, when (ISO, UTC), and `status`. Only the changes
-the user subscribing may make are listed, a message's text only where they may read the messages
-too (null otherwise); an entry not loaded is `not_found`. `aula_connect/check` takes
-`unsettled_id` with `entry_id` in place of the change and its arguments, and reads back that
-listed change through that login, with the arguments kept, where the login's subscription lists
-it (`not_found` otherwise, and `invalid_format` where the arguments kept are no longer a
-change's); a check that finds a listed change done or not done, by
-its id or by its own arguments, lists it no more, for every card. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+through that login and the changes of any of its children sent through any login, at once and
+each time they change, and `{"ended": true}` when the entry is unloaded. Each change has `id`, Aula
+Connect's own, `change`, its command without `aula_connect/`, `arguments`, `user_id`, the Home
+Assistant user who sent it (null for an automation), `sent`, when (ISO, UTC), and `status`. Its
+`arguments` are those it was sent with but the message's id and type, dates and times as ISO text,
+as the subscribing login makes it: `entry_id` is that login's, and `child_ids` holds only that
+login's children, whose device is enabled; a `comment` is told only where every child of the change
+is that login's (null otherwise). Only the changes the user subscribing may make are listed, a
+message's text only where they may read the messages too (null otherwise); an entry not loaded is
+`not_found`. `aula_connect/check` takes `unsettled_id` with `entry_id` in place of the change and
+its arguments, and reads back that listed change through that login, with the arguments as that
+login's subscription tells them, but the comment, where the login's subscription lists it
+(`not_found` otherwise, and `invalid_format` where those arguments are no longer a change's). A
+check through a login with only some of the change's children reads back that login's part alone:
+it answers what it found for those children and leaves the change listed as it is, neither
+`checking` nor settled. Otherwise a check that finds a listed change done or not done, by its id or
+by its own arguments, lists it no more, for every card. Checks of one listed change at the same
+time read it back once, and each answers what that read found. A change or a check whose login is
+unloaded while it is made ready is `not_found`, and nothing is sent or listed. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the
 shared ones.

@@ -3,9 +3,11 @@ telling whether they were done - kept in one private store for every entry."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, TypedDict
@@ -114,24 +116,26 @@ async def async_forget_own(hass: HomeAssistant, entry_id: str) -> None:
 
 
 type _Same = Callable[[str, dict[str, Any], date], list[Any]]
-"""What a change does in Aula, from its command, its arguments as kept and the day it is sent."""
+"""What a change does in Aula, from its command, its arguments as kept and the day it is sent,
+whichever login sends it."""
 
 
 def _trimmed(text: Any) -> str:
     return str(text or "").strip()
 
 
+def _arguments(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
+    """What the change's own arguments tell, without those given empty and the thread's page."""
+    own = {name: value for name, value in arguments.items() if name not in _NOT_ARGUMENTS | {"page"} and value not in (None, "")}
+    return [command, own]
+
+
 def _reply(_: str, arguments: dict[str, Any], __: date) -> list[Any]:
-    return ["reply", arguments.get("entry_id"), arguments.get("thread_id"), _trimmed(arguments.get("text"))]
+    return ["reply", arguments.get("thread_id"), _trimmed(arguments.get("text"))]
 
 
 def _thread(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    return [command, arguments.get("entry_id"), arguments.get("thread_id")]
-
-
-# A change of the child's in Aula - its presence, its vacations, its time in a meeting - is the
-# same whichever guardian's login sends it; one of the login's own - its threads, its
-# notifications, the guardian's answer - is not.
+    return [command, arguments.get("thread_id")]
 
 
 def _sick(command: str, arguments: dict[str, Any], day: date) -> list[Any]:
@@ -152,9 +156,32 @@ def _request_answer(command: str, arguments: dict[str, Any], _: date) -> list[An
     return [command, arguments.get("request_id"), arguments.get("child_id"), answer]
 
 
+_PLAN = ("exit_type", "entry", "exit", "exit_with", "self_decider_start", "self_decider_end", "repeat_to")
+
+
+def _plan_save(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
+    spare: dict[str, Any] | None = arguments.get("spare_time")
+    if spare is not None:
+        spare = {**spare, "comment": _trimmed(spare.get("comment"))}
+    plan = [arguments.get(name) for name in _PLAN]
+    return [command, arguments.get("child_id"), arguments.get("date"), plan, _trimmed(arguments.get("comment")), spare, arguments.get("repeat") or "never"]
+
+
+def _plan_delete_repeat(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
+    return [command, arguments.get("child_id"), arguments.get("plan_id"), arguments.get("date")]
+
+
+def _pickup_add(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
+    return [command, sorted(arguments.get("child_ids") or []), " ".join(str(arguments.get("name") or "").split())]
+
+
+def _pickup_delete(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
+    return [command, arguments.get("pickup_id")]
+
+
 def _event_answer(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
     numbers = [arguments.get("adults"), arguments.get("children")]
-    return [command, arguments.get("entry_id"), arguments.get("event_id"), arguments.get("occurrence"), arguments.get("answer"), numbers]
+    return [command, arguments.get("event_id"), arguments.get("occurrence"), arguments.get("answer"), numbers]
 
 
 def _meeting(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
@@ -166,68 +193,88 @@ def _decline(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
 
 
 def _clear(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    return [command, arguments.get("entry_id"), arguments.get("kind")]
+    return [command, arguments.get("kind")]
 
 
 def _seen(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    return [command, arguments.get("entry_id"), arguments.get("post_id"), arguments.get("album_id")]
+    return [command, arguments.get("post_id"), arguments.get("album_id")]
 
 
-SAME: dict[str, _Same] = {
-    "message/reply": _reply,
-    "thread/reply": _reply,
-    "thread/read": _thread,
-    "thread/unread": _thread,
-    "sick/report": _sick,
-    "sick/undo": _sick,
-    "vacation/add": _vacation_add,
-    "vacation/delete": _vacation_delete,
-    "vacation_request/answer": _request_answer,
-    "event/answer": _event_answer,
-    "meeting/book": _meeting,
-    "meeting/move": _meeting,
-    "meeting/decline": _decline,
-    "notifications/clear": _clear,
-    "post/seen": _seen,
-    "album/seen": _seen,
+@dataclass(frozen=True)
+class Declared:
+    """What a change sent to Aula is: a change of the child's in Aula - its presence, its
+    vacations, its time in a meeting - the same whichever guardian's login sends it, or one of the
+    login's own - its threads, its notifications, the guardian's answer - which is not; and what
+    tells what it does, everything its read back compares, without the routing hints, such as a
+    thread's page."""
+
+    child: bool
+    same: _Same
+
+
+DECLARED: dict[str, Declared] = {
+    "sick/report": Declared(True, _sick),
+    "sick/undo": Declared(True, _sick),
+    "vacation/add": Declared(True, _vacation_add),
+    "vacation/delete": Declared(True, _vacation_delete),
+    "vacation_request/answer": Declared(True, _request_answer),
+    "plan/save": Declared(True, _plan_save),
+    "plan/delete_repeat": Declared(True, _plan_delete_repeat),
+    "pickup/add": Declared(True, _pickup_add),
+    "pickup/delete": Declared(True, _pickup_delete),
+    "meeting/book": Declared(True, _meeting),
+    "meeting/move": Declared(True, _meeting),
+    "meeting/decline": Declared(True, _decline),
+    "message/reply": Declared(False, _reply),
+    "thread/reply": Declared(False, _reply),
+    "thread/read": Declared(False, _thread),
+    "thread/unread": Declared(False, _thread),
+    "event/answer": Declared(False, _event_answer),
+    "post/seen": Declared(False, _seen),
+    "album/seen": Declared(False, _seen),
+    "album/opened": Declared(False, _arguments),
+    "media/shown": Declared(False, _arguments),
+    "notifications/clear": Declared(False, _clear),
 }
-"""What tells what each change does in Aula, by its command without "aula_connect/": everything
-its read back compares, without the routing hints, such as a thread's page, and without the
-sender of a change of the child's."""
+"""Each change sent to Aula, by its command without "aula_connect/"."""
 
-CHILD_CHANGES = frozenset({
-    "sick/report", "sick/undo", "vacation/add", "vacation/delete", "vacation_request/answer", "meeting/book", "meeting/move", "meeting/decline"
-})
-"""The changes of the child's in Aula, the same whichever login sends them."""
+_OWN = Declared(False, _arguments)
+"""A change not declared: the login's own, doing what its own arguments tell."""
 
 DAY_BOUND = frozenset({"sick/report", "sick/undo"})
 """The changes that can be read back on the day they are sent alone, as Aula tells only today's
 presence."""
 
 
-def same_change(command: str, arguments: Mapping[str, Any], day: date) -> str:
-    """What `command` does in Aula with `arguments` as kept, with the entry's, sent on `day`: equal
-    for two changes that do the same. It holds the entry's only for a change of the login's own,
-    not of the child's. A change not in SAME does what its own arguments tell, without those given empty and the
-    thread's page."""
-    kept: dict[str, Any] = json.loads(json.dumps(dict(arguments), default=str))
-    same = SAME.get(command)
-    if same is not None:
-        return json.dumps(same(command, kept, day), sort_keys=True)
-    own = {name: value for name, value in kept.items() if name not in _NOT_ARGUMENTS | {"page"} and value not in (None, "")}
-    return json.dumps([command, kept.get("entry_id"), own], sort_keys=True)
-
-
-def children_of(command: str, arguments: Mapping[str, Any], entry_children: list[int]) -> list[int]:
-    """The children the change `command` with its own `arguments` is a change of: those it names,
-    or else `entry_children`, those of the entry sending it; none for a change of the login's own."""
-    if command not in CHILD_CHANGES:
-        return []
+def _named_children(arguments: Mapping[str, Any]) -> list[int]:
+    """The children a change's `arguments` name, none where they name none."""
     if "child_ids" in arguments:
         return sorted(arguments["child_ids"])
     if "child_id" in arguments:
         return [arguments["child_id"]]
-    return sorted(entry_children)
+    return []
+
+
+def children_of(command: str, arguments: Mapping[str, Any], known: list[int] | None = None) -> list[int]:
+    """The children the change `command` with its own `arguments` is a change of in Aula: those
+    `known`, read when it was made ready, or else those its arguments name; none for a change of
+    the login's own, and none where none are known."""
+    if not DECLARED.get(command, _OWN).child:
+        return []
+    return sorted(known) if known is not None else _named_children(arguments)
+
+
+def same_change(command: str, arguments: Mapping[str, Any], day: date, children: list[int] | None = None) -> str:
+    """What `command` does in Aula with `arguments` as kept, with the entry's, sent on `day`: equal
+    for two changes that do the same. `children` are those read when it was made ready, None where
+    its arguments tell them, as `children_of` takes them. It holds the entry's for a change of the
+    login's own, and for one whose children are not known; not for a change of the child's."""
+    kept: dict[str, Any] = json.loads(json.dumps(dict(arguments), default=str))
+    declared = DECLARED.get(command, _OWN)
+    what = declared.same(command, kept, day)
+    if not children_of(command, kept, children):
+        what.append(kept.get("entry_id"))
+    return json.dumps(what, sort_keys=True)
 
 
 def as_sent(entry_id: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -259,7 +306,8 @@ def _day_passed(change: Unsettled, now: datetime) -> bool:
 
 def _same(change: Unsettled) -> str:
     sent = _sent(change)
-    return same_change(change["change"], change["arguments"], dt_util.now().date() if sent is None else dt_util.as_local(sent).date())
+    day = dt_util.now().date() if sent is None else dt_util.as_local(sent).date()
+    return same_change(change["change"], change["arguments"], day, change["children"])
 
 
 class UnsettledChanges:
@@ -271,6 +319,7 @@ class UnsettledChanges:
         self._store = _Store(hass, 1, f"{DOMAIN}.unsettled", private=True, atomic_writes=True)
         self._changes: list[Unsettled] = []
         self._listeners: list[Callable[[], None]] = []
+        self._reading: dict[str, asyncio.Task[Any]] = {}
 
     @property
     def changes(self) -> list[Unsettled]:
@@ -312,13 +361,24 @@ class UnsettledChanges:
         their day alone, each midnight, until the returned callback."""
         return async_track_time_change(self._hass, self._async_midnight, hour=0, minute=0, second=0)
 
-    def find(self, same: str) -> Unsettled | None:
-        """The unsettled change that does what `same_change` tells as `same`, if any."""
-        return next((change.copy() for change in self._changes if _same(change) == same), None)
+    def find(self, same: str, among: Callable[[Unsettled], bool] = lambda _: True) -> Unsettled | None:
+        """The unsettled change `among` takes that does what `same_change` tells as `same`, if any."""
+        return next((change.copy() for change in self._changes if _same(change) == same and among(change)), None)
 
     def get(self, change_id: str) -> Unsettled | None:
         """The unsettled change `change_id`, if any."""
         return next((change.copy() for change in self._changes if change["id"] == change_id), None)
+
+    def async_read_once[T](self, key: str, read: Callable[[], Coroutine[Any, Any, T]]) -> Awaitable[T]:
+        """What `read` gives: read once for every caller asking with `key` while it is read, each
+        told the same, and on to its end where a caller leaves before."""
+        running = self._reading.get(key)
+        if running is None:
+            running = self._hass.async_create_task(read(), f"{DOMAIN} read back", eager_start=True)
+            if not running.done():
+                self._reading[key] = running
+                running.add_done_callback(lambda _: self._reading.pop(key, None))
+        return asyncio.shield(running)
 
     @callback
     def async_add(

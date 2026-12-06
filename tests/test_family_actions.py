@@ -1823,8 +1823,8 @@ async def test_a_change_found_done_with_nothing_to_read_again_reads_nothing(
         return family_actions.Prepared(done, sent, finish)
 
     reads = list(aula.reads)
-    assert await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), await prepare()) == {}
-    assert await family_actions.read_back_from(hass, entry, None, prepare) is family_actions.Result.DONE
+    assert await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), prepare) == {}
+    assert await family_actions.read_back_from(hass, entry, "sent", {}, prepare) is family_actions.Result.DONE
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.reads == reads
 

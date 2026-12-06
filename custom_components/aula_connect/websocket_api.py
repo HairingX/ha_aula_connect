@@ -653,8 +653,7 @@ async def send_change(
     """Send the change `command` names once, with its own arguments `given`, as its schema
     validated them, for the user `user_id`, None for none; what it answers. See
     `family_actions.run`."""
-    prepared = await CHANGES[command].prepare(hass, entry, given)
-    return await family_actions.run(hass, entry, Sending(command, given, user_id), prepared)
+    return await family_actions.run(hass, entry, Sending(command, given, user_id), lambda: CHANGES[command].prepare(hass, entry, given))
 
 
 def change_arguments(command: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -670,12 +669,11 @@ async def check_change(
     hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any], listed: Unsettled | None = None
 ) -> Result:
     """Read back whether the change `command` names, with its own arguments `given`, as its schema
-    validated them, was done, sending nothing: the change `listed` unsettled, or else the one
-    listed that does the same, if any. See `family_actions.read_back_from`."""
+    validated them, was done through the entry, sending nothing: the change `listed` unsettled, or
+    else the one listed through the entry that does the same, if any. See
+    `family_actions.read_back_from`."""
     change = CHANGES[command]
-    if listed is None:
-        listed = unsettled_of(hass).find(family_actions.sending_same(entry, command, given))
-    return await family_actions.read_back_from(hass, entry, listed, lambda: change.prepare(hass, entry, given))
+    return await family_actions.read_back_from(hass, entry, command, given, lambda: change.prepare(hass, entry, given), listed)
 
 
 def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
@@ -723,7 +721,8 @@ async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
 
 async def _check_unsettled(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> dict[str, Any]:
-    """Read back the change `msg`'s `unsettled_id` lists, with the arguments kept, sending nothing.
+    """Read back the change `msg`'s `unsettled_id` lists, with the arguments kept as the entry
+    makes it, sending nothing.
 
     Raises:
         NotFoundError: The entry is not loaded, or lists no such change.
@@ -737,7 +736,7 @@ async def _check_unsettled(hass: HomeAssistant, connection: ActiveConnection, ms
     command = listed["change"]
     access.require(hass, entry, connection.user, CHANGES[command].right)
     try:
-        given = change_arguments(command, {**listed["arguments"], "entry_id": entry.entry_id})
+        given = change_arguments(command, family_actions.projected(hass, entry, listed))
     except probatio.Invalid as err:
         raise InvalidError("invalid_request", f"Not checked: {err}", {"reason": str(err)}) from None
     return {"result": await check_change(hass, entry, command, given, listed)}
@@ -1113,16 +1112,19 @@ def ws_subscribe_unsettled(hass: HomeAssistant, connection: ActiveConnection, ms
 
 def unsettled_changes(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
     """The unsettled changes listed through the entry, as `family_actions.listed_through` tells it,
-    whose right is among `rights`, as a card is told them, a message's text only where they read
-    messages too."""
+    whose right is among `rights`, as a card is told them: with their arguments as the entry makes
+    them, as `family_actions.projected` tells them, a comment only where the change is of the
+    entry's children alone, and a message's text only where they read messages too."""
     changes = list[dict[str, Any]]()
     for listed in unsettled_of(hass).changes:
         change = CHANGES.get(listed["change"])
         if change is None or change.right not in rights or not family_actions.listed_through(hass, entry, listed):
             continue
-        arguments = listed["arguments"]
+        arguments = family_actions.projected(hass, entry, listed)
+        if "comment" in arguments and not family_actions.whole_through(hass, entry, listed):
+            arguments["comment"] = None
         if "text" in arguments and "messages_read" not in rights:
-            arguments = {**arguments, "text": None}
+            arguments["text"] = None
         changes.append({
             "id": listed["id"],
             "change": listed["change"],
