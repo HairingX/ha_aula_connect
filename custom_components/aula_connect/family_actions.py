@@ -64,6 +64,7 @@ from .devices import disabled_children
 from .family import previous_school_day, school_year_start
 from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, weeks_of
 from .redact import error_text
+from .schedule import planned_in, planned_out
 from .notifications import (
     AREAS,
     Kind,
@@ -439,7 +440,8 @@ def _clock(value: time | None) -> str | None:
 
 
 def today(entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
-    """The child's presence today, whether it is sick and since when, and its vacation requests to answer."""
+    """The child's presence today, with the times the family planned it to come and go, never
+    Aula's defaults, whether it is sick and since when, and its vacation requests to answer."""
     runtime = entry.runtime_data
     data = runtime.data_coordinator.data
     day = dt_util.now().date()
@@ -451,8 +453,8 @@ def today(entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
             "status": overview.status,
             "check_in": _clock(overview.check_in_time),
             "check_out": _clock(overview.check_out_time),
-            "planned_in": _clock(overview.check_in_time_expected),
-            "planned_out": _clock(overview.check_out_time_expected),
+            "planned_in": _clock(planned_in(overview)),
+            "planned_out": _clock(planned_out(overview)),
             "exit_with": overview.exit_with or None,
         },
         "sick": {

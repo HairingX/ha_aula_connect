@@ -147,6 +147,41 @@ async def test_the_day_today_tells_presence_sickness_and_requests_to_answer(
     }
 
 
+@pytest.mark.parametrize(
+    ("default_in", "default_out", "planned"),
+    [
+        (True, True, (None, None)),
+        (False, False, ("08:00", "15:30")),
+        (True, False, (None, "15:30")),
+        (None, True, ("08:00", None)),
+    ],
+    ids=["both_default", "both_planned", "default_entry", "default_exit"],
+)
+async def test_the_day_today_tells_only_the_times_the_family_planned_never_aula_s_defaults(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    default_in: bool | None,
+    default_out: bool | None,
+    planned: tuple[str | None, str | None],
+) -> None:
+    aula.daily_overviews = [
+        AulaDailyOverview(
+            id=1,
+            institution_profile=SCHOOL,
+            status=0,
+            check_in_time_expected=time(8, 0),
+            check_out_time_expected=time(15, 30),
+            is_default_check_in_time_expected=default_in,
+            is_default_check_out_time_expected=default_out,
+        )
+    ]
+    await set_up(hass, freezer)
+    _, today = await _today(client, hass)
+    assert (today["presence"]["planned_in"], today["presence"]["planned_out"]) == planned
+
+
 async def test_the_day_today_is_sent_again_at_each_read_until_the_entry_is_unloaded(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

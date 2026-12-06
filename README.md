@@ -186,6 +186,10 @@ allowed once Aula no longer lists it.
 | `sensor.aula_<child>_<institution>_school_end` | When the child's last lesson today ends; unknown on a day off. | |
 | `binary_sensor.aula_<child>_<institution>_vacation_request` | On while the institution waits for an answer to a vacation request that can still be answered: `count` of them, and the first `deadline`. | `count`, `deadline` |
 
+`check_in_time_expected` and `check_out_time_expected` are the times the family planned the child
+to come and go today, and the cards show them as planned; none where Aula tells only its default
+time, which is no plan, such as 05:00 to 23:59 on a day without one.
+
 The weekly plan and birthday calendars and the list of what is important come with an institution that has
 weekly plans in Aula, the EasyIQ calendar with one that has EasyIQ's weekly plans, and the
 newsletter calendar with one that has MinUddannelse's newsletters.

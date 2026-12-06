@@ -86,7 +86,7 @@ def presence_due(now: datetime, child: AulaChildProfile, overview: AulaDailyOver
         # A sick report can be taken back in Aula's own app, and the child come after all.
         return now + SELDOM if now + SELDOM < closes else next_opening(now, code, known)
     if status in AT_INSTITUTION:
-        leaves = _at(now, overview.check_out_time_expected if overview is not None else None)
+        leaves = _at(now, planned_out(overview) if overview is not None else None)
         if leaves is None:
             return now + PRESENT
         if leaves - AROUND <= now <= leaves + AROUND:
@@ -96,10 +96,22 @@ def presence_due(now: datetime, child: AulaChildProfile, overview: AulaDailyOver
         return now + PRESENT
     if now >= closes:
         return next_opening(now, code, known)
-    arrives = _at(now, overview.check_in_time_expected if overview is not None else None)
+    arrives = _at(now, planned_in(overview) if overview is not None else None)
     if arrives is None:
         return now + PRESENT
     return now + ARRIVING if now <= arrives + AROUND else now + SELDOM
+
+
+def planned_in(overview: AulaDailyOverview) -> time | None:
+    """When the child is planned to come today; None where Aula tells only its default time, which
+    is no plan of the family's."""
+    return None if overview.is_default_check_in_time_expected else overview.check_in_time_expected
+
+
+def planned_out(overview: AulaDailyOverview) -> time | None:
+    """When the child is planned to go today; None where Aula tells only its default time, which
+    is no plan of the family's."""
+    return None if overview.is_default_check_out_time_expected else overview.check_out_time_expected
 
 
 def _at(now: datetime, at: time | None) -> datetime | None:

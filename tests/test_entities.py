@@ -157,6 +157,42 @@ async def test_the_presence_duration_counts_the_minutes_since_check_in(
     assert state.attributes["check_out_time"] == check_out
 
 
+@pytest.mark.parametrize(
+    ("default_in", "default_out", "expected"),
+    [
+        (True, True, (None, None)),
+        (False, False, (time(8, 0), time(15, 30))),
+        (True, False, (None, time(15, 30))),
+        (None, True, (time(8, 0), None)),
+    ],
+    ids=["both_default", "both_planned", "default_entry", "default_exit"],
+)
+async def test_the_presence_sensors_tell_only_the_times_the_family_planned_never_aula_s_defaults(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    default_in: bool | None,
+    default_out: bool | None,
+    expected: tuple[time | None, time | None],
+) -> None:
+    aula.daily_overviews = [
+        AulaDailyOverview(
+            id=1,
+            institution_profile=SCHOOL,
+            status=0,
+            check_in_time_expected=time(8, 0),
+            check_out_time_expected=time(15, 30),
+            is_default_check_in_time_expected=default_in,
+            is_default_check_out_time_expected=default_out,
+        )
+    ]
+    await set_up(hass, freezer)
+    for entity_id in ("sensor.aula_status_alma_school", "sensor.aula_presence_alma_school"):
+        state = hass.states.get(entity_id)
+        assert state is not None
+        assert (state.attributes["check_in_time_expected"], state.attributes["check_out_time_expected"]) == expected
+
+
 async def test_the_presence_duration_is_unavailable_once_aula_gives_no_daily_overview_twice_in_a_row(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:

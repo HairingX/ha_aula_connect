@@ -92,7 +92,10 @@ more, as Aula's own app has push notifications to say so and the integration non
   for the diagnostics (`threads_not_as_notified`): Aula notifies each message, a thread may be
   muted, and a thread may be read between two reads, so a difference is no fault in itself. The daily
   overviews (presence) it reads when they are worth reading (`schedule.py`): every 5 minutes
-  while a child is expected to arrive or leave, by its expected times, every 15 while it is there,
+  while a child is expected to arrive or leave, by the times the family planned (`planned_in`,
+  `planned_out`: Aula's expected times, but where Aula marks one as its default
+  (`isDefaultEntryTime`, `isDefaultExitTime`), which is no plan, such as 05:00 to 23:59 on a
+  day with none), every 15 while it is there,
   hourly while it is sick, hourly while it is still checked in and the institution is closed -
   after closing, at night, at weekends and on closed days, with no limit at midnight, as Aula
   checks children out by itself late at night or early in the morning - and not at all once it
@@ -567,6 +570,8 @@ the child is no longer read; while Aula no longer lists the child, nothing is se
 or remove it), the subscription sends `{"ended": true}` once and sends nothing more;
 unsubscribing afterwards is still answered as a success. A child's day today follows the same
 rules, and while one is subscribed, the vacation requests are read once a quarter of an hour old.
+Its `planned_in` and `planned_out` are the times the family planned the child to come and go,
+null where Aula tells only its default time, as the presence sensors' expected times are.
 A Meebook task's content is sent as Meebook has it, HTML included. Times are ISO 8601 with
 their offset; an all-day event is sent as the local days it covers, its `end` the day after the
 last. A lesson's `teachers` are full names, and its `status` is Aula's own (`normal` and

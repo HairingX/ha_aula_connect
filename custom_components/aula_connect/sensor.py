@@ -18,6 +18,7 @@ from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import DAILY_OVERVIEWS, AulaDataCoordinator, AulaDataCoordinatorData
 from aula_connect.api.models.aula_profile_models import AulaChildProfile
 from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities
+from .schedule import planned_in, planned_out
 from .school_day import school_day
 
 _LOGGER = logging.getLogger(__name__)
@@ -105,8 +106,8 @@ class AulaStatusSensor(_ChildPresenceSensor):
             self._attr_icon = statemeta.icon
             attributes["check_in_time"] = daily_overview.check_in_time
             attributes["check_out_time"] = daily_overview.check_out_time
-            attributes["check_in_time_expected"] = daily_overview.check_in_time_expected
-            attributes["check_out_time_expected"] = daily_overview.check_out_time_expected
+            attributes["check_in_time_expected"] = planned_in(daily_overview)
+            attributes["check_out_time_expected"] = planned_out(daily_overview)
             attributes["exit_with"] = daily_overview.exit_with
             attributes["institution_name"] = daily_overview.institution_profile.institution_name
             if daily_overview.location is not None:
@@ -149,8 +150,8 @@ class AulaPresenceSensor(_ChildPresenceSensor):
             self._attr_icon = statemeta.icon
             attributes["check_in_time"] = daily_overview.check_in_time
             attributes["check_out_time"] = daily_overview.check_out_time
-            attributes["check_in_time_expected"] = daily_overview.check_in_time_expected
-            attributes["check_out_time_expected"] = daily_overview.check_out_time_expected
+            attributes["check_in_time_expected"] = planned_in(daily_overview)
+            attributes["check_out_time_expected"] = planned_out(daily_overview)
             attributes["exit_with"] = daily_overview.exit_with
             attributes["institution_name"] = daily_overview.institution_profile.institution_name
         self._attr_extra_state_attributes = attributes

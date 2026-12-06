@@ -56,6 +56,22 @@ def test_presence_is_read_often_around_arriving_and_leaving_and_not_at_all_after
     assert _due(now, overview) == due
 
 
+@pytest.mark.parametrize(
+    ("now", "overview", "due"),
+    [
+        (at(28, 7, 30), _overview(AulaPresenceStatus.NOT_PRESENT, check_in_time_expected=time(8, 0), is_default_check_in_time_expected=True), at(28, 7, 45)),
+        (at(28, 13, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0), is_default_check_out_time_expected=True), at(28, 13, 55)),
+        (at(28, 7, 30), _overview(AulaPresenceStatus.NOT_PRESENT, check_in_time_expected=time(8, 0), is_default_check_out_time_expected=True), at(28, 7, 35)),
+        (at(28, 13, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0), is_default_check_in_time_expected=True), at(28, 13, 45)),
+    ],
+    ids=["default_entry", "default_exit", "planned_entry_default_exit", "default_entry_planned_exit"],
+)
+def test_presence_is_read_often_only_around_the_times_the_family_planned_never_aula_s_defaults(
+    now: datetime, overview: AulaDailyOverview, due: datetime
+) -> None:
+    assert _due(now, overview) == due
+
+
 def test_a_closed_day_waits_for_the_next_opening() -> None:
     closed = [AulaOpeningDay("S1", date(2026, 12, 28), "closed_day", None, None), *HOURS[1:]]
     assert _due(at(28, 9, 0), None, closed) == at(29, 7, 0)
