@@ -1276,7 +1276,7 @@
     },
     "add_pack_change": {
       "name": "Change what is packed",
-      "description": "Changes the family's standard of what to bring for some children, from one day to another or until further notice, and responds with the change; the same change made again is kept once, and responded with as it was kept, unless a later change has taken over from it since. Nothing is told to Aula.",
+      "description": "Changes the family's standard of what to bring for some children, from one day to another or until further notice, and responds with the change; each call keeps a change of its own. Nothing is told to Aula.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",

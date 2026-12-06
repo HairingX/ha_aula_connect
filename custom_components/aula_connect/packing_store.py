@@ -17,7 +17,7 @@ from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
 from .family_actions import InvalidError
-from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, overtaken, rename_changes, stored_standard
+from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, rename_changes, stored_standard
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -46,13 +46,6 @@ async def async_rename(hass: HomeAssistant, entry: ConfigEntry, old: str, new: s
 
 def _name(value: str | None) -> str | None:
     return value.strip() if value is not None and value.strip() else None
-
-
-def _same(one: Change, other: Change) -> bool:
-    """Whether `one` and `other` change the same, whoever made either and whenever."""
-    return set(one["children"]) == set(other["children"]) and all(
-        one[field] == other[field] for field in ("from", "to", "kind", "where", "thing", "replaces")
-    )
 
 
 class PackingStore:
@@ -134,14 +127,14 @@ class PackingStore:
         thing: str | None,
         replaces: str | None,
         author: str | None,
+        *,
+        request: str | None = None,
     ) -> Change:
         """Keep a change for `children` from `start` to `end`, both included, or until further
         notice where `end` is None, and return it.
 
-        Where the same change is kept already - for the same children, whatever their order, and
-        the same names, whatever spaces surround them, whoever made it - and no later change of a
-        part that can decide over it is kept for one of its children, so that keeping it again would
-        change nothing, nothing is kept, saved or told, and the change kept is returned.
+        Where a change made with the same `request` is kept, nothing is kept, saved or told, and
+        that change is returned, whatever this one says; without `request`, a change is always kept.
 
         Raises:
             InvalidError: It ends before it starts; it changes a thing or a subject without naming
@@ -171,9 +164,10 @@ class PackingStore:
             "author": author,
             "created": dt_util.utcnow().isoformat(),
         }
-        same = next((earlier for earlier in self._changes if _same(earlier, change) and not overtaken(self._changes, earlier)), None)
-        if same is not None:
-            return same
+        if request is not None:
+            if (made := next((earlier for earlier in self._changes if earlier.get("request") == request), None)) is not None:
+                return made
+            change["request"] = request
         self._changes.append(change)
         self._save_and_tell()
         return change

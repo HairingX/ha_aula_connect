@@ -213,6 +213,7 @@ PACK_CHANGE_SCHEMA: VolDictType = {
     },
     probatio.Optional("thing"): probatio.Any(None, str),
     probatio.Optional("replaces"): probatio.Any(None, str),
+    probatio.Optional("request"): probatio.All(str, probatio.Length(min=1, max=64)),
 }
 DELETE_PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/change/delete",
@@ -750,14 +751,22 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
 @_async_response
 async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Keep a change to what children of one entry bring, made by the connection's user, answering
-    with the same change kept already where keeping it again would change nothing."""
+    with the change kept already where one was made with the same `request`."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "pack_changes")
         children = [family_actions.entry_child(hass, entry, child_id).id for child_id in msg["child_ids"]]
         change = entry.runtime_data.packing.async_add(
-            children, msg["from"], msg.get("to"), msg["kind"], msg["where"], msg.get("thing"), msg.get("replaces"), connection.user.name
+            children,
+            msg["from"],
+            msg.get("to"),
+            msg["kind"],
+            msg["where"],
+            msg.get("thing"),
+            msg.get("replaces"),
+            connection.user.name,
+            request=msg.get("request"),
         )
         return {"change": change}
 

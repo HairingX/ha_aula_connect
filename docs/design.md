@@ -261,21 +261,22 @@ an older card.
   period is refused as `invalid_format`, an entry or child not loaded as `not_found`.
 - `aula_connect/pack/change/add` takes an entry, `child_ids`, `from`, `to` (null or left out for
   until further notice), `kind` (`replace`, `add` or `remove`), `where` (`kind` `thing`,
-  `subject` or `day`, and the thing's or the subject's `name`), `thing` and `replaces`, and, with
-  `pack_changes`, keeps the change with the connection's user as its `author`, answering with it
-  (`change`). `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the
-  same right, forgets it, answering `{}`. They touch only the entry's store, never Aula. Both can
-  be sent again harmlessly, as a card cannot tell whether a command lost on the connection was
-  kept: a change the same as one kept - the same children in any order, `from`, `to`, `kind`,
-  `where`, `thing` and `replaces`, names compared without the spaces around them, whoever its
-  author - is not kept again, and the answer is the change kept, where keeping it again would
-  change nothing: no change for one of its children of a part that can decide over it - the same
-  thing or subject, or a subject's and the day's - is later, by the order the day's pack decides
-  by (the later start, then the later made). Where one is, the change is kept again and decides
-  once more. A change not kept is deleted already. Neither saves or sends anything then. A change that ends before it starts, names a
-  thing or a subject where it should not or not where it should, or a thing to bring or take away
-  where its kind wants none or one, is `invalid_format`; a child not the entry's is
-  `not_found`.
+  `subject` or `day`, and the thing's or the subject's `name`), `thing`, `replaces` and `request`
+  (1 to 64 characters, or left out), and, with `pack_changes`, keeps the change with the
+  connection's user as its `author`, and the `request` where given, answering with it (`change`).
+  `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the same right,
+  forgets it, answering `{}`. They touch only the entry's store, never Aula. Both can be sent
+  again harmlessly, as a card cannot tell whether a command lost on the connection was kept. An
+  add whose `request` a kept change was made with answers with that change, whatever the add
+  says, keeping, saving and sending nothing; any other add is kept, the same as one kept or not,
+  so a change made again after a later one decides once more. Telling a resend from a new
+  decision by what it says would mean working out whether keeping it again changes the day's
+  pack, so the card says which it is: one `request` for each window, sent with every Gem of it.
+  The action `add_pack_change` takes no `request`, as each call of it is a decision of its own. A
+  change not kept is deleted already, saving and sending nothing. A change that ends before it
+  starts, names a thing or a subject where it should not or not where it should, or a thing to
+  bring or take away where its kind wants none or one, or a `request` empty or too long, is
+  `invalid_format`; a child not the entry's is `not_found`.
 - `aula_connect/plans/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), reads what of the child's coming and going is not read or a quarter of an
   hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends
