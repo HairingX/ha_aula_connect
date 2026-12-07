@@ -189,6 +189,42 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
         ("pickup/delete", {"entry_id": "b", "pickup_id": 4}, {"name": "Farmor"}, [1]),
         "apart",
     ),
+    (
+        "a day naming who fetches and that name added",
+        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
+        _change("pickup/add", {"child_ids": [1, 2], "name": " farmor"}),
+        "clash",
+    ),
+    (
+        "a day naming who fetches and that name deleted",
+        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
+        _change("pickup/delete", {"pickup_id": 4}, {"name": "Farmor"}, [1]),
+        "clash",
+    ),
+    (
+        "a day naming who fetches and another name added",
+        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
+        _change("pickup/add", {"child_ids": [1], "name": "Morfar"}),
+        "apart",
+    ),
+    (
+        "a day naming who fetches and that name added for another child",
+        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
+        _change("pickup/add", {"child_ids": [2], "name": "Farmor"}),
+        "apart",
+    ),
+    (
+        "two days naming the same who fetches",
+        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
+        _change("plan/save", {"child_id": 1, "date": "2027-02-16", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
+        "apart",
+    ),
+    (
+        "a day going home alone and a name added",
+        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "send_home", "exit_with": None}),
+        _change("pickup/add", {"child_ids": [1], "name": "Farmor"}),
+        "apart",
+    ),
     ("an album opened clashes with nothing", _change("album/opened", {"album_id": 2}), _change("album/seen", {"album_id": 2}), "apart"),
     ("a picture shown clashes with nothing", _change("media/shown", {"media_id": 2}), _change("media/shown", {"media_id": 3}), "apart"),
 ]
@@ -205,6 +241,7 @@ def test_every_change_declared_has_a_row_of_what_it_touches() -> None:
 
 def test_the_commands_that_can_clash_share_a_kind_of_thing_touched() -> None:
     assert clashing("thread/read") == {"message/reply", "thread/reply", "thread/read", "thread/unread"}
+    assert clashing("pickup/add") == {"pickup/add", "pickup/delete", "plan/save"}
     assert clashing("album/opened") == set()
     assert clashing("not/a/change") == set()
 

@@ -491,7 +491,7 @@ touches is worked out when it is made ready:
 | `thread/read`, `thread/unread` | the thread's read mark through the login |
 | `post/seen`, `album/seen` | the post or the album through the login |
 | `notifications/clear` | the login's notifications of that part of Aula, or every part; Overblik is both `posts` and `file_scanning` |
-| `plan/save`, `plan/delete_repeat` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan |
+| `plan/save`, `plan/delete_repeat` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan. A plan saved as fetched by a name (`picked_up_by`) also relies on that name among those who fetch the child, so it clashes with that name added or deleted, though not with another plan naming it |
 | `pickup/add`, `pickup/delete` | the names who fetch the child through the login, by the name, its spacing and case aside |
 | `album/opened`, `media/shown` | nothing: they clash with nothing |
 
@@ -541,9 +541,12 @@ Every change sent from the websocket API may carry `request`, a key of the tap t
 64 characters; the actions send none. Aula Connect notes it the moment the change arrives, and
 keeps what became of it 24 hours, in its storage. A change sent again with a `request` already
 answered is answered as before, never sent again, and one sent again while the first is made ready
-is refused (`invalid_format`, `request_preparing`). `aula_connect/request` with `request` answers,
+is refused (`invalid_format`, `request_preparing`). `aula_connect/request` with `request` and `age` answers,
 reading nothing and only for the user who sent it: `{"status": "preparing"}` while it is made
 ready; `{"status": "unknown"}` where nothing is kept of it, so nothing was sent; `{"status":
+"forgotten"}` where nothing is kept of it and `age`, the seconds since the tap as its client
+counts them, is more than the 24 hours an outcome is kept, so that what became of it cannot be
+told; `{"status":
 "done", "result": ...}`, its answer; `{"status": "failed", "error": ...}`, its error's `code`,
 `message`, `translation_key` and `translation_placeholders`; or `{"status": "unsettled",
 "unsettled_id": ..., "same": ..., "change": ...}`, the listed change it is or that held it back,

@@ -553,9 +553,11 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   unloaded or its options changed, a person changed - where it differs from what was sent last.
   An entry unloaded ends nothing: a change of a login not loaded is shown as it is kept. See
   [Unsettled changes](#unsettled-changes).
-- `aula_connect/request` takes `request`, the key a tap sent a change with, and answers what
-  became of it for the user asking alone, reading nothing (`family_actions.request_answer`):
-  `preparing`, `unknown` where nothing is kept of it, `done` with its answer, `failed` with its
+- `aula_connect/request` takes `request`, the key a tap sent a change with, and `age`, the
+  seconds since the tap by the client's clock, and answers what became of it for the user asking
+  alone, reading nothing (`family_actions.request_answer`): `preparing`, `unknown` where nothing
+  is kept of it, `forgotten` where nothing is kept of it and it is older than the 24 hours an
+  outcome is kept, so that nothing can be told, `done` with its answer, `failed` with its
   error, or `unsettled` with the listed change it is or that held it back. Every change command
   takes `request`, optional, up to 64 characters; the actions send none.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
@@ -740,7 +742,9 @@ each a `key` naming the thing, a `part` of it or none for the whole, its days, o
 and the child whose part of the change it is, none for a change of the login's own. Two changes
 clash (`clash.clash`) where a touch of each has the same key, parts that are equal or either
 absent, and days that overlap or either absent; a child's plans clash where two series share a
-day, a series covers a day, or both touch one plan. The table is the README's. Making a plan, or
+day, a series covers a day, or both touch one plan. A touch may only rely on its thing (`uses`), as
+a plan fetched by a name relies on that name among those who fetch the child: it clashes with a
+change of the name, never with another touch that only relies on it. The table is the README's. Making a plan, or
 ending its repeat, ready reads the child's plans of that day (`get_presence_plans`, as Komme/gå
 reads them), for the series the day is in; a name deleted keeps the name it resolves. A reply's
 part is its text on one line, a name's its words in lower case, and clearing Overblik clears both

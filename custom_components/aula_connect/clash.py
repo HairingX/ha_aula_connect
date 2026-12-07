@@ -10,7 +10,7 @@ import math
 import re
 from collections.abc import Callable, Mapping
 from datetime import date, timedelta
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 
 class PlanTouch(TypedDict):
@@ -27,8 +27,9 @@ class PlanTouch(TypedDict):
 class Touch(TypedDict):
     """A thing a change alters in Aula: `key` names it, `part` a part of it, None for the whole;
     `start` and `end` its days, both included, None for a thing without days; `plan` the days of a
-    child's plans instead, where it is those; and `child`, the child whose part of the change it
-    is, None for a change of the login's own."""
+    child's plans instead, where it is those; `child`, the child whose part of the change it
+    is, None for a change of the login's own; and `uses`, true where the change only relies on the
+    thing as it is, which two such changes may both do."""
 
     key: str
     child: int | None
@@ -36,6 +37,7 @@ class Touch(TypedDict):
     start: str | None
     end: str | None
     plan: PlanTouch | None
+    uses: NotRequired[bool]
 
 
 def _touch(key: str, child: int | None = None, part: str | None = None, start: str | None = None, end: str | None = None) -> Touch:
@@ -122,7 +124,14 @@ def _plan(child: Any, plan: PlanTouch) -> list[Touch]:
 def _plan_save(arguments: Mapping[str, Any], read: Mapping[str, Any], _: list[int], __: str) -> list[Touch]:
     repeat = arguments.get("repeat") or "never"
     plan = PlanTouch(day=arguments["date"], series=repeat != "never", repeat=repeat, to=arguments.get("repeat_to"), plan_id=read.get("plan_id"))
-    return _plan(arguments.get("child_id"), plan)
+    child = arguments.get("child_id")
+    named = arguments.get("exit_with") if arguments.get("exit_type") == "picked_up_by" else None
+    if not named:
+        return _plan(child, plan)
+    # A plan naming who fetches the child waits for a change of that name still unsettled, as
+    # Aula takes the plan only with the name among those who may fetch the child.
+    uses = Touch(key=f"pickup:{arguments.get('entry_id')}:{child}", child=child, part=name_part(named), start=None, end=None, plan=None, uses=True)
+    return [*_plan(child, plan), uses]
 
 
 def _plan_delete_repeat(arguments: Mapping[str, Any], read: Mapping[str, Any], _: list[int], __: str) -> list[Touch]:
@@ -190,7 +199,7 @@ KINDS: dict[str, frozenset[str]] = {
     "post/seen": frozenset({"post"}),
     "album/seen": frozenset({"album"}),
     "notifications/clear": frozenset({"notifications"}),
-    "plan/save": frozenset({"plan"}),
+    "plan/save": frozenset({"plan", "pickup"}),
     "plan/delete_repeat": frozenset({"plan"}),
     "pickup/add": frozenset({"pickup"}),
     "pickup/delete": frozenset({"pickup"}),
@@ -240,9 +249,9 @@ def _plans_clash(a: PlanTouch, b: PlanTouch) -> bool:
 
 
 def collide(a: Touch, b: Touch) -> bool:
-    """Whether two touches alter the same thing: the same key, parts alike or either the whole,
-    and days that overlap or either without days."""
-    if a["key"] != b["key"]:
+    """Whether two touches alter the same thing: the same key, not both only relying on it, parts
+    alike or either the whole, and days that overlap or either without days."""
+    if a["key"] != b["key"] or (a.get("uses") and b.get("uses")):
         return False
     if a["plan"] is not None and b["plan"] is not None:
         return _plans_clash(a["plan"], b["plan"])

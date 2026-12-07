@@ -544,7 +544,11 @@ CHANGES: dict[str, Change] = {
 CHECK_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/check", probatio.Required("unsettled_id"): str}
 REQUEST = probatio.All(str, probatio.Length(min=1, max=64))
 """A card's key of the tap that sends a change."""
-REQUEST_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/request", probatio.Required("request"): REQUEST}
+REQUEST_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/request",
+    probatio.Required("request"): REQUEST,
+    probatio.Required("age"): probatio.All(probatio.Any(int, float), probatio.Range(min=0)),
+}
 
 
 CARD_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
@@ -697,8 +701,9 @@ async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 @_websocket_command(REQUEST_SCHEMA)
 @callback
 def ws_request(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Tell what became of the user's request, reading nothing; see `family_actions.request_answer`."""
-    connection.send_result(msg["id"], family_actions.request_answer(hass, connection.user.id, msg["request"]))
+    """Tell what became of the user's request, sent `age` seconds ago, reading nothing; see
+    `family_actions.request_answer`."""
+    connection.send_result(msg["id"], family_actions.request_answer(hass, connection.user.id, msg["request"], msg["age"]))
 
 
 @_websocket_command(CHECK_SICK_SCHEMA)

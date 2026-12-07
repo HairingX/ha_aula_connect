@@ -65,7 +65,7 @@ from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, weeks_of
 from .redact import error_text
 from .schedule import planned_in, planned_out
 from .clash import about, touches
-from .unsettled import Outcome, Status, Unsettled, WriteFailedError, as_sent, children_of, request_key, same_change, unsettled_of
+from .unsettled import OUTCOMES_KEPT, Outcome, Status, Unsettled, WriteFailedError, as_sent, children_of, request_key, same_change, unsettled_of
 from .notifications import (
     AREAS,
     Kind,
@@ -750,9 +750,11 @@ async def requested(hass: HomeAssistant, user_id: str, request: str | None, work
     return answer
 
 
-def request_answer(hass: HomeAssistant, user_id: str, request: str) -> dict[str, Any]:
-    """What became of the request `request` the user `user_id` sent, reading nothing: `preparing`
-    while it is made ready; `unknown` where nothing is kept of it, as nothing was sent; `done` with
+def request_answer(hass: HomeAssistant, user_id: str, request: str, age: float) -> dict[str, Any]:
+    """What became of the request `request` the user `user_id` sent `age` seconds ago, reading
+    nothing: `preparing` while it is made ready; `unknown` where nothing is kept of it, as nothing
+    was sent; `forgotten` where nothing is kept of it and it is older than what is kept, so it
+    cannot be told; `done` with
     what it answered; `failed` with the error it was answered with, its code, message,
     translation key and placeholders; or `unsettled`, with the listed change it is or that refused
     it, whether that is the same, and that change's status, or what it was settled as, None where
@@ -763,7 +765,7 @@ def request_answer(hass: HomeAssistant, user_id: str, request: str) -> dict[str,
         return {"status": "preparing"}
     kept = unsettled.outcome(key)
     if kept is None:
-        return {"status": "unknown"}
+        return {"status": "forgotten" if age > OUTCOMES_KEPT.total_seconds() else "unknown"}
     if (listed_id := kept["unsettled_id"]) is not None:
         listed = unsettled.get(listed_id)
         status = unsettled.settled_as(listed_id) if listed is None else listed["status"]
