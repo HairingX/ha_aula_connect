@@ -587,9 +587,12 @@ class UnsettledChanges:
         return None if settled is None else settled["result"]
 
     @callback
-    def async_drop(self, change_id: str) -> None:
+    def async_drop(self, change_id: str, result: str | None = None) -> None:
         """List the change `change_id` no more, and forget that its request listed it: what it
-        answered takes its place."""
+        answered takes its place. Where Aula's answer told `result`, `done` or `not_done`, it is
+        kept OUTCOMES_KEPT as what the change was settled as."""
+        if result is not None and any(change["id"] == change_id for change in self._changes):
+            self._settled[change_id] = Settled(at=dt_util.utcnow().isoformat(), result=result)
         self._keep(lambda change: change["id"] != change_id)
         self._requests = {
             key: outcome for key, outcome in self._requests.items() if not (outcome["unsettled_id"] == change_id and _bare(outcome))

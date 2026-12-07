@@ -682,7 +682,8 @@ restart after the send still knows it, and where that write fails it is refused 
 and not sent, as Home Assistant's Store only logs a failed write (`unsettled.WriteFailedError`).
 Its status is `sending` while the call is out, `unknown` once it ends `unknown`, and `checking`
 while a check reads it back. Aula's good answer, and a refusal for sure (any error of the change
-but `unknown`), list it no more at once. A read back that finds it done or not done - at the send,
+but `unknown`), list it no more at once, keeping by its id for 24 hours that it was `done` or
+`not_done`, so that a request it held back as the same is told what became of it. A read back that finds it done or not done - at the send,
 after an error, or by a check - settles it: `done` or `not_done`, it stays listed a minute
 (`unsettled.SETTLED_STAY`), so that every screen can say so, then goes; the time it was settled is
 kept with it, and what it was settled as by its id for 24 hours. A change the entry refuses before

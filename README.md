@@ -433,8 +433,8 @@ phone or the wall screen knows of a change that may have gone, and none is sent 
 listed from the moment it is sent - `sending` while it is out, `unknown` once it went out without
 telling whether it was done, `checking` while a check reads it back - until Aula's answer or a
 read back tells it done or not done, or Aula refused it. A change Aula answered well, or refused,
-leaves the list at once; one a read back settled stays a minute more, `done` or `not_done`, so
-that every screen can say so, then goes. There is one list for every login, kept in Home
+leaves the list at once, what it was answered as kept for a request it held back; one a read back
+settled stays a minute more, `done` or `not_done`, so that every screen can say so, then goes. There is one list for every login, kept in Home
 Assistant's storage across a restart and a reload, a change out when Home Assistant stopped being
 `unknown` after it; a change is written to it before it is sent, and one that cannot be written is
 not sent (`not_written`). A change of a login's own goes with that login when it is removed; a

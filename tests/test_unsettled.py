@@ -1324,6 +1324,33 @@ async def test_a_request_whose_change_is_listed_or_held_back_is_told_by_that_cha
     assert await told("tap-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "not_done"}
 
 
+async def test_a_request_held_back_by_a_change_sent_meanwhile_is_told_what_aula_answered_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+
+    async def told(request: str) -> dict[str, Any]:
+        return (await _ask(client, {"type": "aula_connect/request", "request": request}))["result"]
+
+    gate = _held(aula, "report_sick")
+    await _out(hass, watcher, _sick(hass, request="tap-1"))
+    held = (await _ask(client, _sick(hass, request="tap-2")))["error"]
+    listed = held["translation_placeholders"]["unsettled_id"]
+    gate.set()
+    assert (await watcher.receive_json())["success"]
+    assert unsettled_of(hass).changes == []
+    assert await told("tap-2") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "done"}
+
+    gate = _held(aula, "undo_sick")
+    await _out(hass, watcher, _sick(hass, "sick/undo", request="tap-3"))
+    held = (await _ask(client, _sick(hass, "sick/undo", request="tap-4")))["error"]
+    aula.error = ConnectionError("down")
+    gate.set()
+    assert not (await watcher.receive_json())["success"]
+    told_again = await told("tap-4")
+    assert (told_again["unsettled_id"], told_again["change"]) == (held["translation_placeholders"]["unsettled_id"], "not_done")
+
+
 async def test_a_request_being_made_ready_is_told_so_and_refused_a_second_send(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
 ) -> None:

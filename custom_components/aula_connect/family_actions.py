@@ -646,7 +646,7 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
         unsettled.async_set(listed, Status.UNKNOWN)
         raise
     except FamilyActionError:
-        unsettled.async_drop(listed)
+        unsettled.async_drop(listed, Status.NOT_DONE)
         raise
     except BaseException:
         # Cancelled: once it may have gone, it is not known whether it was done.
@@ -658,7 +658,7 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
     if changed.after_error:
         unsettled.async_settle(listed, Status.DONE)
     else:
-        unsettled.async_drop(listed)
+        unsettled.async_drop(listed, Status.DONE)
     try:
         return await prepared.finish(changed)
     finally:
