@@ -83,8 +83,16 @@ def arrange(api: SimulatedAulaApi) -> None:
     school = {"id": 11, "institutionCode": "S1", "institutionName": "School"}
     api.daily_overviews = [{"id": 1, "institutionProfile": school, "status": 0}]
     api.presence_modules = {"report_sick": "editable", "vacation": "editable", "drop_off_time": "editable", "pickup_times": "editable"}
+    api.closed_days = []
     api.vacations = [
-        {"vacationId": 4001, "startDate": "2027-02-08", "endDate": "2027-02-09", "description": "", "isEditable": True, "childIds": [11]}
+        {
+            "vacationId": 4001,
+            "startDate": next_monday(10).isoformat(),
+            "endDate": (next_monday(10) + timedelta(days=1)).isoformat(),
+            "description": "",
+            "isEditable": True,
+            "childIds": [11],
+        }
     ]
     api.vacation_requests = [
         {
