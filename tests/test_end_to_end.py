@@ -330,6 +330,7 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
 
     def arrange(api: SimulatedAulaApi) -> None:
         api.presence_modules = {"drop_off_time": "editable", "pickup_times": "editable"}
+        api.closed_days = []
 
     async with set_up(hass, arrange) as (_, api):
         [entry] = hass.config_entries.async_entries(DOMAIN)

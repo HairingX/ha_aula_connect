@@ -1113,8 +1113,8 @@ def ws_subscribe_unsettled(hass: HomeAssistant, connection: ActiveConnection, ms
 def unsettled_changes(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
     """The unsettled changes listed through the entry, as `family_actions.listed_through` tells it,
     whose right is among `rights`, as a card is told them: with their arguments as the entry makes
-    them, as `family_actions.projected` tells them, a comment only where the change is of the
-    entry's children alone, and a message's text only where they read messages too."""
+    them, as `family_actions.projected` tells them, a comment only where the entry reads the change
+    back whole, and a message's text only where they read messages too; not who sent it."""
     changes = list[dict[str, Any]]()
     for listed in unsettled_of(hass).changes:
         change = CHANGES.get(listed["change"])
@@ -1129,7 +1129,6 @@ def unsettled_changes(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[
             "id": listed["id"],
             "change": listed["change"],
             "arguments": arguments,
-            "user_id": listed["user_id"],
             "sent": listed["sent"],
             "status": listed["status"],
         })

@@ -434,7 +434,8 @@ telling whether it was done, `checking` while a check reads it back - until Aula
 check tells it done or not done, or Aula refused it. There is one list for every login, kept in
 Home Assistant's storage across a restart and a reload, a change out when Home Assistant stopped
 being `unknown` after it; a change is written to it before it is sent, and one that cannot be
-written is not sent (`not_written`). The changes sent through a login are deleted with it; a
+written is not sent (`not_written`). The changes sent through a login are deleted with it, but a
+change of a child's another loaded login lists, which stays listed through that login; a
 change unsettled for 7 days is no longer kept, which the log says, naming the kind of change
 alone. While a change is listed, a change that does the same in Aula is
 not sent again (`unsettled`), whoever sends it and from where; a different one is sent, as the
@@ -443,22 +444,23 @@ apart: everything its read back compares counts, a thread's page and who sent it
 counts trimmed. Every change is declared either a change of the child's in Aula - its presence, its
 vacations, its time in a meeting - or one of the login's own. A change of the child's is the same
 through any login, whether that login is loaded or not, and is listed to every login with one of
-its children; one of the login's own only through that login. A change whose children its
-arguments do not name - a vacation or a name deleted - is of the children read when it was made
-ready, those Aula registers the vacation or saves the name for, and, where the login reads none,
-the login's own. A check by a change's own arguments settles only the listed change that is the
-same as it, among those the login lists:
+its children; one of the login's own only through that login. What two changes are is never what
+a change itself alters: a vacation or a name deleted is the same by its id alone, through any
+login, as Aula's ids are Aula's own. Its children - those Aula registers the vacation or saves the
+name for, read when it was made ready - tell only which logins are told of it; where the login
+reads none, it is told to the login that sent it alone. A check by a change's own arguments
+settles only the listed change that is the same as it, among those the login lists:
 
 | Change | The same where it has the same | Its children | Through |
 |--------|--------------------------------|--------------|---------|
 | `sick/report`, `sick/undo` | command, child and day | the child | any login |
 | `vacation/add` | children, first and last day, and comment | the children | any login |
-| `vacation/delete` | vacation | those the vacation is registered for, as read when it was made ready | any login; the login's own where none was read |
+| `vacation/delete` | vacation | those the vacation is registered for, as read when it was made ready; none where none was read | any login |
 | `vacation_request/answer` | request, child and answer: the days and the comment | the child | any login |
 | `plan/save` | child, day and every field of the plan: the way home (`exit_type`), `entry`, `exit`, `exit_with`, `self_decider_start` and `self_decider_end`, the comment, the spare time, `repeat` and `repeat_to` | the child | any login |
 | `plan/delete_repeat` | child, plan and day | the child | any login |
 | `pickup/add` | children and name, its spacing aside | the children | any login |
-| `pickup/delete` | name | the child the name is saved for, as read when it was made ready | any login; the login's own where none was read |
+| `pickup/delete` | name | the child the name is saved for, as read when it was made ready; none where none was read | any login |
 | `meeting/book`, `meeting/move` | command, event, child, slot and the time's index | the child | any login |
 | `meeting/decline` | event and child, with or without the time booked | the child | any login |
 | `message/reply`, `thread/reply` | thread and text: a reply is the same by either command | none | the same login |
@@ -475,23 +477,28 @@ never listed.
 `aula_connect/unsettled/subscribe`, with `entry_id`, sends `{"changes": [...]}`, the changes sent
 through that login and the changes of any of its children sent through any login, at once and
 each time they change, and `{"ended": true}` when the entry is unloaded. Each change has `id`, Aula
-Connect's own, `change`, its command without `aula_connect/`, `arguments`, `user_id`, the Home
-Assistant user who sent it (null for an automation), `sent`, when (ISO, UTC), and `status`. Its
-`arguments` are those it was sent with but the message's id and type, dates and times as ISO text,
-as the subscribing login makes it: `entry_id` is that login's, and `child_ids` holds only that
-login's children, whose device is enabled; a `comment` is told only where every child of the change
-is that login's (null otherwise). Only the changes the user subscribing may make are listed, a
+Connect's own, `change`, its command without `aula_connect/`, `arguments`, `sent`, when (ISO,
+UTC), and `status`; who sent it is not told. Its `arguments` are those it was sent with but the
+message's id and type, dates and times as ISO text, as the subscribing login makes it, the login
+that sent it included: `entry_id` is that login's, and `child_ids` holds only that login's
+children whose device is enabled. A login reads a change back whole where it has, enabled, every
+child of the change that any loaded login has enabled, so that a child whose device is disabled
+everywhere keeps no change from being settled; a `comment` is told only to a login that reads the
+change back whole (null otherwise). Only the changes the user subscribing may make are listed, a
 message's text only where they may read the messages too (null otherwise); an entry not loaded is
 `not_found`. `aula_connect/check` takes `unsettled_id` with `entry_id` in place of the change and
 its arguments, and reads back that listed change through that login, with the arguments as that
 login's subscription tells them, but the comment, where the login's subscription lists it
 (`not_found` otherwise, and `invalid_format` where those arguments are no longer a change's). A
-check through a login with only some of the change's children reads back that login's part alone:
+check through a login that does not read the change back whole reads back that login's part alone:
 it answers what it found for those children and leaves the change listed as it is, neither
 `checking` nor settled. Otherwise a check that finds a listed change done or not done, by its id or
-by its own arguments, lists it no more, for every card. Checks of one listed change at the same
-time read it back once, and each answers what that read found. A change or a check whose login is
-unloaded while it is made ready is `not_found`, and nothing is sent or listed. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+by its own arguments, lists it no more, for every card; where two logins read it back whole at
+once, the first to find it settles it. Checks of one listed change through one login at the same
+time read it back once, and each answers what that read found; through two logins, each login reads
+it. A change or a check whose login is unloaded while it is made ready is `not_found`, and nothing
+is sent or listed; a change Aula answered is told as Aula answered it though its login was unloaded
+meanwhile, and what it touched is read again only while the login is loaded. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the
 shared ones.

@@ -1829,6 +1829,46 @@ async def test_a_change_found_done_with_nothing_to_read_again_reads_nothing(
     assert aula.reads == reads
 
 
+async def test_a_change_whose_entry_is_unloaded_while_making_it_ready_fails_is_not_found(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    entry: Any = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def prepare() -> family_actions.Prepared[None]:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        raise AttributeError("runtime_data")
+
+    with pytest.raises(family_actions.NotFoundError):
+        await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), prepare)
+    assert aula.writes == []
+
+
+async def test_a_change_done_is_answered_though_what_it_touched_cannot_be_read_again(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    await set_up(hass, freezer)
+    entry: Any = hass.config_entries.async_entries(DOMAIN)[0]
+
+    async def done() -> bool:
+        return True
+
+    async def sent() -> None:
+        return None
+
+    async def finish(_: family_actions.Changed[None]) -> dict[str, Any]:
+        return {"sent": True}
+
+    def after(_: family_actions.Changed[None]) -> None:
+        raise RuntimeError("the coordinator is gone")
+
+    async def prepare() -> family_actions.Prepared[None]:
+        return family_actions.Prepared(done, sent, finish, after=after)
+
+    assert await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), prepare) == {"sent": True}
+    assert "could not be read again: the coordinator is gone" in caplog.text
+
+
 async def test_checking_a_change_by_the_action_takes_its_fields_and_right(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:

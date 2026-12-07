@@ -24,6 +24,7 @@ from .aula_data_coordinator import AulaDataCoordinator
 from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .devices import listed_device
 from .entity import device_info
+from . import family_actions
 from .event import has_events
 from .family import FamilyMemory
 from .notification_events import NotificationEvents, async_forget as async_forget_notifications
@@ -230,14 +231,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> boo
 
 async def async_remove_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
     """Remove the entry's repair issues, and forget what it remembered of the family, the
-    notifications it has seen, the changes to what is packed and those sent to Aula not yet settled."""
+    notifications it has seen, the changes to what is packed and those sent to Aula not yet settled,
+    but those of a child's another loaded entry lists."""
     for kind in AnomalyKind:
         ir.async_delete_issue(hass, DOMAIN, anomaly_issue_id(kind, entry.entry_id))
     await FamilyMemory(hass, entry.entry_id).async_remove()
     await async_forget_notifications(hass, entry.entry_id)
     await async_forget_packing(hass, entry.entry_id)
     unsettled = unsettled_of(hass)
-    unsettled.async_forget_entry(entry.entry_id)
+    unsettled.async_forget_entry(entry.entry_id, family_actions.listed_elsewhere(hass, entry.entry_id))
     await unsettled.async_save()
 
 

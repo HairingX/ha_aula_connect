@@ -314,10 +314,10 @@ async def read_back[T](check: Check[T]) -> tuple[Result, T | None]:
     return (Result.DONE if found else Result.NOT_DONE), None
 
 
-def _same(entry: AulaConfigEntry, command: str, arguments: Mapping[str, Any], children: list[int] | None) -> str:
-    """What the change `command` with its own `arguments`, as validated, of `children` as read
-    when it was made ready, does in Aula made through the entry today, as `same_change` tells it."""
-    return same_change(command, as_sent(entry.entry_id, arguments), dt_util.now().date(), children)
+def _same(entry: AulaConfigEntry, command: str, arguments: Mapping[str, Any]) -> str:
+    """What the change `command` with its own `arguments`, as validated, does in Aula made through
+    the entry today, as `same_change` tells it."""
+    return same_change(command, as_sent(entry.entry_id, arguments), dt_util.now().date())
 
 
 def _loaded_as(entry: AulaConfigEntry, runtime: AulaRuntimeData) -> bool:
@@ -335,10 +335,14 @@ def _still_loaded(entry: AulaConfigEntry, runtime: AulaRuntimeData) -> None:
         raise NotFoundError("entry_not_loaded", "The Aula Connect entry is not loaded")
 
 
-def _shared(hass: HomeAssistant, entry: AulaConfigEntry, listed: Unsettled) -> list[int]:
+def loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
+    """The Aula Connect entries loaded."""
+    return cast(list[AulaConfigEntry], hass.config_entries.async_loaded_entries(DOMAIN))
+
+
+def _shared(hass: HomeAssistant, entry: AulaConfigEntry, listed: Unsettled) -> set[int]:
     """The children of the change `listed` that are the entry's, whose device is enabled."""
-    own = {child.id for child in enabled_children(hass, entry)}
-    return [child_id for child_id in listed["children"] if child_id in own]
+    return {child.id for child in enabled_children(hass, entry)} & set(listed["children"])
 
 
 def listed_through(hass: HomeAssistant, entry: AulaConfigEntry, listed: Unsettled) -> bool:
@@ -347,30 +351,63 @@ def listed_through(hass: HomeAssistant, entry: AulaConfigEntry, listed: Unsettle
     return listed["arguments"].get("entry_id") == entry.entry_id or bool(_shared(hass, entry, listed))
 
 
+def listed_elsewhere(hass: HomeAssistant, entry_id: str) -> Callable[[Unsettled], bool]:
+    """What tells whether a change is listed through a loaded entry other than `entry_id`."""
+    return lambda listed: any(listed_through(hass, other, listed) for other in loaded_entries(hass) if other.entry_id != entry_id)
+
+
 def whole_through(hass: HomeAssistant, entry: AulaConfigEntry, listed: Unsettled) -> bool:
-    """Whether the change `listed` was sent through the entry, or is a change of the entry's
-    children alone, whose device is enabled."""
-    return listed["arguments"].get("entry_id") == entry.entry_id or len(_shared(hass, entry, listed)) == len(listed["children"]) > 0
+    """Whether the entry has, enabled, every child of the change `listed` that any loaded entry
+    has enabled: a child left out everywhere leaves its part unread by all alike."""
+    anywhere = {child.id for other in loaded_entries(hass) for child in enabled_children(hass, other)}
+    return anywhere & set(listed["children"]) <= _shared(hass, entry, listed)
 
 
 def projected(hass: HomeAssistant, entry: AulaConfigEntry, listed: Unsettled) -> dict[str, Any]:
     """The arguments the change `listed` was sent with, as kept, as the entry makes it: through
-    the entry, of those of its children the entry has alone."""
+    the entry, of those of its children the entry has, enabled, alone."""
     arguments = listed["arguments"]
-    if arguments.get("entry_id") == entry.entry_id:
-        return dict(arguments)
-    own = _shared(hass, entry, listed)
-    named = {"child_ids": own} if "child_ids" in arguments else {}
-    return {**arguments, "entry_id": entry.entry_id, **named}
+    if "child_ids" not in arguments:
+        return {**arguments, "entry_id": entry.entry_id}
+    own = {child.id for child in enabled_children(hass, entry)}
+    return {**arguments, "entry_id": entry.entry_id, "child_ids": [child_id for child_id in arguments["child_ids"] if child_id in own]}
 
 
-async def _prepared(prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Prepared[Any] | None:
-    """What `prepare` makes ready; None where Aula cannot be read to make it ready."""
+async def _ready(entry: AulaConfigEntry, runtime: AulaRuntimeData, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Prepared[Any]:
+    """What `prepare` makes ready, where the entry is loaded still with `runtime` its runtime data
+    once it is.
+
+    Raises:
+        NotFoundError: The entry was unloaded meanwhile, whatever `prepare` raised.
+        FamilyActionError: `prepare` raises it.
+    """
     try:
-        return await prepare()
+        prepared = await prepare()
+    except Exception:
+        _still_loaded(entry, runtime)
+        raise
+    _still_loaded(entry, runtime)
+    return prepared
+
+
+async def _prepared(entry: AulaConfigEntry, runtime: AulaRuntimeData, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Prepared[Any] | None:
+    """What `prepare` makes ready, as `_ready` tells it; None where Aula cannot be read to make it ready."""
+    try:
+        return await _ready(entry, runtime, prepare)
     except AulaError as err:
         _LOGGER.warning("Whether a change was done in Aula could not be read: %s", err)
         return None
+
+
+def _after(entry: AulaConfigEntry, runtime: AulaRuntimeData, prepared: Prepared[Any], changed: Changed[Any]) -> None:
+    """Read again, in the background, what the change done touched, where the entry is loaded still
+    with `runtime` its runtime data; a failure is logged alone, as the change is done all the same."""
+    if prepared.after is None or not _loaded_as(entry, runtime):
+        return
+    try:
+        prepared.after(changed)
+    except Exception as err:
+        _LOGGER.warning("What a change done in Aula touched could not be read again: %s", error_text(err))
 
 
 async def read_back_from(
@@ -386,13 +423,14 @@ async def read_back_from(
     where Aula cannot be read to make it ready.
 
     The change is the one `listed` unsettled, or else the one listed through the entry that does
-    the same, if any. A listed change is read back once for every check of it at the same time,
-    each told the same. A check that holds to what was read before the change was sent holds to
-    what the listed change kept of it, and is UNKNOWN without. Where the change is of children the
-    entry does not have too, it reads back the entry's part alone, and leaves the change listed as
-    it is; otherwise the change is listed as checking while it is read, where it is not out, and no
-    more once it is found done or not done. Where it is found done, what it touched is read again,
-    in the background.
+    the same, if any. A listed change is read back through the entry once for every check of it
+    through the entry at the same time, each told the same. A check that holds to what was read
+    before the change was sent holds to what the listed change kept of it, and is UNKNOWN without.
+    Where the entry lacks a child of the change another loaded entry has, it reads back the
+    entry's part alone, and leaves the change listed as it is; otherwise the change is listed as
+    checking while it is read, where it was unknown, and no more once it is found done or not
+    done, where it is not out. Where it is found done, what it touched is read again, in the
+    background.
 
     Raises:
         NotFoundError: The entry was unloaded while it was made ready.
@@ -400,12 +438,10 @@ async def read_back_from(
     """
     runtime = entry.runtime_data
     if listed is None:
-        prepared = await _prepared(prepare)
-        _still_loaded(entry, runtime)
+        prepared = await _prepared(entry, runtime, prepare)
         if prepared is None:
             return Result.UNKNOWN
-        same = _same(entry, command, arguments, prepared.children)
-        listed = unsettled_of(hass).find(same, lambda found: listed_through(hass, entry, found))
+        listed = unsettled_of(hass).find(_same(entry, command, arguments), lambda found: listed_through(hass, entry, found))
         if listed is None:
             return await _read(entry, runtime, None, prepared)
 
@@ -414,51 +450,51 @@ async def read_back_from(
 
         prepare = ready
     whole = whole_through(hass, entry, listed)
-    key = listed["id"] if whole else f"{listed['id']}/{entry.entry_id}"
-    return await unsettled_of(hass).async_read_once(key, lambda: _read_listed(hass, entry, runtime, listed, prepare, whole))
+    key = f"{listed['id']}/{entry.entry_id}"
+    return await unsettled_of(hass).async_read_once(key, lambda: _read_listed(hass, entry, runtime, listed["id"], prepare, whole))
 
 
 async def _read_listed(
     hass: HomeAssistant,
     entry: AulaConfigEntry,
     runtime: AulaRuntimeData,
-    listed: Unsettled,
+    listed_id: str,
     prepare: Callable[[], Awaitable[Prepared[Any]]],
     whole: bool,
 ) -> Result:
-    """What the check `prepare` makes ready finds of the change `listed`, its status kept where
-    `whole`, as `read_back_from` tells it."""
+    """What the check `prepare` makes ready finds of the change listed as `listed_id`, its status
+    kept where `whole`, as `read_back_from` tells it."""
     unsettled = unsettled_of(hass)
-    checking = whole and listed["status"] == Status.UNKNOWN
+    listed = unsettled.get(listed_id)
+    status = None if listed is None else listed["status"]
+    checking = whole and status == Status.UNKNOWN
     if checking:
-        unsettled.async_set(listed["id"], Status.CHECKING)
+        unsettled.async_set(listed_id, Status.CHECKING)
     found = Result.UNKNOWN
     try:
-        prepared = await _prepared(prepare)
-        _still_loaded(entry, runtime)
+        prepared = await _prepared(entry, runtime, prepare)
         if prepared is not None:
-            found = await _read(entry, runtime, listed["baseline"], prepared)
+            found = await _read(entry, runtime, None if listed is None else listed["baseline"], prepared)
     finally:
-        if checking:
-            if found is Result.UNKNOWN:
-                unsettled.async_set(listed["id"], Status.UNKNOWN)
-            else:
-                unsettled.async_settle(listed["id"])
+        if whole and status != Status.SENDING and found is not Result.UNKNOWN:
+            unsettled.async_settle(listed_id)
+        elif checking:
+            unsettled.async_set(listed_id, Status.UNKNOWN)
     return found
 
 
 async def _read(entry: AulaConfigEntry, runtime: AulaRuntimeData, kept: Mapping[str, Any] | None, prepared: Prepared[Any]) -> Result:
     """What the check `prepared` holds finds, held to what was `kept` of what was read before the
     change was sent where it holds to that; what the change touched is read again where it is
-    found done and the entry is loaded still."""
+    found done."""
     check = prepared.check
     if prepared.baseline is not None:
         if kept is None:
             return Result.UNKNOWN
         check = prepared.baseline.check(kept)
     found, value = await read_back(check)
-    if found is Result.DONE and prepared.after is not None and _loaded_as(entry, runtime):
-        prepared.after(Changed(value, after_error=True))
+    if found is Result.DONE:
+        _after(entry, runtime, prepared, Changed(value, after_error=True))
     return found
 
 
@@ -534,11 +570,10 @@ async def run(hass: HomeAssistant, entry: AulaConfigEntry, sending: Sending, pre
         FamilyActionError: The change is refused, or as `_change` raises.
     """
     runtime = entry.runtime_data
-    prepared = await prepare()
-    _still_loaded(entry, runtime)
+    prepared = await _ready(entry, runtime, prepare)
     children = children_of(sending.command, sending.arguments, prepared.children)
     unsettled = unsettled_of(hass)
-    if unsettled.find(_same(entry, sending.command, sending.arguments, children)) is not None:
+    if unsettled.find(_same(entry, sending.command, sending.arguments)) is not None:
         raise UnsettledError("unsettled", "Not sent: the same change was sent before, and whether it was done is not yet known")
     if prepared.refused is not None:
         raise prepared.refused
@@ -570,8 +605,7 @@ async def run(hass: HomeAssistant, entry: AulaConfigEntry, sending: Sending, pre
     try:
         return await prepared.finish(changed)
     finally:
-        if prepared.after is not None:
-            prepared.after(changed)
+        _after(entry, runtime, prepared, changed)
 
 
 async def fresh_notifications(hass: HomeAssistant, entry: AulaConfigEntry) -> list[AulaNotification]:
@@ -798,7 +832,7 @@ async def prepare_reply(hass: HomeAssistant, entry: AulaConfigEntry, child: Aula
 
     async def finish(changed: Changed[str | None]) -> dict[str, Any]:
         runtime.memory.note_wrote(child.id, thread_id, dt_util.now())
-        await _read_after_reply(entry, thread, changed.value)
+        await _read_after_reply(runtime, thread, changed.value)
         return changed.answer()
 
     return Prepared(
@@ -811,19 +845,19 @@ async def prepare_reply(hass: HomeAssistant, entry: AulaConfigEntry, child: Aula
     )
 
 
-async def _read_after_reply(entry: AulaConfigEntry, thread: AulaMessageThread, sent: str | None) -> bool:
+async def _read_after_reply(runtime: AulaRuntimeData, thread: AulaMessageThread, sent: str | None) -> bool:
     """Mark a thread just replied in read to the reply, and delete Aula's notifications of its
     messages, as writing in it in Aula's portal leaves nothing in it unread; whether it was marked.
 
     The reply has gone: nothing here fails it, so that it is never sent again.
     """
-    client = entry.runtime_data.client
+    client = runtime.client
     if thread.sensitive:
         return False
     try:
         if sent is not None:
             await client.mark_read_to(thread.id, sent)
-        notes = about_thread(await client.get_notifications(entry.runtime_data.data_coordinator.data.children), thread.id)
+        notes = about_thread(await client.get_notifications(runtime.data_coordinator.data.children), thread.id)
         if notes:
             await client.delete_notifications(list(notes))
     except Exception as err:
@@ -990,6 +1024,7 @@ async def prepare_reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_
     It is refused where Aula's list has no such thread or it cannot be replied in
     (`NotFoundError`), or it is marked sensitive, to be read in Aula alone (`NotSupportedError`).
     """
+    runtime = entry.runtime_data
     try:
         thread = await _found_thread(hass, entry, thread_id, page)
     except (NotFoundError, NotSupportedError) as err:
@@ -997,11 +1032,11 @@ async def prepare_reply_all(hass: HomeAssistant, entry: AulaConfigEntry, thread_
     unrepliable = NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
 
     async def finish(changed: Changed[str | None]) -> dict[str, Any]:
-        return changed.answer(read=await _read_after_reply(entry, thread, changed.value))
+        return changed.answer(read=await _read_after_reply(runtime, thread, changed.value))
 
     return Prepared(
         replied(hass, entry, thread, text, newest_of(thread)),
-        lambda: entry.runtime_data.client.reply(thread_id, text),
+        lambda: runtime.client.reply(thread_id, text),
         finish,
         refused=None if _can_reply(thread) else unrepliable,
         baseline=_replied_since(hass, entry, thread, text),
@@ -1772,24 +1807,22 @@ async def prepare_delete_pickup(hass: HomeAssistant, entry: AulaConfigEntry, pic
 
     It is refused where no name saved for a child of the entry whose device is enabled has the
     id (`NotFoundError`), or the guardian has no custody of its child (`NotAllowedError`).
-
-    Raises:
-        NotFoundError: The name's child's device is disabled.
     """
     store = entry.runtime_data.plans
     client = entry.runtime_data.client
+    children = enabled_children(hass, entry)
+    shown = {child.id: child for child in children}
     check = pickup_deleted(hass, entry, pickup_id)
     child_id = store.suggestion_child(pickup_id)
-    if child_id is None:
-        children = enabled_children(hass, entry)
+    if child_id not in shown:
         found = await _aula(hass, entry, lambda: client.get_pickup_responsibles(children))
         child_id = next((each.child_id for each in found for other in each.suggestions if other.id == pickup_id), None)
     if child_id is None:
         missing = NotFoundError("pickup_not_found", "No name saved to fetch the children has that id", {"pickup_id": str(pickup_id)})
         # Found deleted, the name no longer tells whose it was, so every child's is read again.
-        everyone = _plans_read(entry, [each.id for each in enabled_children(hass, entry)])
+        everyone = _plans_read(entry, [each.id for each in children])
         return Prepared(check, None, _answering(deleted=True), refused=missing, after=everyone)
-    child = entry_child(hass, entry, child_id)
+    child = shown[child_id]
     return Prepared(
         check,
         lambda: client.delete_pickup_suggestion(pickup_id),

@@ -258,21 +258,21 @@ def _named_children(arguments: Mapping[str, Any]) -> list[int]:
 def children_of(command: str, arguments: Mapping[str, Any], known: list[int] | None = None) -> list[int]:
     """The children the change `command` with its own `arguments` is a change of in Aula: those
     `known`, read when it was made ready, or else those its arguments name; none for a change of
-    the login's own, and none where none are known."""
+    the login's own, and none where none are known. They tell who is told of it, never whether two
+    changes are the same."""
     if not DECLARED.get(command, _OWN).child:
         return []
     return sorted(known) if known is not None else _named_children(arguments)
 
 
-def same_change(command: str, arguments: Mapping[str, Any], day: date, children: list[int] | None = None) -> str:
+def same_change(command: str, arguments: Mapping[str, Any], day: date) -> str:
     """What `command` does in Aula with `arguments` as kept, with the entry's, sent on `day`: equal
-    for two changes that do the same. `children` are those read when it was made ready, None where
-    its arguments tell them, as `children_of` takes them. It holds the entry's for a change of the
-    login's own, and for one whose children are not known; not for a change of the child's."""
+    for two changes that do the same. It holds the entry's for a change of the login's own alone;
+    nothing read, as what a change alters is read otherwise once it is done."""
     kept: dict[str, Any] = json.loads(json.dumps(dict(arguments), default=str))
     declared = DECLARED.get(command, _OWN)
     what = declared.same(command, kept, day)
-    if not children_of(command, kept, children):
+    if not declared.child:
         what.append(kept.get("entry_id"))
     return json.dumps(what, sort_keys=True)
 
@@ -307,7 +307,7 @@ def _day_passed(change: Unsettled, now: datetime) -> bool:
 def _same(change: Unsettled) -> str:
     sent = _sent(change)
     day = dt_util.now().date() if sent is None else dt_util.as_local(sent).date()
-    return same_change(change["change"], change["arguments"], day, change["children"])
+    return same_change(change["change"], change["arguments"], day)
 
 
 class UnsettledChanges:
@@ -414,9 +414,9 @@ class UnsettledChanges:
         self._keep(lambda change: change["id"] != change_id)
 
     @callback
-    def async_forget_entry(self, entry_id: str) -> None:
-        """List the changes sent through the entry `entry_id` no more."""
-        self._keep(lambda change: change["arguments"].get("entry_id") != entry_id)
+    def async_forget_entry(self, entry_id: str, kept: Callable[[Unsettled], bool] = lambda _: False) -> None:
+        """List the changes sent through the entry `entry_id` no more, but those `kept` takes."""
+        self._keep(lambda change: change["arguments"].get("entry_id") != entry_id or kept(change))
 
     def _keep(self, kept: Callable[[Unsettled], bool]) -> None:
         still = [change for change in self._changes if kept(change)]
