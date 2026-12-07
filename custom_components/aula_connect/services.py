@@ -316,62 +316,62 @@ def async_register_services(hass: HomeAssistant) -> None:
         return handle
 
     async def check_sick_report(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.check_sick_report(hass, entry, child)
+        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
+        return await family_actions.check_sick_report(hass, entry.runtime_data, child)
 
     async def probe_widgets(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.probe_widgets(hass, entry, call.data["reads"])
+        return await family_actions.probe_widgets(hass, entry.runtime_data, call.data["reads"])
 
     def unread(entry: AulaConfigEntry, user: User | None) -> bool:
         return access.sees_unread(hass, entry, user)
 
     async def get_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"]) if "child_id" in call.data else None
-        return await family_actions.event(hass, entry, call.data["event_id"], child, call.data.get("occurrence"))
+        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"]) if "child_id" in call.data else None
+        return await family_actions.event(hass, entry.runtime_data, call.data["event_id"], child, call.data.get("occurrence"))
 
     async def get_posts(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.fresh_posts(entry, unread(entry, user))
+        return await family_actions.fresh_posts(entry.runtime_data, unread(entry, user))
 
     async def get_post(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.post(hass, entry, call.data["post_id"], unread(entry, user))
+        return await family_actions.post(hass, entry.runtime_data, call.data["post_id"], unread(entry, user))
 
     async def get_albums(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.fresh_albums(entry, unread(entry, user))
+        return await family_actions.fresh_albums(entry.runtime_data, unread(entry, user))
 
     async def get_album(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.album(hass, entry, call.data["album_id"], call.data["index"], unread(entry, user))
+        return await family_actions.album(hass, entry.runtime_data, call.data["album_id"], call.data["index"], unread(entry, user))
 
     async def get_media(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.media(hass, entry, call.data["media_id"], unread(entry, user))
+        return await family_actions.media(hass, entry.runtime_data, call.data["media_id"], unread(entry, user))
 
     async def get_threads(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
         if "page" in call.data:
-            return await family_actions.thread_page(hass, entry, call.data["page"], unread(entry, user))
-        return family_actions.message_threads(entry, unread(entry, user))
+            return await family_actions.thread_page(hass, entry.runtime_data, call.data["page"], unread(entry, user))
+        return family_actions.message_threads(entry.runtime_data, unread(entry, user))
 
     async def get_thread(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.thread_messages(hass, entry, call.data["thread_id"], unread(entry, user), call.data.get("page"))
+        return await family_actions.thread_messages(hass, entry.runtime_data, call.data["thread_id"], unread(entry, user), call.data.get("page"))
 
     async def get_contacts(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         if "group_id" in call.data:
-            return await family_actions.contacts(hass, entry, call.data["group_id"])
-        return await family_actions.fresh_contact_groups(entry)
+            return await family_actions.contacts(hass, entry.runtime_data, call.data["group_id"])
+        return await family_actions.fresh_contact_groups(entry.runtime_data)
 
     async def get_opening_hours(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.opening_hours(hass, entry, child, call.data["start"], call.data["end"])
+        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
+        return await family_actions.opening_hours(hass, entry.runtime_data, child, call.data["start"], call.data["end"])
 
     async def get_vacations(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.vacations(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
+        return await family_actions.vacations(hass, entry.runtime_data, family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"]))
 
     async def get_vacation_requests(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.vacation_requests(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
+        return await family_actions.vacation_requests(hass, entry.runtime_data, family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"]))
 
     async def get_notifications(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return family_actions.unread_items(entry)
+        return family_actions.unread_items(entry.runtime_data)
 
     async def add_pack_change(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        children = [family_actions.entry_child(hass, entry, child_id).id for child_id in call.data["child_ids"]]
+        children = [family_actions.entry_child(hass, entry.runtime_data, child_id).id for child_id in call.data["child_ids"]]
         data = call.data
         change = entry.runtime_data.packing.async_add(
             children, data["from"], data.get("to"), data["kind"], data["where"], data.get("thing"), data.get("replaces"), user.name if user else None
@@ -384,23 +384,23 @@ def async_register_services(hass: HomeAssistant) -> None:
         return None
 
     async def get_packing(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
         day: date = call.data["date"]
         after = day + timedelta(days=1)
         found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)))
         return {"date": day.isoformat(), "pack": found["pack"][day.isoformat()], "changes": found["changes"]}
 
     async def get_plans(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
-        return await family_actions.plans(entry, child, call.data["start"], call.data["end"])
+        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
+        return await family_actions.plans(entry.runtime_data, child, call.data["start"], call.data["end"])
 
     async def get_plan_overlap(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry, call.data["child_id"])
+        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
         repeat = AulaRepeatPattern(call.data["repeat"])
-        return await family_actions.plan_overlap(hass, entry, child, call.data["date"], repeat, call.data.get("repeat_to"))
+        return await family_actions.plan_overlap(hass, entry.runtime_data, child, call.data["date"], repeat, call.data.get("repeat_to"))
 
     async def get_go_home_with(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        return await family_actions.go_home_with(hass, entry, family_actions.entry_child(hass, entry, call.data["child_id"]))
+        return await family_actions.go_home_with(hass, entry.runtime_data, family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"]))
 
     def changing(command: str, supports: SupportsResponse) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
         """The action that sends the change `command` names once, answering as `supports` lets it."""

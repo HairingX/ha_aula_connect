@@ -48,8 +48,10 @@ class Status(StrEnum):
 class Unsettled(TypedDict):
     """A change sent to Aula and not yet settled: its id, its command without "aula_connect/", its
     arguments as sent but the message's id and type, with the entry's, the user who sent it, when,
-    and its status; the children it is a change of, none for a change of the login's own; and what
-    its check holds to that was read before it was sent, as plain data, None for nothing."""
+    and its status; the children it is a change of, none for a change of the login's own, kept for
+    good; what its check holds to that was read before it was sent, as plain data, None for
+    nothing; and the part found of each child by checks that read part of it, `done` or
+    `not_done`, by the child's id as text."""
 
     id: str
     change: str
@@ -59,6 +61,7 @@ class Unsettled(TypedDict):
     status: str
     children: list[int]
     baseline: dict[str, Any] | None
+    parts: dict[str, str]
 
 
 class _Saved(TypedDict):
@@ -290,6 +293,13 @@ def _with_status(change: Unsettled, status: Status) -> Unsettled:
     return copy
 
 
+def _with_parts(change: Unsettled) -> Unsettled:
+    """The change as kept, with no part found where it was kept before parts were."""
+    copy = change.copy()
+    copy["parts"] = dict(change.get("parts") or {})
+    return copy
+
+
 def _sent(change: Unsettled) -> datetime | None:
     return dt_util.parse_datetime(change["sent"])
 
@@ -331,7 +341,7 @@ class UnsettledChanges:
         those kept KEPT_DAYS and those of a day passed that can be read back on their day alone."""
         saved = await self._store.async_load()
         changes = [] if saved is None else saved["changes"]
-        self._changes = [_with_status(change, Status.UNKNOWN) for change in changes]
+        self._changes = [_with_status(_with_parts(change), Status.UNKNOWN) for change in changes]
         self._drop_old()
 
     async def async_save(self) -> None:
@@ -395,6 +405,7 @@ class UnsettledChanges:
             status=Status.SENDING.value,
             children=children,
             baseline=baseline,
+            parts={},
         )
         self._changes.append(change)
         self._tell()
@@ -414,9 +425,33 @@ class UnsettledChanges:
         self._keep(lambda change: change["id"] != change_id)
 
     @callback
-    def async_forget_entry(self, entry_id: str, kept: Callable[[Unsettled], bool] = lambda _: False) -> None:
-        """List the changes sent through the entry `entry_id` no more, but those `kept` takes."""
-        self._keep(lambda change: change["arguments"].get("entry_id") != entry_id or kept(change))
+    def async_found(self, change_id: str, children: list[int], found: str) -> None:
+        """Keep `found`, `done` or `not_done`, as the part of each of the `children` of the change
+        `change_id`, where it is listed."""
+        for index, change in enumerate(self._changes):
+            if change["id"] == change_id:
+                parts = {**change["parts"], **{str(child): found for child in children}}
+                if parts != change["parts"]:
+                    copy = change.copy()
+                    copy["parts"] = parts
+                    self._changes[index] = copy
+                    self._save_and_tell()
+
+    @callback
+    def async_keep(self, kept: Callable[[Unsettled], bool]) -> None:
+        """List no more the changes `kept` does not take."""
+        self._keep(kept)
+
+    @callback
+    def async_tell(self) -> None:
+        """Tell the listeners, as what the changes are to each of them may have changed."""
+        self._tell()
+
+    async def async_remove(self) -> None:
+        """List nothing more, and remove the store, as no entry is left to list a change through."""
+        self._changes = []
+        await self._store.async_remove()
+        self._tell()
 
     def _keep(self, kept: Callable[[Unsettled], bool]) -> None:
         still = [change for change in self._changes if kept(change)]

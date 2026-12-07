@@ -26,7 +26,7 @@ class AulaRuntimeData:
     """The Aula client of an entry, the coordinators that read Aula with it, those that read it only
     while it is shown, what it remembers, what Aula notified of anew, the family's standard of what
     to bring with its changes, the children's planned coming and going, and the events of what is
-    unread as Aula told them alone."""
+    unread as Aula told them alone; the id of its entry, and whether the entry is loaded with it still."""
 
     client: AulaClient
     data_coordinator: AulaDataCoordinator
@@ -38,11 +38,16 @@ class AulaRuntimeData:
     contacts_coordinator: AulaContactsCoordinator
     packing: PackingStore
     plans: PresencePlans
+    entry_id: str
+    """The id of the entry whose runtime data it is."""
     unread_events: dict[tuple[int, date | None], dict[str, Any]] = field(
         default_factory=lambda: dict[tuple[int, date | None], dict[str, Any]]()
     )
     """Each event an unread notification names, by its id and the day of the occurrence it names, as
     read alone from Aula: kept in memory while a notification names it, so that it is read once."""
+    loaded: bool = True
+    """Whether the entry is loaded with it still: false from the moment it begins to unload, as it
+    is unloaded, reloaded or removed, never true again."""
 
 
 type AulaConfigEntry = ConfigEntry[AulaRuntimeData]

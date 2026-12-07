@@ -55,3 +55,17 @@ def listed_device(device: dr.AnyDeviceEntry, entry_id: str, listed: Iterable[Aul
     if not isinstance(device, dr.ChildDeviceEntry):
         return True
     return any(child_identifier(entry_id, child) in device.identifiers for child in listed)
+
+
+@callback
+def entry_children(hass: HomeAssistant, entry_id: str) -> dict[int, bool]:
+    """The ids of the children the entry `entry_id` has a device of, whether it is loaded or not,
+    each with whether one of its devices is enabled."""
+    prefix = f"{entry_id}_"
+    found = dict[int, bool]()
+    for device in dr.async_child_entries_for_config_entry(dr.async_get(hass), entry_id):
+        for domain, identifier in device.identifiers:
+            if domain == DOMAIN and identifier.startswith(prefix) and identifier.removeprefix(prefix).isdigit():
+                child = int(identifier.removeprefix(prefix))
+                found[child] = found.get(child, False) or not device.disabled
+    return found

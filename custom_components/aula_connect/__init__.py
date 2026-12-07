@@ -74,7 +74,11 @@ CONFIG_SCHEMA = _config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the integration's websocket commands and actions, read the changes sent to Aula not
-    yet settled, and give Aula's times Home Assistant's time zone, now and whenever it is changed."""
+    yet settled, and give Aula's times Home Assistant's time zone, now and whenever it is changed.
+
+    The changes no login has a child of are listed no more; each time a device is disabled,
+    enabled or removed, those whose every child has a part found are settled, and the lists are
+    told again, as who lists each may have changed."""
     # Aula sends some of the institution's local times as UTC; Home Assistant's zone is taken as the institution's.
     set_time_zone(dt_util.get_default_time_zone())
 
@@ -84,6 +88,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, time_zone_changed)
     await async_set_up_unsettled(hass)
+    # A change kept for a login removed meanwhile is listed only while another login has its child.
+    unsettled_of(hass).async_keep(family_actions.still_held(hass))
+
+    @callback
+    def devices_changed(_: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        family_actions.settle_found(hass)
+        unsettled_of(hass).async_tell()
+
+    hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, devices_changed, event_filter=_device_switched)
     async_register_websocket_api(hass)
     async_register_services(hass)
     return True
@@ -150,7 +163,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     entry.async_on_unload(plans.async_follow())
     await async_forget_own_unsettled(hass, entry.entry_id)
     entry.runtime_data = AulaRuntimeData(
-        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing, plans
+        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing, plans, entry.entry_id
     )
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))
@@ -208,6 +221,11 @@ def _disabled_by_changed(data: dr.EventDeviceRegistryUpdatedData) -> bool:
     return data["action"] == "update" and "disabled_by" in data["changes"]
 
 
+@callback
+def _device_switched(data: dr.EventDeviceRegistryUpdatedData) -> bool:
+    return data["action"] == "remove" or _disabled_by_changed(data)
+
+
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: AulaConfigEntry, device: dr.AnyDeviceEntry) -> bool:
     """Let a child's device be deleted once Aula no longer lists the child for the login.
 
@@ -220,7 +238,9 @@ async def async_remove_config_entry_device(hass: HomeAssistant, entry: AulaConfi
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool:
-    """Unload the entry's platforms, and write what it remembers of the family."""
+    """Unload the entry's platforms, and write what it remembers of the family. Its runtime data is
+    no longer loaded from the start, whether the platforms unload or not."""
+    entry.runtime_data.loaded = False
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await entry.runtime_data.memory.async_save()
@@ -231,15 +251,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> boo
 
 async def async_remove_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
     """Remove the entry's repair issues, and forget what it remembered of the family, the
-    notifications it has seen, the changes to what is packed and those sent to Aula not yet settled,
-    but those of a child's another loaded entry lists."""
+    notifications it has seen, the changes to what is packed and those sent to Aula not yet settled
+    through it, but those of a child another entry, loaded or not, has a device of; and those of
+    children no entry left has. The last entry removed removes the list of them."""
     for kind in AnomalyKind:
         ir.async_delete_issue(hass, DOMAIN, anomaly_issue_id(kind, entry.entry_id))
     await FamilyMemory(hass, entry.entry_id).async_remove()
     await async_forget_notifications(hass, entry.entry_id)
     await async_forget_packing(hass, entry.entry_id)
     unsettled = unsettled_of(hass)
-    unsettled.async_forget_entry(entry.entry_id, family_actions.listed_elsewhere(hass, entry.entry_id))
+    if all(other.entry_id == entry.entry_id for other in hass.config_entries.async_entries(DOMAIN)):
+        await unsettled.async_remove()
+        return
+    unsettled.async_keep(family_actions.still_held(hass, entry.entry_id))
     await unsettled.async_save()
 
 

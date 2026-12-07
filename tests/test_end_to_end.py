@@ -32,6 +32,30 @@ from custom_components.aula_connect.diagnostics import async_get_config_entry_di
 from .test_login_flow import a_minute_later, run_flow
 
 
+PSEUDONYM_KEYS = ["5e" * 32, "ff99ae670797bcdd057ad3c3778310d987af37ac4ecbba2d5a6dbfb937d30331"]
+"""Secrets the diagnostics replace who someone is with, fixed so that what each value becomes is
+the same in every run: the second makes a guardian's relation to a child the name of another."""
+
+
+CONTACT_FIELDS = {
+    "id", "profileId", "fullName", "firstName", "street", "postalCode", "postalDistrict", "homePhoneNumber", "mobilePhoneNumber",
+    "workPhoneNumber", "email", "relation.id", "relation.fullName", "relation.firstName", "relation.relation",
+}
+"""The fields of a guardian in a contact list that tell who someone is, as `_contact_fields` names them."""
+
+
+def _contact_fields(contact: Any) -> dict[str, Any]:
+    """The fields of a guardian in Aula's contact list that tell who someone is, its first
+    relation's and its address's among them."""
+    address = contact["address"]
+    [relation] = contact["relations"]
+    return {
+        **{name: contact[name] for name in ("id", "profileId", "fullName", "firstName", "homePhoneNumber", "mobilePhoneNumber", "workPhoneNumber", "email")},
+        **{name: address[name] for name in ("street", "postalCode", "postalDistrict")},
+        **{f"relation.{name}": relation[name] for name in ("id", "fullName", "firstName", "relation")},
+    }
+
+
 @pytest.fixture
 def local_cookies() -> Iterator[None]:
     """Keep the cookies of the simulated Aula on 127.0.0.1, which aiohttp drops by default."""
@@ -82,7 +106,8 @@ async def set_up(
 
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
-async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("key", PSEUDONYM_KEYS)
+async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant, key: str) -> None:
     def arrange(api: SimulatedAulaApi) -> None:
         api.daily_overviews = [
             {"id": 1, "institutionProfile": {"id": 11, "institutionCode": "S1", "institutionName": "School"}, "status": 3}
@@ -108,7 +133,8 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant) ->
         assert hass.states.get("calendar.aula_weekly_plans_alma_school") is not None
         assert "presence.getDailyOverview" in api.requests
 
-        diagnostics: Any = await async_get_config_entry_diagnostics(hass, entry)
+        with patch("custom_components.aula_connect.diagnostics.secrets.token_hex", return_value=key):
+            diagnostics: Any = await async_get_config_entry_diagnostics(hass, entry)
         aula = diagnostics["aula"]
         assert aula["aula_api_version"] == SimulatedAulaApi.VERSION
         assert [line for line in aula["not_read"] if ": not asked, as " not in line] == []
@@ -132,9 +158,20 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant) ->
         text = json.dumps(diagnostics)
         username = entry.data["mitid_username"]
         secrets = (f'"{username}"', f"={username}", entry.data["access_token"], entry.data["refresh_token"])
-        contacts = ("Sam", "Ida", "Sample", "Skolevej", "Byen", "12 34 56 78", "87 65 43 21", "ida@example.org")
-        for value in ("Alma", "Example", "School", '"alma"', '"pat"', *contacts, *secrets):
+        for value in ("Alma", "Example", "School", '"alma"', '"pat"', *secrets):
             assert value not in text, value
+        told = [
+            _contact_fields(contact)
+            for exchange in aula["exchanges"]
+            if exchange["endpoint"] == "profiles.getContactlist"
+            for contact in exchange["response"]["data"]
+        ]
+        originals = [_contact_fields(contact) for contacts in api.contacts.values() for contact in contacts]
+        assert told and all(fields.keys() == CONTACT_FIELDS for fields in told)
+        for fields in told:
+            for original in originals:
+                for name, value in fields.items():
+                    assert value is None or value != original[name], name
 
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")

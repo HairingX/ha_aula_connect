@@ -79,13 +79,16 @@ def _sick(hass: HomeAssistant, command: str = "sick/report") -> dict[str, Any]:
     return {"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), "child_id": CHILD.id}
 
 
-def _listed(hass: HomeAssistant, status: str, change: str = "sick/report", **arguments: Any) -> dict[str, Any]:
-    """A listed change, but its id."""
+def _listed(hass: HomeAssistant, status: str) -> dict[str, Any]:
+    """The child's sick report listed through the entry, but its id."""
     return {
-        "change": change,
-        "arguments": {"entry_id": _entry_id(hass), "child_id": CHILD.id, **arguments},
+        "change": "sick/report",
+        "arguments": {"entry_id": _entry_id(hass), "child_id": CHILD.id},
         "sent": SENT,
         "status": status,
+        "children": [CHILD.id],
+        "whole": True,
+        "untold": [],
     }
 
 
@@ -243,9 +246,9 @@ async def test_a_card_is_listed_only_the_changes_its_user_may_make_and_a_message
     ]
     hass.config_entries.async_update_entry(entry, options=without("messages_read"))
     await hass.async_block_till_done()
-    assert [(change["change"], change["arguments"]["text"]) for change in await _subscribe(client, hass) if change["change"] == "thread/reply"] == [
-        ("thread/reply", None)
-    ]
+    assert [
+        (change["change"], change["arguments"]["text"], change["untold"]) for change in await _subscribe(client, hass) if change["change"] == "thread/reply"
+    ] == [("thread/reply", None, ["text"])]
     hass.config_entries.async_update_entry(entry, options=without("messages_reply", "sick_reports"))
     await hass.async_block_till_done()
     assert await _subscribe(client, hass) == []
@@ -329,7 +332,7 @@ async def test_a_reply_not_known_done_before_a_restart_is_read_back_by_what_was_
     newest = {"message_id": "m1", "sent": at(28, 9).isoformat()}
     await _started_with(hass, freezer, hass_storage, [_kept("a", "thread/reply", {"thread_id": 1, "text": "Alma er syg"}, "unknown", baseline=newest)])
     [listed] = await _subscribe(watcher, hass)
-    assert set(listed) == {"id", "change", "arguments", "sent", "status"}
+    assert set(listed) == {"id", "change", "arguments", "sent", "status", "children", "whole", "untold"}
     check = {"type": "aula_connect/check", "entry_id": ENTRY_ID, "unsettled_id": "a"}
     assert (await _ask(client, check))["result"] == {"result": "done"}
     assert "reply" not in [write for write, _ in aula.writes]
@@ -390,7 +393,7 @@ async def test_a_change_done_while_its_entry_reloads_is_listed_no_more(
     assert (await _ask(client, _sick(hass, "sick/undo")))["success"]
 
 
-async def test_a_change_out_while_its_entry_is_removed_leaves_nothing_of_the_entry_kept(
+async def test_a_change_out_while_the_last_entry_is_removed_leaves_no_list_kept(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, watcher: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
     await set_up(hass, freezer)
@@ -399,18 +402,18 @@ async def test_a_change_out_while_its_entry_is_removed_leaves_nothing_of_the_ent
     assert await hass.config_entries.async_remove(_entry_id(hass))
     await hass.async_block_till_done()
     assert unsettled_of(hass).changes == []
-    assert hass_storage[STORE]["data"]["changes"] == []
+    assert STORE not in hass_storage
     gate.set()
     await watcher.receive_json()
     freezer.tick(timedelta(seconds=5))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert hass_storage[STORE]["data"]["changes"] == []
+    assert STORE not in hass_storage
 
 
-async def _second_login(hass: HomeAssistant) -> str:
+async def _second_login(hass: HomeAssistant, name: str = "other", title: str = "Aula 2") -> str:
     other = MockConfigEntry(
-        domain=DOMAIN, unique_id="other", title="Aula 2", data={**DATA, "entity_prefix": "Aula 2"}, options=ALL_ALLOWED, version=2, minor_version=2
+        domain=DOMAIN, unique_id=name, title=title, data={**DATA, "entity_prefix": title}, options=ALL_ALLOWED, version=2, minor_version=2
     )
     other.add_to_hass(hass)
     assert await hass.config_entries.async_setup(other.entry_id)
@@ -523,7 +526,7 @@ async def test_the_unsettled_changes_a_login_kept_on_its_own_are_not_taken_over_
     assert await _subscribe(client, hass) == []
 
 
-async def test_a_change_listed_is_kept_on_disk_before_it_is_sent_and_forgotten_with_the_entry(
+async def test_a_change_listed_is_kept_on_disk_before_it_is_sent_and_the_list_removed_with_the_last_entry(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
     await set_up(hass, freezer)
@@ -541,7 +544,7 @@ async def test_a_change_listed_is_kept_on_disk_before_it_is_sent_and_forgotten_w
     assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
     assert await hass.config_entries.async_remove(entry_id)
     await hass.async_block_till_done()
-    assert hass_storage[STORE]["data"]["changes"] == []
+    assert STORE not in hass_storage
 
 
 SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
@@ -842,7 +845,7 @@ async def test_a_check_through_a_login_with_some_of_a_change_s_children_answers_
     [listed] = unsettled_of(hass).changes
     checked = await _ask(client, {"type": "aula_connect/check", "entry_id": other_id, "unsettled_id": listed["id"]})
     assert checked["result"] == {"result": "not_done"}
-    assert unsettled_of(hass).changes == [listed]
+    assert unsettled_of(hass).changes == [{**listed, "parts": {str(CHILD.id): "not_done"}}]
     checked = await _ask(client, {"type": "aula_connect/check", "entry_id": first_id, "unsettled_id": listed["id"]})
     assert checked["result"] == {"result": "not_done"}
     assert unsettled_of(hass).changes == []
@@ -1062,3 +1065,278 @@ async def test_a_name_deleted_or_checked_whose_entry_is_unloaded_while_it_is_mad
     gate.set()
     assert (await client.receive_json())["error"]["code"] == "not_found"
     assert "delete_pickup_suggestion" not in [write for write, _ in aula.writes]
+
+
+def _held_unanswered(aula: FakeAula, method: str) -> asyncio.Event:
+    """Hold the write `method` until the event returned is set, then have it go out without an answer."""
+    gate = asyncio.Event()
+    write = getattr(aula, method)
+
+    async def held(*arguments: Any) -> Any:
+        await gate.wait()
+        await write(*arguments)
+        raise WriteUnconfirmedError("Aula gave no answer")
+
+    setattr(aula, method, held)
+    return gate
+
+
+def _switch(hass: HomeAssistant, entry_id: str, child: Any, enabled: bool) -> None:
+    """Enable or disable the device of the entry's child."""
+    registry = dr.async_get(hass)
+    device: Any = registry.async_get_child_device_by_identifier(child_identifier(entry_id, child), entry_id)
+    registry.async_update_child_device(device.id, disabled_by=None if enabled else dr.DeviceEntryDisabler.USER)
+
+
+async def _vacation_of_both_through_the_first(hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket) -> tuple[str, str, str]:
+    """A vacation of Alma and Bo, told nothing of, through a first login with both, beside a
+    second with Alma alone; its listed id, and the logins' ids."""
+    first, first_id, other_id = await _two_logins_apart(hass, freezer)
+    _unanswered(first, "add_vacation")
+    vacation = {"type": "aula_connect/vacation/add", "entry_id": first_id, "child_ids": [CHILD.id, SIBLING.id], "start": "2027-02-15", "end": "2027-02-16", "comment": "Bo til tandlæge"}
+    assert (await _ask(client, vacation))["error"]["code"] == "unknown"
+    first.error = None
+    [listed] = unsettled_of(hass).changes
+    return listed["id"], first_id, other_id
+
+
+async def test_a_login_lacking_a_child_of_a_change_is_told_neither_its_comment_nor_that_it_reads_it_whole_while_the_sender_is_unloaded(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    _, first_id, other_id = await _vacation_of_both_through_the_first(hass, freezer, client)
+    assert await hass.config_entries.async_unload(first_id)
+    await hass.async_block_till_done()
+    assert (await _ask(watcher, {"type": "aula_connect/unsettled/subscribe", "entry_id": other_id}))["success"]
+    [change] = await _next(watcher)
+    assert change["arguments"]["child_ids"] == [CHILD.id] and change["arguments"]["comment"] is None
+    assert (change["children"], change["whole"], change["untold"]) == ([CHILD.id], False, ["comment"])
+
+
+async def test_a_check_through_a_login_with_part_of_the_children_leaves_the_change_listed_while_the_sender_is_unloaded(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    listed_id, first_id, other_id = await _vacation_of_both_through_the_first(hass, freezer, client)
+    assert await hass.config_entries.async_unload(first_id)
+    await hass.async_block_till_done()
+    checked = await _ask(client, {"type": "aula_connect/check", "entry_id": other_id, "unsettled_id": listed_id})
+    assert checked["result"] == {"result": "not_done"}
+    assert [(change["id"], change["parts"]) for change in unsettled_of(hass).changes] == [(listed_id, {str(CHILD.id): "not_done"})]
+
+
+async def test_the_part_a_check_found_is_kept_on_disk_with_the_change(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    listed_id, _, other_id = await _vacation_of_both_through_the_first(hass, freezer, client)
+    assert (await _ask(client, {"type": "aula_connect/check", "entry_id": other_id, "unsettled_id": listed_id}))["result"] == {"result": "not_done"}
+    freezer.tick(timedelta(seconds=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [change["parts"] for change in hass_storage[STORE]["data"]["changes"]] == [{str(CHILD.id): "not_done"}]
+
+
+async def test_checks_through_logins_that_each_read_part_of_a_change_settle_it_together(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    first = FakeAula(replace(PARENT, children=[CHILD, SIBLING]))
+    third = FakeAula(replace(PARENT, children=[SIBLING]))
+    with patch("custom_components.aula_connect.AulaClient", side_effect=[first, FakeAula(PARENT), third]):
+        await set_up(hass, freezer)
+        other_id = await _second_login(hass)
+        third_id = await _second_login(hass, "third", "Aula 3")
+    first_id = _entry_id(hass)
+    _unanswered(first, "add_vacation")
+    vacation = {"type": "aula_connect/vacation/add", "entry_id": first_id, "child_ids": [CHILD.id, SIBLING.id], "start": "2027-02-15", "end": "2027-02-16"}
+    assert (await _ask(client, vacation))["error"]["code"] == "unknown"
+    [listed] = unsettled_of(hass).changes
+    assert await hass.config_entries.async_unload(first_id)
+    await hass.async_block_till_done()
+    assert (await _ask(client, {"type": "aula_connect/check", "entry_id": other_id, "unsettled_id": listed["id"]}))["result"] == {"result": "not_done"}
+    assert len(unsettled_of(hass).changes) == 1
+    assert (await _ask(client, {"type": "aula_connect/check", "entry_id": third_id, "unsettled_id": listed["id"]}))["result"] == {"result": "not_done"}
+    assert unsettled_of(hass).changes == []
+
+
+async def test_a_change_whose_other_children_are_left_out_after_a_part_was_found_is_settled(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    listed_id, first_id, other_id = await _vacation_of_both_through_the_first(hass, freezer, client)
+    assert (await _ask(client, {"type": "aula_connect/check", "entry_id": other_id, "unsettled_id": listed_id}))["result"] == {"result": "not_done"}
+    assert len(unsettled_of(hass).changes) == 1
+    _switch(hass, first_id, SIBLING, False)
+    await hass.async_block_till_done()
+    assert unsettled_of(hass).changes == []
+
+
+@pytest.mark.parametrize("disabled", [False, True], ids=["not-loaded", "child-disabled"])
+async def test_removing_the_sending_login_keeps_a_child_s_change_for_another_login_whatever_its_state(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, disabled: bool
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = await _second_login(hass)
+    report_sick = aula.report_sick
+    _unanswered(aula, "report_sick")
+    assert (await _ask(client, {**_sick(hass), "entry_id": first}))["error"]["code"] == "unknown"
+    aula.error = None
+    setattr(aula, "report_sick", report_sick)
+    if disabled:
+        _switch(hass, other, CHILD, False)
+    else:
+        assert await hass.config_entries.async_unload(other)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_remove(first)
+    await hass.async_block_till_done()
+    if disabled:
+        _switch(hass, other, CHILD, True)
+    else:
+        assert await hass.config_entries.async_setup(other)
+    await hass.async_block_till_done()
+    # A child enabled anew is among the login's children once it has read Aula again.
+    freezer.tick(timedelta(seconds=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    writes = len(aula.writes)
+    assert (await _ask(client, {**_sick(hass), "entry_id": other}))["error"]["code"] == "unsettled"
+    assert len(aula.writes) == writes
+
+
+async def test_a_child_s_change_kept_for_another_login_goes_with_the_list_once_that_login_is_removed_too(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = await _second_login(hass)
+    _unanswered(aula, "add_vacation")
+    add = {"type": "aula_connect/vacation/add", "entry_id": first, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16", "comment": "Hos farmor"}
+    assert (await _ask(client, add))["error"]["code"] == "unknown"
+    assert await hass.config_entries.async_remove(first)
+    await hass.async_block_till_done()
+    assert len(unsettled_of(hass).changes) == 1
+    assert await hass.config_entries.async_remove(other)
+    await hass.async_block_till_done()
+    assert unsettled_of(hass).changes == []
+    assert STORE not in hass_storage
+
+
+async def test_a_change_of_a_child_no_login_has_is_listed_no_more_from_the_start(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    gone = {"entry_id": "removed"}
+    kept = [
+        _kept("a", "sick/report", {**gone, "child_id": 99}, "unknown", children=[99]),
+        _kept("b", "sick/report", {**gone, "child_id": CHILD.id}, "unknown", children=[CHILD.id]),
+        _kept("c", "thread/read", {**gone, "thread_id": 1}, "unknown"),
+        _kept("d", "thread/read", {"thread_id": 1}, "unknown"),
+    ]
+    hass_storage[STORE] = {"version": 1, "minor_version": 1, "key": STORE, "data": {"changes": kept}}
+    freezer.move_to(NOW)
+    entry = MockConfigEntry(
+        domain=DOMAIN, entry_id=ENTRY_ID, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"}, options=ALL_ALLOWED, version=2, minor_version=2
+    )
+    entry.add_to_hass(hass)
+    # The devices are kept from before, as they are at a restart.
+    registry = dr.async_get(hass)
+    login = registry.async_get_or_create(config_entry_id=ENTRY_ID, identifiers={(DOMAIN, "login")})
+    registry.async_get_or_create_child(config_entry_id=ENTRY_ID, identifiers={child_identifier(ENTRY_ID, CHILD)}, parent_device_id=login.id)
+    assert await hass.config_entries.async_setup(ENTRY_ID)
+    await hass.async_block_till_done()
+    assert [change["id"] for change in unsettled_of(hass).changes] == ["b", "d"]
+
+
+@pytest.mark.parametrize(
+    ("method", "message"),
+    [
+        ("report_sick", {"type": "aula_connect/sick/report", "child_id": CHILD.id}),
+        ("delete_vacation", {"type": "aula_connect/vacation/delete", "vacation_id": 7}),
+        ("clear_notifications", {"type": "aula_connect/notifications/clear", "kind": "calendar"}),
+    ],
+    ids=["sick", "vacation-delete", "notifications-clear"],
+)
+async def test_a_change_out_without_an_answer_after_its_entry_is_unloaded_is_told_unknown_and_stays_listed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, method: str, message: dict[str, Any]
+) -> None:
+    aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 2, 15), date(2027, 2, 16), None, True)]
+    await set_up(hass, freezer)
+    gate = _held_unanswered(aula, method)
+    await client.send_json_auto_id({**message, "entry_id": _entry_id(hass)})
+    await _spin()
+    assert await hass.config_entries.async_unload(_entry_id(hass))
+    await hass.async_block_till_done()
+    gate.set()
+    assert (await client.receive_json())["error"]["code"] == "unknown"
+    assert [change["status"] for change in unsettled_of(hass).changes] == ["unknown"]
+
+
+async def test_a_sick_report_out_while_its_entry_is_removed_leaves_no_memory_of_the_family(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, watcher: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer)
+    entry_id = _entry_id(hass)
+    gate = _held(aula, "report_sick")
+    await _out(hass, watcher, _sick(hass))
+    assert await hass.config_entries.async_remove(entry_id)
+    await hass.async_block_till_done()
+    gate.set()
+    assert (await watcher.receive_json())["success"]
+    freezer.tick(timedelta(seconds=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert f"{DOMAIN}.family.{entry_id}" not in hass_storage
+
+
+async def test_a_sick_report_aula_answers_while_its_entry_reloads_is_remembered_by_the_entry_reloaded(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, watcher: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer)
+    entry_id = _entry_id(hass)
+    gate = _held(aula, "report_sick")
+    await _out(hass, watcher, _sick(hass))
+    assert await hass.config_entries.async_reload(entry_id)
+    await hass.async_block_till_done()
+    gate.set()
+    assert (await watcher.receive_json())["success"]
+    entry: Any = hass.config_entries.async_get_entry(entry_id)
+    assert entry.runtime_data.memory.was_sick(CHILD.id, NOW.date())
+    assert await hass.config_entries.async_unload(entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[f"{DOMAIN}.family.{entry_id}"]["data"][str(CHILD.id)]["sick"]
+
+
+async def test_a_login_is_told_a_child_s_listed_change_once_the_child_is_enabled_and_no_more_once_disabled(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    other = await _second_login(hass)
+    _switch(hass, other, CHILD, False)
+    await hass.async_block_till_done()
+    _unanswered(aula, "report_sick")
+    assert (await _ask(client, {**_sick(hass), "entry_id": first}))["error"]["code"] == "unknown"
+    aula.error = None
+    assert (await _ask(watcher, {"type": "aula_connect/unsettled/subscribe", "entry_id": other}))["success"]
+    assert await _next(watcher) == []
+    _switch(hass, other, CHILD, True)
+    await hass.async_block_till_done()
+    [shown] = await _next(watcher)
+    assert (shown["children"], shown["whole"]) == ([CHILD.id], True)
+    _switch(hass, other, CHILD, False)
+    await hass.async_block_till_done()
+    assert await _next(watcher) == []
+    by_id = await _ask(client, {"type": "aula_connect/check", "entry_id": other, "unsettled_id": shown["id"]})
+    assert by_id["error"]["code"] == "not_found"
+
+
+async def test_a_send_out_while_its_entry_is_removed_settles_the_change_kept_for_another_login(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, watcher: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    first = _entry_id(hass)
+    await _second_login(hass)
+    gate = _held(aula, "report_sick")
+    await _out(hass, watcher, {**_sick(hass), "entry_id": first})
+    assert await hass.config_entries.async_remove(first)
+    await hass.async_block_till_done()
+    assert [change["status"] for change in unsettled_of(hass).changes] == ["sending"]
+    gate.set()
+    assert (await watcher.receive_json())["success"]
+    assert unsettled_of(hass).changes == []

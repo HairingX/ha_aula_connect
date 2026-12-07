@@ -51,7 +51,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from . import access, family_actions
-from .aula_data import AulaConfigEntry
+from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS
 from .shown_coordinators import ShownCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
@@ -411,8 +411,9 @@ def vacation_days(days: list[dict[str, Any]]) -> list[AulaVacationDay]:
     return [AulaVacationDay(day["date"], day["is_coming"], day.get("entry_time"), day.get("exit_time")) for day in days]
 
 
-type Prepare = Callable[[HomeAssistant, AulaConfigEntry, Mapping[str, Any]], Awaitable[Prepared[Any]]]
-"""What makes a change ready from its own arguments, as its schema validated them."""
+type Prepare = Callable[[HomeAssistant, AulaRuntimeData, Mapping[str, Any]], Awaitable[Prepared[Any]]]
+"""What makes a change ready through an entry, from its runtime data, captured once, and the
+change's own arguments, as its schema validated them."""
 
 
 @dataclass(frozen=True)
@@ -424,108 +425,108 @@ class Change:
     prepare: Prepare
 
 
-def _children(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> list[AulaChildProfile]:
-    return [family_actions.entry_child(hass, entry, child_id) for child_id in data["child_ids"]]
+def _children(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> list[AulaChildProfile]:
+    return [family_actions.entry_child(hass, runtime, child_id) for child_id in data["child_ids"]]
 
 
-def _child(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> AulaChildProfile:
-    return family_actions.entry_child(hass, entry, data["child_id"])
+def _child(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> AulaChildProfile:
+    return family_actions.entry_child(hass, runtime, data["child_id"])
 
 
-async def _report_sick(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_report_sick(hass, entry, _child(hass, entry, data))
+async def _report_sick(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_report_sick(hass, runtime, _child(hass, runtime, data))
 
 
-async def _undo_sick(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_undo_sick(hass, entry, _child(hass, entry, data))
+async def _undo_sick(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_undo_sick(hass, runtime, _child(hass, runtime, data))
 
 
-async def _reply(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_reply(hass, entry, _child(hass, entry, data), data["thread_id"], data["text"])
+async def _reply(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_reply(hass, runtime, _child(hass, runtime, data), data["thread_id"], data["text"])
 
 
-async def _reply_all(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_reply_all(hass, entry, data["thread_id"], data["text"], data.get("page"))
+async def _reply_all(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_reply_all(hass, runtime, data["thread_id"], data["text"], data.get("page"))
 
 
-async def _add_vacation(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    children = _children(hass, entry, data)
-    return await family_actions.prepare_add_vacation(hass, entry, children, data["start"], data["end"], data.get("comment", ""))
+async def _add_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    children = _children(hass, runtime, data)
+    return await family_actions.prepare_add_vacation(hass, runtime, children, data["start"], data["end"], data.get("comment", ""))
 
 
-async def _delete_vacation(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_delete_vacation(hass, entry, data["vacation_id"])
+async def _delete_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_delete_vacation(hass, runtime, data["vacation_id"])
 
 
-async def _answer_request(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
+async def _answer_request(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
     days = vacation_days(data["days"])
-    child = _child(hass, entry, data)
-    return await family_actions.prepare_answer_vacation_request(hass, entry, child, data["request_id"], days, data.get("comment", ""))
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_answer_vacation_request(hass, runtime, child, data["request_id"], days, data.get("comment", ""))
 
 
-async def _save_plan(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_save_plan(hass, entry, _child(hass, entry, data), plan_change(data["date"], data))
+async def _save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_save_plan(hass, runtime, _child(hass, runtime, data), plan_change(data["date"], data))
 
 
-async def _delete_repeat(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_delete_plan_repeat(hass, entry, _child(hass, entry, data), data["plan_id"], data["date"])
+async def _delete_repeat(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_delete_plan_repeat(hass, runtime, _child(hass, runtime, data), data["plan_id"], data["date"])
 
 
-async def _add_pickup(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_add_pickup(hass, entry, _children(hass, entry, data), data["name"])
+async def _add_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_add_pickup(hass, runtime, _children(hass, runtime, data), data["name"])
 
 
-async def _delete_pickup(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_delete_pickup(hass, entry, data["pickup_id"])
+async def _delete_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_delete_pickup(hass, runtime, data["pickup_id"])
 
 
-async def _answer_event(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
+async def _answer_event(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
     return await family_actions.prepare_answer_event(
-        hass, entry, data["event_id"], data["answer"], data.get("occurrence"), data.get("adults"), data.get("children")
+        hass, runtime, data["event_id"], data["answer"], data.get("occurrence"), data.get("adults"), data.get("children")
     )
 
 
-async def _book(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    child = _child(hass, entry, data)
-    return await family_actions.prepare_book_meeting_time(hass, entry, child, data["event_id"], data["slot_id"], data["index"])
+async def _book(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_book_meeting_time(hass, runtime, child, data["event_id"], data["slot_id"], data["index"])
 
 
-async def _move(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    child = _child(hass, entry, data)
-    return await family_actions.prepare_move_meeting_time(hass, entry, child, data["event_id"], data["slot_id"], data["index"])
+async def _move(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_move_meeting_time(hass, runtime, child, data["event_id"], data["slot_id"], data["index"])
 
 
-async def _decline(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    child = _child(hass, entry, data)
-    return await family_actions.prepare_decline_meeting(hass, entry, child, data["event_id"], data.get("slot_id"), data.get("index"))
+async def _decline(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_decline_meeting(hass, runtime, child, data["event_id"], data.get("slot_id"), data.get("index"))
 
 
-async def _thread_read(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_thread_read(hass, entry, data["thread_id"], data.get("page"))
+async def _thread_read(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_thread_read(hass, runtime, data["thread_id"], data.get("page"))
 
 
-async def _thread_unread(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_thread_unread(hass, entry, data["thread_id"], data.get("page"))
+async def _thread_unread(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_thread_unread(hass, runtime, data["thread_id"], data.get("page"))
 
 
-async def _post_seen(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_post_seen(hass, entry, data["post_id"])
+async def _post_seen(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_post_seen(hass, runtime, data["post_id"])
 
 
-async def _album_opened(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_album_opened(hass, entry, data["album_id"])
+async def _album_opened(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_album_opened(hass, runtime, data["album_id"])
 
 
-async def _album_seen(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_album_seen(hass, entry, data["album_id"])
+async def _album_seen(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_album_seen(hass, runtime, data["album_id"])
 
 
-async def _media_shown(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_media_shown(hass, entry, data["media_id"])
+async def _media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_media_shown(hass, runtime, data["media_id"])
 
 
-async def _clear(hass: HomeAssistant, entry: AulaConfigEntry, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await overview.prepare_clear(hass, entry, Kind(data["kind"]) if data.get("kind") is not None else None)
+async def _clear(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await overview.prepare_clear(hass, runtime, Kind(data["kind"]) if data.get("kind") is not None else None)
 
 
 CHANGES: dict[str, Change] = {
@@ -600,7 +601,7 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
         rights = access.rights(hass, entry, user)
         reads = ["day", *(read for right, read in CARD_READS.items() if right in rights)]
         changes = [change for right, change in CARD_CHANGES.items() if right in rights]
-        for child in family_actions.enabled_children(hass, entry):
+        for child in family_actions.enabled_children(hass, entry.runtime_data):
             children.append({
                 "entry_id": entry.entry_id,
                 "child_id": child.id,
@@ -644,7 +645,7 @@ async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Call
 
 def _entry_and_child(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[AulaConfigEntry, AulaChildProfile]:
     entry = family_actions.loaded_entry(hass, msg["entry_id"])
-    return entry, family_actions.entry_child(hass, entry, msg["child_id"])
+    return entry, family_actions.entry_child(hass, entry.runtime_data, msg["child_id"])
 
 
 async def send_change(
@@ -653,7 +654,8 @@ async def send_change(
     """Send the change `command` names once, with its own arguments `given`, as its schema
     validated them, for the user `user_id`, None for none; what it answers. See
     `family_actions.run`."""
-    return await family_actions.run(hass, entry, Sending(command, given, user_id), lambda: CHANGES[command].prepare(hass, entry, given))
+    runtime = entry.runtime_data
+    return await family_actions.run(hass, runtime, Sending(command, given, user_id), lambda: CHANGES[command].prepare(hass, runtime, given))
 
 
 def change_arguments(command: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -673,7 +675,8 @@ async def check_change(
     else the one listed through the entry that does the same, if any. See
     `family_actions.read_back_from`."""
     change = CHANGES[command]
-    return await family_actions.read_back_from(hass, entry, command, given, lambda: change.prepare(hass, entry, given), listed)
+    runtime = entry.runtime_data
+    return await family_actions.read_back_from(hass, runtime, command, given, lambda: change.prepare(hass, runtime, given), listed)
 
 
 def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
@@ -731,12 +734,12 @@ async def _check_unsettled(hass: HomeAssistant, connection: ActiveConnection, ms
     """
     entry = family_actions.loaded_entry(hass, str(msg.get("entry_id")))
     listed = unsettled_of(hass).get(str(msg["unsettled_id"]))
-    if listed is None or not family_actions.listed_through(hass, entry, listed):
+    if listed is None or not family_actions.listed_through(hass, entry.entry_id, listed):
         raise NotFoundError("unsettled_not_found", "No such unsettled change")
     command = listed["change"]
     access.require(hass, entry, connection.user, CHANGES[command].right)
     try:
-        given = change_arguments(command, family_actions.projected(hass, entry, listed))
+        given = change_arguments(command, family_actions.projected(hass, entry.entry_id, listed))
     except probatio.Invalid as err:
         raise InvalidError("invalid_request", f"Not checked: {err}", {"reason": str(err)}) from None
     return {"result": await check_change(hass, entry, command, given, listed)}
@@ -750,7 +753,7 @@ async def ws_check_sick(hass: HomeAssistant, connection: ActiveConnection, msg: 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "sick_reports")
-        return await family_actions.check_sick_report(hass, entry, child)
+        return await family_actions.check_sick_report(hass, entry.runtime_data, child)
 
     await _respond(connection, msg, work)
 
@@ -764,7 +767,7 @@ async def ws_threads(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "messages_reply")
-        return await family_actions.threads(hass, entry, child, msg["thread_ids"])
+        return await family_actions.threads(hass, entry.runtime_data, child, msg["thread_ids"])
 
     await _respond(connection, msg, work)
 
@@ -776,7 +779,7 @@ async def ws_opening_hours(hass: HomeAssistant, connection: ActiveConnection, ms
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        return await family_actions.opening_hours(hass, entry, child, msg["start"], msg["end"])
+        return await family_actions.opening_hours(hass, entry.runtime_data, child, msg["start"], msg["end"])
 
     await _respond(connection, msg, work)
 
@@ -788,7 +791,7 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        return await family_actions.vacations(hass, entry, child)
+        return await family_actions.vacations(hass, entry.runtime_data, child)
 
     await _respond(connection, msg, work)
 
@@ -802,7 +805,7 @@ async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "pack_changes")
-        children = [family_actions.entry_child(hass, entry, child_id).id for child_id in msg["child_ids"]]
+        children = [family_actions.entry_child(hass, entry.runtime_data, child_id).id for child_id in msg["child_ids"]]
         change = entry.runtime_data.packing.async_add(
             children,
             msg["from"],
@@ -841,7 +844,7 @@ async def ws_plan_overlap(hass: HomeAssistant, connection: ActiveConnection, msg
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "presence_plans")
-        return await family_actions.plan_overlap(hass, entry, child, msg["date"], AulaRepeatPattern(msg["repeat"]), msg.get("repeat_to"))
+        return await family_actions.plan_overlap(hass, entry.runtime_data, child, msg["date"], AulaRepeatPattern(msg["repeat"]), msg.get("repeat_to"))
 
     await _respond(connection, msg, work)
 
@@ -854,7 +857,7 @@ async def ws_go_home_with(hass: HomeAssistant, connection: ActiveConnection, msg
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "presence_plans")
-        return await family_actions.go_home_with(hass, entry, child)
+        return await family_actions.go_home_with(hass, entry.runtime_data, child)
 
     await _respond(connection, msg, work)
 
@@ -868,7 +871,7 @@ async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "gallery_read")
         unread = access.sees_unread(hass, entry, connection.user)
-        return await family_actions.album(hass, entry, msg["album_id"], msg["index"], unread)
+        return await family_actions.album(hass, entry.runtime_data, msg["album_id"], msg["index"], unread)
 
     await _respond(connection, msg, work)
 
@@ -896,7 +899,7 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_read")
         unread = access.sees_unread(hass, entry, connection.user)
-        return await family_actions.thread_messages(hass, entry, msg["thread_id"], unread, msg.get("page"))
+        return await family_actions.thread_messages(hass, entry.runtime_data, msg["thread_id"], unread, msg.get("page"))
 
     await _respond(connection, msg, work)
 
@@ -910,7 +913,7 @@ async def ws_thread_page(hass: HomeAssistant, connection: ActiveConnection, msg:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_read")
         unread = access.sees_unread(hass, entry, connection.user)
-        return await family_actions.thread_page(hass, entry, msg["page"], unread)
+        return await family_actions.thread_page(hass, entry.runtime_data, msg["page"], unread)
 
     await _respond(connection, msg, work)
 
@@ -923,7 +926,7 @@ async def ws_refresh(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, family_actions.REFRESHED[msg["kind"]])
-        await family_actions.refresh(hass, entry, msg["kind"])
+        await family_actions.refresh(hass, entry.runtime_data, msg["kind"])
         return {}
 
     await _respond(connection, msg, work)
@@ -1051,7 +1054,7 @@ async def _async_subscribe(
 async def ws_subscribe_posts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the newest posts of the entry's news feed, and again when they, or what of them is
     unread, change."""
-    await _async_subscribe(hass, connection, msg, "news_read", family_actions.posts, lambda entry: entry.runtime_data.posts_coordinator)
+    await _async_subscribe(hass, connection, msg, "news_read", lambda entry, unread: family_actions.posts(entry.runtime_data, unread), lambda entry: entry.runtime_data.posts_coordinator)
 
 
 @_websocket_command(ALBUMS_SCHEMA)
@@ -1059,7 +1062,7 @@ async def ws_subscribe_posts(hass: HomeAssistant, connection: ActiveConnection, 
 async def ws_subscribe_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the newest albums of the entry's gallery, and again when they, or what of them is
     unseen, change."""
-    await _async_subscribe(hass, connection, msg, "gallery_read", family_actions.albums, lambda entry: entry.runtime_data.albums_coordinator)
+    await _async_subscribe(hass, connection, msg, "gallery_read", lambda entry, unread: family_actions.albums(entry.runtime_data, unread), lambda entry: entry.runtime_data.albums_coordinator)
 
 
 @_websocket_command(CONTACT_GROUPS_SCHEMA)
@@ -1071,7 +1074,7 @@ async def ws_subscribe_contact_groups(hass: HomeAssistant, connection: ActiveCon
         connection,
         msg,
         "contacts",
-        lambda entry, _: family_actions.contact_groups(entry),
+        lambda entry, _: family_actions.contact_groups(entry.runtime_data),
         lambda entry: entry.runtime_data.contacts_coordinator,
     )
 
@@ -1080,7 +1083,7 @@ async def ws_subscribe_contact_groups(hass: HomeAssistant, connection: ActiveCon
 @_async_response
 async def ws_subscribe_messages(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the newest threads of the entry's messages, and again when they change."""
-    await _async_subscribe(hass, connection, msg, "messages_read", family_actions.message_threads, part=MESSAGE_THREADS, reads=(MESSAGE_THREADS,))
+    await _async_subscribe(hass, connection, msg, "messages_read", lambda entry, unread: family_actions.message_threads(entry.runtime_data, unread), part=MESSAGE_THREADS, reads=(MESSAGE_THREADS,))
 
 
 @_websocket_command(UNREAD_SCHEMA)
@@ -1088,7 +1091,7 @@ async def ws_subscribe_messages(hass: HomeAssistant, connection: ActiveConnectio
 async def ws_subscribe_unread(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send what Aula's notifications leave unread to the entry's guardian, by kind, and again when it changes."""
     await _async_subscribe(
-        hass, connection, msg, "unread", lambda entry, _: family_actions.unread_items(entry), reads=(NOTIFICATIONS, MESSAGE_THREADS)
+        hass, connection, msg, "unread", lambda entry, _: family_actions.unread_items(entry.runtime_data), reads=(NOTIFICATIONS, MESSAGE_THREADS)
     )
 
 
@@ -1114,23 +1117,29 @@ def unsettled_changes(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[
     """The unsettled changes listed through the entry, as `family_actions.listed_through` tells it,
     whose right is among `rights`, as a card is told them: with their arguments as the entry makes
     them, as `family_actions.projected` tells them, a comment only where the entry reads the change
-    back whole, and a message's text only where they read messages too; not who sent it."""
+    back whole, and a message's text only where they read messages too, the fields left out named
+    in `untold`; the children of it the entry has enabled, and whether it reads it back whole; not
+    who sent it."""
     changes = list[dict[str, Any]]()
     for listed in unsettled_of(hass).changes:
         change = CHANGES.get(listed["change"])
-        if change is None or change.right not in rights or not family_actions.listed_through(hass, entry, listed):
+        if change is None or change.right not in rights or not family_actions.listed_through(hass, entry.entry_id, listed):
             continue
-        arguments = family_actions.projected(hass, entry, listed)
-        if "comment" in arguments and not family_actions.whole_through(hass, entry, listed):
-            arguments["comment"] = None
-        if "text" in arguments and "messages_read" not in rights:
-            arguments["text"] = None
+        arguments = family_actions.projected(hass, entry.entry_id, listed)
+        whole = family_actions.whole_through(hass, entry.entry_id, listed)
+        untold = [
+            *(["comment"] if "comment" in arguments and not whole else []),
+            *(["text"] if "text" in arguments and "messages_read" not in rights else []),
+        ]
         changes.append({
             "id": listed["id"],
             "change": listed["change"],
-            "arguments": arguments,
+            "arguments": {**arguments, **dict.fromkeys(untold)},
             "sent": listed["sent"],
             "status": listed["status"],
+            "children": family_actions.shown_children(hass, entry.entry_id, listed),
+            "whole": whole,
+            "untold": untold,
         })
     return {"changes": changes}
 
@@ -1143,7 +1152,7 @@ async def ws_contacts(hass: HomeAssistant, connection: ActiveConnection, msg: di
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "contacts")
-        return await family_actions.contacts(hass, entry, msg["group_id"])
+        return await family_actions.contacts(hass, entry.runtime_data, msg["group_id"])
 
     await _respond(connection, msg, work)
 
@@ -1155,7 +1164,7 @@ async def ws_vacation_requests(hass: HomeAssistant, connection: ActiveConnection
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        return await family_actions.vacation_requests(hass, entry, child)
+        return await family_actions.vacation_requests(hass, entry.runtime_data, child)
 
     await _respond(connection, msg, work)
 
@@ -1185,7 +1194,7 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
         connection.send_error(msg["id"], ERR_INVALID_FORMAT, f"end must be after start, by at most {MAX_DAYS} days")
         return
     entry = next((entry for entry in _loaded_entries(hass) if entry.entry_id == msg["entry_id"]), None)
-    child = None if entry is None else next((child for child in family_actions.enabled_children(hass, entry) if child.id == msg["child_id"]), None)
+    child = None if entry is None else next((child for child in family_actions.enabled_children(hass, entry.runtime_data) if child.id == msg["child_id"]), None)
     if entry is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
@@ -1240,8 +1249,8 @@ async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
-        child = family_actions.entry_child(hass, entry, msg["child_id"]) if "child_id" in msg else None
-        return await family_actions.event(hass, entry, msg["event_id"], child, msg.get("occurrence"))
+        child = family_actions.entry_child(hass, entry.runtime_data, msg["child_id"]) if "child_id" in msg else None
+        return await family_actions.event(hass, entry.runtime_data, msg["event_id"], child, msg.get("occurrence"))
 
     await _respond(connection, msg, work)
 
@@ -1354,7 +1363,7 @@ class _TodaySubscription(_ChildSubscription):
             self.async_send()
 
     async def _payload(self) -> dict[str, Any]:
-        return family_actions.today(self._entry, self._child)
+        return family_actions.today(self._entry.runtime_data, self._child)
 
 
 class _WeekSubscription(_ChildSubscription):

@@ -435,7 +435,9 @@ check tells it done or not done, or Aula refused it. There is one list for every
 Home Assistant's storage across a restart and a reload, a change out when Home Assistant stopped
 being `unknown` after it; a change is written to it before it is sent, and one that cannot be
 written is not sent (`not_written`). The changes sent through a login are deleted with it, but a
-change of a child's another loaded login lists, which stays listed through that login; a
+change of a child another login has, loaded or not, which stays listed through that login and goes
+once no login left has one of its children; removing the last login removes the list. A change
+kept from before of children no login has any more is listed no more when Home Assistant starts. A
 change unsettled for 7 days is no longer kept, which the log says, naming the kind of change
 alone. While a change is listed, a change that does the same in Aula is
 not sent again (`unsettled`), whoever sends it and from where; a different one is sent, as the
@@ -447,8 +449,8 @@ through any login, whether that login is loaded or not, and is listed to every l
 its children; one of the login's own only through that login. What two changes are is never what
 a change itself alters: a vacation or a name deleted is the same by its id alone, through any
 login, as Aula's ids are Aula's own. Its children - those Aula registers the vacation or saves the
-name for, read when it was made ready - tell only which logins are told of it; where the login
-reads none, it is told to the login that sent it alone. A check by a change's own arguments
+name for, read when it was made ready - are kept with it for good, and tell only which logins are
+told of it; where the login reads none, it is told to the login that sent it alone. A check by a change's own arguments
 settles only the listed change that is the same as it, among those the login lists:
 
 | Change | The same where it has the same | Its children | Through |
@@ -475,30 +477,43 @@ presence: they leave the list at the end of their day, after which a check by th
 that of the same change sent the day it is asked. What is packed is no change in Aula, and is
 never listed.
 `aula_connect/unsettled/subscribe`, with `entry_id`, sends `{"changes": [...]}`, the changes sent
-through that login and the changes of any of its children sent through any login, at once and
-each time they change, and `{"ended": true}` when the entry is unloaded. Each change has `id`, Aula
-Connect's own, `change`, its command without `aula_connect/`, `arguments`, `sent`, when (ISO,
-UTC), and `status`; who sent it is not told. Its `arguments` are those it was sent with but the
-message's id and type, dates and times as ISO text, as the subscribing login makes it, the login
-that sent it included: `entry_id` is that login's, and `child_ids` holds only that login's
-children whose device is enabled. A login reads a change back whole where it has, enabled, every
-child of the change that any loaded login has enabled, so that a child whose device is disabled
-everywhere keeps no change from being settled; a `comment` is told only to a login that reads the
-change back whole (null otherwise). Only the changes the user subscribing may make are listed, a
-message's text only where they may read the messages too (null otherwise); an entry not loaded is
+through that login and the changes of any of its children whose device is enabled sent through any
+login, at once and each time they change - a child's device enabled or disabled in any login
+included - and `{"ended": true}` when the entry is unloaded. Each change has `id`, Aula Connect's
+own, `change`, its command without `aula_connect/`, `arguments`, `sent`, when (ISO, UTC), `status`,
+`children`, `whole` and `untold`; who sent it is not told. Its `arguments` are those it was sent
+with but the message's id and type, dates and times as ISO text, as the subscribing login makes
+it, the login that sent it included: `entry_id` is that login's, and `child_ids` holds only that
+login's children whose device is enabled. `children` are the change's children whose device that
+login has enabled, for every command, a delete's those read when it was made ready, and none for a
+change of the login's own. A child is left out where its device is disabled in every login that
+has it, loaded or not, by the device registry alone: never because a login is unloaded, being set
+up again or logging in again. `whole` tells whether the login reads the change back whole: where
+it has, enabled, every child of the change not left out, whether the other logins are loaded or
+not, and always for a change of the login's own; a child left out keeps no change from being
+settled. `untold` names the arguments told as null to the login: `comment` where it does not read
+the change back whole, and a message's `text` where the user subscribing may not read the
+messages. Only the changes the user subscribing may make are listed; an entry not loaded is
 `not_found`. `aula_connect/check` takes `unsettled_id` with `entry_id` in place of the change and
 its arguments, and reads back that listed change through that login, with the arguments as that
 login's subscription tells them, but the comment, where the login's subscription lists it
 (`not_found` otherwise, and `invalid_format` where those arguments are no longer a change's). A
 check through a login that does not read the change back whole reads back that login's part alone:
-it answers what it found for those children and leaves the change listed as it is, neither
-`checking` nor settled. Otherwise a check that finds a listed change done or not done, by its id or
-by its own arguments, lists it no more, for every card; where two logins read it back whole at
-once, the first to find it settles it. Checks of one listed change through one login at the same
-time read it back once, and each answers what that read found; through two logins, each login reads
-it. A change or a check whose login is unloaded while it is made ready is `not_found`, and nothing
-is sent or listed; a change Aula answered is told as Aula answered it though its login was unloaded
-meanwhile, and what it touched is read again only while the login is loaded. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+it answers what it found for those children, and keeps it with the change, on disk, as each of
+those children's part, neither marking it `checking` nor settling it; once every child not left
+out has a part, by checks through several logins together, the change is listed no more, done
+where every part is done and not done where any is not. Otherwise a check that finds a listed
+change done or not done, by its id or by its own arguments, lists it no more, for every card;
+where two logins read it back whole at once, the first to find it settles it. Checks of one listed
+change through one login at the same time read it back once, and each answers what that read
+found; through two logins, each login reads it. A change or a check whose login is unloaded while
+it is made ready is `not_found`, and nothing is sent or listed; a change Aula answered is told as
+Aula answered it though its login was unloaded meanwhile, and settles the change listed, kept for
+another login though its own was removed; one that went out without a good answer after its login
+was unloaded is `unknown`, unread, and stays listed. What a change done remembers of the family -
+a sick day, the thread written in - is remembered by the login as it is when Aula answers: by the
+login reloaded, and by none where it was removed. What it touched is read again only while the
+login is loaded. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
 rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
 an assistant, with the rights of the user who starts it or speaks to it; an automation has the
 shared ones.

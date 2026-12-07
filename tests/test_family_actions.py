@@ -3,6 +3,9 @@ vacations, vacation requests and replies, and of the day today and what is remem
 
 from __future__ import annotations
 
+import ast
+import inspect
+from types import ModuleType
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -51,7 +54,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect import family_actions
+from custom_components.aula_connect import family_actions, overview
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.websocket_api import CARD_CHANGES
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
@@ -252,7 +255,7 @@ async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
     freezer.move_to(at(29, 0, 5))
     with patch.object(aula, "get_daily_overviews", AsyncMock(side_effect=ConnectionError("down"))):
         await coordinator.async_refresh()
-    today = family_actions.today(entry, CHILD)
+    today = family_actions.today(entry.runtime_data, CHILD)
     assert today["presence"] is None
     assert today["sick"] == {"route": "aula", "today": False, "since": "2026-12-28", "wrote_yesterday": False}
     assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
@@ -261,7 +264,7 @@ async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
 
     freezer.move_to(at(29, 0, 10))
     await coordinator.async_refresh()
-    today = family_actions.today(entry, CHILD)
+    today = family_actions.today(entry.runtime_data, CHILD)
     assert today["presence"]["status"] == 0 and not today["sick"]["today"]
     assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
 
@@ -273,7 +276,7 @@ async def test_the_overviews_kept_from_before_midnight_are_not_today_s_until_a_r
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     freezer.move_to(at(29, 0, 1))
-    today = family_actions.today(entry, CHILD)
+    today = family_actions.today(entry.runtime_data, CHILD)
     assert today["presence"] is None and not today["sick"]["today"]
 
 
@@ -1823,8 +1826,8 @@ async def test_a_change_found_done_with_nothing_to_read_again_reads_nothing(
         return family_actions.Prepared(done, sent, finish)
 
     reads = list(aula.reads)
-    assert await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), prepare) == {}
-    assert await family_actions.read_back_from(hass, entry, "sent", {}, prepare) is family_actions.Result.DONE
+    assert await family_actions.run(hass, entry.runtime_data, family_actions.Sending("sent", {}, None), prepare) == {}
+    assert await family_actions.read_back_from(hass, entry.runtime_data, "sent", {}, prepare) is family_actions.Result.DONE
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.reads == reads
 
@@ -1840,7 +1843,7 @@ async def test_a_change_whose_entry_is_unloaded_while_making_it_ready_fails_is_n
         raise AttributeError("runtime_data")
 
     with pytest.raises(family_actions.NotFoundError):
-        await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), prepare)
+        await family_actions.run(hass, entry.runtime_data, family_actions.Sending("sent", {}, None), prepare)
     assert aula.writes == []
 
 
@@ -1865,7 +1868,7 @@ async def test_a_change_done_is_answered_though_what_it_touched_cannot_be_read_a
     async def prepare() -> family_actions.Prepared[None]:
         return family_actions.Prepared(done, sent, finish, after=after)
 
-    assert await family_actions.run(hass, entry, family_actions.Sending("sent", {}, None), prepare) == {"sent": True}
+    assert await family_actions.run(hass, entry.runtime_data, family_actions.Sending("sent", {}, None), prepare) == {"sent": True}
     assert "could not be read again: the coordinator is gone" in caplog.text
 
 
@@ -1888,3 +1891,39 @@ async def test_checking_a_change_by_the_action_takes_its_fields_and_right(
     assert refused.value.translation_key == "not_allowed"
     assert await check({"change": "message/reply", "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}) == {"result": "unknown"}
     assert aula.writes == []
+
+
+def _functions(module: ModuleType) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef]:
+    tree = ast.parse(inspect.getsource(module))
+    return {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)}
+
+
+def test_nothing_a_change_or_its_check_reaches_takes_an_entry_or_reads_its_runtime_data() -> None:
+    """A change and its check are given the entry's runtime data, taken once; the entry as it is
+    now is found by its id alone (`current_runtime`)."""
+    modules = {"family_actions": family_actions, "overview": overview}
+    functions = {(name, function): node for name, module in modules.items() for function, node in _functions(module).items()}
+    roots = [key for key in functions if key[1] in ("run", "read_back_from") or key[1].startswith("prepare_")]
+    reached = set[tuple[str, str]]()
+    todo = list(roots)
+    while todo:
+        key = todo.pop()
+        if key in reached or key == ("family_actions", "current_runtime"):
+            continue
+        reached.add(key)
+        # A name bound in the function, such as a loop's variable, is not the module's function.
+        bound = {node.id for node in ast.walk(functions[key]) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)}
+        bound |= {node.arg for node in ast.walk(functions[key]) if isinstance(node, ast.arg)}
+        for node in ast.walk(functions[key]):
+            if isinstance(node, ast.Name) and node.id not in bound and (key[0], node.id) in functions:
+                todo.append((key[0], node.id))
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and (node.value.id, node.attr) in functions:
+                todo.append((node.value.id, node.attr))
+    assert {("family_actions", "vacation_deleted"), ("family_actions", "_read_event"), ("overview", "cleared")} <= reached
+    offending = {
+        key
+        for key in reached
+        for node in ast.walk(functions[key])
+        if (isinstance(node, ast.Attribute) and node.attr == "runtime_data") or (isinstance(node, ast.arg) and node.arg == "entry")
+    }
+    assert offending == set()

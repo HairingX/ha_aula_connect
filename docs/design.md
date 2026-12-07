@@ -555,17 +555,20 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   with the arguments kept as the entry makes the change (`family_actions.projected`) and the
   right of that change (`not_found` where it lists no such change, `invalid_format` where those
   arguments are no longer the change's); without either it is `invalid_format`. Through an
-  entry that does not read the change back whole, it reads back the entry's part and leaves the
-  change listed as it is.
+  entry that does not read the change back whole, it reads back the entry's part and keeps it as
+  that of each of the entry's children, the change settled once every child has one.
 - `aula_connect/unsettled/subscribe` takes an entry (`not_found` where it is not loaded) and
   sends `{"changes": [...]}` at once and each time the unsettled changes it lists change, never
   the same twice, and `{"ended": true}` when the entry is unloaded, as the other subscriptions
-  do; see [Unsettled changes](#unsettled-changes). It needs no right of its own: it lists the
-  changes whose right the user subscribing has, as rights are when they subscribe, each with its
+  do, and again when a child's device is enabled or disabled in any entry; see
+  [Unsettled changes](#unsettled-changes). It needs no right of its own: it lists the changes
+  whose right the user subscribing has, as rights are when they subscribe, each with its
   arguments as the entry makes it, the entry that sent it included - the entry's `entry_id`,
   only its enabled children in `child_ids`, a `comment` only where the entry reads the change
-  back whole - and a message's `text` only where they have `messages_read` too, null otherwise;
-  never the user who sent it, kept for the list alone.
+  back whole - and a message's `text` only where they have `messages_read` too, null otherwise,
+  the fields told null named in `untold`; with `children`, the change's children the entry has
+  enabled, and `whole`, whether it reads the change back whole; never the user who sent it, kept
+  for the list alone.
 - `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
   answers with the days the child's institution is closed, by name, and its hours day by day,
   a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
@@ -688,24 +691,34 @@ is out, `unknown` once it ends `unknown`, and `checking` while `read_back_from` 
 is listed no more once the send answers done or `not_done`, or is refused for sure (any error of
 the change but `unknown`), or a check answers `done` or `not_done`; a check answering `unknown`
 leaves it `unknown`. A change the entry refuses before sending, or has nothing to send for, is
-never listed. What a change needs after its first await - the client, the children, the
-runtime data - is taken before it, never from the entry again: once Aula has answered a send,
-the answer is Aula's, told to the caller and settling the list, though the entry was unloaded
-meanwhile; what the change touched is read again only while the entry is loaded with the same
-runtime data, and a failure to read it again is logged alone.
+never listed. A change and its check are given the entry's runtime data, taken once by the
+websocket command or the action before anything awaits, and nothing they reach takes the entry
+or reads its runtime data again - a test walks every function `run`, `read_back_from` and each
+`prepare_*` reach and fails for one that does. The runtime data knows its entry's id and whether
+the entry is loaded with it still (`AulaRuntimeData.loaded`, false from the moment the entry
+begins to unload). Once Aula has answered a send, the answer is Aula's, told to the caller and
+settling the list, though the entry was unloaded meanwhile; a send that went out without a good
+answer once its entry was unloaded is `unknown`, unread, and stays listed. What the change
+touched is read again only while the entry is loaded with the same runtime data, and a failure to
+read it again is logged alone. What a finish remembers of the family - a sick day, the thread
+written in - goes to the memory of the entry as it is when the answer comes, found by its id
+(`family_actions.current_runtime`): that of the runtime data it was reloaded with, and none where
+it was removed, so that a removed entry's Store stays removed.
 
 Each is listed with an id (a ULID of Aula Connect's), its command without `aula_connect/`, its
 arguments as validated - the message's id and type left out, the entry's as `entry_id`, dates
 and times as ISO text (`unsettled.as_sent`) - when it was sent, in UTC, and its status; and, not
 told to the cards, the Home Assistant user who sent it, null for an automation, the children it
 is a change of (`unsettled.children_of`) and what its check holds to that was read before it was
-sent (`baseline`, null for most). Every command is declared once (`unsettled.DECLARED`): a change
+sent (`baseline`, null for most); and the part found of each child by checks that read part of
+it (`parts`, `done` or `not_done` by the child's id). Every command is declared once (`unsettled.DECLARED`): a change
 of the child's in Aula, or one of the login's own, and what tells what it does there; a test
 fails for a change the websocket API or the actions register that is not declared. The children
 of a change of the child's are those its arguments name, or those `Prepared.children` read when
 it was made ready, where its arguments name none: the children a vacation deleted is registered
 for, the child a name deleted is saved for; none are guessed, so where none is read it is told to
-the login that sent it alone. A change of the login's own has none. The children tell who is told
+the login that sent it alone. A change of the login's own has none. A listing keeps its children
+for good: what is loaded never changes them. The children tell who is told
 of a change, never what it is: a delete's own read finds nothing once it is done, so what two
 changes are never holds what was read. Two changes are the same where they do the
 same in Aula (`unsettled.same_change`, the table the README gives and the cards follow): all the
@@ -726,21 +739,32 @@ is sent: the cards decide what clashes. Pack changes are Aula Connect's own, kep
 their `request`, and never listed.
 
 A listing is seen through every login by the children it has, and in that login's terms, the
-login that sent it included. A login's subscription (`aula_connect/unsettled/subscribe`) lists
-the changes sent through it and those sent through any login with one of its children whose
-device is enabled (`family_actions.listed_through`), where the user has the change's right
-through it, each projected to it (`family_actions.projected`): its own `entry_id`, only its
-enabled children in `child_ids`, and a comment only where it reads the change back whole, as the
-rest is another family's. A login reads a change back whole (`family_actions.whole_through`)
-where it has, enabled, every child of the change that any loaded login has enabled: a child left
-out everywhere cannot be read by any, so it keeps no change from being settled. A check by
+login that sent it included. What a login has is read from the device registry
+(`devices.entry_children`), for every config entry, loaded, unloaded, being set up again or
+logging in again alike: the children it has a device of, and whether one is enabled. A child is
+left out where its device is disabled in every config entry that has it, and by that alone. A
+login's subscription (`aula_connect/unsettled/subscribe`) lists the changes sent through it and
+those sent through any login with one of its children whose device is enabled
+(`family_actions.listed_through`), where the user has the change's right through it, each
+projected to it (`family_actions.projected`): its own `entry_id`, only its enabled children in
+`child_ids`, and a comment only where it reads the change back whole, as the rest is another
+family's; with `children` (`family_actions.shown_children`), `whole` and `untold`, the fields
+told null. A login reads a change back whole (`family_actions.whole_through`) where it has,
+enabled, every child of the change not left out (`family_actions.counted`), whatever the other
+logins' state: a child left out everywhere cannot be read by any, so it keeps no change from being
+settled. A device enabled, disabled or removed tells every subscription again, through a listener
+of the integration's own, as who lists a change and how may have changed. A check by
 `unsettled_id` reads back that listed change, through the login asked, where it lists it, with
 the projected arguments; a check by a change's own arguments finds only the listed change the
 login lists that is the same as it. A check that reads the change back whole marks it `checking`
 while it is read, where it was `unknown`, and settles it once found done or not done, where it is
-not out; a settle that comes after another is nothing. One that does not reads back its own part
-and answers that, leaving the change as it is, as the other children's part is unread. A read is
-a login's, as each reads Aula through its own account: checks of one listed change through one
+not out; a settle that comes after another is nothing. One that does not reads back its own part,
+answers that, and keeps it as the part of each of the login's children of the change
+(`UnsettledChanges.async_found`), written with the change; once every child not left out has a
+part, from checks through several logins together, the change is settled
+(`family_actions.settle_found`): done where every part is done, not done where any is not. A child
+left out after a part was found of the others settles it too, when its device is disabled. A read
+is a login's, as each reads Aula through its own account: checks of one listed change through one
 login at the same time, by its id or by its arguments, read it back once
 (`UnsettledChanges.async_read_once`, by the change's id and the login's), each waiting for that
 read and answering what it found; through two logins, each reads, and the first to find it done
@@ -752,10 +776,14 @@ in the same list when its answer comes.
 The list is in one private Store (`aula_connect.unsettled`, version 1, the data
 `{"changes": [...]}`), read when the integration is set up, before any entry, written at once
 when a change is listed - atomically, so that a failed write is known - and a second after each
-change of status. Removing an entry lists its changes no more and writes the list at once, but a
-change of a child's another loaded entry lists (`family_actions.listed_elsewhere`), which stays
-until it is settled through that entry, as it may have gone all the same; a send of the entry
-still out then settles nothing, as its change is gone or another's to settle. The Store each entry kept on
+change of status. Removing an entry lists no more the changes sent through it and writes the list
+at once, but a change of a child another config entry has a device of, loaded or not, enabled or
+not, which stays until it is settled through that entry, as it may have gone all the same; and it
+lists no more a change, sent through any entry, none of whose children an entry left has
+(`family_actions.still_held`). Removing the last entry removes the Store. When the integration is
+set up, a change kept from before that no entry sent and none of whose children an entry has is
+listed no more. A send of the removed entry still out settles the change by its id when Aula
+answers it, kept for another login or not, as Aula's answer tells it done or not done. The Store each entry kept on
 its own in the test builds before (`aula_connect.unsettled.<entry_id>`) is not taken over: it is
 removed when the entry is set up. Read again at a restart, a change `sending` or `checking` is
 `unknown`, as it may have gone. A change listed for more than 7 days is no longer kept, when the

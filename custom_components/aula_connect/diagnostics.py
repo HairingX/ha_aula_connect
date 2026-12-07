@@ -42,7 +42,7 @@ async def pseudonym_key(hass: HomeAssistant) -> bytes:
 async def _check(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
     """What reporting the child sick would do, as yes and no alone: none of the child's data."""
     try:
-        check = await family_actions.check_sick_report(hass, entry, child)
+        check = await family_actions.check_sick_report(hass, entry.runtime_data, child)
     except family_actions.FamilyActionError as err:
         return {"error": err.translation_key}
     return {key: check[key] for key in ("route", "child_found", "same_institution", "sick_today")}
