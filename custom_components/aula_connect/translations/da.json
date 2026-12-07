@@ -840,10 +840,10 @@
       "message": "Den kunne ikke skrives ned, før den blev sendt, så den blev ikke sendt: {error}"
     },
     "unknown": {
-      "message": "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem."
+      "message": "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem. Tjek det igen senere med ændringens id: {unsettled_id}."
     },
     "unsettled": {
-      "message": "Den samme ændring blev sendt før, og det vides endnu ikke, om den blev gjort, så den blev ikke sendt igen. Tjek den først."
+      "message": "En ændring, det endnu ikke vides, om blev gjort, holder denne tilbage, så den blev ikke sendt. Tjek den ændring først: {unsettled_id}."
     },
     "unsettled_not_found": {
       "message": "Ingen sådan ændring venter på at blive kendt som gjort eller ej."
@@ -854,8 +854,14 @@
     "meeting_time_not_booked": {
       "message": "Intet blev sendt til Aula: den tid, der er nævnt, er ikke den, der er booket til barnet."
     },
-    "invalid_change": {
-      "message": "Ikke felterne til ændringen {change}: {reason}"
+    "vacation_not_found": {
+      "message": "Intet vist barn har en ferie med id'et {vacation_id}."
+    },
+    "request_preparing": {
+      "message": "Dette tryk er allerede ved at blive sendt."
+    },
+    "unconfirmed": {
+      "message": "Aula bekræftede det ikke."
     }
   },
   "issues": {
@@ -1063,15 +1069,11 @@
     },
     "check_change": {
       "name": "Tjek en ændring",
-      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som kortenes Tjek igen gør. Giv også ændringens egne felter, som kortet eller handlingen sendte dem. Det kræver retten til den ændring, og svarer med result: done, not_done, eller unknown, hvor det ikke kan læses.",
+      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som kortenes Tjek igen gør, hvor ændringen vises for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula-konto",
-          "description": "Aula Connect-posten for den forælder, det blev gjort som."
-        },
-        "change": {
+        "unsettled_id": {
           "name": "Ændring",
-          "description": "Ændringen, ved kortenes kommando uden aula_connect/, som sick/report, message/reply eller notifications/clear."
+          "description": "Ændringens id, som fejlen ukendt nævnte det."
         }
       }
     },

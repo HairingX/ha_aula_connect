@@ -1,5 +1,6 @@
-"""The changes sent to Aula through any entry that are not yet settled - out, or gone out without
-telling whether they were done - kept in one private store for every entry."""
+"""The changes sent to Aula through any entry until they are settled - out, gone out without
+telling whether they were done, or found done or not done a minute ago - and what became of the
+requests that sent them, kept in one private store for every entry."""
 
 from __future__ import annotations
 
@@ -10,17 +11,18 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.ulid import ulid_now
 
+from .clash import Touch, about, clash, past, touches
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -31,11 +33,17 @@ KEPT_DAYS = 7
 SAVE_DELAY = 1.0
 """Seconds a change of status waits before it is written, so that several are written at once."""
 
-_NOT_ARGUMENTS = frozenset({"id", "type", "entry_id", "config_entry_id", "change"})
+SETTLED_STAY = 60.0
+"""Seconds a settled change stays listed, done or not done, so that every screen can say it."""
+
+OUTCOMES_KEPT = timedelta(hours=24)
+"""How long what became of a request, and of a change settled, is kept."""
+
+_NOT_ARGUMENTS = frozenset({"id", "type", "entry_id", "config_entry_id", "change", "request"})
 
 
 class Status(StrEnum):
-    """Where an unsettled change is."""
+    """Where a listed change is."""
 
     SENDING = "sending"
     """Sent, and Aula's answer not yet come."""
@@ -43,29 +51,69 @@ class Status(StrEnum):
     """Gone out without a good answer, and not told done or not."""
     CHECKING = "checking"
     """Being read back."""
+    DONE = "done"
+    """Settled: found done, for the minute it stays."""
+    NOT_DONE = "not_done"
+    """Settled: found not done, for the minute it stays."""
+
+
+OPEN = frozenset({Status.SENDING, Status.UNKNOWN, Status.CHECKING})
+"""The statuses of a change not yet settled, which holds back what is the same or clashes."""
 
 
 class Unsettled(TypedDict):
-    """A change sent to Aula and not yet settled: its id, its command without "aula_connect/", its
-    arguments as sent but the message's id and type, with the entry's, the user who sent it, when,
-    and its status; the children it is a change of, none for a change of the login's own, kept for
-    good; what its check holds to that was read before it was sent, as plain data, None for
-    nothing; and the part found of each child by checks that read part of it, `done` or
-    `not_done`, by the child's id as text."""
+    """A change sent to Aula and listed until it is settled.
+
+    `command` is its command without "aula_connect/"; `arguments` those it was sent with but the
+    message's id, type and request, with the entry's; `request` the sending user's key of it, None
+    for none; `children` those it is a change of in Aula, none for a change of the login's own;
+    `about` what it is about, for placing it; `title` what Aula calls what it changes, where making
+    it ready read that, else None; `touches` what it alters in Aula; `same` what it does, equal for
+    two changes that do the same; `baseline` what its check holds to that was read before it was
+    sent, None for nothing; `parts` what a read back found of each child, `done` or `not_done`, by
+    the child's id as text; and `settled`, when it was settled, None until it is.
+    """
 
     id: str
-    change: str
+    request: str | None
+    command: str
     arguments: dict[str, Any]
     user_id: str | None
     sent: str
     status: str
     children: list[int]
+    about: dict[str, Any]
+    title: str | None
+    touches: list[Touch]
+    same: str
     baseline: dict[str, Any] | None
     parts: dict[str, str]
+    settled: str | None
+
+
+class Outcome(TypedDict):
+    """What became of a request: when; what it answered, where it was done; the error it answered,
+    where it was not, with its websocket code, text, translation key and placeholders; and the
+    listed change it is, or that refused it, with whether that one is the same change."""
+
+    at: str
+    result: dict[str, Any] | None
+    error: dict[str, Any] | None
+    unsettled_id: str | None
+    same: bool
+
+
+class Settled(TypedDict):
+    """When a listed change was settled, and as what: `done` or `not_done`."""
+
+    at: str
+    result: str
 
 
 class _Saved(TypedDict):
-    changes: list[Unsettled]
+    changes: list[dict[str, Any]]
+    requests: NotRequired[dict[str, Outcome]]
+    settled: NotRequired[dict[str, Settled]]
 
 
 class WriteFailedError(HomeAssistantError):
@@ -99,7 +147,7 @@ def unsettled_of(hass: HomeAssistant) -> UnsettledChanges:
 
 
 async def async_set_up(hass: HomeAssistant) -> None:
-    """Read the unsettled changes of every entry, and leave out the old ones each midnight until
+    """Read the unsettled changes of every entry, and leave out those over each midnight until
     Home Assistant stops."""
     changes = UnsettledChanges(hass)
     await changes.async_load()
@@ -116,6 +164,12 @@ async def async_set_up(hass: HomeAssistant) -> None:
 async def async_forget_own(hass: HomeAssistant, entry_id: str) -> None:
     """Remove the store the entry `entry_id` kept its unsettled changes in on its own, unread."""
     await Store[_Saved](hass, 1, f"{DOMAIN}.unsettled.{entry_id}", private=True).async_remove()
+
+
+def request_key(user_id: str, request: str) -> str:
+    """What a request is kept by: the user sending it and their key of it, as a user's keys are
+    their own."""
+    return f"{user_id}\n{request}"
 
 
 type _Same = Callable[[str, dict[str, Any], date], list[Any]]
@@ -207,46 +261,52 @@ def _seen(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
 class Declared:
     """What a change sent to Aula is: a change of the child's in Aula - its presence, its
     vacations, its time in a meeting - the same whichever guardian's login sends it, or one of the
-    login's own - its threads, its notifications, the guardian's answer - which is not; and what
-    tells what it does, everything its read back compares, without the routing hints, such as a
-    thread's page."""
+    login's own - its threads, its notifications, the guardian's answer - which is not; what tells
+    what it does, everything its read back compares, without the routing hints, such as a thread's
+    page; and the right it takes."""
 
     child: bool
     same: _Same
+    right: str
 
 
 DECLARED: dict[str, Declared] = {
-    "sick/report": Declared(True, _sick),
-    "sick/undo": Declared(True, _sick),
-    "vacation/add": Declared(True, _vacation_add),
-    "vacation/delete": Declared(True, _vacation_delete),
-    "vacation_request/answer": Declared(True, _request_answer),
-    "plan/save": Declared(True, _plan_save),
-    "plan/delete_repeat": Declared(True, _plan_delete_repeat),
-    "pickup/add": Declared(True, _pickup_add),
-    "pickup/delete": Declared(True, _pickup_delete),
-    "meeting/book": Declared(True, _meeting),
-    "meeting/move": Declared(True, _meeting),
-    "meeting/decline": Declared(True, _decline),
-    "message/reply": Declared(False, _reply),
-    "thread/reply": Declared(False, _reply),
-    "thread/read": Declared(False, _thread),
-    "thread/unread": Declared(False, _thread),
-    "event/answer": Declared(False, _event_answer),
-    "post/seen": Declared(False, _seen),
-    "album/seen": Declared(False, _seen),
-    "album/opened": Declared(False, _arguments),
-    "media/shown": Declared(False, _arguments),
-    "notifications/clear": Declared(False, _clear),
+    "sick/report": Declared(True, _sick, "sick_reports"),
+    "sick/undo": Declared(True, _sick, "sick_reports"),
+    "vacation/add": Declared(True, _vacation_add, "vacations"),
+    "vacation/delete": Declared(True, _vacation_delete, "vacations"),
+    "vacation_request/answer": Declared(True, _request_answer, "vacation_requests"),
+    "plan/save": Declared(True, _plan_save, "presence_plans"),
+    "plan/delete_repeat": Declared(True, _plan_delete_repeat, "presence_plans"),
+    "pickup/add": Declared(True, _pickup_add, "presence_plans"),
+    "pickup/delete": Declared(True, _pickup_delete, "presence_plans"),
+    "meeting/book": Declared(True, _meeting, "event_answers"),
+    "meeting/move": Declared(True, _meeting, "event_answers"),
+    "meeting/decline": Declared(True, _decline, "event_answers"),
+    "message/reply": Declared(False, _reply, "messages_reply"),
+    "thread/reply": Declared(False, _reply, "messages_reply"),
+    "thread/read": Declared(False, _thread, "messages_mark_read"),
+    "thread/unread": Declared(False, _thread, "messages_mark_read"),
+    "event/answer": Declared(False, _event_answer, "event_answers"),
+    "post/seen": Declared(False, _seen, "news_seen"),
+    "album/seen": Declared(False, _seen, "gallery_seen"),
+    "album/opened": Declared(False, _arguments, "gallery_seen"),
+    "media/shown": Declared(False, _arguments, "gallery_seen"),
+    "notifications/clear": Declared(False, _clear, "clear_notifications"),
 }
 """Each change sent to Aula, by its command without "aula_connect/"."""
 
-_OWN = Declared(False, _arguments)
-"""A change not declared: the login's own, doing what its own arguments tell."""
+_OWN = Declared(False, _arguments, "")
+"""A change not declared: the login's own, doing what its own arguments tell, which no right lets."""
 
 DAY_BOUND = frozenset({"sick/report", "sick/undo"})
 """The changes that can be read back on the day they are sent alone, as Aula tells only today's
 presence."""
+
+
+def declared(command: str) -> Declared:
+    """What the change `command` is."""
+    return DECLARED.get(command, _OWN)
 
 
 def _named_children(arguments: Mapping[str, Any]) -> list[int]:
@@ -263,7 +323,7 @@ def children_of(command: str, arguments: Mapping[str, Any], known: list[int] | N
     `known`, read when it was made ready, or else those its arguments name; none for a change of
     the login's own, and none where none are known. They tell who is told of it, never whether two
     changes are the same."""
-    if not DECLARED.get(command, _OWN).child:
+    if not declared(command).child:
         return []
     return sorted(known) if known is not None else _named_children(arguments)
 
@@ -273,80 +333,119 @@ def same_change(command: str, arguments: Mapping[str, Any], day: date) -> str:
     for two changes that do the same. It holds the entry's for a change of the login's own alone;
     nothing read, as what a change alters is read otherwise once it is done."""
     kept: dict[str, Any] = json.loads(json.dumps(dict(arguments), default=str))
-    declared = DECLARED.get(command, _OWN)
-    what = declared.same(command, kept, day)
-    if not declared.child:
+    what = declared(command).same(command, kept, day)
+    if not declared(command).child:
         what.append(kept.get("entry_id"))
     return json.dumps(what, sort_keys=True)
 
 
 def as_sent(entry_id: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """A change's arguments as kept: as validated, with the entry's, without the message's id and
-    type, dates and times as ISO text."""
-    given = {name: value for name, value in arguments.items() if name not in ("id", "type", "config_entry_id")}
+    """A change's arguments as kept: as validated, with the entry's, without the message's id,
+    type and request, dates and times as ISO text."""
+    given = {name: value for name, value in arguments.items() if name not in ("id", "type", "config_entry_id", "request")}
     return json.loads(json.dumps({**given, "entry_id": entry_id}, default=str))
 
 
-def _with_status(change: Unsettled, status: Status) -> Unsettled:
-    copy = change.copy()
-    copy["status"] = status.value
-    return copy
+def _when(text: str | None) -> datetime | None:
+    return None if text is None else dt_util.parse_datetime(text)
 
 
-def _with_parts(change: Unsettled) -> Unsettled:
-    """The change as kept, with no part found where it was kept before parts were."""
-    copy = change.copy()
-    copy["parts"] = dict(change.get("parts") or {})
-    return copy
+def _local_day(text: str | None) -> date:
+    when = _when(text)
+    return dt_util.now().date() if when is None else dt_util.as_local(when).date()
 
 
-def _sent(change: Unsettled) -> datetime | None:
-    return dt_util.parse_datetime(change["sent"])
+def _normalised(kept: Mapping[str, Any]) -> Unsettled:
+    """A change as read from the store, with what a change kept before these fields were tells:
+    its identity and what it touches from its arguments, as the day it was sent made them."""
+    command = str(kept.get("command", kept.get("change")))
+    arguments: dict[str, Any] = dict(kept["arguments"])
+    children = list(kept.get("children") or [])
+    day = _local_day(kept.get("sent"))
+    return Unsettled(
+        id=kept["id"],
+        request=kept.get("request"),
+        command=command,
+        arguments=arguments,
+        user_id=kept.get("user_id"),
+        sent=kept["sent"],
+        status=kept["status"],
+        children=children,
+        about=kept.get("about") or about(command, arguments, {}, day),
+        title=kept.get("title"),
+        touches=kept.get("touches") or touches(command, arguments, {}, children, day),
+        same=kept.get("same") or same_change(command, arguments, day),
+        baseline=kept.get("baseline"),
+        parts=dict(kept.get("parts") or {}),
+        settled=kept.get("settled"),
+    )
 
 
 def _old(change: Unsettled, now: datetime) -> bool:
-    sent = _sent(change)
+    sent = _when(change["sent"])
     return sent is None or now - sent > timedelta(days=KEPT_DAYS)
 
 
-def _day_passed(change: Unsettled, now: datetime) -> bool:
-    sent = _sent(change)
-    return change["change"] in DAY_BOUND and sent is not None and dt_util.as_local(sent).date() < dt_util.as_local(now).date()
+def _over(change: Unsettled, now: datetime) -> bool:
+    """Whether every day the change can be read back on is gone by: a sick report's day, or the
+    days of a plan."""
+    today = dt_util.as_local(now).date()
+    if change["command"] in DAY_BOUND:
+        return _local_day(change["sent"]) < today
+    return past(change["touches"], today)
 
 
-def _same(change: Unsettled) -> str:
-    sent = _sent(change)
-    day = dt_util.now().date() if sent is None else dt_util.as_local(sent).date()
-    return same_change(change["change"], change["arguments"], day)
+def _fresh(at: str, now: datetime) -> bool:
+    when = _when(at)
+    return when is not None and now - when <= OUTCOMES_KEPT
 
 
 class UnsettledChanges:
-    """The unsettled changes of every entry, in the order they were sent, telling its listeners when
-    they change."""
+    """The changes sent to Aula through every entry until they are settled, in the order they were
+    sent, and what became of the requests that sent them, telling its listeners when the changes
+    change."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
         self._store = _Store(hass, 1, f"{DOMAIN}.unsettled", private=True, atomic_writes=True)
         self._changes: list[Unsettled] = []
+        self._requests: dict[str, Outcome] = {}
+        self._settled: dict[str, Settled] = {}
+        self._preparing: set[str] = set()
         self._listeners: list[Callable[[], None]] = []
         self._reading: dict[str, asyncio.Task[Any]] = {}
+        self._leaving: dict[str, CALLBACK_TYPE] = {}
 
     @property
     def changes(self) -> list[Unsettled]:
-        """The unsettled changes, the oldest first."""
+        """The listed changes, the oldest first."""
         return [change.copy() for change in self._changes]
 
     async def async_load(self) -> None:
-        """Read the changes kept, those sent before as unknown, as they may have gone, leaving out
-        those kept KEPT_DAYS and those of a day passed that can be read back on their day alone."""
+        """Read what is kept: the changes not settled as unknown, as they may have gone, those
+        settled for what is left of their minute; leaving out those kept KEPT_DAYS, those whose
+        days are over, and outcomes older than OUTCOMES_KEPT."""
         saved = await self._store.async_load()
-        changes = [] if saved is None else saved["changes"]
-        self._changes = [_with_status(_with_parts(change), Status.UNKNOWN) for change in changes]
+        if saved is not None:
+            self._changes = [_normalised(change) for change in saved["changes"]]
+            self._requests = dict(saved.get("requests", {}))
+            self._settled = dict(saved.get("settled", {}))
+        for change in self._changes:
+            if change["status"] in OPEN:
+                change["status"] = Status.UNKNOWN.value
+        now = dt_util.utcnow()
+        for change in [change for change in self._changes if change["settled"] is not None]:
+            settled = _when(change["settled"])
+            left = SETTLED_STAY if settled is None else SETTLED_STAY - (now - settled).total_seconds()
+            if left <= 0:
+                self._changes.remove(change)
+            else:
+                self._leave(change["id"], left)
         self._drop_old()
 
     async def async_save(self) -> None:
         """Write the changes now, rather than after SAVE_DELAY; a failure is logged alone."""
-        await self._store.async_save({"changes": self._changes})
+        await self._store.async_save(self._data())
 
     async def async_write(self) -> None:
         """Write the changes now, rather than after SAVE_DELAY.
@@ -367,17 +466,35 @@ class UnsettledChanges:
 
     @callback
     def async_follow(self) -> CALLBACK_TYPE:
-        """Leave out the changes kept KEPT_DAYS, and those of a day passed that can be read back on
-        their day alone, each midnight, until the returned callback."""
-        return async_track_time_change(self._hass, self._async_midnight, hour=0, minute=0, second=0)
+        """Leave out the changes kept KEPT_DAYS, those whose days are over and the outcomes older
+        than OUTCOMES_KEPT each midnight, until the returned callback."""
+        stop = async_track_time_change(self._hass, self._async_midnight, hour=0, minute=0, second=0)
 
-    def find(self, same: str, among: Callable[[Unsettled], bool] = lambda _: True) -> Unsettled | None:
-        """The unsettled change `among` takes that does what `same_change` tells as `same`, if any."""
-        return next((change.copy() for change in self._changes if _same(change) == same and among(change)), None)
+        def stopped() -> None:
+            stop()
+            for leave in self._leaving.values():
+                leave()
+            self._leaving.clear()
+
+        return stopped
 
     def get(self, change_id: str) -> Unsettled | None:
-        """The unsettled change `change_id`, if any."""
+        """The listed change `change_id`, if any."""
         return next((change.copy() for change in self._changes if change["id"] == change_id), None)
+
+    def blocking(self, same: str, touched: list[Touch]) -> tuple[str, bool] | None:
+        """The listed change not settled that holds back a change doing `same` and touching
+        `touched`, with whether it is the same change; None where none does. A child's touches
+        hold back no more once a read back found that child's part."""
+        held = [change for change in self._changes if change["status"] in OPEN]
+        for change in held:
+            if change["same"] == same:
+                return change["id"], True
+        for change in held:
+            free = change["parts"]
+            if clash([touch for touch in change["touches"] if touch["child"] is None or str(touch["child"]) not in free], touched):
+                return change["id"], False
+        return None
 
     def async_read_once[T](self, key: str, read: Callable[[], Coroutine[Any, Any, T]]) -> Awaitable[T]:
         """What `read` gives: read once for every caller asking with `key` while it is read, each
@@ -392,72 +509,150 @@ class UnsettledChanges:
 
     @callback
     def async_add(
-        self, command: str, arguments: dict[str, Any], user_id: str | None, children: list[int], baseline: dict[str, Any] | None
+        self,
+        command: str,
+        arguments: dict[str, Any],
+        user_id: str | None,
+        children: list[int],
+        *,
+        request: str | None,
+        about: dict[str, Any],
+        title: str | None,
+        touches: list[Touch],
+        same: str,
+        baseline: dict[str, Any] | None,
     ) -> str:
-        """List a change as it is sent, with its arguments as kept, the children it is a change of
-        and what its check holds to; its id. Not yet written."""
+        """List a change as it is sent, and the request `request` names, a key of `request_key`,
+        as having listed it; its id. Not yet written."""
         change = Unsettled(
             id=ulid_now(),
-            change=command,
+            request=request,
+            command=command,
             arguments=arguments,
             user_id=user_id,
             sent=dt_util.utcnow().isoformat(),
             status=Status.SENDING.value,
             children=children,
+            about=about,
+            title=title,
+            touches=touches,
+            same=same,
             baseline=baseline,
             parts={},
+            settled=None,
         )
         self._changes.append(change)
+        if request is not None:
+            self._requests[request] = Outcome(at=change["sent"], result=None, error=None, unsettled_id=change["id"], same=True)
         self._tell()
         return change["id"]
 
     @callback
     def async_set(self, change_id: str, status: Status) -> None:
-        """Set the status of the change `change_id`, where it is listed."""
-        for index, change in enumerate(self._changes):
-            if change["id"] == change_id and change["status"] != status:
-                self._changes[index] = _with_status(change, status)
+        """Set the status of the change `change_id`, where it is listed and not settled."""
+        for change in self._changes:
+            if change["id"] == change_id and change["status"] != status and change["settled"] is None:
+                change["status"] = status.value
                 self._save_and_tell()
-
-    @callback
-    def async_settle(self, change_id: str) -> None:
-        """List the change `change_id` no more."""
-        self._keep(lambda change: change["id"] != change_id)
 
     @callback
     def async_found(self, change_id: str, children: list[int], found: str) -> None:
         """Keep `found`, `done` or `not_done`, as the part of each of the `children` of the change
-        `change_id`, where it is listed."""
-        for index, change in enumerate(self._changes):
-            if change["id"] == change_id:
+        `change_id`, where it is listed and not settled."""
+        for change in self._changes:
+            if change["id"] == change_id and change["settled"] is None:
                 parts = {**change["parts"], **{str(child): found for child in children}}
                 if parts != change["parts"]:
-                    copy = change.copy()
-                    copy["parts"] = parts
-                    self._changes[index] = copy
+                    change["parts"] = parts
                     self._save_and_tell()
+
+    @callback
+    def async_settle(self, change_id: str, result: str) -> None:
+        """Settle the change `change_id` as `result`, `done` or `not_done`, where it is listed and
+        not settled: it stays listed SETTLED_STAY seconds so, and what it was settled as is kept
+        OUTCOMES_KEPT."""
+        for change in self._changes:
+            if change["id"] == change_id and change["settled"] is None:
+                now = dt_util.utcnow().isoformat()
+                change["status"] = result
+                change["settled"] = now
+                self._settled[change_id] = Settled(at=now, result=result)
+                self._leave(change_id, SETTLED_STAY)
+                self._save_and_tell()
+
+    def settled_as(self, change_id: str) -> str | None:
+        """What the change `change_id` was settled as in the last OUTCOMES_KEPT, None where it was
+        not."""
+        settled = self._settled.get(change_id)
+        return None if settled is None else settled["result"]
+
+    @callback
+    def async_drop(self, change_id: str) -> None:
+        """List the change `change_id` no more, and forget that its request listed it: what it
+        answered takes its place."""
+        self._keep(lambda change: change["id"] != change_id)
+        self._requests = {
+            key: outcome for key, outcome in self._requests.items() if not (outcome["unsettled_id"] == change_id and _bare(outcome))
+        }
 
     @callback
     def async_keep(self, kept: Callable[[Unsettled], bool]) -> None:
         """List no more the changes `kept` does not take."""
         self._keep(kept)
 
-    @callback
-    def async_tell(self) -> None:
-        """Tell the listeners, as what the changes are to each of them may have changed."""
-        self._tell()
-
     async def async_remove(self) -> None:
-        """List nothing more, and remove the store, as no entry is left to list a change through."""
+        """List and keep nothing more, and remove the store, as no entry is left to list a change
+        through."""
         self._changes = []
+        self._requests = {}
+        self._settled = {}
+        for leave in self._leaving.values():
+            leave()
+        self._leaving.clear()
         await self._store.async_remove()
         self._tell()
+
+    def preparing(self, key: str) -> bool:
+        """Whether the request `key` is being made ready, and has no outcome yet."""
+        return key in self._preparing
+
+    def outcome(self, key: str) -> Outcome | None:
+        """What became of the request `key` in the last OUTCOMES_KEPT, None where nothing is kept."""
+        outcome = self._requests.get(key)
+        return None if outcome is None else outcome.copy()
+
+    @callback
+    def async_begin(self, key: str) -> None:
+        """Note the request `key` as being made ready."""
+        self._preparing.add(key)
+
+    @callback
+    def async_end(self, key: str, outcome: Outcome | None) -> None:
+        """Note the request `key` no longer made ready, and keep `outcome` as what became of it;
+        None keeps what was kept, such as the change it listed."""
+        self._preparing.discard(key)
+        if outcome is not None:
+            self._requests[key] = outcome
+            self._store.async_delay_save(self._data, SAVE_DELAY)
 
     def _keep(self, kept: Callable[[Unsettled], bool]) -> None:
         still = [change for change in self._changes if kept(change)]
         if len(still) != len(self._changes):
+            for change in self._changes:
+                if change not in still and (leave := self._leaving.pop(change["id"], None)) is not None:
+                    leave()
             self._changes = still
             self._save_and_tell()
+
+    def _leave(self, change_id: str, delay: float) -> None:
+        """List the change `change_id` no more after `delay` seconds."""
+
+        @callback
+        def leave(_: datetime) -> None:
+            self._leaving.pop(change_id, None)
+            self._keep(lambda change: change["id"] != change_id)
+
+        self._leaving[change_id] = async_call_later(self._hass, delay, leave)
 
     @callback
     def _async_midnight(self, _: datetime) -> None:
@@ -465,22 +660,32 @@ class UnsettledChanges:
             self._save_and_tell()
 
     def _drop_old(self) -> bool:
-        """Leave out the changes kept KEPT_DAYS, and those of a day passed that can be read back on
-        their day alone, each logged by its kind alone; whether any were."""
+        """Leave out the changes kept KEPT_DAYS and those whose days are over, each logged by its
+        kind alone, and the outcomes older than OUTCOMES_KEPT; whether any change was."""
         now = dt_util.utcnow()
         old = [change for change in self._changes if _old(change, now)]
         for change in old:
-            _LOGGER.warning("A change sent to Aula, %s, was not told done or not in %d days, and is no longer kept", change["change"], KEPT_DAYS)
-        passed = [change for change in self._changes if change not in old and _day_passed(change, now)]
-        for change in passed:
-            _LOGGER.info("A change sent to Aula, %s, can no longer be read back after its day, and is no longer kept", change["change"])
-        self._changes = [change for change in self._changes if change not in old and change not in passed]
-        return bool(old or passed)
+            _LOGGER.warning("A change sent to Aula, %s, was not told done or not in %d days, and is no longer kept", change["command"], KEPT_DAYS)
+        over = [change for change in self._changes if change not in old and change["settled"] is None and _over(change, now)]
+        for change in over:
+            _LOGGER.info("A change sent to Aula, %s, can no longer be read back after its days, and is no longer kept", change["command"])
+        self._changes = [change for change in self._changes if change not in old and change not in over]
+        self._requests = {key: outcome for key, outcome in self._requests.items() if _fresh(outcome["at"], now)}
+        self._settled = {key: settled for key, settled in self._settled.items() if _fresh(settled["at"], now)}
+        return bool(old or over)
+
+    def _data(self) -> _Saved:
+        return {"changes": [dict(change) for change in self._changes], "requests": self._requests, "settled": self._settled}
 
     def _save_and_tell(self) -> None:
-        self._store.async_delay_save(lambda: {"changes": self._changes}, SAVE_DELAY)
+        self._store.async_delay_save(self._data, SAVE_DELAY)
         self._tell()
 
     def _tell(self) -> None:
         for listener in list(self._listeners):
             listener()
+
+
+def _bare(outcome: Outcome) -> bool:
+    """Whether `outcome` tells only that its request listed a change, nothing of what it answered."""
+    return outcome["same"] and outcome["result"] is None and outcome["error"] is None

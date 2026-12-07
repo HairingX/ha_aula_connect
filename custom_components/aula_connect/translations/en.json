@@ -840,10 +840,10 @@
       "message": "It could not be written down before it was sent, so it was not sent: {error}"
     },
     "unknown": {
-      "message": "Aula is not answering right now, so we cannot see whether it went through."
+      "message": "Aula is not answering right now, so we cannot see whether it went through. Check it again later with the change's id: {unsettled_id}."
     },
     "unsettled": {
-      "message": "The same change was sent before, and whether it was done is not yet known, so it was not sent again. Check it first."
+      "message": "A change not yet known to be done or not holds this one back, so it was not sent. Check that change first: {unsettled_id}."
     },
     "unsettled_not_found": {
       "message": "No such change is waiting to be told done or not."
@@ -854,8 +854,14 @@
     "meeting_time_not_booked": {
       "message": "Nothing was sent to Aula: the time named is not the one booked for the child."
     },
-    "invalid_change": {
-      "message": "Not the fields of the change {change}: {reason}"
+    "vacation_not_found": {
+      "message": "No child shown has a vacation with the id {vacation_id}."
+    },
+    "request_preparing": {
+      "message": "This tap is already being sent."
+    },
+    "unconfirmed": {
+      "message": "Aula did not confirm it."
     }
   },
   "issues": {
@@ -1063,15 +1069,11 @@
     },
     "check_change": {
       "name": "Check a change",
-      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the cards' Tjek igen does. Give the change's own fields too, as the card or the action sent them. It takes the right of that change, and answers with result: done, not_done, or unknown where that cannot be read.",
+      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the cards' Tjek igen does, where the change is shown to you. Answers with result: done, not_done, sending, or unknown where that cannot be read, and found: what was found for each of your children.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian it was done as."
-        },
-        "change": {
+        "unsettled_id": {
           "name": "Change",
-          "description": "The change, by the cards' command without aula_connect/, such as sick/report, message/reply or notifications/clear."
+          "description": "The change's id, as the unknown error named it."
         }
       }
     },

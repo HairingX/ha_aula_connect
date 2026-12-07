@@ -18,6 +18,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.notifications import occurrence_of
+from custom_components.aula_connect.unsettled import unsettled_of
 
 from .fake_aula import CHILD, PARENT_AT_SCHOOL, FakeAula
 from .test_calendars import at, set_up, without
@@ -295,32 +296,31 @@ async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_say
     await set_up(hass, freezer)
     time = {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 1}
     aula.error = TimeSlotTakenError("The time is taken")
-    assert await _error(client, hass, "meeting/book", **time) == {
-        "code": "slot_taken",
-        "message": "The time is taken, and was not booked; choose another",
-    }
+    taken_now = await _error(client, hass, "meeting/book", **time)
+    assert (taken_now["code"], taken_now["message"]) == ("slot_taken", "The time is taken, and was not booked; choose another")
     with pytest.raises(ServiceValidationError) as taken:
         await _call(hass, "move_meeting_time", time)
     assert taken.value.translation_key == "slot_taken"
     aula.error = ValueError("The deadline has passed")
-    assert await _error(client, hass, "event/answer", event_id=5, answer="accepted") == {
-        "code": "invalid_format",
-        "message": "Not sent: The deadline has passed",
-    }
-    aula.error = WriteUnconfirmedError("down")
-    error = await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id)
-    assert error == {"code": "unknown", "message": "Aula is not answering now, so whether it was done cannot be seen"}
-    with pytest.raises(HomeAssistantError) as failed:
-        await _call(hass, "answer_event", {"event_id": 5, "answer": "declined"})
-    assert not isinstance(failed.value, ServiceValidationError)
-    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("unknown", {})
+    late = await _error(client, hass, "event/answer", event_id=5, answer="accepted")
+    assert (late["code"], late["message"]) == ("invalid_format", "Not sent: The deadline has passed")
     aula.error = ConnectionError("down")
     reads = len(aula.reads)
     with pytest.raises(HomeAssistantError) as unreached:
         await _call(hass, "answer_event", {"event_id": 5, "answer": "accepted"})
     assert (unreached.value.translation_key, unreached.value.translation_placeholders) == ("not_sent", {"error": "down"})
     assert len(aula.reads) == reads
-    assert [method for method, _ in aula.writes] == ["book_meeting_time", "move_meeting_time", "answer_event", "decline_meeting", "answer_event", "answer_event"]
+    aula.error = WriteUnconfirmedError("down")
+    error = await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id)
+    [declined] = unsettled_of(hass).changes
+    assert (error["code"], error["message"]) == ("unknown", "Aula is not answering now, so whether it was done cannot be seen")
+    assert error["translation_placeholders"] == {"unsettled_id": declined["id"]}
+    with pytest.raises(HomeAssistantError) as failed:
+        await _call(hass, "answer_event", {"event_id": 5, "answer": "declined"})
+    assert not isinstance(failed.value, ServiceValidationError)
+    [_, answered] = unsettled_of(hass).changes
+    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("unknown", {"unsettled_id": answered["id"]})
+    assert [method for method, _ in aula.writes] == ["book_meeting_time", "move_meeting_time", "answer_event", "answer_event", "decline_meeting", "answer_event"]
 
 
 @pytest.mark.parametrize(

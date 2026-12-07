@@ -110,7 +110,7 @@ async def _result(client: MockHAClientWebSocket, message: dict[str, Any]) -> Any
     return answer["result"]
 
 
-async def _error(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, str]:
+async def _error(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
     answer = await _ask(client, message)
     assert not answer["success"], answer
     return answer["error"]
@@ -639,9 +639,11 @@ async def test_a_name_whose_delete_a_check_finds_done_is_gone_from_the_plans_sho
     shown, _ = await _subscribe(client, hass)
     aula.failing = {"delete_pickup_suggestion": True}
     with patch.object(aula, "get_pickup_responsibles", failing_once(aula.get_pickup_responsibles)):
-        assert (await _error(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)}))["code"] == "unknown"
+        error = await _error(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)})
+    assert error["code"] == "unknown"
     assert await _sent_meanwhile(hass, client) == []
-    assert await _result(client, {"type": "aula_connect/check", "change": "pickup/delete", **_delete_kim(hass)}) == {"result": "done"}
+    checked = await _result(client, {"type": "aula_connect/check", "unsettled_id": error["translation_placeholders"]["unsettled_id"]})
+    assert checked["result"] == "done"
     [changed] = await _sent_meanwhile(hass, client)
     assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [])
     assert aula.writes == [("delete_pickup_suggestion", (31,))]
@@ -653,13 +655,17 @@ async def test_a_check_that_does_not_find_a_change_done_reads_nothing_again(
 ) -> None:
     await set_up(hass, freezer)
     await _subscribe(client, hass)
+    aula.failing = {"delete_pickup_suggestion": False}
+    with patch.object(aula, "get_pickup_responsibles", failing_once(aula.get_pickup_responsibles)):
+        error = await _error(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)})
+    assert await _sent_meanwhile(hass, client) == []
     reads = _read(aula, "get_presence_plans")
     unreadable = AsyncMock(side_effect=ConnectionError("down"))
     with patch.object(aula, "get_pickup_responsibles", aula.get_pickup_responsibles if readable else unreadable):
-        checked = await _result(client, {"type": "aula_connect/check", "change": "pickup/delete", **_delete_kim(hass)})
-        assert checked == {"result": "not_done" if readable else "unknown"}
+        checked = await _result(client, {"type": "aula_connect/check", "unsettled_id": error["translation_placeholders"]["unsettled_id"]})
+        assert checked["result"] == ("not_done" if readable else "unknown")
         assert await _sent_meanwhile(hass, client) == []
-    assert (_read(aula, "get_presence_plans"), aula.writes) == (reads, [])
+    assert (_read(aula, "get_presence_plans"), aula.writes) == (reads, [("delete_pickup_suggestion", (31,))])
 
 
 async def test_a_name_to_fetch_a_child_not_shown_is_found_in_aula_before_it_is_deleted(
@@ -702,13 +708,13 @@ async def test_a_vacation_registered_or_deleted_reads_the_plans_shown_again(
     assert _read(aula, "get_vacations") == reads + 1
 
 
-async def test_a_change_for_a_child_whose_plans_were_never_read_reads_nothing(
+async def test_a_change_for_a_child_whose_plans_were_never_read_reads_only_the_day_it_changes(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
     await _result(client, _child(hass, "plan/save", **SAVE))
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert _read(aula, "get_presence_plans") == 0
+    assert _read(aula, "get_presence_plans") == 1
 
 
 async def test_the_plans_of_a_child_gone_from_aula_are_not_read(

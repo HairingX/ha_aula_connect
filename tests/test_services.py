@@ -23,7 +23,6 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 
 from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN, RIGHTS
-from custom_components.aula_connect.websocket_api import CHANGES
 
 from .fake_aula import FakeAula
 from .test_calendars import ALL_ALLOWED, set_up
@@ -303,6 +302,6 @@ def test_the_action_offers_every_method_known_to_exist_that_it_reads() -> None:
     assert selector["options"] == sorted(readable, key=str.lower)
 
 
-def test_the_action_that_checks_a_change_offers_every_change() -> None:
+def test_the_action_that_checks_a_change_takes_the_id_its_unknown_error_gives() -> None:
     services = yaml.safe_load((Path(__file__).parent.parent / "custom_components" / DOMAIN / "services.yaml").read_text(encoding="utf-8"))
-    assert services["check_change"]["fields"]["change"]["selector"]["select"]["options"] == sorted(CHANGES)
+    assert services["check_change"]["fields"]["unsettled_id"]["required"] is True

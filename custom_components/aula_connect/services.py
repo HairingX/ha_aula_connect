@@ -27,11 +27,12 @@ from . import access, family_actions
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .diagnostics import pseudonym_key
-from .family_actions import AulaSideError, FamilyActionError, InvalidError
+from .family_actions import AulaSideError, FamilyActionError
 from .redact import error_text
 from .packing import CHANGE_KINDS, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS
-from .websocket_api import CHANGES, KINDS, async_child_lessons, change_arguments, check_change, send_change
+from .unsettled import declared
+from .websocket_api import KINDS, async_child_lessons, check_unsettled, send_change
 
 SERVICE_READ = "read"
 SERVICE_REPORT_SICK = "report_sick"
@@ -137,7 +138,7 @@ DECLINE_MEETING_SCHEMA = _schema(
         probatio.Optional("index"): cv.positive_int,
     }
 )
-CHECK_CHANGE_SCHEMA = _schema({probatio.Required("change"): probatio.In(sorted(CHANGES)), probatio.Optional(str): object})
+CHECK_CHANGE_SCHEMA = probatio.Schema({probatio.Required("unsettled_id"): cv.string})
 POST_SCHEMA = _schema({probatio.Required("post_id"): cv.positive_int})
 ALBUM_SCHEMA = _schema({probatio.Required("album_id"): cv.positive_int, probatio.Optional("index", default=0): cv.positive_int})
 MEDIA_SCHEMA = _schema({probatio.Required("media_id"): cv.positive_int})
@@ -404,23 +405,18 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     def changing(command: str, supports: SupportsResponse) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
         """The action that sends the change `command` names once, answering as `supports` lets it."""
-        change = CHANGES[command]
 
         async def work(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
             answer = await send_change(hass, entry, command, call.data, call.context.user_id)
             return None if supports is SupportsResponse.NONE else answer
 
-        return family(work, change.right)
+        return family(work, declared(command).right)
 
-    async def check(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        command: str = call.data["change"]
-        access.require(hass, entry, user, CHANGES[command].right)
-        arguments = {name: value for name, value in call.data.items() if name not in ("config_entry_id", "change")}
+    async def check(call: ServiceCall) -> ServiceResponse:
         try:
-            given = change_arguments(command, {**arguments, "entry_id": entry.entry_id})
-        except probatio.Invalid as err:
-            raise InvalidError("invalid_change", f"Not the arguments of {command}: {err}", {"change": command, "reason": str(err)}) from None
-        return {"result": str(await check_change(hass, entry, command, given))}
+            return await check_unsettled(hass, await _caller(hass, call), call.data["unsettled_id"])
+        except FamilyActionError as err:
+            raise _raised(err) from None
 
     actions = _actions(hass)
     actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
@@ -434,7 +430,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     )
     for service, (command, schema, supports) in CHANGING.items():
         actions.async_register(DOMAIN, service, changing(command, supports), schema, supports)
-    actions.async_register(DOMAIN, SERVICE_CHECK_CHANGE, family(check, None), CHECK_CHANGE_SCHEMA, SupportsResponse.ONLY)
+    actions.async_register(DOMAIN, SERVICE_CHECK_CHANGE, check, CHECK_CHANGE_SCHEMA, SupportsResponse.ONLY)
     reads: list[tuple[str, Callable[[ServiceCall, AulaConfigEntry, User | None], Coroutine[Any, Any, ServiceResponse]], str | None, probatio.Schema]] = [
         ("get_event", get_event, None, EVENT_SCHEMA),
         ("get_posts", get_posts, "news_read", ENTRY_SCHEMA),

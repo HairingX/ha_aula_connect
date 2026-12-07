@@ -64,7 +64,8 @@ from .family import FamilyMemory, previous_school_day, school_year_start
 from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, weeks_of
 from .redact import error_text
 from .schedule import planned_in, planned_out
-from .unsettled import Status, Unsettled, WriteFailedError, as_sent, children_of, same_change, unsettled_of
+from .clash import about, touches
+from .unsettled import Outcome, Status, Unsettled, WriteFailedError, as_sent, children_of, request_key, same_change, unsettled_of
 from .notifications import (
     AREAS,
     Kind,
@@ -209,16 +210,23 @@ class Prepared[T]:
     children: list[int] | None = None
     """The children the change is of in Aula, as read when it was made ready, None where its
     arguments tell them or nothing does."""
+    read: dict[str, Any] = field(default_factory=dict[str, Any])
+    """What making it ready read of what it alters, as plain data: a plan's id, a series' repeat, a
+    name, a vacation's days."""
+    title: str | None = None
+    """What Aula calls what it changes, where making it ready read that."""
 
 
 @dataclass(frozen=True)
 class Sending:
     """A change about to be sent: its command without "aula_connect/", its own arguments as its
-    schema validated them, and the user sending it, None for none."""
+    schema validated them, the user sending it, None for none, and their key of the tap that sent
+    it, None for none."""
 
     command: str
     arguments: Mapping[str, Any]
     user_id: str | None
+    request: str | None = None
 
 
 async def _untold() -> None:
@@ -277,7 +285,7 @@ async def _aula[T](hass: HomeAssistant, runtime: AulaRuntimeData, call: Callable
         return await call()
     except WriteUnconfirmedError as err:
         text = error_text(err)
-        raise _Unconfirmed("unknown", f"Aula did not confirm it: {text}") from None
+        raise _Unconfirmed("unconfirmed", f"Aula did not confirm it: {text}") from None
     except SickReportFinalError as err:
         raise NotSupportedError("sick_report_final", f"The child is reported sick through {err.route}, which takes no report back") from None
     except TabulexError as err:
@@ -313,12 +321,6 @@ async def read_back[T](check: Check[T]) -> tuple[Result, T | None]:
     if found is None:
         return Result.UNKNOWN, None
     return (Result.DONE if found else Result.NOT_DONE), None
-
-
-def _same(runtime: AulaRuntimeData, command: str, arguments: Mapping[str, Any]) -> str:
-    """What the change `command` with its own `arguments`, as validated, does in Aula made through
-    the entry today, as `same_change` tells it."""
-    return same_change(command, as_sent(runtime.entry_id, arguments), dt_util.now().date())
 
 
 def _still_loaded(runtime: AulaRuntimeData) -> None:
@@ -358,44 +360,11 @@ def _holding(hass: HomeAssistant, but: str | None = None) -> dict[str, dict[int,
     return {each.entry_id: entry_children(hass, each.entry_id) for each in hass.config_entries.async_entries(DOMAIN) if each.entry_id != but}
 
 
-def _enabled(hass: HomeAssistant, entry_id: str) -> set[int]:
-    """The children the entry `entry_id` has an enabled device of, loaded or not."""
-    return {child for child, enabled in entry_children(hass, entry_id).items() if enabled}
-
-
 def counted(hass: HomeAssistant, listed: Unsettled) -> set[int]:
     """The children of the change `listed` not left out: those an entry, loaded or not, has an
     enabled device of. A child left out everywhere can be read by none, so its part is never
     waited for."""
-    held = {child for children in _holding(hass).values() for child, enabled in children.items() if enabled}
-    return held & set(listed["children"])
-
-
-def shown_children(hass: HomeAssistant, entry_id: str, listed: Unsettled) -> list[int]:
-    """The children of the change `listed` the entry `entry_id` has an enabled device of."""
-    return sorted(_enabled(hass, entry_id) & set(listed["children"]))
-
-
-def listed_through(hass: HomeAssistant, entry_id: str, listed: Unsettled) -> bool:
-    """Whether the change `listed` was sent through the entry `entry_id`, or is a change of one of
-    its children whose device is enabled, through whichever entry it was sent."""
-    return listed["arguments"].get("entry_id") == entry_id or bool(shown_children(hass, entry_id, listed))
-
-
-def whole_through(hass: HomeAssistant, entry_id: str, listed: Unsettled) -> bool:
-    """Whether the entry `entry_id` has an enabled device of every child of the change `listed`
-    not left out, as `counted` tells them, loaded or not: true for a change of the login's own."""
-    return counted(hass, listed) <= _enabled(hass, entry_id)
-
-
-def projected(hass: HomeAssistant, entry_id: str, listed: Unsettled) -> dict[str, Any]:
-    """The arguments the change `listed` was sent with, as kept, as the entry `entry_id` makes it:
-    through the entry, of those of its children it has an enabled device of alone."""
-    arguments = listed["arguments"]
-    if "child_ids" not in arguments:
-        return {**arguments, "entry_id": entry_id}
-    own = _enabled(hass, entry_id)
-    return {**arguments, "entry_id": entry_id, "child_ids": [child_id for child_id in arguments["child_ids"] if child_id in own]}
+    return enabled_anywhere(hass) & set(listed["children"])
 
 
 def still_held(hass: HomeAssistant, but: str | None = None) -> Callable[[Unsettled], bool]:
@@ -407,15 +376,25 @@ def still_held(hass: HomeAssistant, but: str | None = None) -> Callable[[Unsettl
     return lambda listed: listed["arguments"].get("entry_id") in others or bool(held & set(listed["children"]))
 
 
+def enabled_anywhere(hass: HomeAssistant) -> set[int]:
+    """The children an Aula Connect entry, loaded or not, has an enabled device of."""
+    return {child for children in _holding(hass).values() for child, enabled in children.items() if enabled}
+
+
 @callback
 def settle_found(hass: HomeAssistant) -> None:
-    """List no more each change not out whose every child not left out has a part found, as
-    `counted` tells them, by checks through logins that each read part of it."""
+    """Settle each listed change of children, not out, whose every child not left out has a part
+    found, as `counted` tells them: done where each of those was found done, else not done."""
     unsettled = unsettled_of(hass)
     for listed in unsettled.changes:
-        parts = {int(child) for child in listed["parts"]}
-        if listed["status"] != Status.SENDING and parts and counted(hass, listed) <= parts:
-            unsettled.async_settle(listed["id"])
+        parts = listed["parts"]
+        if listed["status"] not in (Status.UNKNOWN, Status.CHECKING) or not parts:
+            continue
+        wanted = counted(hass, listed)
+        if wanted <= {int(child) for child in parts}:
+            considered = [str(child) for child in wanted] or list(parts)
+            done = all(parts[child] == Result.DONE for child in considered)
+            unsettled.async_settle(listed["id"], Status.DONE if done else Status.NOT_DONE)
 
 
 async def _ready(runtime: AulaRuntimeData, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Prepared[Any]:
@@ -435,15 +414,6 @@ async def _ready(runtime: AulaRuntimeData, prepare: Callable[[], Awaitable[Prepa
     return prepared
 
 
-async def _prepared(runtime: AulaRuntimeData, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Prepared[Any] | None:
-    """What `prepare` makes ready, as `_ready` tells it; None where Aula cannot be read to make it ready."""
-    try:
-        return await _ready(runtime, prepare)
-    except AulaError as err:
-        _LOGGER.warning("Whether a change was done in Aula could not be read: %s", err)
-        return None
-
-
 def _after(runtime: AulaRuntimeData, prepared: Prepared[Any], changed: Changed[Any]) -> None:
     """Read again, in the background, what the change done touched, where the entry is loaded still
     with `runtime` its runtime data; a failure is logged alone, as the change is done all the same."""
@@ -453,81 +423,6 @@ def _after(runtime: AulaRuntimeData, prepared: Prepared[Any], changed: Changed[A
         prepared.after(changed)
     except Exception as err:
         _LOGGER.warning("What a change done in Aula touched could not be read again: %s", error_text(err))
-
-
-async def read_back_from(
-    hass: HomeAssistant,
-    runtime: AulaRuntimeData,
-    command: str,
-    arguments: Mapping[str, Any],
-    prepare: Callable[[], Awaitable[Prepared[Any]]],
-    listed: Unsettled | None = None,
-) -> Result:
-    """What the check `prepare` makes ready of the change `command` with its own `arguments`, as
-    validated, made through the entry `runtime` is the runtime data of, finds, as `read_back`
-    tells it, sending nothing; UNKNOWN where Aula cannot be read to make it ready.
-
-    The change is the one `listed` unsettled, or else the one listed through the entry that does
-    the same, if any. A listed change is read back through the entry once for every check of it
-    through the entry at the same time, each told the same. A check that holds to what was read
-    before the change was sent holds to what the listed change kept of it, and is UNKNOWN without.
-    Where the entry reads the change back whole, as `whole_through` tells it, the change is listed
-    as checking while it is read, where it was unknown, and no more once it is found done or not
-    done, where it is not out; otherwise what is found is kept as the part of the entry's children,
-    and the change is listed no more once every child not left out has a part. Where it is found
-    done, what it touched is read again, in the background.
-
-    Raises:
-        NotFoundError: The entry was unloaded while it was made ready.
-        FamilyActionError: `prepare` raises it, but for an error of Aula's.
-    """
-    if listed is None:
-        prepared = await _prepared(runtime, prepare)
-        if prepared is None:
-            return Result.UNKNOWN
-        listed = unsettled_of(hass).find(_same(runtime, command, arguments), lambda found: listed_through(hass, runtime.entry_id, found))
-        if listed is None:
-            return await _read(runtime, None, prepared)
-
-        async def ready() -> Prepared[Any]:
-            return prepared
-
-        prepare = ready
-    key = f"{listed['id']}/{runtime.entry_id}"
-    return await unsettled_of(hass).async_read_once(key, lambda: _read_listed(hass, runtime, listed["id"], prepare))
-
-
-async def _read_listed(hass: HomeAssistant, runtime: AulaRuntimeData, listed_id: str, prepare: Callable[[], Awaitable[Prepared[Any]]]) -> Result:
-    """What the check `prepare` makes ready finds of the change listed as `listed_id`, as
-    `read_back_from` tells it."""
-    unsettled = unsettled_of(hass)
-    listed = unsettled.get(listed_id)
-    whole = listed is not None and whole_through(hass, runtime.entry_id, listed)
-    checking = whole and listed is not None and listed["status"] == Status.UNKNOWN
-    if checking:
-        unsettled.async_set(listed_id, Status.CHECKING)
-    found = Result.UNKNOWN
-    try:
-        prepared = await _prepared(runtime, prepare)
-        if prepared is not None:
-            found = await _read(runtime, None if listed is None else listed["baseline"], prepared)
-    finally:
-        if listed is not None and listed["status"] != Status.SENDING and found is not Result.UNKNOWN:
-            _found(hass, runtime.entry_id, listed, found, whole)
-        elif checking:
-            unsettled.async_set(listed_id, Status.UNKNOWN)
-    return found
-
-
-def _found(hass: HomeAssistant, entry_id: str, listed: Unsettled, found: Result, whole: bool) -> None:
-    """Settle the change `listed`, found done or not done through the entry `entry_id`, where it
-    was read back `whole`; otherwise keep what was found as the part of the entry's children."""
-    unsettled = unsettled_of(hass)
-    if whole:
-        unsettled.async_settle(listed["id"])
-        return
-    unsettled.async_found(listed["id"], shown_children(hass, entry_id, listed), found.value)
-    settle_found(hass)
 
 
 async def _read(runtime: AulaRuntimeData, kept: Mapping[str, Any] | None, prepared: Prepared[Any]) -> Result:
@@ -545,14 +440,90 @@ async def _read(runtime: AulaRuntimeData, kept: Mapping[str, Any] | None, prepar
     return found
 
 
-async def _change[T](hass: HomeAssistant, runtime: AulaRuntimeData, send: Callable[[], Awaitable[T]], check: Check[T]) -> Changed[T]:
-    """Send a change once: Aula's answer; or, where it went out without a good answer and `check`
-    finds it done, what the check found. Where the entry is no longer loaded with `runtime` once it
-    went out without a good answer, it is not read back.
+type Remake = Callable[[AulaRuntimeData, str, dict[str, Any]], Callable[[], Awaitable[Prepared[Any]]]]
+"""What makes the check of a listed change ready through a login: from its runtime data, taken
+once, the change's command and its arguments in that login's terms.
+
+Raises:
+    InvalidError: The arguments are not the change's.
+"""
+
+
+async def check_listed(hass: HomeAssistant, listed: Unsettled, remake: Remake) -> str:
+    """Read back the change `listed`, as listed, sending nothing; its status after: `done` or
+    `not_done` where it is settled, `sending` where it is still out, which reads nothing, else
+    `unknown`. A change of the login's own is read through the login that sent it; a change of
+    children, each child whose part is not found through a loaded login with an enabled device of
+    it, the sending login first, each login reading its children's part. What a login cannot read
+    stays unknown. Checks of one change at the same time read it once, and are told alike."""
+    if listed["status"] not in (Status.UNKNOWN, Status.CHECKING):
+        return listed["status"]
+    return await unsettled_of(hass).async_read_once(listed["id"], lambda: _check_listed(hass, listed, remake))
+
+
+async def _check_listed(hass: HomeAssistant, listed: Unsettled, remake: Remake) -> str:
+    """Read back the listed change `listed` as `check_listed` tells it; its status after."""
+    unsettled = unsettled_of(hass)
+    unsettled.async_set(listed["id"], Status.CHECKING)
+    try:
+        for runtime, children in readers(hass, listed):
+            found = await _part(runtime, listed, children, remake)
+            if found is Result.UNKNOWN:
+                continue
+            if children:
+                unsettled.async_found(listed["id"], children, found.value)
+            else:
+                unsettled.async_settle(listed["id"], found.value)
+        settle_found(hass)
+    finally:
+        unsettled.async_set(listed["id"], Status.UNKNOWN)
+    now = unsettled.get(listed["id"])
+    return Status.UNKNOWN.value if now is None else now["status"]
+
+
+def readers(hass: HomeAssistant, listed: Unsettled) -> list[tuple[AulaRuntimeData, list[int]]]:
+    """The loaded logins that read the listed change back, each with the children whose part it
+    reads, none for a change of the login's own, which the login that sent it reads alone."""
+    sender = str(listed["arguments"].get("entry_id"))
+    if not listed["children"]:
+        runtime = current_runtime(hass, sender)
+        return [] if runtime is None else [(runtime, [])]
+    order = [sender, *(each.entry_id for each in hass.config_entries.async_entries(DOMAIN) if each.entry_id != sender)]
+    loaded = [(runtime, entry_children(hass, runtime.entry_id)) for entry_id in order if (runtime := current_runtime(hass, entry_id)) is not None]
+    wanted = sorted(counted(hass, listed) - {int(child) for child in listed["parts"]})
+    reading: dict[str, tuple[AulaRuntimeData, list[int]]] = {}
+    for child in wanted:
+        reader = next((runtime for runtime, children in loaded if children.get(child)), None)
+        if reader is not None:
+            reading.setdefault(reader.entry_id, (reader, []))[1].append(child)
+    return list(reading.values())
+
+
+async def _part(runtime: AulaRuntimeData, listed: Unsettled, children: list[int], remake: Remake) -> Result:
+    """What reading the listed change back through the login `runtime` is the runtime data of finds
+    of its `children`, all of it for none; UNKNOWN where it cannot be made ready or read."""
+    arguments = {**listed["arguments"], "entry_id": runtime.entry_id}
+    if children and "child_ids" in arguments:
+        arguments["child_ids"] = [child for child in arguments["child_ids"] if child in children]
+    try:
+        prepared = await _ready(runtime, remake(runtime, listed["command"], arguments))
+    except FamilyActionError as err:
+        _LOGGER.warning("Whether a change was done in Aula could not be read: %s", err)
+        return Result.UNKNOWN
+    return await _read(runtime, listed["baseline"], prepared)
+
+
+async def _change[T](
+    hass: HomeAssistant, runtime: AulaRuntimeData, send: Callable[[], Awaitable[T]], check: Check[T], listed: str
+) -> Changed[T]:
+    """Send a change once, listed as `listed`: Aula's answer; or, where it went out without a good
+    answer and `check` finds it done, what the check found. Where the entry is no longer loaded
+    with `runtime` once it went out without a good answer, it is not read back.
 
     Raises:
         NotDoneError: It went out without a good answer, and `check` finds it not done.
-        UnknownError: It went out without a good answer, and `check` cannot tell, or is not asked.
+        UnknownError: It went out without a good answer, and `check` cannot tell, or is not asked;
+            its placeholder `unsettled_id` is `listed`.
         AulaError: It could not be sent, or Aula refused it: it was not done.
         FamilyActionError: As `_aula` raises.
     """
@@ -569,7 +540,7 @@ async def _change[T](hass: HomeAssistant, runtime: AulaRuntimeData, send: Callab
     if found is Result.NOT_DONE:
         raise NotDoneError("not_done", "It went out without a good answer, and it was not done")
     if found is Result.UNKNOWN:
-        raise UnknownError("unknown", "Aula is not answering now, so whether it was done cannot be seen")
+        raise UnknownError("unknown", "Aula is not answering now, so whether it was done cannot be seen", {"unsettled_id": listed})
     return Changed(value, after_error=True)
 
 
@@ -613,53 +584,202 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
     `prepare` makes it ready, once, where there is something to send; what it answers. Once it is
     done, as Aula answered or as its check found, what it touched is read again, in the background.
 
-    It is listed unsettled, with what its check holds to that was read before, from before it is
-    sent, written first, until Aula's answer or its check tells it done or not done, or Aula
-    refused it; where neither can tell, it stays listed.
+    It is refused where a listed change not settled is the same, or alters the same in Aula, as
+    `UnsettledError` tells, checked in the same step as it is listed. It is listed, with what its
+    check holds to that was read before, and written, before it is sent; Aula's good answer lists it
+    no more, and its check, where Aula's answer failed, settles it done or not done; where neither
+    can tell, it stays listed, unknown. A change Aula refused, or that could not be sent, is listed
+    no more.
 
     Raises:
         NotFoundError: The entry was unloaded while it was made ready; nothing is sent.
-        UnsettledError: A change that does the same in Aula is listed unsettled, through any
-            entry; nothing is sent.
-        AulaError: It could not be listed on disk first; nothing is sent.
+        UnsettledError: A listed change holds it back; nothing is sent. Its placeholders name that
+            change, `unsettled_id`, and whether it is the same, `same`, "true" or "false".
+        AulaError: It could not be written first; nothing is sent.
+        UnknownError: It went out without a good answer, and whether it was done cannot be read;
+            its placeholder `unsettled_id` names it as listed.
         FamilyActionError: The change is refused, or as `_change` raises.
     """
     prepared = await _ready(runtime, prepare)
-    children = children_of(sending.command, sending.arguments, prepared.children)
+    command = sending.command
+    children = children_of(command, sending.arguments, prepared.children)
     unsettled = unsettled_of(hass)
-    if unsettled.find(_same(runtime, sending.command, sending.arguments)) is not None:
-        raise UnsettledError("unsettled", "Not sent: the same change was sent before, and whether it was done is not yet known")
+    kept = as_sent(runtime.entry_id, sending.arguments)
+    day = dt_util.now().date()
+    same = same_change(command, kept, day)
+    touched = touches(command, kept, prepared.read, children, day)
+    if (holding := unsettled.blocking(same, touched)) is not None:
+        held_by, alike = holding
+        placeholders = {"unsettled_id": held_by, "same": "true" if alike else "false"}
+        raise UnsettledError("unsettled", "Not sent: a change not yet known done or not holds it back", placeholders)
     if prepared.refused is not None:
         raise prepared.refused
     if prepared.send is None:
         return prepared.unsent
     baseline = None if prepared.baseline is None else prepared.baseline.kept
-    # Listed before anything awaits, so that the same change sent meanwhile finds it.
-    listed = unsettled.async_add(sending.command, as_sent(runtime.entry_id, sending.arguments), sending.user_id, children, baseline)
-    # Settled until it is sent, so that a failed write or a cancel before then lists it no more.
-    settled = True
+    request = None if sending.request is None or sending.user_id is None else request_key(sending.user_id, sending.request)
+    # Listed in the same step as the lock above, so that the same change sent meanwhile finds it.
+    listed = unsettled.async_add(
+        command,
+        kept,
+        sending.user_id,
+        children,
+        request=request,
+        about=about(command, kept, prepared.read, day),
+        title=prepared.title,
+        touches=touched,
+        same=same,
+        baseline=baseline,
+    )
+    gone = False
     try:
         try:
             await unsettled.async_write()
         except WriteFailedError as err:
             raise AulaError("not_written", f"It could not be written down before it was sent, so it was not sent: {err}", {"error": str(err)}) from None
-        settled = False
-        changed = await _change(hass, runtime, prepared.send, prepared.check)
-        settled = True
+        gone = True
+        changed = await _change(hass, runtime, prepared.send, prepared.check, listed)
+    except NotDoneError:
+        unsettled.async_settle(listed, Status.NOT_DONE)
+        raise
     except UnknownError:
+        unsettled.async_set(listed, Status.UNKNOWN)
         raise
     except FamilyActionError:
-        settled = True
+        unsettled.async_drop(listed)
         raise
-    finally:
-        if settled:
-            unsettled.async_settle(listed)
-        else:
+    except BaseException:
+        # Cancelled: once it may have gone, it is not known whether it was done.
+        if gone:
             unsettled.async_set(listed, Status.UNKNOWN)
+        else:
+            unsettled.async_drop(listed)
+        raise
+    if changed.after_error:
+        unsettled.async_settle(listed, Status.DONE)
+    else:
+        unsettled.async_drop(listed)
     try:
         return await prepared.finish(changed)
     finally:
         _after(runtime, prepared, changed)
+
+
+class KeptError(FamilyActionError):
+    """A request sent again, answered with the error it was answered with before.
+
+    Attributes:
+        code: The websocket error code it was answered with.
+    """
+
+    def __init__(self, code: str, translation_key: str, message: str, placeholders: dict[str, str] | None = None) -> None:
+        super().__init__(translation_key, message, placeholders)
+        self.code = code
+
+
+ERRORS: list[tuple[type[FamilyActionError], str]] = [
+    (NotFoundError, "not_found"),
+    (InvalidError, "invalid_format"),
+    (NotSupportedError, "not_supported"),
+    (NotAllowedError, "not_allowed"),
+    (SlotTakenError, "slot_taken"),
+    (NotDoneError, "not_done"),
+    (UnknownError, "unknown"),
+    (UnsettledError, "unsettled"),
+]
+"""The websocket error code of each error of a change; any other is `home_assistant_error`."""
+
+
+def code_of(err: FamilyActionError) -> str:
+    """The websocket error code `err` is answered with."""
+    if isinstance(err, KeptError):
+        return err.code
+    return next((code for kind, code in ERRORS if isinstance(err, kind)), "home_assistant_error")
+
+
+def _failed(err: FamilyActionError) -> Outcome:
+    """What became of a request answered with `err`, with the listed change it is or that refused it."""
+    listed = err.placeholders.get("unsettled_id")
+    error = {"code": code_of(err), "message": str(err), "translation_key": err.translation_key, "placeholders": err.placeholders}
+    return Outcome(at=dt_util.utcnow().isoformat(), result=None, error=error, unsettled_id=listed, same=err.placeholders.get("same", "true") == "true")
+
+
+def _replayed(kept: Outcome) -> dict[str, Any]:
+    """What a request sent again answers, as kept: its answer, or its error raised.
+
+    Raises:
+        KeptError: It was answered with an error.
+        UnsettledError: It listed a change, and its answer was not kept, as where Home Assistant
+            stopped before it came.
+    """
+    if kept["result"] is not None:
+        return kept["result"]
+    if (error := kept["error"]) is not None:
+        raise KeptError(error["code"], error["translation_key"], error["message"], error["placeholders"])
+    raise UnsettledError("unsettled", "Not sent again: it was sent before", {"unsettled_id": str(kept["unsettled_id"]), "same": "true"})
+
+
+async def requested(hass: HomeAssistant, user_id: str, request: str | None, work: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
+    """What `work`, sending a change, answers for the request `request`, the key `user_id` gave
+    their tap, None for none: noted as made ready from now until it answers, and what it answers
+    kept, as `request_answer` tells it. A request already answered is answered as before, and
+    `work` is not done again.
+
+    Raises:
+        InvalidError: The request is being made ready already.
+        FamilyActionError: As `work` raises, or as the request was answered before.
+    """
+    if request is None:
+        return await work()
+    unsettled = unsettled_of(hass)
+    key = request_key(user_id, request)
+    if unsettled.preparing(key):
+        raise InvalidError("request_preparing", "This request is being made ready already")
+    if (kept := unsettled.outcome(key)) is not None:
+        return _replayed(kept)
+    unsettled.async_begin(key)
+    try:
+        answer = await work()
+    except FamilyActionError as err:
+        unsettled.async_end(key, _failed(err))
+        raise
+    except BaseException:
+        unsettled.async_end(key, None)
+        raise
+    unsettled.async_end(key, Outcome(at=dt_util.utcnow().isoformat(), result=answer, error=None, unsettled_id=None, same=False))
+    return answer
+
+
+def request_answer(hass: HomeAssistant, user_id: str, request: str) -> dict[str, Any]:
+    """What became of the request `request` the user `user_id` sent, reading nothing: `preparing`
+    while it is made ready; `unknown` where nothing is kept of it, as nothing was sent; `done` with
+    what it answered; `failed` with the error it was answered with, its code, message,
+    translation key and placeholders; or `unsettled`, with the listed change it is or that refused
+    it, whether that is the same, and that change's status, or what it was settled as, None where
+    neither is kept."""
+    unsettled = unsettled_of(hass)
+    key = request_key(user_id, request)
+    if unsettled.preparing(key):
+        return {"status": "preparing"}
+    kept = unsettled.outcome(key)
+    if kept is None:
+        return {"status": "unknown"}
+    if (listed_id := kept["unsettled_id"]) is not None:
+        listed = unsettled.get(listed_id)
+        status = unsettled.settled_as(listed_id) if listed is None else listed["status"]
+        return {"status": "unsettled", "unsettled_id": listed_id, "same": kept["same"], "change": status}
+    if kept["result"] is not None:
+        return {"status": "done", "result": kept["result"]}
+    error = kept["error"] or {}
+    return {
+        "status": "failed",
+        "error": {
+            "code": error.get("code"),
+            "message": error.get("message"),
+            "translation_key": error.get("translation_key"),
+            "translation_placeholders": error.get("placeholders") or {},
+        },
+    }
 
 
 async def fresh_notifications(hass: HomeAssistant, runtime: AulaRuntimeData) -> list[AulaNotification]:
@@ -892,6 +1012,7 @@ async def prepare_reply(hass: HomeAssistant, runtime: AulaRuntimeData, child: Au
         refused=None if _can_reply(thread) else _not_repliable(thread_id),
         baseline=_replied_since(hass, runtime, thread, text),
         after=_replied_read(runtime, thread),
+        title=thread.subject,
     )
 
 
@@ -1090,6 +1211,7 @@ async def prepare_reply_all(hass: HomeAssistant, runtime: AulaRuntimeData, threa
         refused=None if _can_reply(thread) else unrepliable,
         baseline=_replied_since(hass, runtime, thread, text),
         after=_replied_read(runtime, thread),
+        title=thread.subject,
     )
 
 
@@ -1116,7 +1238,7 @@ async def prepare_mark_thread_read(hass: HomeAssistant, runtime: AulaRuntimeData
     async def mark() -> bool:
         return await runtime.client.mark_thread_read(thread) is not None
 
-    return Prepared(check, mark, finish, after=after)
+    return Prepared(check, mark, finish, after=after, title=thread.subject)
 
 
 def thread_marked(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, page: int | None, read: bool) -> Check[bool]:
@@ -1155,7 +1277,7 @@ async def prepare_mark_thread_unread(hass: HomeAssistant, runtime: AulaRuntimeDa
         thread = await _found_thread(hass, runtime, thread_id, page)
     except (NotFoundError, NotSupportedError) as err:
         return Prepared(check, None, finish, refused=err, after=after)
-    return Prepared(check, lambda: runtime.client.mark_thread_unread(thread), finish, after=after)
+    return Prepared(check, lambda: runtime.client.mark_thread_unread(thread), finish, after=after, title=thread.subject)
 
 
 def _notifications(runtime: AulaRuntimeData) -> list[AulaNotification]:
@@ -1555,17 +1677,26 @@ def vacation_added(hass: HomeAssistant, runtime: AulaRuntimeData, children: Sequ
 
 async def prepare_delete_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, vacation_id: int) -> Prepared[None]:
     """Delete a vacation of one of the entry's children, a change of the children it is
-    registered for, as read first, none where none of them has it; the children's plans are read
-    again after, in the background."""
+    registered for, as read first, but those whose device is disabled in every entry; the
+    children's plans are read again after, in the background. It is refused (`NotFoundError`)
+    where none of those has it."""
     children = runtime.data_coordinator.data.children
     found = await _aula(hass, runtime, lambda: runtime.client.get_vacations(children))
-    owners = sorted({vacation.child_id for vacation in found if vacation.id == vacation_id})
+    shown = enabled_anywhere(hass)
+    registered = [vacation for vacation in found if vacation.id == vacation_id and vacation.child_id in shown]
+    check = vacation_deleted(hass, runtime, vacation_id)
+    after = _plans_read(runtime, [child.id for child in children])
+    if not registered:
+        missing = NotFoundError("vacation_not_found", "No child shown has a vacation with that id", {"vacation_id": str(vacation_id)})
+        return Prepared(check, None, _answering(), refused=missing, after=after)
+    days = {"start": min(vacation.start_date for vacation in registered).isoformat(), "end": max(vacation.end_date for vacation in registered).isoformat()}
     return Prepared(
-        vacation_deleted(hass, runtime, vacation_id),
+        check,
         lambda: runtime.client.delete_vacation(vacation_id),
         _answering(),
-        after=_plans_read(runtime, [child.id for child in children]),
-        children=owners or None,
+        after=after,
+        children=sorted({vacation.child_id for vacation in registered}),
+        read=days,
     )
 
 
@@ -1634,8 +1765,13 @@ async def prepare_answer_vacation_request(
     client = runtime.client
     detail = await _aula(hass, runtime, lambda: client.get_vacation_request(response_id))
     missing = None
+    read: dict[str, Any] = {}
     if detail is None or detail.child_id != child.id:
         missing = NotFoundError("request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
+    else:
+        read = {"start": detail.start_date.isoformat(), "end": detail.end_date.isoformat()}
+    known = runtime.data_coordinator.data.vacation_requests
+    title = next((request.title for request in known if request.response_id == response_id), None)
 
     return Prepared(
         vacation_request_answered(hass, runtime, child, response_id, days),
@@ -1643,6 +1779,8 @@ async def prepare_answer_vacation_request(
         _answering(),
         refused=missing,
         after=_reading(runtime, VACATION_REQUESTS, NOTIFICATIONS),
+        read=read,
+        title=title,
     )
 
 
@@ -1723,8 +1861,8 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     """Save the child's plan for a day, and from it on where it repeats, once, as Aula's portal
     saves it; the child's plans are read again after, in the background.
 
-    The child's institution's hours and closed days and the child's vacations are read first, as
-    the library does not hold the day to them. It is refused where the guardian has no custody of
+    The child's institution's hours and closed days, the child's vacations, and its plan that day,
+    for the plan it was part of, are read first, as the library does not hold the day to them. It is refused where the guardian has no custody of
     the child (`NotAllowedError`), the day cannot be planned, Aula tells nothing of how the child
     comes and goes, or a time the guardian may set is outside the institution's hours that day
     (`InvalidError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
@@ -1739,6 +1877,9 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     closed = await _aula(hass, runtime, lambda: client.get_closed_days([child]))
     vacations = await _aula(hass, runtime, lambda: client.get_vacations([child]))
     configurations = await _aula(hass, runtime, lambda: client.get_presence_configurations([child]))
+    planned = await _aula(hass, runtime, lambda: client.get_presence_plans([child], day, day))
+    before = next((plan for plan in planned if plan.child_id == child.id and plan.day == day), None)
+    read: dict[str, Any] = {"plan_id": None if before is None else before.id}
     code = child.institution_code
     hours = [found for found in opening if found.institution_code == code]
     locked = day_locked(
@@ -1756,7 +1897,7 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     after = _plans_read(runtime, [child.id])
     if configuration is None:
         missing = InvalidError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
-        return Prepared(_untold, None, _answering(saved=True), refused=refused or missing, after=after)
+        return Prepared(_untold, None, _answering(saved=True), refused=refused or missing, after=after, read=read)
     if refused is None and held is not None and _outside(held, change, fields_of(configuration)):
         first, last = (at.strftime("%H:%M") for at in held)
         refused = InvalidError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
@@ -1767,6 +1908,7 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
         _answering(saved=True),
         refused=refused,
         after=after,
+        read=read,
     )
 
 
@@ -1787,19 +1929,26 @@ def plan_saved(
 
 async def prepare_delete_plan_repeat(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, plan_id: int, day: date) -> Prepared[None]:
     """End the child's repeating plan `plan_id` the day before `day`, once, as Aula's portal's
-    "Fjern denne gentagelse" does; the child's plans are read again after, in the background.
+    "Fjern denne gentagelse" does; the child's plans that day are read first, for how the series
+    repeats, and again after, in the background.
 
     It is refused where the guardian has no custody of the child (`NotAllowedError`).
 
     Raises:
         InvalidError: The day has passed, or the child's plan that day is not a repeating plan of the id.
     """
+    plans = await _aula(hass, runtime, lambda: runtime.client.get_presence_plans([child], day, day))
+    series = next((plan for plan in plans if plan.id == plan_id and plan.child_id == child.id), None)
+    read: dict[str, Any] = {}
+    if series is not None and series.repeat_pattern is not None:
+        read = {"repeat": series.repeat_pattern.value, "repeat_to": None if series.repeat_to is None else series.repeat_to.isoformat()}
     return Prepared(
         plan_repeat_deleted(hass, runtime, child, plan_id, day),
         lambda: runtime.client.delete_presence_plan_repeat(child, plan_id, day),
         _answering(deleted=True),
         refused=_no_custody([child]),
         after=_plans_read(runtime, [child.id]),
+        read=read,
     )
 
 
@@ -1828,6 +1977,7 @@ async def prepare_add_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, chil
         _answering(added=True),
         refused=_no_custody(children),
         after=_plans_read(runtime, [child.id for child in children]),
+        title=_words(name),
     )
 
 
@@ -1849,8 +1999,8 @@ def pickup_added(hass: HomeAssistant, runtime: AulaRuntimeData, children: Sequen
 
 async def prepare_delete_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, pickup_id: int) -> Prepared[None]:
     """Delete the name `pickup_id` saved as one who may fetch one of the entry's children, once, a
-    change of that child's; who may fetch it is read again after, in the background. The people
-    Aula relates to a child are never deleted.
+    change of that child's, keeping the name; who may fetch it is read again after, in the
+    background. The people Aula relates to a child are never deleted.
 
     It is refused where no name saved for a child of the entry whose device is enabled has the
     id (`NotFoundError`), or the guardian has no custody of its child (`NotAllowedError`).
@@ -1860,16 +2010,16 @@ async def prepare_delete_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, p
     children = enabled_children(hass, runtime)
     shown = {child.id: child for child in children}
     check = pickup_deleted(hass, runtime, pickup_id)
-    child_id = store.suggestion_child(pickup_id)
-    if child_id not in shown:
+    suggestion = store.suggestion(pickup_id)
+    if suggestion is None or suggestion.child_id not in shown:
         found = await _aula(hass, runtime, lambda: client.get_pickup_responsibles(children))
-        child_id = next((each.child_id for each in found for other in each.suggestions if other.id == pickup_id), None)
-    if child_id is None:
+        suggestion = next((other for each in found for other in each.suggestions if other.id == pickup_id), None)
+    if suggestion is None:
         missing = NotFoundError("pickup_not_found", "No name saved to fetch the children has that id", {"pickup_id": str(pickup_id)})
         # Found deleted, the name no longer tells whose it was, so every child's is read again.
         everyone = _plans_read(runtime, [each.id for each in children])
         return Prepared(check, None, _answering(deleted=True), refused=missing, after=everyone)
-    child = shown[child_id]
+    child = shown[suggestion.child_id]
     return Prepared(
         check,
         lambda: client.delete_pickup_suggestion(pickup_id),
@@ -1877,6 +2027,8 @@ async def prepare_delete_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, p
         refused=_no_custody([child]),
         after=_plans_read(runtime, [child.id]),
         children=[child.id],
+        read={"name": suggestion.name},
+        title=suggestion.name,
     )
 
 

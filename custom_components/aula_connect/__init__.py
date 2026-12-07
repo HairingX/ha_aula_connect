@@ -77,8 +77,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     yet settled, and give Aula's times Home Assistant's time zone, now and whenever it is changed.
 
     The changes no login has a child of are listed no more; each time a device is disabled,
-    enabled or removed, those whose every child has a part found are settled, and the lists are
-    told again, as who lists each may have changed."""
+    enabled or removed, those whose every child left has a part found are settled."""
     # Aula sends some of the institution's local times as UTC; Home Assistant's zone is taken as the institution's.
     set_time_zone(dt_util.get_default_time_zone())
 
@@ -94,7 +93,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     @callback
     def devices_changed(_: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
         family_actions.settle_found(hass)
-        unsettled_of(hass).async_tell()
 
     hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, devices_changed, event_filter=_device_switched)
     async_register_websocket_api(hass)

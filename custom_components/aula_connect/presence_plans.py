@@ -21,6 +21,7 @@ from aula_connect.api.models.module import (
     AulaClosedDay,
     AulaOpeningDay,
     AulaPickupResponsibles,
+    AulaPickupSuggestion,
     AulaPresenceActivityType,
     AulaPresenceConfiguration,
     AulaPresenceModuleType,
@@ -224,13 +225,15 @@ class PresencePlans:
             },
         }
 
-    def suggestion_child(self, suggestion_id: int) -> int | None:
-        """The id of the child a name saved to fetch it is for, among those kept; None where none is."""
+    def suggestion(self, suggestion_id: int) -> AulaPickupSuggestion | None:
+        """The name saved to fetch a child that has the id, among those kept; None where none has."""
         return next(
             (
-                child_id
-                for child_id, kept in self._children.items()
-                if kept.pickup is not None and any(other.id == suggestion_id for other in kept.pickup.suggestions)
+                other
+                for kept in self._children.values()
+                if kept.pickup is not None
+                for other in kept.pickup.suggestions
+                if other.id == suggestion_id
             ),
             None,
         )
