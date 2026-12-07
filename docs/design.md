@@ -708,7 +708,8 @@ tap, null for none; its command without `aula_connect/`; its arguments as valida
 message's id, type and request left out, the entry's as `entry_id`, dates and times as ISO text
 (`unsettled.as_sent`); when it was sent, in UTC; its status; the Home Assistant user who sent it,
 null for an automation, told to no one; the children it is a change of (`unsettled.children_of`);
-`about`, what it is about, for placing it (`clash.about`): `from` and `to`, its days, and the one
+`about`, what it is about, for placing it (`clash.about`): `from` and `to`, its days, `repeat` for a
+change of a child's plans, so that each day of a series can be placed, and the one
 of `event_id`, `occurrence`, `thread_id`, `post_id`, `album_id`, `media_id`, `request_id` and
 `kind` it concerns; `title`, what Aula calls what it changes where making it ready read that - a
 thread's subject, a vacation request's title - as no call is added for a title; `touches`, what

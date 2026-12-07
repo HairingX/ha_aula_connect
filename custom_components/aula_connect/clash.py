@@ -315,6 +315,15 @@ def _days(command: str, arguments: Mapping[str, Any], read: Mapping[str, Any], d
 
 def about(command: str, arguments: Mapping[str, Any], read: Mapping[str, Any], day: date) -> dict[str, Any]:
     """What the change `command`, with `arguments` as kept, is about, from what making it ready
-    `read` and the `day` it is sent: `from` and `to`, its days, and what else it concerns."""
+    `read` and the `day` it is sent: `from` and `to`, its days, `repeat` for a change of a child's
+    plans, how its days repeat from `from`, and what else it concerns."""
     start, end = _days(command, arguments, read, day)
-    return {"from": start, "to": end, **{name: arguments.get(name) for name in ABOUT.get(command, ())}}
+    told = {"from": start, "to": end, **{name: arguments.get(name) for name in ABOUT.get(command, ())}}
+    match command:
+        case "plan/save":
+            told["repeat"] = arguments.get("repeat") or "never"
+        case "plan/delete_repeat":
+            told["repeat"] = read.get("repeat") or "weekly"
+        case _:
+            pass
+    return told

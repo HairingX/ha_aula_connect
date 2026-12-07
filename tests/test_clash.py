@@ -227,8 +227,10 @@ def test_a_series_touches_its_next_day_from_today_until_its_end() -> None:
 def test_a_change_is_about_its_days_and_what_else_it_concerns() -> None:
     assert about("sick/report", {"child_id": 1}, {}, DAY) == {"from": "2027-02-15", "to": "2027-02-15"}
     assert about("vacation/delete", {"vacation_id": 7}, {"start": "2027-02-01", "end": "2027-02-02"}, DAY) == {"from": "2027-02-01", "to": "2027-02-02"}
-    assert about("plan/save", {"date": "2027-02-15", "repeat": "weekly", "repeat_to": "2027-03-01"}, {}, DAY) == {"from": "2027-02-15", "to": "2027-03-01"}
-    assert about("plan/delete_repeat", {"date": "2027-02-15"}, {"repeat_to": None}, DAY) == {"from": "2027-02-15", "to": None}
+    assert about("plan/save", {"date": "2027-02-15", "repeat": "weekly", "repeat_to": "2027-03-01"}, {}, DAY) == {"from": "2027-02-15", "to": "2027-03-01", "repeat": "weekly"}
+    assert about("plan/delete_repeat", {"date": "2027-02-15"}, {"repeat_to": None}, DAY) == {"from": "2027-02-15", "to": None, "repeat": "weekly"}
+    assert about("plan/save", {"date": "2027-02-15"}, {}, DAY) == {"from": "2027-02-15", "to": "2027-02-15", "repeat": "never"}
+    assert about("plan/delete_repeat", {"date": "2027-02-15"}, {"repeat": "every_2_weeks", "repeat_to": None}, DAY)["repeat"] == "every_2_weeks"
     assert about("event/answer", {"event_id": 3, "occurrence": None}, {}, DAY) == {"from": None, "to": None, "event_id": 3, "occurrence": None}
     assert about("notifications/clear", {}, {}, DAY) == {"from": None, "to": None, "kind": None}
     assert about("not/a/change", {}, {}, DAY) == {"from": None, "to": None}

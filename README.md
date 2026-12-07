@@ -512,7 +512,8 @@ enabled device of one of its children, where the user has the right of that chan
 that clashes with it. Each change has `id`, Aula Connect's own, `command`, without
 `aula_connect/`, `entry_id`, the login it went through, `status` (`sending`, `unknown`,
 `checking`, `done` or `not_done`), `sent`, when (ISO, UTC), `about`, what it is about - `from` and
-`to`, its first and last day or null, and the one of `event_id`, `occurrence`, `thread_id`,
+`to`, its first and last day or null, for a change of a child's plans `repeat` (`never`,
+`weekly`, `every_2_weeks`), how its days repeat from `from`, and the one of `event_id`, `occurrence`, `thread_id`,
 `post_id`, `album_id`, `media_id`, `request_id` and `kind` it concerns - `same`, equal for two
 changes that do the same, `children`, those of its children the user is shown it for, none for a
 change of the login's own, `found`, what a read back found for each of those, `done` or
