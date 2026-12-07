@@ -60,8 +60,8 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   sent once, never from a coordinator's poll and never retried. A change refused before or as
   it was sent (`not_sent`) is not read back; where one went out without a good answer, what it
   did is read back and said, with the check made when it was sent; where that cannot be read, the
-  error says so, and a check made again later uses that check, kept in memory, or answers
-  unknown where only it can tell. Deleting a name who fetches and declining a meeting read back
+  error says so with the change's id, and a check made again later by that id reads it back
+  from what was kept of it, or answers unknown where only it can tell. Deleting a name who fetches and declining a meeting read back
   through their refusal (`Prepared.refused`).
   Nothing is sent without an explicit
   thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
