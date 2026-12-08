@@ -245,6 +245,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "subject": "",
                 "group": "3A",
                 "author": "",
+                "done": False,
             },
             {
                 "id": "41",
@@ -255,6 +256,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "subject": "Dansk",
                 "group": "3A",
                 "author": "JD",
+                "done": False,
             },
         ],
         "birthdays": [{"date": "2027-01-03", "name": "Bo Friend"}],

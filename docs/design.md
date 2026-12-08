@@ -259,8 +259,9 @@ an older card.
   those for the child that can apply on a day of the period, each as it is kept with `ends`, the
   last day it can apply, null while it applies until further notice; and `things`, the standard's
   things in their order, each with its `name` and `icon` (null without one), for a change to
-  choose from. It sends them again when the
-  standard or a change changes, from the days as last read, without reading Aula. A malformed
+  choose from. Each task has `done`, whether it is important and ticked done, and each thing to
+  bring `packed`, whether it is ticked packed that day (see [Ticks](#ticks)). It sends them again
+  when the standard, a change or a tick changes, from the days as last read, without reading Aula. A malformed
   period is refused as `invalid_format`, an entry or child not loaded as `not_found`.
 - `aula_connect/pack/change/add` takes an entry, `child_ids`, `from`, `to` (null or left out for
   until further notice), `kind` (`replace`, `add` or `remove`), `where` (`kind` `thing`,
@@ -282,6 +283,11 @@ an older card.
   starts, names a thing or a subject where it should not or not where it should, or a thing to
   bring or take away where its kind wants none or one, or a `request` empty or too long, is
   `invalid_format`; a child not the entry's is `not_found`.
+- `aula_connect/task/tick` takes an entry, a child, a `task_id`, its `date` and `done`, and
+  `aula_connect/pack/tick` an entry, a child, a `date`, a `thing` and `done`: each ticks it, or
+  takes the tick back, answering `{}` (see [Ticks](#ticks)). Ticking done what the weekly plan
+  does not mark important that day, or packed a thing the child does not bring that day, is
+  `not_found`, as is an entry or a child not loaded; a tick is taken back whatever the day holds.
 - `aula_connect/plans/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), reads what of the child's coming and going is not read or a quarter of an
   hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends
@@ -934,6 +940,24 @@ thing is shown once, first come first, with what it holds for the child one leve
 changes to the thing applied; a thing that holds itself at any depth is left out of what it
 holds. Making a change takes `pack_changes`; reading the days takes no right, as the children's
 days are no right.
+
+## Ticks
+
+What the weekly plan marks as important can be ticked done, and each thing a child brings ticked
+packed, at home alone: Aula is never told. Both are in the family's private Store
+(`FamilyMemory`), kept 60 days by the day they are for and removed with the entry. A task's tick
+is by its id, with its due day; a thing's by the child, the day and the thing's key, its name
+ignoring case and the spaces around it, so that a thing is packed for that day alone and the next
+day it is brought starts unpacked. A thing that holds others, such as a bag, is one tick: what it
+holds is not ticked apart.
+
+Ticking takes no right, as reading the children's days takes none: the children tick on a shared
+screen, and a wall screen is a user with the shared set. Ticking done is checked against the day:
+only a task the weekly plan marks important for that day, read as the week's subscription reads
+it, or a thing the child brings that day; taking a tick back is not, so a tick left on a task or
+a thing that has since gone can still be taken back. A tick that changes nothing saves and tells
+nothing. Every tick is told to the memory's listeners, so the week's subscriptions and the
+to-do list of what is important follow a tick made in either.
 
 ## Actions with responses
 

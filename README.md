@@ -608,7 +608,7 @@ data:
 What a sick report needs to remember - the days each child was sick, as reported through Home
 Assistant or seen in the presence, the thread the family last wrote to the
 teachers in, and the days it wrote - is kept in Home Assistant's storage for 60 days, and
-deleted with the entry. So is what is important ticked, and what each day of a child's coming and
+deleted with the entry. So is what is important ticked done and what was ticked packed each day, and what each day of a child's coming and
 going read from Aula was planned with - the times and the name who fetched it - from which the
 dashboard offers the times and names used most, and when each child came and went each day, as
 Aula told it that day, so that the dashboard can show it for the days gone by.

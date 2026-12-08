@@ -32,7 +32,7 @@ from .redact import error_text
 from .packing import CHANGE_KINDS, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS
 from .unsettled import declared
-from .websocket_api import KINDS, async_child_lessons, check_unsettled, send_change
+from .websocket_api import KINDS, async_child_lessons, check_unsettled, packed_days, send_change
 
 SERVICE_READ = "read"
 SERVICE_REPORT_SICK = "report_sick"
@@ -389,7 +389,12 @@ def async_register_services(hass: HomeAssistant) -> None:
         day: date = call.data["date"]
         after = day + timedelta(days=1)
         found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)))
-        return {"date": day.isoformat(), "pack": found["pack"][day.isoformat()], "changes": found["changes"]}
+        answer: dict[str, Any] = {
+            "date": day.isoformat(),
+            "pack": packed_days(entry.runtime_data.memory, child.id, found["pack"])[day.isoformat()],
+            "changes": found["changes"],
+        }
+        return answer
 
     async def get_plans(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])

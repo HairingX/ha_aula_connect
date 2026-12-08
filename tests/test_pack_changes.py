@@ -33,8 +33,9 @@ BAG: dict[str, Any] = {
     "subject": "IDR",
     "contents": [{"name": "Håndklæde", "icon": None}],
     "changed": False,
+    "packed": False,
 }
-SHOES: dict[str, Any] = {"name": "Indesko", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True}
+SHOES: dict[str, Any] = {"name": "Indesko", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True, "packed": False}
 
 
 @pytest.fixture
@@ -163,7 +164,7 @@ async def test_the_days_bring_what_the_standard_and_its_changes_say_sent_again_a
     rules = [{"subject": "Dansk", "items": ["Penalhus"]}]
     await options.async_configure(form["flow_id"], {"packing": [*PACKING, *rules]})
     days = (await client.receive_json())["event"]
-    pencils: dict[str, Any] = {"name": "Penalhus", "icon": None, "text": None, "subject": "Dansk", "contents": [], "changed": False}
+    pencils: dict[str, Any] = {"name": "Penalhus", "icon": None, "text": None, "subject": "Dansk", "contents": [], "changed": False, "packed": False}
     assert days["pack"] == {"2026-12-28": [SHOES], "2026-12-29": [pencils]}
 
     answer, days = await _result_and_days(client, {"type": "aula_connect/pack/change/delete", "entry_id": _entry_id(hass), "change_id": made["id"]})
@@ -369,7 +370,7 @@ async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_
     assert made == _made(made)
     automated = (await _call(hass, "add_pack_change", {**change, "kind": "add", "replaces": None, "thing": "Vand"}))["change"]
     assert automated == _made(automated, kind="add", thing="Vand", replaces=None, author=None)
-    water: dict[str, Any] = {"name": "Vand", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True}
+    water: dict[str, Any] = {"name": "Vand", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True, "packed": False}
 
     monday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-28"})
     assert monday == {

@@ -1,24 +1,24 @@
 """What an entry remembers of a family between restarts: the days each child was sick, the thread
 the family writes to its teachers in, the days it wrote there, what is important ticked at home,
-the times and the name who fetched it each day was planned with in Aula, and when it came and went
-each day, as Aula told it that day."""
+what was ticked packed each day, the times and the name who fetched it each day was planned with in
+Aula, and when it came and went each day, as Aula told it that day."""
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date, datetime, time, timedelta
 from typing import TypedDict
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 
 KEPT = timedelta(days=60)
-"""How long a sick day, a day written, the thread written in, a tick, a day planned and a day's
-coming and going are remembered."""
+"""How long a sick day, a day written, the thread written in, a tick, a day's things packed, a day
+planned and a day's coming and going are remembered."""
 
 OFTEN = 5
 """How many of the times and names used most are told."""
@@ -59,6 +59,8 @@ class ChildMemory(TypedDict, total=False):
     thread: RememberedThread
     done: dict[str, str]
     """What is important ticked, by task id, each with its due day."""
+    packed: dict[str, list[str]]
+    """The things ticked packed, by their day, each by its key."""
     planned: dict[str, PlannedDay]
     """What each day was planned with, by its day."""
     presence: dict[str, PresenceDay]
@@ -84,6 +86,7 @@ class FamilyMemory:
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self._store: Store[dict[str, ChildMemory]] = Store(hass, 1, f"{DOMAIN}.family.{entry_id}", private=True)
         self._children: dict[str, ChildMemory] = {}
+        self._listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
         """Read what was remembered, forgetting what is older than KEPT."""
@@ -104,6 +107,17 @@ class FamilyMemory:
     def _save(self) -> None:
         self._store.async_delay_save(lambda: self._children, SAVE_DELAY)
 
+    @callback
+    def async_listen(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
+        """Call `listener` each time a tick changes, until the returned callback."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    def _ticked(self) -> None:
+        self._save()
+        for listener in list(self._listeners):
+            listener()
+
     def _prune(self, today: date) -> None:
         oldest = (today - KEPT).isoformat()
         for child in self._children.values():
@@ -113,6 +127,8 @@ class FamilyMemory:
                 child["wrote"] = [day for day in child["wrote"] if day >= oldest]
             if "done" in child:
                 child["done"] = {task: due for task, due in child["done"].items() if due >= oldest}
+            if "packed" in child:
+                child["packed"] = {day: things for day, things in child["packed"].items() if day >= oldest}
             if "planned" in child:
                 child["planned"] = {day: planned for day, planned in child["planned"].items() if day >= oldest}
             if "presence" in child:
@@ -178,15 +194,39 @@ class FamilyMemory:
         return set(self._child(child_id).get("done", {}))
 
     def tick(self, child_id: int, task_id: str, due: date, done: bool) -> None:
-        """Tick the child's important task `task_id`, due on `due`, or take the tick back."""
+        """Tick the child's important task `task_id`, due on `due`, or take the tick back; the
+        listeners are told only of a change."""
         child = self._child(child_id)
-        ticked = dict(child.get("done", {}))
+        before = child.get("done", {})
+        ticked = dict(before)
         if done:
             ticked[task_id] = due.isoformat()
         else:
             ticked.pop(task_id, None)
-        child["done"] = ticked
-        self._save()
+        if ticked != before:
+            child["done"] = ticked
+            self._prune(dt_util.now().date())
+            self._ticked()
+
+    def packed(self, child_id: int, day: date) -> set[str]:
+        """The keys of the things ticked packed for the child's `day`."""
+        return set(self._child(child_id).get("packed", {}).get(day.isoformat(), []))
+
+    def tick_packed(self, child_id: int, day: date, thing: str, done: bool) -> None:
+        """Tick the thing keyed `thing` packed for the child's `day`, or take the tick back; the
+        listeners are told only of a change."""
+        child = self._child(child_id)
+        before = child.get("packed", {})
+        things = set(before.get(day.isoformat(), []))
+        if (thing in things) == done:
+            return
+        things = things | {thing} if done else things - {thing}
+        packed = {found: kept for found, kept in before.items() if found != day.isoformat()}
+        if things:
+            packed[day.isoformat()] = sorted(things)
+        child["packed"] = packed
+        self._prune(dt_util.now().date())
+        self._ticked()
 
     def note_planned(self, child_id: int, start: date, end: date, days: Mapping[date, PlannedDay]) -> None:
         """Remember what the child's days from `start` to `end`, both included, are planned with in

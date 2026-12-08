@@ -5,8 +5,8 @@ threads further back, a page at a time; the unread items of one kind, one by one
 guardian does in Aula for them, each on the user's explicit action: report sick, register a
 vacation, answer a vacation request, plan when a child comes and goes and who fetches it, answer
 an invitation and book a meeting's time, reply in a thread, mark what is unread seen or read, and
-clear notifications; and the children's planned coming and going, sent at once and again when it
-changes."""
+clear notifications; the ticks of what is important done and of the things packed, kept at home
+alone; and the children's planned coming and going, sent at once and again when it changes."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 import probatio
-from aula_connect.api.models.constants import AulaCalendarEventType
+from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyPlanTaskType
 from aula_connect.api.models.module import (
     AulaCalendarEvent,
     AulaChildProfile,
@@ -69,7 +69,8 @@ from .family_actions import (
     all_day_dates,
 )
 from .notifications import Kind
-from .packing import CHANGE_KINDS, WHERE_KINDS
+from .family import FamilyMemory
+from .packing import CHANGE_KINDS, WHERE_KINDS, thing_key
 from .presence_plans import PLAN_TYPES, REPEATS, weeks_of
 from .unsettled import declared, unsettled_of
 from . import overview
@@ -121,6 +122,8 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_notification_items)
     _async_register_command(hass, ws_add_pack_change)
     _async_register_command(hass, ws_delete_pack_change)
+    _async_register_command(hass, ws_tick_task)
+    _async_register_command(hass, ws_tick_packed)
     _async_register_command(hass, ws_subscribe_plans)
     _async_register_command(hass, ws_plan_overlap)
     _async_register_command(hass, ws_go_home_with)
@@ -213,6 +216,8 @@ DELETE_PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("entry_id"): str,
     probatio.Required("change_id"): str,
 }
+TICK_TASK_SCHEMA = _child_schema("aula_connect/task/tick", task_id=str, date=cv.date, done=bool)
+TICK_PACKED_SCHEMA = _child_schema("aula_connect/pack/tick", date=cv.date, thing=probatio.All(str, probatio.Length(min=1)), done=bool)
 # A command's own "id" is the message's, so the vacation and the request are named apart.
 DELETE_VACATION_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/vacation/delete",
@@ -797,6 +802,52 @@ async def ws_delete_pack_change(hass: HomeAssistant, connection: ActiveConnectio
     await _respond(connection, msg, work)
 
 
+@_websocket_command(TICK_TASK_SCHEMA)
+@_async_response
+async def ws_tick_task(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tick what the child's weekly plan marks as important for `date` done, or take the tick back;
+    kept at home alone, never told to Aula. A tick is taken back whatever the plan holds now."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        day: date = msg["date"]
+        if msg["done"] and not await _important_on(entry, child, day, msg["task_id"]):
+            raise NotFoundError("task_not_found", "No such task that day", {"task_id": msg["task_id"]})
+        entry.runtime_data.memory.tick(child.id, msg["task_id"], day, msg["done"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
+async def _important_on(entry: AulaConfigEntry, child: AulaChildProfile, day: date, task_id: str) -> bool:
+    """Whether the child's weekly plan marks the task `task_id` important for `day`."""
+    if not entry.runtime_data.data_coordinator.weekly_plans_supported():
+        return False
+    tasks = await _async_tasks(entry, child, (day, day + timedelta(days=1)))
+    return any(task["id"] == task_id and task["type"] == AulaWeeklyPlanTaskType.TASK for task in tasks)
+
+
+@_websocket_command(TICK_PACKED_SCHEMA)
+@_async_response
+async def ws_tick_packed(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tick a thing the child brings on `date` packed, or take the tick back; kept at home alone.
+    A tick is taken back whatever the day holds now."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        day: date = msg["date"]
+        key = thing_key(msg["thing"])
+        if msg["done"]:
+            after = day + timedelta(days=1)
+            found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)))
+            if all(thing_key(item["name"]) != key for item in found["pack"][day.isoformat()]):
+                raise NotFoundError("thing_not_brought", "The child brings no such thing that day", {"thing": msg["thing"]})
+        entry.runtime_data.memory.tick_packed(child.id, day, key, msg["done"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
 @_websocket_command(PLAN_OVERLAP_SCHEMA)
 @_async_response
 async def ws_plan_overlap(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
@@ -1338,7 +1389,8 @@ class _TodaySubscription(_ChildSubscription):
 
 class _WeekSubscription(_ChildSubscription):
     """Sends a child's days each time Aula is read anew for the child, and what the child brings
-    each time the standard or a change of it changes, from the days as last read."""
+    and what is ticked each time the standard, a change of it or a tick changes, from the days as
+    last read."""
 
     def __init__(
         self,
@@ -1354,12 +1406,19 @@ class _WeekSubscription(_ChildSubscription):
         self._read: dict[str, Any] | None = None
         self._remove_listeners.append(entry.runtime_data.calendar_coordinator.async_add_listener(self._async_updated))
         self._remove_listeners.append(entry.runtime_data.packing.async_listen(self.async_send))
+        self._remove_listeners.append(entry.runtime_data.memory.async_listen(self.async_send))
 
     async def _payload(self) -> dict[str, Any]:
         if self._read is None:
             self._read = await async_child_days(self._entry, self._child, self._days)
-        packing = self._entry.runtime_data.packing
-        return {**self._read, **packing.days(self._child.id, *self._days, self._read["lessons"])}
+        runtime = self._entry.runtime_data
+        brought = runtime.packing.days(self._child.id, *self._days, self._read["lessons"])
+        return {
+            **self._read,
+            **brought,
+            "tasks": ticked_tasks(runtime.memory, self._child.id, self._read["tasks"]),
+            "pack": packed_days(runtime.memory, self._child.id, brought["pack"]),
+        }
 
     @callback
     def _async_updated(self) -> None:
@@ -1478,6 +1537,21 @@ async def async_child_lessons(entry: AulaConfigEntry, child: AulaChildProfile, d
     """The child's lessons from the first day to the day before the last, as the days have them."""
     lessons, _ = await _async_events(entry, child, days)
     return lessons
+
+
+def ticked_tasks(memory: FamilyMemory, child_id: int, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The child's weekly plan tasks, each with `done`, whether it is important and ticked done."""
+    ticked = memory.ticked(child_id)
+    return [{**task, "done": task["type"] == AulaWeeklyPlanTaskType.TASK and task["id"] in ticked} for task in tasks]
+
+
+def packed_days(memory: FamilyMemory, child_id: int, pack: Mapping[str, list[Any]]) -> dict[str, list[dict[str, Any]]]:
+    """What the child brings by its ISO day, each thing with `packed`, whether it is ticked packed that day."""
+    days = dict[str, list[dict[str, Any]]]()
+    for day, items in pack.items():
+        packed = memory.packed(child_id, date.fromisoformat(day))
+        days[day] = [{**item, "packed": thing_key(item["name"]) in packed} for item in items]
+    return days
 
 
 async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> dict[str, Any]:

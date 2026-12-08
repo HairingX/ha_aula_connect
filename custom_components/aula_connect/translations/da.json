@@ -746,6 +746,12 @@
     "child_not_found": {
       "message": "Aula Connect-posten har intet barn med id'et {child_id}."
     },
+    "task_not_found": {
+      "message": "Det vigtige den dag har ingen opgave med id'et {task_id}."
+    },
+    "thing_not_brought": {
+      "message": "Barnet skal ikke have {thing} med den dag."
+    },
     "thread_not_found": {
       "message": "Der kan ikke svares i nogen tråd {thread_id} om barnet. Vælg en af barnets tråde."
     },

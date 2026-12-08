@@ -746,6 +746,12 @@
     "child_not_found": {
       "message": "The Aula Connect entry has no child with the id {child_id}."
     },
+    "task_not_found": {
+      "message": "What is important that day has no task with the id {task_id}."
+    },
+    "thing_not_brought": {
+      "message": "The child brings no {thing} that day."
+    },
     "thread_not_found": {
       "message": "No thread {thread_id} about the child can be replied in. Choose one of the child's threads."
     },

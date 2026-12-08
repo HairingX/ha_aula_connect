@@ -68,6 +68,7 @@ class AulaImportantList(TodoListEntity):
         await super().async_added_to_hass()
         await self.coordinator.async_add_weekly_plan_key(self._child)
         self.async_on_remove(self.coordinator.async_add_listener(self._handle_coordinator_update))
+        self.async_on_remove(self._memory.async_listen(self._handle_coordinator_update))
         self._update()
 
     async def async_will_remove_from_hass(self) -> None:
@@ -118,5 +119,3 @@ class AulaImportantList(TodoListEntity):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="important_only_ticked")
         uid = found.uid or ""
         self._memory.tick(self._child.id, uid, self._due[uid], item.status == TodoItemStatus.COMPLETED)
-        self._update()
-        self.async_write_ha_state()
