@@ -290,7 +290,9 @@ an older card.
   null - `entry`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `comment`,
   `spare_time` with `start`, `end` and `comment`, `repeat` - `never`, `weekly` or
   `every_2_weeks`, `never` for one this library does not know - `repeat_from`, `repeat_to`,
-  `default_entry`, `default_exit`, `outside_opening_hours`) and `locked`, why it cannot be
+  `default_entry`, `default_exit`, `outside_opening_hours`), `presence`, when the child came and
+  went that day (null where nothing is remembered: `check_in` and `check_out`, "HH:MM" or null),
+  and `locked`, why it cannot be
   planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, or null); `types`, the ways home the
   child is offered in Aula's order; `fields`, whether the guardian may set `entry`, `exit` and
   `spare_time`; `custody`, false only where Aula says the guardian has neither custody nor
@@ -854,7 +856,10 @@ entry and exit times and, where the child is fetched, the name who fetches it - 
 disk, in the family's memory (`FamilyMemory`), kept 60 days, a day on vacation left out: a week
 read again replaces what it said. From it the plans tell `often`, the five times of coming, of
 going and names who fetched the child used most, the last used first among those used as often,
-for the cards to offer. A change made through Aula Connect - a plan, a repeat ended, a
+for the cards to offer. Aula tells a guardian the child's check-in and check-out of today alone, in
+its daily overview; each time the overview is read, the times it tells are written to the same
+memory under the day, and a day it tells neither of is forgotten, so that `presence` of the days
+gone by is what Aula last told of each on the day itself. A change made through Aula Connect - a plan, a repeat ended, a
 name added or deleted, a vacation registered or deleted - forgets what of the child is not shown
 and reads what is again, in the background; a read it overlapped keeps what it read, as due to be
 read again.

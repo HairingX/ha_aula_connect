@@ -12,6 +12,7 @@ from aula_connect.api.aula_errors import AulaCredentialError, WriteUnconfirmedEr
 from aula_connect.api.models.module import (
     AulaChildProfile,
     AulaClosedDay,
+    AulaDailyOverview,
     AulaOpeningDay,
     AulaPresenceActivityType,
     AulaPresenceConfiguration,
@@ -19,6 +20,7 @@ from aula_connect.api.models.module import (
     AulaPresencePlan,
     AulaPresencePlanChange,
     AulaPresencePlanOverlap,
+    AulaPresenceStatus,
     AulaRepeatPattern,
     AulaSpareTimeActivity,
     AulaVacation,
@@ -37,7 +39,7 @@ from custom_components.aula_connect.devices import child_identifier
 from custom_components.aula_connect.family import FamilyMemory, PlannedDay
 from custom_components.aula_connect.presence_plans import hours_of, one_year_after
 
-from .fake_aula import CHILD, PARENT, FakeAula, failing_once
+from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula, failing_once
 from .test_calendars import set_up, without
 
 WEEK = {"start": "2026-12-28", "end": "2027-01-04"}
@@ -176,8 +178,8 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
         "start": "2026-12-28",
         "end": "2027-01-04",
         "days": [
-            {"date": "2026-12-28", "plan": None, "locked": None},
-            {"date": "2026-12-29", "plan": PLAN_ANSWER, "locked": None},
+            {"date": "2026-12-28", "plan": None, "presence": None, "locked": None},
+            {"date": "2026-12-29", "plan": PLAN_ANSWER, "presence": None, "locked": None},
             {
                 "date": "2026-12-30",
                 "plan": {
@@ -187,10 +189,11 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
                     "spare_time": None,
                     "repeat": "never",
                 },
+                "presence": None,
                 "locked": "vacation",
             },
-            {"date": "2026-12-31", "plan": None, "locked": "closed"},
-            {"date": "2027-01-01", "plan": None, "locked": "vacation"},
+            {"date": "2026-12-31", "plan": None, "presence": None, "locked": "closed"},
+            {"date": "2027-01-01", "plan": None, "presence": None, "locked": "vacation"},
         ],
         "types": ["picked_up_by", "self_decider", "send_home", "go_home_with"],
         "fields": {"entry": True, "exit": True, "spare_time": False},
@@ -248,6 +251,55 @@ async def test_what_was_planned_is_kept_sixty_days_across_a_restart_as_each_week
     await later.async_load()
     assert later.often(CHILD.id) == {"entry": ["08:00"], "exit": ["12:00"], "picked_up_by": ["Mor"]}
     assert later.often(99) == {"entry": [], "exit": [], "picked_up_by": []}
+
+
+async def test_when_a_child_came_and_went_is_sent_with_its_day_as_each_read_of_the_day_tells_it(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    other = replace(SCHOOL, id=99)
+    aula.daily_overviews = [
+        AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT, check_in_time=time(7, 32)),
+        AulaDailyOverview(id=2, institution_profile=other, status=AulaPresenceStatus.SICK, check_in_time=time(8)),
+    ]
+    await set_up(hass, freezer)
+    shown, sent = await _subscribe(client, hass)
+    assert [day["presence"] for day in sent["days"]] == [{"check_in": "07:32", "check_out": None}, None, None, None, None]
+    memory = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.memory
+    assert memory.presence(other.id, date(2026, 12, 28)) is None and not memory.was_sick(other.id, date(2026, 12, 28))
+
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.SICK, check_in_time=time(7, 32), check_out_time=time(9, 5))]
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_read("daily overviews")
+    changed = await client.receive_json()
+    assert (changed["id"], changed["event"]["days"][0]["presence"]) == (shown, {"check_in": "07:32", "check_out": "09:05"})
+    assert memory.was_sick(CHILD.id, date(2026, 12, 28))
+
+
+async def test_when_a_child_came_and_went_is_kept_sixty_days_across_a_restart_and_a_day_aula_tells_nothing_of_is_forgotten(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(datetime(2026, 12, 28, 10, tzinfo=dt_util.get_default_time_zone()))
+    memory = FamilyMemory(hass, "entry")
+    await memory.async_load()
+    october, monday, tuesday = date(2026, 10, 30), date(2026, 12, 28), date(2026, 12, 29)
+    memory.note_presence(CHILD.id, october, time(8), time(14))
+    memory.note_presence(CHILD.id, monday, time(7, 32), None)
+    memory.note_presence(CHILD.id, monday, time(7, 32), time(15, 47))
+    memory.note_presence(CHILD.id, tuesday, None, time(12))
+    assert memory.presence(CHILD.id, monday) == {"check_in": "07:32", "check_out": "15:47"}
+    assert memory.presence(CHILD.id, tuesday) == {"check_in": None, "check_out": "12:00"}
+    memory.note_presence(CHILD.id, tuesday, None, None)
+    assert memory.presence(CHILD.id, tuesday) is None
+    await memory.async_save()
+
+    kept = FamilyMemory(hass, "entry")
+    await kept.async_load()
+    assert kept.presence(CHILD.id, monday) == {"check_in": "07:32", "check_out": "15:47"}
+    assert kept.presence(CHILD.id, october) == {"check_in": "08:00", "check_out": "14:00"}
+    freezer.move_to(datetime(2026, 12, 30, 10, tzinfo=dt_util.get_default_time_zone()))
+    kept.note_presence(CHILD.id, date(2026, 12, 30), time(8), None)
+    assert kept.presence(CHILD.id, october) is None
+    assert kept.presence(99, monday) is None
 
 
 async def test_a_day_passed_a_closed_day_and_a_day_more_than_a_year_ahead_cannot_be_planned(

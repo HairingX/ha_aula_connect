@@ -374,6 +374,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             if overviews is not None:
                 found["daily_overviews"] = overviews
                 found["overviews_read_on"] = now.date()
+                self._note_overviews(children, overviews, now.date())
                 book.presence_due = self._next_presence(book, now, children, overviews)
         return found
 
@@ -383,6 +384,17 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         book.notified[MESSAGE_THREADS] = notified
         if unread_threads(threads) != notified:
             book.mismatches += 1
+
+    def _note_overviews(self, children: List[AulaChildProfile], overviews: List[AulaDailyOverview], day: date) -> None:
+        """Remember of each child shown whether it is sick on `day`, and when it came and went."""
+        shown = {child.id for child in children}
+        for overview in overviews:
+            child_id = overview.institution_profile.id
+            if child_id not in shown:
+                continue
+            if overview.status == AulaPresenceStatus.SICK:
+                self._memory.note_sick(child_id, day)
+            self._memory.note_presence(child_id, day, overview.check_in_time, overview.check_out_time)
 
     @staticmethod
     def _next_presence(book: _Bookkeeping, now: datetime, children: List[AulaChildProfile], overviews: List[AulaDailyOverview]) -> datetime:
@@ -485,6 +497,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                 book.notified[VACATION_REQUESTS] = about_requests
 
         today = now.date()
+        read_overviews = False
         await self._read_opening_hours(book, children, today, failures)
         # An overview tells of the day it was read on alone, so one of an earlier day is not kept.
         overviews_read_on = before.overviews_read_on if before else None
@@ -496,16 +509,15 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             or book.presence_due is None
             or now >= book.presence_due
         ):
-            daily_overviews, read = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), daily_overviews, every_child)
-            if read:
+            daily_overviews, read_overviews = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(profiles), daily_overviews, every_child)
+            if read_overviews:
                 overviews_read_on = today
                 book.presence_due = self._next_presence(book, now, children, daily_overviews)
 
         sick_routes = await self._sick_routes(book, children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 
-        for overview in daily_overviews:
-            if overview.status == AulaPresenceStatus.SICK and any(child.id == overview.institution_profile.id for child in children):
-                self._memory.note_sick(overview.institution_profile.id, today)
+        if read_overviews:
+            self._note_overviews(children, daily_overviews, today)
 
         if failures:
             # Logged once when Aula can be read only in part, and once when it can be read in full.

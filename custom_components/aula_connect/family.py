@@ -1,12 +1,13 @@
 """What an entry remembers of a family between restarts: the days each child was sick, the thread
 the family writes to its teachers in, the days it wrote there, what is important ticked at home,
-and the times and the name who fetched it each day was planned with in Aula."""
+the times and the name who fetched it each day was planned with in Aula, and when it came and went
+each day, as Aula told it that day."""
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import TypedDict
 
 from homeassistant.core import HomeAssistant
@@ -16,7 +17,8 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 
 KEPT = timedelta(days=60)
-"""How long a sick day, a day written, the thread written in, a tick and a day planned are remembered."""
+"""How long a sick day, a day written, the thread written in, a tick, a day planned and a day's
+coming and going are remembered."""
 
 OFTEN = 5
 """How many of the times and names used most are told."""
@@ -41,6 +43,14 @@ class PlannedDay(TypedDict):
     by: str | None
 
 
+class PresenceDay(TypedDict):
+    """When a child came and went on a day, as "HH:MM", as Aula told it that day; None where it
+    told none."""
+
+    check_in: str | None
+    check_out: str | None
+
+
 class ChildMemory(TypedDict, total=False):
     """What is remembered of one child."""
 
@@ -51,6 +61,8 @@ class ChildMemory(TypedDict, total=False):
     """What is important ticked, by task id, each with its due day."""
     planned: dict[str, PlannedDay]
     """What each day was planned with, by its day."""
+    presence: dict[str, PresenceDay]
+    """When the child came and went, by its day."""
 
 
 def previous_school_day(day: date) -> date:
@@ -103,6 +115,8 @@ class FamilyMemory:
                 child["done"] = {task: due for task, due in child["done"].items() if due >= oldest}
             if "planned" in child:
                 child["planned"] = {day: planned for day, planned in child["planned"].items() if day >= oldest}
+            if "presence" in child:
+                child["presence"] = {day: came for day, came in child["presence"].items() if day >= oldest}
             if "thread" in child and dt_util.as_local(datetime.fromisoformat(child["thread"]["at"])).date().isoformat() < oldest:
                 del child["thread"]
 
@@ -186,6 +200,25 @@ class FamilyMemory:
         if child["planned"] != before:
             self._save()
 
+    def note_presence(self, child_id: int, day: date, check_in: time | None, check_out: time | None) -> None:
+        """Remember when the child came and went on `day`, as Aula tells it on that day; where it
+        tells neither, the day is forgotten."""
+        child = self._child(child_id)
+        before = child.get("presence", {})
+        came = dict(before)
+        if check_in is None and check_out is None:
+            came.pop(day.isoformat(), None)
+        else:
+            came[day.isoformat()] = {"check_in": _clock(check_in), "check_out": _clock(check_out)}
+        if came != before:
+            child["presence"] = came
+            self._prune(day)
+            self._save()
+
+    def presence(self, child_id: int, day: date) -> PresenceDay | None:
+        """When the child came and went on `day`; None where nothing is remembered of it."""
+        return self._child(child_id).get("presence", {}).get(day.isoformat())
+
     def often(self, child_id: int) -> dict[str, list[str]]:
         """The child's times of coming and going and the names who fetched it, each used most first,
         then last used first, OFTEN of each at most."""
@@ -201,3 +234,7 @@ class FamilyMemory:
             "exit": most([day["exit"] for _, day in planned]),
             "picked_up_by": most([day["by"] for _, day in planned]),
         }
+
+
+def _clock(value: time | None) -> str | None:
+    return None if value is None else value.strftime("%H:%M")

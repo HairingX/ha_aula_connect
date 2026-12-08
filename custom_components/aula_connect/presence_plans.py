@@ -206,8 +206,8 @@ class PresencePlans:
         self._due: CALLBACK_TYPE | None = None
 
     def answer(self, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
-        """The child's weekdays from `start` to the day before `end`, each with its plan and why it
-        cannot be planned, the ways it may go home, the times the guardian may set, whether they
+        """The child's weekdays from `start` to the day before `end`, each with its plan, why it
+        cannot be planned and when the child came and went, the ways it may go home, the times the guardian may set, whether they
         have custody of it, who may fetch it, as last read, and the times and names used most."""
         kept = self._children.get(child.id) or _Child()
         today = dt_util.now().date()
@@ -220,7 +220,14 @@ class PresencePlans:
             plan = None if week is None else next((found for found in week.plans if found.day == day), None)
             opening = [] if week is None else week.opening
             locked = day_locked(day, today, opening, kept.closed, kept.vacations, plan is not None and plan.on_vacation)
-            days.append({"date": day.isoformat(), "plan": None if plan is None else plan_answer(plan), "locked": locked})
+            days.append(
+                {
+                    "date": day.isoformat(),
+                    "plan": None if plan is None else plan_answer(plan),
+                    "locked": locked,
+                    "presence": self._memory.presence(child.id, day),
+                }
+            )
         pickup = kept.pickup
         configuration = kept.configuration
         return {
