@@ -2,8 +2,9 @@
 from being planned, read from Aula only while shown and kept in memory alone.
 
 What is kept of a child is read when it is first shown and older than PLANS_INTERVAL, every
-PLANS_INTERVAL while it is shown, and again after a change made through Aula Connect. Nothing of
-it is written to disk.
+PLANS_INTERVAL while it is shown, and again after a change made through Aula Connect. Of it, only
+the times and the name who fetches the child that each day read was planned with are written to
+disk, by the family's memory, to tell those used most.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from homeassistant.util import dt as dt_util
 
 from .aula_data_coordinator import AulaDataCoordinator
 from .const import DOMAIN
+from .family import FamilyMemory, PlannedDay
 from .redact import error_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -136,6 +138,12 @@ def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
     }
 
 
+def planned_day(plan: AulaPresencePlan) -> PlannedDay:
+    """The times a plan names, and the name who fetches the child where it is fetched."""
+    fetched = plan.activity_type == AulaPresenceActivityType.PICKED_UP_BY
+    return {"entry": _clock(plan.entry_time), "exit": _clock(plan.exit_time), "by": plan.exit_with if fetched else None}
+
+
 def fields_of(configuration: AulaPresenceConfiguration | None) -> dict[str, bool]:
     """Which of a plan's times the guardian may set."""
     if configuration is None:
@@ -185,8 +193,11 @@ class PresencePlans:
     """The children's planned coming and going, who may fetch them, and what keeps a day from
     being planned, read from Aula while shown and kept in memory."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator, memory: FamilyMemory
+    ) -> None:
         self._hass = hass
+        self._memory = memory
         self._entry = entry
         self._client = client
         self._data = data
@@ -197,7 +208,7 @@ class PresencePlans:
     def answer(self, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
         """The child's weekdays from `start` to the day before `end`, each with its plan and why it
         cannot be planned, the ways it may go home, the times the guardian may set, whether they
-        have custody of it, and who may fetch it, as last read."""
+        have custody of it, who may fetch it, as last read, and the times and names used most."""
         kept = self._children.get(child.id) or _Child()
         today = dt_util.now().date()
         days = list[dict[str, Any]]()
@@ -223,6 +234,7 @@ class PresencePlans:
                 "parents": [] if pickup is None else [{"name": person.name, "relation": person.relation} for person in pickup.related_persons],
                 "others": [] if pickup is None else [{"id": other.id, "name": other.name} for other in pickup.suggestions],
             },
+            "often": self._memory.often(child.id),
         }
 
     def suggestion(self, suggestion_id: int) -> AulaPickupSuggestion | None:
@@ -361,11 +373,15 @@ class PresencePlans:
                 kept.closed = [found for found in closed if found.institution_code == child.institution_code]
                 kept.read_at = read_at
             for monday, (plans, opening) in read.items():
+                own = [found for found in plans if found.child_id == child.id]
                 kept.weeks[monday] = _Week(
                     read_at,
-                    [found for found in plans if found.child_id == child.id],
+                    own,
                     [found for found in opening if found.institution_code == child.institution_code],
                 )
+                # A day on vacation was planned, but not used.
+                days = {found.day: planned_day(found) for found in own if not found.on_vacation}
+                self._memory.note_planned(child.id, monday, monday + timedelta(days=6), days)
         if parts is not None or read:
             for listener in list(kept.listeners):
                 listener()

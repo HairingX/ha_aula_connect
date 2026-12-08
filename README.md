@@ -608,7 +608,9 @@ data:
 What a sick report needs to remember - the days each child was sick, as reported through Home
 Assistant or seen in the presence, the thread the family last wrote to the
 teachers in, and the days it wrote - is kept in Home Assistant's storage for 60 days, and
-deleted with the entry. So is what is important ticked.
+deleted with the entry. So is what is important ticked, and what each day of a child's coming and
+going read from Aula was planned with - the times and the name who fetched it - from which the
+dashboard offers the times and names used most.
 
 ## Reading Aula in automations
 
@@ -632,7 +634,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
 | `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
-| `aula_connect.get_plans` | The child's weekdays from `start` to the day before `end`, at most 21 days, each with its plan in Komme/gå and why it cannot be planned (`past`, `weekend`, `too_far`, `closed` or `vacation`), the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by. Read where older than a quarter of an hour. Any user. |
+| `aula_connect.get_plans` | The child's weekdays from `start` to the day before `end`, at most 21 days, each with its plan in Komme/gå and why it cannot be planned (`past`, `weekend`, `too_far`, `closed` or `vacation`), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`). Read where older than a quarter of an hour. Any user. |
 | `aula_connect.get_plan_overlap` | The period of the child's plans saved before that a plan from `date`, repeating by `repeat` until `repeat_to`, would overwrite, as Aula tells it; none for a plan that does not repeat. Takes the right to plan coming and going. |
 | `aula_connect.get_go_home_with` | The children the child may go home with, as Aula lists them to choose from, each with its group; read now and kept nowhere. Takes the right to plan coming and going. |
 | `aula_connect.get_packing` | What the child brings on `date` - [the things to bring](#things-to-bring) for the subjects on its timetable that day, with the changes applied - and the changes that can apply that day. Any user. |

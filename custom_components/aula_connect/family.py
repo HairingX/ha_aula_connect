@@ -1,8 +1,11 @@
 """What an entry remembers of a family between restarts: the days each child was sick, the thread
-the family writes to its teachers in, the days it wrote there, and what is important ticked at home."""
+the family writes to its teachers in, the days it wrote there, what is important ticked at home,
+and the times and the name who fetched it each day was planned with in Aula."""
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import TypedDict
 
@@ -13,7 +16,10 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 
 KEPT = timedelta(days=60)
-"""How long a sick day, a day written, the thread written in and a tick are remembered."""
+"""How long a sick day, a day written, the thread written in, a tick and a day planned are remembered."""
+
+OFTEN = 5
+"""How many of the times and names used most are told."""
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -26,6 +32,15 @@ class RememberedThread(TypedDict):
     at: str
 
 
+class PlannedDay(TypedDict):
+    """The times a day was planned with, as "HH:MM", and the name who fetched the child; None where
+    the plan names none."""
+
+    entry: str | None
+    exit: str | None
+    by: str | None
+
+
 class ChildMemory(TypedDict, total=False):
     """What is remembered of one child."""
 
@@ -34,6 +49,8 @@ class ChildMemory(TypedDict, total=False):
     thread: RememberedThread
     done: dict[str, str]
     """What is important ticked, by task id, each with its due day."""
+    planned: dict[str, PlannedDay]
+    """What each day was planned with, by its day."""
 
 
 def previous_school_day(day: date) -> date:
@@ -84,6 +101,8 @@ class FamilyMemory:
                 child["wrote"] = [day for day in child["wrote"] if day >= oldest]
             if "done" in child:
                 child["done"] = {task: due for task, due in child["done"].items() if due >= oldest}
+            if "planned" in child:
+                child["planned"] = {day: planned for day, planned in child["planned"].items() if day >= oldest}
             if "thread" in child and dt_util.as_local(datetime.fromisoformat(child["thread"]["at"])).date().isoformat() < oldest:
                 del child["thread"]
 
@@ -154,3 +173,31 @@ class FamilyMemory:
             ticked.pop(task_id, None)
         child["done"] = ticked
         self._save()
+
+    def note_planned(self, child_id: int, start: date, end: date, days: Mapping[date, PlannedDay]) -> None:
+        """Remember what the child's days from `start` to `end`, both included, are planned with in
+        Aula: `days`, the others planned with nothing."""
+        child = self._child(child_id)
+        before = child.get("planned", {})
+        planned = {day: kept for day, kept in before.items() if not start.isoformat() <= day <= end.isoformat()}
+        planned.update({day.isoformat(): kept for day, kept in days.items()})
+        child["planned"] = planned
+        self._prune(dt_util.now().date())
+        if child["planned"] != before:
+            self._save()
+
+    def often(self, child_id: int) -> dict[str, list[str]]:
+        """The child's times of coming and going and the names who fetched it, each used most first,
+        then last used first, OFTEN of each at most."""
+        planned = sorted(self._child(child_id).get("planned", {}).items(), reverse=True)
+
+        def most(values: list[str | None]) -> list[str]:
+            counted = Counter(value for value in values if value is not None)
+            # Counter keeps the order first seen, the days newest first, for those used as often.
+            return [value for value, _ in sorted(counted.items(), key=lambda item: -item[1])][:OFTEN]
+
+        return {
+            "entry": most([day["entry"] for _, day in planned]),
+            "exit": most([day["exit"] for _, day in planned]),
+            "picked_up_by": most([day["by"] for _, day in planned]),
+        }

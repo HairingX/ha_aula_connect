@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -34,6 +34,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.devices import child_identifier
+from custom_components.aula_connect.family import FamilyMemory, PlannedDay
 from custom_components.aula_connect.presence_plans import hours_of, one_year_after
 
 from .fake_aula import CHILD, PARENT, FakeAula, failing_once
@@ -195,7 +196,58 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
         "fields": {"entry": True, "exit": True, "spare_time": False},
         "custody": True,
         "pickup": {"parents": [{"name": "Pat Example", "relation": "Mor"}], "others": [{"id": 31, "name": "Kim Sample"}]},
+        "often": {"entry": ["08:00"], "exit": ["15:30"], "picked_up_by": ["Mor"]},
     }
+
+
+async def test_the_times_and_names_used_most_are_sent_most_used_first_then_last_used_first(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    wednesday = replace(PLAN, id=6, day=date(2026, 12, 30), entry_time=time(7, 30), exit_time=time(16), exit_with="Kim Sample")
+    thursday = replace(PLAN, id=7, day=date(2026, 12, 31), activity_type=AulaPresenceActivityType.SEND_HOME, exit_with=None)
+    friday = replace(
+        PLAN,
+        id=8,
+        day=date(2027, 1, 1),
+        activity_type=AulaPresenceActivityType.SELF_DECIDER,
+        exit_time=None,
+        exit_with=None,
+        self_decider_start=time(14),
+        self_decider_end=time(15),
+    )
+    away = replace(PLAN, id=9, day=date(2027, 1, 4), entry_time=time(9), on_vacation=True)
+    aula.presence_plans = [PLAN, wednesday, thursday, friday, away]
+    await set_up(hass, freezer)
+    _, sent = await _subscribe(client, hass, start="2026-12-28", end="2027-01-11")
+    assert sent["often"] == {"entry": ["08:00", "07:30"], "exit": ["15:30", "16:00"], "picked_up_by": ["Kim Sample", "Mor"]}
+
+
+async def test_what_was_planned_is_kept_sixty_days_across_a_restart_as_each_week_read_last_said_it(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(datetime(2026, 12, 28, 10, tzinfo=dt_util.get_default_time_zone()))
+    memory = FamilyMemory(hass, "entry")
+    await memory.async_load()
+    november = date(2026, 11, 2)
+    memory.note_planned(CHILD.id, november, november + timedelta(days=6), {november: {"entry": "07:00", "exit": None, "by": None}})
+    monday = date(2026, 12, 28)
+    week = {monday + timedelta(days=day): PlannedDay(entry="08:00", exit=f"{12 + day}:00", by="Mor") for day in range(6)}
+    memory.note_planned(CHILD.id, monday, monday + timedelta(days=6), week)
+    assert memory.often(CHILD.id)["exit"] == ["17:00", "16:00", "15:00", "14:00", "13:00"]
+    memory.note_planned(CHILD.id, monday, monday + timedelta(days=6), {monday: week[monday]})
+    assert memory.often(CHILD.id) == {"entry": ["08:00", "07:00"], "exit": ["12:00"], "picked_up_by": ["Mor"]}
+    await memory.async_save()
+
+    freezer.move_to(datetime(2027, 1, 1, 10, tzinfo=dt_util.get_default_time_zone()))
+    kept = FamilyMemory(hass, "entry")
+    await kept.async_load()
+    assert kept.often(CHILD.id)["entry"] == ["08:00", "07:00"]
+    freezer.move_to(datetime(2027, 1, 2, 10, tzinfo=dt_util.get_default_time_zone()))
+    later = FamilyMemory(hass, "entry")
+    await later.async_load()
+    assert later.often(CHILD.id) == {"entry": ["08:00"], "exit": ["12:00"], "picked_up_by": ["Mor"]}
+    assert later.often(99) == {"entry": [], "exit": [], "picked_up_by": []}
 
 
 async def test_a_day_passed_a_closed_day_and_a_day_more_than_a_year_ahead_cannot_be_planned(

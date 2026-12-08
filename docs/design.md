@@ -294,8 +294,10 @@ an older card.
   planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, or null); `types`, the ways home the
   child is offered in Aula's order; `fields`, whether the guardian may set `entry`, `exit` and
   `spare_time`; `custody`, false only where Aula says the guardian has neither custody nor
-  extended access; and `pickup`, `parents` (`name`, `relation`, null where Aula tells none) and
-  `others` (`id`, `name`). It sends again when what is kept of the child is read anew and differs,
+  extended access; `pickup`, `parents` (`name`, `relation`, null where Aula tells none) and
+  `others` (`id`, `name`); and `often`, the child's `entry` and `exit` times ("HH:MM") and the
+  names it was `picked_up_by` used most in the 60 days remembered, five of each at most, the most
+  used first. It sends again when what is kept of the child is read anew and differs,
   and when the entry's data is read, for the custody; it takes no right, as the child's day is
   none. Before it answers it sends nothing, and an entry unloaded meanwhile is `not_found`; a
   read that fails at the start is `home_assistant_error`.
@@ -839,7 +841,7 @@ of the list.
 
 A child's plans in Aula's Komme/gå ("Tider"), who may fetch it, and what keeps a day from being
 planned are part of its day: every user may read them. They are kept in memory alone, per entry
-(`PresencePlans`), never on disk nor in the diagnostics, and read only while a subscription
+(`PresencePlans`), never in the diagnostics, and read only while a subscription
 shows them: per child, its presence configuration (the ways home it is offered, and which times
 the guardian may set), who may fetch it (`presence.getPickupResponsibles`), its vacations and its
 institution's closed days; per week shown, its plans (`presence.getPresenceTemplates`) and its
@@ -847,7 +849,12 @@ institution's hours. A part is read when a subscription starts and it is a quart
 old, and once a quarter of an hour while one shows it, for every screen alike, while the data
 coordinator lists the child: one Aula lists again is read at its next round. A read keeps what it
 read only where all of it could be read; one that fails keeps what was read before and is tried
-again a quarter of an hour after. A change made through Aula Connect - a plan, a repeat ended, a
+again a quarter of an hour after. Of each week read, only what each day was planned with - the
+entry and exit times and, where the child is fetched, the name who fetches it - is written to
+disk, in the family's memory (`FamilyMemory`), kept 60 days, a day on vacation left out: a week
+read again replaces what it said. From it the plans tell `often`, the five times of coming, of
+going and names who fetched the child used most, the last used first among those used as often,
+for the cards to offer. A change made through Aula Connect - a plan, a repeat ended, a
 name added or deleted, a vacation registered or deleted - forgets what of the child is not shown
 and reads what is again, in the background; a read it overlapped keeps what it read, as due to be
 read again.
