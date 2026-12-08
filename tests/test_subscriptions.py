@@ -13,7 +13,7 @@ from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.module import AulaAlbum, AulaContact, AulaGroup, AulaPost, AulaPosts
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.websocket_api.const import SIGNAL_WEBSOCKET_DISCONNECTED
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
@@ -549,7 +549,14 @@ async def test_a_subscription_whose_connection_closes_while_it_is_read_leaves_no
     [entry] = hass.config_entries.async_entries(DOMAIN)
     read = aula.get_posts
     reading, release, closed = asyncio.Event(), asyncio.Event(), asyncio.Event()
-    async_dispatcher_connect(hass, SIGNAL_WEBSOCKET_DISCONNECTED, closed.set)
+
+    # Home Assistant runs a listener not marked a callback in its executor, where setting an
+    # asyncio event someone awaits fails.
+    @callback
+    def disconnected() -> None:
+        closed.set()
+
+    async_dispatcher_connect(hass, SIGNAL_WEBSOCKET_DISCONNECTED, disconnected)
 
     async def waiting(*args: Any) -> AulaPosts:
         reading.set()
