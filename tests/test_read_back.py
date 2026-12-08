@@ -569,7 +569,7 @@ def _vacation_that_day(api: SimulatedAulaApi) -> None:
 
 
 def _no_custody(api: SimulatedAulaApi) -> None:
-    api.child["hasCustodyOrExtendedAccess"] = False
+    api.custody = False
 
 
 def _later_opening(api: SimulatedAulaApi) -> None:
