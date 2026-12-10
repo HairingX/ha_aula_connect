@@ -264,6 +264,15 @@ async def test_the_messages_and_what_is_unread_never_read_are_read_at_the_start_
     assert [found["id"] for found in threads] == [3]
 
 
+async def test_the_threads_unread_are_sent_in_aula_s_order(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread("Trip", id=4, read=False), thread("Sick", id=3, read=False)]
+    await set_up(hass, freezer)
+    _, sent = await subscribe(client, hass, "unread")
+    assert [found["thread_id"] for found in sent["unread"]["messages"]] == [4, 3]
+
+
 async def test_what_is_shown_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

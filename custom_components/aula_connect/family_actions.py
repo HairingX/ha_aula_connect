@@ -939,7 +939,7 @@ async def threads(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChil
                 "employees": [recipient.full_name for recipient in thread.recipients if recipient.full_name not in family],
                 "can_reply": _can_reply(thread),
             }
-            for thread in sorted(found, key=_last_activity, reverse=True)
+            for thread in found
         ],
         "remembered": remembered_id,
         "remembered_stale": stale,
@@ -1077,13 +1077,13 @@ def _thread(runtime: AulaRuntimeData, thread_id: int) -> AulaMessageThread:
 
 
 def _threads_answer(runtime: AulaRuntimeData, found: Sequence[AulaMessageThread], more: bool, unread: bool) -> dict[str, Any]:
-    """A page of threads as they are listed, the one with the newest message first, and whether more follow."""
-    return {"threads": [thread_answer(runtime, thread, unread) for thread in sorted(found, key=_last_activity, reverse=True)], "more": more}
+    """A page of threads in Aula's order, and whether more follow."""
+    return {"threads": [thread_answer(runtime, thread, unread) for thread in found], "more": more}
 
 
 def message_threads(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
-    """The newest page of the entry's message threads as last read, the one with the newest
-    message first, and whether Aula has more further back; without `unread`, each is read. A
+    """The newest page of the entry's message threads as last read, in Aula's order, and
+    whether Aula has more further back; without `unread`, each is read. A
     thread marked sensitive says so, and nothing of what it holds."""
     data = runtime.data_coordinator.data
     return _threads_answer(runtime, data.message_threads, data.more_threads, unread)
@@ -2153,9 +2153,11 @@ def unread_items(runtime: AulaRuntimeData) -> dict[str, Any]:
         ]
         for kind in AREAS
     }
+    unread_ids = unread_threads(data.message_threads)
     found[Kind.MESSAGES.value] = [
-        {"id": thread_id, "event_type": None, **ids_answer(NotifiedIds(thread_id=thread_id))}
-        for thread_id in sorted(unread_threads(data.message_threads))
+        {"id": thread.id, "event_type": None, **ids_answer(NotifiedIds(thread_id=thread.id))}
+        for thread in data.message_threads
+        if thread.id in unread_ids
     ]
     return {"unread": found}
 

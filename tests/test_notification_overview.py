@@ -288,6 +288,15 @@ async def test_clearing_the_messages_tells_that_threads_unread_by_their_own_mark
     assert (listed["notifications"], [item["id"] for item in listed["items"]]) == (0, [3, 4])
 
 
+async def test_the_unread_threads_are_listed_in_aula_s_order(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [message_thread(4, "m4"), message_thread(3, "m3")]
+    await set_up(hass, freezer)
+    listed = await _result(client, hass, "notifications/items", kind="messages")
+    assert [item["id"] for item in listed["items"]] == [4, 3]
+
+
 async def test_a_picture_shown_has_only_its_own_badges_deleted_once(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

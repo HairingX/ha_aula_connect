@@ -349,7 +349,7 @@ def _employee(name: str) -> AulaThreadRecipient:
     return AulaThreadRecipient(name, name, "Lærer")
 
 
-async def test_the_threads_about_a_child_come_newest_first_with_the_teachers_and_the_one_remembered(
+async def test_the_threads_about_a_child_come_in_aula_s_order_with_the_teachers_and_the_one_remembered(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.threads = [
@@ -362,8 +362,8 @@ async def test_the_threads_about_a_child_come_newest_first_with_the_teachers_and
     answer = await _result(client, _child(hass, "threads"))
     assert answer == {
         "threads": [
-            {"thread_id": 2, "subject": "Thread 2", "last_activity": at(28, 9, 30).isoformat(), "employees": [], "can_reply": True},
             {"thread_id": 1, "subject": "Thread 1", "last_activity": at(28, 9).isoformat(), "employees": ["Jane Doe"], "can_reply": True},
+            {"thread_id": 2, "subject": "Thread 2", "last_activity": at(28, 9, 30).isoformat(), "employees": [], "can_reply": True},
             {"thread_id": 3, "subject": "Thread 3", "last_activity": at(28, 9).isoformat(), "employees": [], "can_reply": False},
         ],
         "remembered": None,
@@ -1072,20 +1072,20 @@ def thread_of(thread_id: int, **fields: Any) -> AulaMessageThread:
     return AulaMessageThread(**values)
 
 
-async def test_the_threads_are_listed_newest_first_a_sensitive_one_without_its_text(
+async def test_the_threads_are_listed_in_aula_s_order_a_sensitive_one_without_its_text(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [
+        thread_of(3, sensitive=True, latest_message=AulaMessagePreview("m3", at(28, 8), AulaMessageText("<p>Fortroligt</p>"))),
         thread_of(1, read=True, latest_message=None, regarding_children=[AulaThreadRegardingChild("Bo", 999, "BO")]),
         thread_of(2, creator=_person("Mor til Bo", "guardian", 77)),
-        thread_of(3, sensitive=True, latest_message=AulaMessagePreview("m3", at(28, 8), AulaMessageText("<p>Fortroligt</p>"))),
     ]
     await set_up(hass, freezer)
     answer = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": _entry_id(hass)})
     assert answer["threads"] == [
         {"id": 3, "subject": "Tråd 3", "time": at(28, 8).isoformat(), "text": None, "read": False, "sensitive": True, "children": [CHILD.id], "from": "Karen Lund"},
-        {"id": 2, "subject": "Tråd 2", "time": at(27, 8).isoformat(), "text": "<p>Hej</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": "Mor til Bo"},
         {"id": 1, "subject": "Tråd 1", "time": at(20, 8).isoformat(), "text": None, "read": True, "sensitive": False, "children": [], "from": "Karen Lund"},
+        {"id": 2, "subject": "Tråd 2", "time": at(27, 8).isoformat(), "text": "<p>Hej</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": "Mor til Bo"},
     ]
     assert aula.writes == []
 
@@ -1159,8 +1159,8 @@ async def test_an_older_page_of_threads_is_read_from_aula_when_asked_in_the_shap
     aula.message_threads = [thread_of(2)]
     aula.older_per_page = 2
     aula.older_threads = [
-        thread_of(5, latest_message=AulaMessagePreview("m5", at(10, 8), AulaMessageText("<p>Før</p>"))),
         thread_of(6, read=True, sensitive=True, latest_message=AulaMessagePreview("m6", at(12, 8), AulaMessageText("<p>Fortroligt</p>"))),
+        thread_of(5, latest_message=AulaMessagePreview("m5", at(10, 8), AulaMessageText("<p>Før</p>"))),
         thread_of(7, latest_message=None, regarding_children=[]),
     ]
     await set_up(hass, freezer)

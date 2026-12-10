@@ -63,10 +63,13 @@ def _time(notes: list[AulaNotification]) -> str | None:
 
 def _messages(entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
     data = entry.runtime_data.data_coordinator.data
-    threads = {thread.id: thread for thread in data.message_threads}
+    unread_ids = unread_threads(data.message_threads)
     found = list[dict[str, Any]]()
-    for thread_id in sorted(unread_threads(data.message_threads)):
-        thread = family_actions.thread_answer(entry.runtime_data, threads[thread_id], True)
+    for listed in data.message_threads:
+        if listed.id not in unread_ids:
+            continue
+        thread_id = listed.id
+        thread = family_actions.thread_answer(entry.runtime_data, listed, True)
         found.append({
             "id": thread_id,
             "event_type": None,

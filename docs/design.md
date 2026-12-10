@@ -441,7 +441,7 @@ an older card.
   the newest, as Aula's portal does when it is scrolled, ten pages at most, until all are found.
   A reply is taken in such a thread too.
 - `aula_connect/messages/subscribe` takes an entry and, with `messages_read`, sends
-  the newest page of its threads as the data coordinator last read them, the one with the newest message first: each one's subject,
+  the newest page of its threads as the data coordinator last read them, in Aula's order: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the
   entry's `children` it is about, and who started it - and `more`, whether Aula's list has more
   further back, as its page said. A thread marked
