@@ -1,6 +1,7 @@
 """Aula integration for Home Assistant."""
 
 from collections.abc import Callable
+from typing import TypedDict
 
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, Platform
 from homeassistant.config_entries import ConfigEntryState
@@ -11,7 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.start import async_at_started
-from homeassistant.helpers.typing import UNDEFINED, ConfigType
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 import logging
 
@@ -317,6 +318,17 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
     return True
 
 
+class _NewEntityId(TypedDict, total=False):
+    """An entity's new entity id, given only where it changes."""
+
+    new_entity_id: str
+
+
+def _entity_id_if_free(entity_id: str, free: bool) -> _NewEntityId:
+    """The entity id to rename an entity to; none where it is taken, so the entity keeps its own."""
+    return {"new_entity_id": entity_id} if free else {}
+
+
 def _rename_homework_lists(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
     """Rename each child's list of homework of `entry` to its list of what is important.
 
@@ -340,5 +352,5 @@ def _rename_homework_lists(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
         registry.async_update_entity(
             entity.entity_id,
             new_unique_id=f"{prefix}_{IMPORTANT}_{entity.unique_id.removeprefix(old)}",
-            new_entity_id=entity_id if free else UNDEFINED,
+            **_entity_id_if_free(entity_id, free),
         )
