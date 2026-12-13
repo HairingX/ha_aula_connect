@@ -122,6 +122,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_notification_items)
     _async_register_command(hass, ws_add_pack_change)
     _async_register_command(hass, ws_delete_pack_change)
+    _async_register_command(hass, ws_pack_change_icon)
     _async_register_command(hass, ws_tick_task)
     _async_register_command(hass, ws_tick_packed)
     _async_register_command(hass, ws_subscribe_plans)
@@ -209,7 +210,14 @@ PACK_CHANGE_SCHEMA: VolDictType = {
     },
     probatio.Optional("thing"): probatio.Any(None, str),
     probatio.Optional("replaces"): probatio.Any(None, str),
+    probatio.Optional("icon"): probatio.Any(None, str),
     probatio.Optional("request"): probatio.All(str, probatio.Length(min=1, max=64)),
+}
+PACK_CHANGE_ICON_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/change/icon",
+    probatio.Required("entry_id"): str,
+    probatio.Required("change_id"): str,
+    probatio.Required("icon"): probatio.Any(None, str),
 }
 DELETE_PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/change/delete",
@@ -781,9 +789,23 @@ async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, 
             msg.get("thing"),
             msg.get("replaces"),
             connection.user.name,
+            icon=msg.get("icon"),
             request=msg.get("request"),
         )
         return {"change": change}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(PACK_CHANGE_ICON_SCHEMA)
+@_async_response
+async def ws_pack_change_icon(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Give the thing a kept change brings an icon, or take it away, answering with the change."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        return {"change": entry.runtime_data.packing.async_set_icon(msg["change_id"], msg["icon"])}
 
     await _respond(connection, msg, work)
 

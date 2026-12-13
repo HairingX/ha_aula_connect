@@ -16,8 +16,8 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
-from .family_actions import InvalidError
-from .packing import Change, Lesson, PackItem, covering, day_pack, ends, kept, rename_changes, stored_standard
+from .family_actions import InvalidError, NotFoundError
+from .packing import ICON, Change, Lesson, PackItem, covering, day_pack, ends, kept, rename_changes, stored_standard, used_things
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -49,10 +49,24 @@ def _name(value: str | None) -> str | None:
 
 
 def _shown(change: Change) -> Change:
-    """`change` without the request it was made with, which is the store's own."""
+    """`change` without the request it was made with, which is the store's own, and with its icon,
+    None where it has none."""
     shown = change.copy()
     shown.pop("request", None)
+    shown["icon"] = change.get("icon")
     return shown
+
+
+def _checked_icon(icon: str | None) -> str | None:
+    """`icon` trimmed, None where blank.
+
+    Raises:
+        InvalidError: It is no icon of Material Design Icons.
+    """
+    icon = _name(icon)
+    if icon is not None and not ICON.match(icon):
+        raise InvalidError("pack_change_icon", "The icon is no mdi icon")
+    return icon
 
 
 class PackingStore:
@@ -135,10 +149,12 @@ class PackingStore:
         replaces: str | None,
         author: str | None,
         *,
+        icon: str | None = None,
         request: str | None = None,
     ) -> Change:
         """Keep a change for `children` from `start` to `end`, both included, or until further
-        notice where `end` is None, and return it without its `request`.
+        notice where `end` is None, with `icon` for the thing it brings, and return it without its
+        `request`.
 
         Once the change is found valid, where one made with the same `request` is kept, nothing is
         kept, saved or told, and that one is returned; without `request`, a change is always kept.
@@ -147,7 +163,7 @@ class PackingStore:
             InvalidError: It ends before it starts; it changes a thing or a subject without naming
                 it, or the day naming something; it adds or replaces naming no thing to bring, or
                 removes naming one; it replaces or removes naming nothing to take away, or adds
-                naming something.
+                naming something; its icon is no mdi icon, or it removes with one.
         """
         if end is not None and end < start:
             raise InvalidError("pack_change_period", "The change ends before it starts")
@@ -159,6 +175,9 @@ class PackingStore:
             raise InvalidError("pack_change_thing", "An addition or a replacement names the thing to bring, and a removal does not")
         if (kind == "add") != (replaces is None):
             raise InvalidError("pack_change_replaces", "A replacement or a removal names the thing taken away, and an addition does not")
+        icon = _checked_icon(icon)
+        if icon is not None and thing is None:
+            raise InvalidError("pack_change_icon", "A removal brings no thing to have an icon")
         change: Change = {
             "id": ulid_now(),
             "children": list(dict.fromkeys(children)),
@@ -168,6 +187,7 @@ class PackingStore:
             "where": {"kind": where["kind"], "name": where_name},
             "thing": thing,
             "replaces": replaces,
+            "icon": icon,
             "author": author,
             "created": dt_util.utcnow().isoformat(),
         }
@@ -186,6 +206,26 @@ class PackingStore:
         if renamed != self._changes:
             self._changes = renamed
             self._save_and_tell()
+
+    @callback
+    def async_set_icon(self, change_id: str, icon: str | None) -> Change:
+        """Give the thing the change `change_id` brings the icon `icon`, or none where None, and
+        return the change; where it has that icon already, nothing is saved or told.
+
+        Raises:
+            NotFoundError: No change `change_id` is kept.
+            InvalidError: The icon is no mdi icon, or the change brings no thing.
+        """
+        icon = _checked_icon(icon)
+        change = next((change for change in self._changes if change["id"] == change_id), None)
+        if change is None:
+            raise NotFoundError("pack_change_not_found", "No such change is kept", {"change_id": change_id})
+        if change["thing"] is None:
+            raise InvalidError("pack_change_icon", "A removal brings no thing to have an icon")
+        if change.get("icon") != icon:
+            change["icon"] = icon
+            self._save_and_tell()
+        return _shown(change)
 
     @callback
     def async_delete(self, change_id: str) -> None:
@@ -220,4 +260,4 @@ class PackingStore:
             for change in covering(self._changes, child, first, after - timedelta(days=1))
         ]
         book = [{"name": thing["name"], "icon": thing.get("icon")} for thing in things]
-        return {"pack": pack, "changes": changes, "things": book}
+        return {"pack": pack, "changes": changes, "things": book, "used": used_things(things, self._changes, child)}

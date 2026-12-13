@@ -265,18 +265,24 @@ an older card.
   those for the child that can apply on a day of the period, each as it is kept with `ends`, the
   last day it can apply, null while it applies until further notice; and `things`, the standard's
   things in their order, each with its `name` and `icon` (null without one), for a change to
-  choose from. Each task has `done`, whether it is important and ticked done, and each thing to
+  choose from; and `used`, the things typed in the child's changes that are not the standard's,
+  each `name` once with the `icon` of the newest change naming it, newest first, eight at the
+  most, to choose from again. Each task has `done`, whether it is important and ticked done, and each thing to
   bring `packed`, whether it is ticked packed that day (see [Ticks](#ticks)). It sends them again
   when the standard, a change or a tick changes, from the days as last read, without reading Aula. A malformed
   period is refused as `invalid_format`, an entry or child not loaded as `not_found`.
 - `aula_connect/pack/change/add` takes an entry, `child_ids`, `from`, `to` (null or left out for
   until further notice), `kind` (`replace`, `add` or `remove`), `where` (`kind` `thing`,
-  `subject` or `day`, and the thing's or the subject's `name`), `thing`, `replaces` and `request`
-  (1 to 64 characters, or left out), and, with `pack_changes`, keeps the change with the
+  `subject` or `day`, and the thing's or the subject's `name`), `thing`, `replaces`, `icon` (an
+  `mdi:` icon for the thing brought, null or left out for none) and `request` (1 to 64
+  characters, or left out), and, with `pack_changes`, keeps the change with the
   connection's user as its `author`, and the `request` where given, answering with it (`change`).
   The `request` is the store's own: no answer and no subscription sends it.
   `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the same right,
-  forgets it, answering `{}`. They touch only the entry's store, never Aula. Both can be sent
+  forgets it, answering `{}`. `aula_connect/pack/change/icon` takes an entry, a `change_id` and an
+  `icon` (null for none) and, with the same right, sets the change's icon, answering with the
+  change; a change not kept is `not_found`, and one that removes a thing takes no icon. They
+  touch only the entry's store, never Aula. Both can be sent
   again harmlessly, as a card cannot tell whether a command lost on the connection was kept. An
   add is checked first as any other - the right, the children, what it says - and one allowed
   and valid whose `request` a kept change was made with answers with that change, keeping,
@@ -287,8 +293,8 @@ an older card.
   The action `add_pack_change` takes no `request`, as each call of it is a decision of its own. A
   change not kept is deleted already, saving and sending nothing. A change that ends before it
   starts, names a thing or a subject where it should not or not where it should, or a thing to
-  bring or take away where its kind wants none or one, or a `request` empty or too long, is
-  `invalid_format`; a child not the entry's is `not_found`.
+  bring or take away where its kind wants none or one, an icon on a removal or not of the form
+  `mdi:name`, or a `request` empty or too long, is `invalid_format`; a child not the entry's is `not_found`.
 - `aula_connect/task/tick` takes an entry, a child, a `task_id`, its `date` and `done`, and
   `aula_connect/pack/tick` an entry, a child, a `date`, a `thing` and `done`: each ticks it, or
   takes the tick back, answering `{}` (see [Ticks](#ticks)). Ticking done what the weekly plan
@@ -924,8 +930,10 @@ not loaded are renamed in its store directly.
 
 The changes are kept in a private Store per entry (`aula_connect.pack.<entry_id>`), removed with
 the entry: each with its `id` (a ULID), `children`, `from`, `to` (null for until further notice),
-`kind`, `where`, `thing`, `replaces`, `author` (the Home Assistant user's name, or null) and
-`created`. A change is a change to one part of the standard for a child: (where, replaces) for a
+`kind`, `where`, `thing`, `replaces`, `icon` (null without one, as for a change kept before
+changes had one), `author` (the Home Assistant user's name, or null) and `created`. A thing the
+standard has keeps the standard's icon; one typed in a change has the icon of the change that
+decides it that day, so a child who cannot read still sees what to pack. A change is a change to one part of the standard for a child: (where, replaces) for a
 replacement or a removal, (where, thing) for an addition, so that a replacement, an addition and
 a removal of one thing in one place compete as one. Of the changes of a part for a child covering
 a day, the one with the latest `from` applies, and of two with the same `from`, the one made
@@ -980,7 +988,8 @@ what it cleared. `get_packing` takes a child and a `date`, takes no right, and a
 week's subscription does for that day alone: the `pack` of that day and the `changes` that can
 apply on it, the day's lessons read as the cards read them. `add_pack_change` and
 `delete_pack_change` take `pack_changes`, as the card's commands do, the author the user calling,
-or null for an automation; `add_pack_change` responds with the change where asked. `get_plans`
+or null for an automation, `add_pack_change` taking the `icon` as the command does;
+`add_pack_change` responds with the change where asked. `get_plans`
 takes no right and answers as the plans' subscription sends, reading what is a quarter of an hour
 old; `get_plan_overlap` and `get_go_home_with` take `presence_plans`, as do `save_plan`,
 `delete_plan_repeat`, `add_pickup` and `delete_pickup`, which change Aula and respond as the

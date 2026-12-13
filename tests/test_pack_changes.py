@@ -138,6 +138,7 @@ def _made(change: dict[str, Any], **fields: Any) -> dict[str, Any]:
         "where": {"kind": "subject", "name": "Idræt"},
         "thing": "Indesko",
         "replaces": "Idrætstaske",
+        "icon": None,
         "author": "Mock User",
         "created": change["created"],
         **fields,
@@ -190,6 +191,52 @@ async def test_the_days_name_the_standard_s_things_with_their_icons_in_order_sen
     assert days["things"][2]["icon"] == "mdi:shoe-sneaker"
 
 
+async def test_a_change_keeps_the_icon_it_is_made_with_and_the_days_show_it_with_the_things_typed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
+    assert days["used"] == []
+    answer, days = await _result_and_days(client, _change(hass, icon="mdi:shoe-sneaker"))
+    made = answer["change"]
+    assert made == _made(made, icon="mdi:shoe-sneaker")
+    assert days["pack"]["2026-12-28"] == [{**SHOES, "icon": "mdi:shoe-sneaker"}]
+    assert days["changes"] == [{**made, "ends": "2026-12-28"}]
+    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker"}]
+
+
+async def test_a_change_s_icon_is_set_and_taken_away_with_the_right_to_change_what_is_packed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer)
+    entry_id = _entry_id(hass)
+    await _subscribe(client, entry_id, "2026-12-28", "2026-12-29")
+    made = (await _result_and_days(client, _change(hass)))[0]["change"]
+    icon = {"type": "aula_connect/pack/change/icon", "entry_id": entry_id, "change_id": made["id"], "icon": "mdi:shoe-sneaker"}
+    answer, days = await _result_and_days(client, icon)
+    assert answer == {"change": _made(made, icon="mdi:shoe-sneaker")}
+    assert days["pack"]["2026-12-28"][0]["icon"] == "mdi:shoe-sneaker"
+    assert (await _saved_after_a_while(hass, freezer, hass_storage))[0]["icon"] == "mdi:shoe-sneaker"
+    assert await _result(client, icon) == answer
+    await _nothing_sent(client)
+
+    answer, days = await _result_and_days(client, {**icon, "icon": None})
+    assert answer == {"change": _made(made)}
+    assert days["pack"]["2026-12-28"][0]["icon"] is None
+    assert await _error(client, {**icon, "icon": "shoe"}) == "invalid_format"
+    assert await _error(client, {**icon, "change_id": "never-kept"}) == "not_found"
+    removal = (await _result_and_days(client, _change(hass, kind="remove", thing=None)))[0]["change"]
+    assert await _error(client, {**icon, "change_id": removal["id"]}) == "invalid_format"
+
+
+async def test_a_change_s_icon_is_set_only_with_the_right_to_change_what_is_packed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer, {**STANDARD, "shared_rights": [right for right in RIGHTS if right != "pack_changes"]})
+    icon = {"type": "aula_connect/pack/change/icon", "entry_id": _entry_id(hass), "change_id": "x", "icon": "mdi:shoe-sneaker"}
+    assert await _error(client, icon) == "not_allowed"
+
+
 async def test_a_change_until_further_notice_ends_where_a_later_one_of_the_same_part_starts(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -214,6 +261,9 @@ async def test_a_change_until_further_notice_ends_where_a_later_one_of_the_same_
         ({"child_ids": []}, "invalid_format"),
         ({"request": ""}, "invalid_format"),
         ({"request": "x" * 65}, "invalid_format"),
+        ({"icon": "drama-masks"}, "invalid_format"),
+        ({"icon": "mdi:Drama"}, "invalid_format"),
+        ({"kind": "remove", "thing": None, "icon": "mdi:drama-masks"}, "invalid_format"),
         ({"child_ids": [99]}, "not_found"),
         ({"entry_id": "gone"}, "not_found"),
     ],
@@ -368,9 +418,9 @@ async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_
     }
     made = (await _call(hass, "add_pack_change", change, Context(user_id=hass_admin_user.id)))["change"]
     assert made == _made(made)
-    automated = (await _call(hass, "add_pack_change", {**change, "kind": "add", "replaces": None, "thing": "Vand"}))["change"]
-    assert automated == _made(automated, kind="add", thing="Vand", replaces=None, author=None)
-    water: dict[str, Any] = {"name": "Vand", "icon": None, "text": None, "subject": "IDR", "contents": [], "changed": True, "packed": False}
+    automated = (await _call(hass, "add_pack_change", {**change, "kind": "add", "replaces": None, "thing": "Vand", "icon": "mdi:cup-water"}))["change"]
+    assert automated == _made(automated, kind="add", thing="Vand", replaces=None, author=None, icon="mdi:cup-water")
+    water: dict[str, Any] = {"name": "Vand", "icon": "mdi:cup-water", "text": None, "subject": "IDR", "contents": [], "changed": True, "packed": False}
 
     monday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-28"})
     assert monday == {
@@ -444,7 +494,7 @@ async def test_a_change_ended_long_ago_is_left_out_when_the_entry_loads(
     hass_storage[f"{DOMAIN}.pack.{entry_id}"] = {"version": 1, "minor_version": 1, "key": f"{DOMAIN}.pack.{entry_id}", "data": [old, recent]}
     assert await hass.config_entries.async_setup(entry_id)
     await hass.async_block_till_done()
-    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [recent]
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [{**recent, "icon": None}]
 
 
 async def test_a_thing_renamed_is_sent_again_with_the_changes_naming_it_still_applying(

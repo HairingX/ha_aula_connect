@@ -358,6 +358,10 @@ add_pack_change:
       example: Idrætstaske
       selector:
         text:
+    icon:
+      example: mdi:shoe-sneaker
+      selector:
+        icon:
 delete_pack_change:
   fields:
     config_entry_id: *entry

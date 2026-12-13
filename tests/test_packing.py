@@ -24,6 +24,8 @@ from custom_components.aula_connect.packing import (
     rename_things,
     renamed,
     subject_key,
+    used_things,
+    USED_THINGS,
 )
 
 ALMA = 11
@@ -45,8 +47,10 @@ def change(
     children: list[int] | None = None,
     created: str = "2026-10-01T08:00:00+00:00",
     change_id: str = "c",
+    icon: str | None = None,
 ) -> Change:
     return {
+        "icon": icon,
         "id": change_id,
         "children": [ALMA] if children is None else children,
         "from": start,
@@ -345,3 +349,50 @@ def test_a_rename_rewrites_what_names_the_old_name_whatever_its_capitals() -> No
         change("replace", "2026-11-02", None, ("subject", "Håndklæde"), thing="Badehåndklæde", replaces="Taske"),
         change("remove", "2026-11-02", None, ("day", None), replaces="Badehåndklæde"),
     ]
+
+
+def test_a_thing_a_change_brings_has_the_change_s_icon_and_a_thing_of_the_standard_its_own() -> None:
+    things: list[Thing] = [
+        {"name": "Idrætstaske", "icon": "mdi:bag-personal", "contents": []},
+        {"name": "Håndklæde", "contents": []},
+    ]
+    changes = [
+        change("add", "2026-11-02", "2026-11-02", ("day", None), thing="Kostume", icon="mdi:drama-masks"),
+        change("add", "2026-11-02", "2026-11-02", ("subject", "Idræt"), thing="idrætstaske", icon="mdi:shoe-sneaker", change_id="d"),
+        change("add", "2026-11-02", "2026-11-02", ("subject", "Idræt"), thing="Håndklæde", icon="mdi:shower", change_id="e"),
+        change("add", "2026-11-02", "2026-11-02", ("thing", "Idrætstaske"), thing="Hue", icon="mdi:hat-fedora", change_id="f"),
+    ]
+    found = day_pack(things, [], changes, ALMA, MONDAY, [Lesson("Idræt", None)])
+    assert [(item["name"], item["icon"]) for item in found] == [
+        ("Idrætstaske", "mdi:bag-personal"),
+        ("Håndklæde", "mdi:shower"),
+        ("Kostume", "mdi:drama-masks"),
+    ]
+    assert found[0]["contents"] == [{"name": "Hue", "icon": "mdi:hat-fedora"}]
+
+
+def test_a_thing_two_changes_bring_has_the_icon_of_the_one_that_decides_last_and_none_without() -> None:
+    changes = [
+        change("add", "2026-11-02", "2026-11-02", ("day", None), thing="Kostume", icon="mdi:drama-masks"),
+        change("add", "2026-11-02", "2026-11-02", ("subject", "Idræt"), thing="kostume", icon="mdi:party-popper", created="2026-10-02T08:00:00+00:00"),
+        change("add", "2026-11-02", "2026-11-02", ("day", None), thing="Seddel"),
+    ]
+    found = day_pack([], [], changes, ALMA, MONDAY, [Lesson("Idræt", None)])
+    assert [(item["name"], item["icon"]) for item in found] == [("kostume", "mdi:party-popper"), ("Seddel", None)]
+
+
+def test_the_things_typed_in_the_changes_for_a_child_are_named_newest_first_once_with_their_last_icon() -> None:
+    things: list[Thing] = [{"name": "Håndklæde", "contents": []}]
+    changes = [
+        change("add", "2026-11-02", None, ("day", None), thing="Kostume", icon="mdi:drama-masks", created="2026-10-01T08:00:00+00:00"),
+        change("replace", "2026-11-03", None, ("subject", "Idræt"), thing="Indesko", replaces="Sko", created="2026-10-03T08:00:00+00:00"),
+        change("add", "2026-11-04", None, ("day", None), thing=" kostume ", icon="mdi:party-popper", created="2026-10-02T08:00:00+00:00"),
+        change("add", "2026-11-04", None, ("day", None), thing="håndklæde", icon="mdi:shower", created="2026-10-04T08:00:00+00:00"),
+        change("remove", "2026-11-04", None, ("day", None), replaces="Penalhus", created="2026-10-05T08:00:00+00:00"),
+        change("add", "2026-11-04", None, ("day", None), thing="Madpakke", children=[BO], created="2026-10-06T08:00:00+00:00"),
+    ]
+    assert used_things(things, changes, ALMA) == [
+        {"name": "Indesko", "icon": None},
+        {"name": "kostume", "icon": "mdi:party-popper"},
+    ]
+    assert len(used_things([], [change("add", "2026-11-02", None, ("day", None), thing=f"T{index}") for index in range(12)], ALMA)) == USED_THINGS

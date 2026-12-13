@@ -812,6 +812,12 @@
     "pack_change_replaces": {
       "message": "A change that replaces or removes a thing names the thing taken away, and an addition names none."
     },
+    "pack_change_icon": {
+      "message": "The icon must be one of Material Design Icons, such as mdi:bag-personal, and a removal has none."
+    },
+    "pack_change_not_found": {
+      "message": "No change to what is packed {change_id} is kept."
+    },
     "no_custody": {
       "message": "Aula lets only a guardian with custody of the child plan its coming and going."
     },
@@ -1326,6 +1332,10 @@
         "replaces": {
           "name": "Instead of",
           "description": "The thing taken away, where one is replaced or removed."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "The icon of the thing to bring, where the standard has no icon of its own for it."
         }
       }
     },

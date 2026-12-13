@@ -812,6 +812,12 @@
     "pack_change_replaces": {
       "message": "En rettelse, der erstatter eller fjerner en ting, nævner den ting, der tages væk, og en tilføjelse nævner ingen."
     },
+    "pack_change_icon": {
+      "message": "Ikonet skal være et af Material Design Icons, som mdi:bag-personal, og en fjernelse har intet."
+    },
+    "pack_change_not_found": {
+      "message": "Der gemmes ingen ændring af det, der pakkes, med id {change_id}."
+    },
     "no_custody": {
       "message": "Aula lader kun en forælder med forældremyndighed planlægge barnets komme/gå."
     },
@@ -1326,6 +1332,10 @@
         "replaces": {
           "name": "I stedet for",
           "description": "Den ting, der tages væk, hvor en erstattes eller fjernes."
+        },
+        "icon": {
+          "name": "Ikon",
+          "description": "Ikonet for den ting, der skal med, hvor standarden ikke selv har et ikon til den."
         }
       }
     },

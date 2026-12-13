@@ -25,6 +25,10 @@ KEPT_AFTER_END = timedelta(days=14)
 """How long a change is kept after the last day it applies."""
 
 ICON = re.compile(r"^mdi:[a-z0-9-]+$")
+"""An icon a thing or a change may name: one of Material Design Icons."""
+
+USED_THINGS = 8
+"""How many of the things typed in the changes for a child are named to choose from again."""
 
 Part = TypedDict("Part", {"thing": str, "for": str, "children": list[int]})
 """A thing held in another, by its name, for the children it is for."""
@@ -61,14 +65,16 @@ Change = TypedDict(
         "where": Where,
         "thing": str | None,
         "replaces": str | None,
+        "icon": NotRequired[str | None],
         "author": str | None,
         "created": str,
         "request": NotRequired[str],
     },
 )
 """A change to the standard for some children from one day, to another or until further notice;
-dates as ISO days, `created` as an ISO time, and `request` the key of the request that made it,
-where one was given."""
+dates as ISO days, `created` as an ISO time, `icon` the icon of the thing it brings where none of
+the standard's things has it, and `request` the key of the request that made it, where one was
+given."""
 
 
 class Content(TypedDict):
@@ -367,6 +373,11 @@ class _Day:
             if item.covers(child, day) and (item.part not in won or item.order > won[item.part].order):
                 won[item.part] = item
         self._won = won
+        self._icons = {
+            thing_key(item.change["thing"] or ""): icon
+            for item in sorted(won.values(), key=lambda item: item.order)
+            if (icon := item.change.get("icon")) is not None
+        }
         self._added = sorted((item for item in won.values() if item.change["kind"] == "add"), key=lambda item: item.order)
 
     def _holds(self, start: str, target: str) -> bool:
@@ -388,8 +399,11 @@ class _Day:
         return thing["name"] if thing else name.strip()
 
     def _icon(self, name: str) -> str | None:
+        """The icon of the standard's thing `name`, else of the change deciding last that brings it."""
         thing = self._book.get(thing_key(name))
-        return thing.get("icon") if thing else None
+        if thing is not None and "icon" in thing:
+            return thing["icon"]
+        return self._icons.get(thing_key(name))
 
     def _added_to(self, kind: str, key: str) -> list[str]:
         return [item.change["thing"] or "" for item in self._added if item.part[:2] == (kind, key)]
@@ -470,6 +484,19 @@ class _Day:
                 "changed": changed or touched,
             }
         return list(shown.values())
+
+
+def used_things(things: Sequence[Thing], changes: Sequence[Change], child: int) -> list[Content]:
+    """The things the changes for `child` bring that the standard has not, each once by its last
+    name and icon, the most recently made first, USED_THINGS at the most."""
+    book = {thing_key(thing["name"]) for thing in things}
+    found = dict[str, Content]()
+    for change in sorted(changes, key=lambda change: datetime.fromisoformat(change["created"]), reverse=True):
+        name = (change["thing"] or "").strip()
+        key = thing_key(name)
+        if child in change["children"] and name and key not in book and key not in found:
+            found[key] = {"name": name, "icon": change.get("icon")}
+    return list(found.values())[:USED_THINGS]
 
 
 def day_pack(

@@ -163,6 +163,7 @@ ADD_PACK_CHANGE_SCHEMA = _schema(
         },
         probatio.Optional("thing"): probatio.Any(None, cv.string),
         probatio.Optional("replaces"): probatio.Any(None, cv.string),
+        probatio.Optional("icon"): probatio.Any(None, cv.string),
     }
 )
 DELETE_PACK_CHANGE_SCHEMA = _schema({probatio.Required("change_id"): cv.string})
@@ -375,7 +376,15 @@ def async_register_services(hass: HomeAssistant) -> None:
         children = [family_actions.entry_child(hass, entry.runtime_data, child_id).id for child_id in call.data["child_ids"]]
         data = call.data
         change = entry.runtime_data.packing.async_add(
-            children, data["from"], data.get("to"), data["kind"], data["where"], data.get("thing"), data.get("replaces"), user.name if user else None
+            children,
+            data["from"],
+            data.get("to"),
+            data["kind"],
+            data["where"],
+            data.get("thing"),
+            data.get("replaces"),
+            user.name if user else None,
+            icon=data.get("icon"),
         )
         answer: dict[str, Any] = {"change": change}
         return answer
