@@ -26,6 +26,7 @@ from .aula_data_coordinator import NOTIFICATIONS, AulaDataCoordinator
 from .const import DOMAIN
 from .notifications import Kind, ids_of, things
 from aula_connect.api.models.module import AulaNotification
+from .read_failures import ReadFailures
 from .redact import error_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +49,10 @@ NOTIFICATIONS_FRESH = timedelta(minutes=1)
 they are read again first."""
 
 
+CONTACT_LIST = "contact list"
+"""What reading a group's contact list is called among the reads that failed."""
+
+
 class ShownCoordinator[T](DataUpdateCoordinator[T]):
     """Reads one kind of what is read of Aula only while it is shown.
 
@@ -67,6 +72,8 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
         self._read_at: datetime | None = None
         self._reading = False
         self._due: CALLBACK_TYPE | None = None
+        self.failures = ReadFailures()
+        """The latest failure of each read it makes."""
 
     @property
     def read_at(self) -> datetime | None:
@@ -168,10 +175,11 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
         except Exception as err:
             # Not chained: the error's own text holds the access token, which a traceback would log.
             raise UpdateFailed(
-                translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": error_text(err)}
+                translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": self.failures.failed(self.name, err)}
             ) from None
         finally:
             self._reading = False
+        self.failures.read(self.name)
         self._read_at = dt_util.utcnow()
         return found
 
@@ -313,7 +321,12 @@ class AulaContactsCoordinator(ShownCoordinator[dict[int, list[AulaGroup]]]):
             kept = self._contacts.get(group_id)
             if kept is not None:
                 return kept[0]
-            found = await self._client.get_contacts(group_id)
+            try:
+                found = await self._client.get_contacts(group_id)
+            except Exception as err:
+                self.failures.failed(CONTACT_LIST, err, group_id)
+                raise
+            self.failures.read(CONTACT_LIST, group_id)
 
             @callback
             def forget(_: datetime) -> None:

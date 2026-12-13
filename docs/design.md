@@ -72,6 +72,12 @@ read again the three answers that mark what the guardian has seen - when the pos
 seen, which threads are read, which notifications wait - and tell how many marks moved since
 the first read, as `read_marks`: a mark that moves means that reading tells Aula it was seen.
 
+The diagnostics also hold `read_failures`: each read Aula Connect makes for itself - a part of
+the regular read, what is read only while shown, a contact list, a child's coming and going -
+whose latest attempt failed, with the redacted error and when it came, forgotten once that read
+succeeds. Reading once more can succeed where those failed, as the diagnostics ask some methods
+their own way; these say what the entities and the cards met.
+
 Neither a token nor the MitID user ID is logged or in the diagnostics. Aula takes the access token
 in the URL, and the HTTP client puts the URL in its errors, so every error text is redacted before
 it is logged or shown, and the coordinators raise their own errors unchained from the client's.

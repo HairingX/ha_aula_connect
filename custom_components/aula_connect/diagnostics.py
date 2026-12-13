@@ -54,7 +54,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaCon
 
     The MitID user ID and the tokens are credentials, and are never included. Each read is made
     again first; every id, name, contact detail and link in the answers is replaced by another of
-    its length, the same one each time. The report of the latest probe of the widgets' services,
+    its length, the same one each time. Each of the entry's own reads whose latest attempt failed
+    is named with its error and when. The report of the latest probe of the widgets' services,
     where an administrator made one, is added as it is.
     """
     runtime = entry.runtime_data
@@ -97,6 +98,20 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaCon
             {"kind": anomaly.kind.value, "detail": anomaly.detail, "last_seen": anomaly.last_seen.isoformat()}
             for anomaly in runtime.client.anomalies()
         ],
+        "read_failures": sorted(
+            (
+                failure
+                for failures in (
+                    data_coordinator.failures,
+                    runtime.posts_coordinator.failures,
+                    runtime.albums_coordinator.failures,
+                    runtime.contacts_coordinator.failures,
+                    runtime.plans.failures,
+                )
+                for failure in failures.as_list()
+            ),
+            key=lambda failure: failure["at"],
+        ),
         "aula": {"not_read": failed, **answers},
         "sick_report_checks": [await _check(hass, entry, child) for child in (data.children if data else [])],
         # The probe's report names steps, fields and cookies, never a value of one.

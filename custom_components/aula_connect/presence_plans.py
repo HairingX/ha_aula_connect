@@ -40,7 +40,7 @@ from homeassistant.util import dt as dt_util
 from .aula_data_coordinator import AulaDataCoordinator
 from .const import DOMAIN
 from .family import FamilyMemory, PlannedDay
-from .redact import error_text
+from .read_failures import ReadFailures
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -164,6 +164,10 @@ class _Week:
     opening: list[AulaOpeningDay]
 
 
+COMING_AND_GOING = "coming and going"
+"""What reading a child's coming and going is called among the reads that failed."""
+
+
 @dataclass
 class _Child:
     """What is kept of one child."""
@@ -204,6 +208,8 @@ class PresencePlans:
         self._children = dict[int, _Child]()
         self._lock = asyncio.Lock()
         self._due: CALLBACK_TYPE | None = None
+        self.failures = ReadFailures()
+        """The latest failure of each child's read, the child never named."""
 
     def answer(self, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
         """The child's weekdays from `start` to the day before `end`, each with its plan, why it
@@ -363,12 +369,13 @@ class PresencePlans:
                 parts, read = None, {}
             except Exception as err:
                 # Not raised, so that no traceback logs the access token its text may hold.
-                text = error_text(err)
+                text = self.failures.failed(COMING_AND_GOING, err, child.id)
                 _LOGGER.warning("Aula could not be read for a child's coming and going: %s", text)
                 kept.failed_at = now
                 kept.error = UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": text})
                 parts, read = None, {}
             else:
+                self.failures.read(COMING_AND_GOING, child.id)
                 kept.failed_at = kept.error = None
             # What a change made meanwhile may have outdated is kept, but due to be read again.
             read_at = now if kept.changes == changes else now - PLANS_INTERVAL

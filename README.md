@@ -807,7 +807,10 @@ response_variable: answer
   "Pyny", the same each time - so that what belongs together still does, and the text fills as
   much as on the screen. Kept are the keys, the kinds Aula names, such as a message's type or a
   notification's area, HTML's tags, dates, times and numbers that are no ids. Read the file through
-  before sharing it all the same. A thread marked sensitive is never read. The secret
+  before sharing it all the same. They also say, under `read_failures`, each of Aula Connect's
+  own reads whose latest attempt failed - the news, the albums, the contact groups and lists, a
+  child's coming and going, and each part of the regular read, such as the threads - with the
+  error and when it came, until that read succeeds. A thread marked sensitive is never read. The secret
   that picks the replacements is kept in Home Assistant only. To see more, turn on debug logging
   under the integration's entry. A debug log can hold your children's data: read it through
   before sharing it.

@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .devices import async_tidy_child_devices, disabled_children
 from .family import FamilyMemory
+from .read_failures import ReadFailures
 from .redact import error_text
 from .notifications import notified_threads, unread_threads, unread_vacation_requests
 from .rights import used
@@ -164,6 +165,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         self._shown = dict[str, int]()
         # A round and a read of parts apart from it each build on what the other read.
         self._lock = asyncio.Lock()
+        self.failures = ReadFailures()
+        """The latest failure of each part it reads."""
 
         _LOGGER.debug(f"Coordinator {device_id} initialized")
 
@@ -344,8 +347,9 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                 raise
             except Exception as err:
                 # Not raised, so that no traceback logs the access token its text may hold.
-                _LOGGER.warning("Aula could not be read for %s: %s", what, error_text(err))
+                _LOGGER.warning("Aula could not be read for %s: %s", what, self.failures.failed(what, err))
                 return None
+            self.failures.read(what)
             book.read_at[what] = now
             return value
 
@@ -468,8 +472,9 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             except AulaCredentialError:
                 raise
             except Exception as ex:
-                failures[what] = error_text(ex)
+                failures[what] = self.failures.failed(what, ex)
                 return kept, False
+            self.failures.read(what)
             book.read_at[what] = now
             return found, True
 
@@ -557,7 +562,9 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         except AulaCredentialError:
             raise
         except Exception as ex:
-            failures[OPENING_HOURS] = error_text(ex)
+            failures[OPENING_HOURS] = self.failures.failed(OPENING_HOURS, ex)
+            return
+        self.failures.read(OPENING_HOURS)
 
     async def _sick_routes(
         self, book: _Bookkeeping, children: List[AulaChildProfile], kept: dict[int, AulaSickReportRoute], failures: dict[str, str]
@@ -577,7 +584,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         except AulaCredentialError:
             raise
         except Exception as ex:
-            failures[SICK_ROUTES] = error_text(ex)
+            failures[SICK_ROUTES] = self.failures.failed(SICK_ROUTES, ex)
             return kept
+        self.failures.read(SICK_ROUTES)
         book.routes_read = now
         return routes
