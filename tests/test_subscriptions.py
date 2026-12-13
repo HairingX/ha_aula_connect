@@ -425,13 +425,13 @@ async def test_the_contact_lists_are_kept_in_memory_a_week_and_read_again_on_ref
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.groups = {CHILD.id: [AulaGroup(61, "3A", "S1", True)]}
-    aula.contacts = {61: [AulaContact(5, "Mor til Bo", "Mor", "guardian", None, None, None, None, None, [])]}
+    aula.contacts = {61: [AulaContact(5, "Bo Sample", "Bo", "child", None, None, None, None, None, [])]}
     await set_up(hass, freezer)
     _, sent = await subscribe(client, hass, "contact_groups")
     assert sent == {"groups": [{"id": 61, "name": "3A", "default": True, "children": [CHILD.id]}]}
     contacts = {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61}
     for _ in range(2):
-        assert [contact["id"] for contact in (await _ask(client, contacts))["result"]["contacts"]] == [5]
+        assert [child["id"] for child in (await _ask(client, contacts))["result"]["children"]] == [5]
     assert (aula.reads.count("get_groups"), aula.reads.count("get_contacts")) == (1, 1)
     assert (await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "contacts"}))["success"]
     await _ask(client, contacts)

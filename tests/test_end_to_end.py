@@ -38,21 +38,25 @@ the same in every run: the second makes a guardian's relation to a child the nam
 
 
 CONTACT_FIELDS = {
-    "id", "profileId", "fullName", "firstName", "street", "postalCode", "postalDistrict", "homePhoneNumber", "mobilePhoneNumber",
-    "workPhoneNumber", "email", "relation.id", "relation.fullName", "relation.firstName", "relation.relation",
+    "id", "profileId", "fullName", "firstName", "guardian.id", "guardian.fullName", "guardian.firstName", "guardian.relation",
+    "guardian.homePhoneNumber", "guardian.mobilePhoneNumber", "guardian.workPhoneNumber", "guardian.email", "street", "postalCode",
+    "postalDistrict",
 }
-"""The fields of a guardian in a contact list that tell who someone is, as `_contact_fields` names them."""
+"""The fields of a child in a contact list that tell who someone is, as `_contact_fields` names them."""
 
 
 def _contact_fields(contact: Any) -> dict[str, Any]:
-    """The fields of a guardian in Aula's contact list that tell who someone is, its first
-    relation's and its address's among them."""
-    address = contact["address"]
-    [relation] = contact["relations"]
+    """The fields of a child in Aula's contact list that tell who someone is, its first guardian's
+    and that guardian's address's among them."""
+    guardian = contact["relations"][0]
+    address = guardian["address"]
     return {
-        **{name: contact[name] for name in ("id", "profileId", "fullName", "firstName", "homePhoneNumber", "mobilePhoneNumber", "workPhoneNumber", "email")},
+        **{name: contact[name] for name in ("id", "profileId", "fullName", "firstName")},
+        **{
+            f"guardian.{name}": guardian[name]
+            for name in ("id", "fullName", "firstName", "relation", "homePhoneNumber", "mobilePhoneNumber", "workPhoneNumber", "email")
+        },
         **{name: address[name] for name in ("street", "postalCode", "postalDistrict")},
-        **{f"relation.{name}": relation[name] for name in ("id", "fullName", "firstName", "relation")},
     }
 
 
@@ -112,9 +116,17 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant, ke
         api.daily_overviews = [
             {"id": 1, "institutionProfile": {"id": 11, "institutionCode": "S1", "institutionName": "School"}, "status": 3}
         ]
-        [contact] = api.contacts[61]
-        api.contacts[62] = [
-            {**contact, "id": 42, "profileId": 402, "fullName": "Ida Sample", "firstName": "Ida", "email": "ida@example.org", "homePhoneNumber": "87 65 43 21"}
+        [child] = api.classmates[61]
+        [guardian, _] = cast(list[dict[str, object]], child["relations"])
+        api.classmates[62] = [
+            {
+                **child,
+                "id": 53,
+                "profileId": 403,
+                "fullName": "Noa Sample",
+                "firstName": "Noa",
+                "relations": [{**guardian, "id": 43, "fullName": "Eli Sample", "email": "eli@example.org", "homePhoneNumber": "87 65 43 21"}],
+            }
         ]
         thread = {
             "creator": {"answerDirectlyName": "Lærer", "fullName": "Lærer", "metadata": "Skole"},
@@ -166,7 +178,7 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant, ke
             if exchange["endpoint"] == "profiles.getContactlist"
             for contact in exchange["response"]["data"]
         ]
-        originals = [_contact_fields(contact) for contacts in api.contacts.values() for contact in contacts]
+        originals = [_contact_fields(contact) for contacts in api.classmates.values() for contact in contacts]
         assert told and all(fields.keys() == CONTACT_FIELDS for fields in told)
         for fields in told:
             for original in originals:

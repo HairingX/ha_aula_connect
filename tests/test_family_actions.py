@@ -32,7 +32,7 @@ from aula_connect.api.models.module import (
     AulaPost,
     AulaPostAttachment,
     AulaContact,
-    AulaContactChild,
+    AulaContactGuardian,
     AulaGroup,
     AulaMessageNotification,
     AulaPostNotification,
@@ -1416,17 +1416,19 @@ async def test_the_closed_days_and_the_hours_of_the_child_s_institution_are_read
 
 
 def contact_of(contact_id: int, name: str) -> AulaContact:
+    """A child of a contact list, with a guardian who lets Aula show how to reach them."""
     return AulaContact(
         id=contact_id,
         name=name,
         first_name=name.split()[0],
-        role="guardian",
-        address="Skolevej 1, 1234 Byen",
+        role="child",
+        address=None,
         home_phone=None,
-        mobile_phone="12 34 56 78",
+        mobile_phone=None,
         work_phone=None,
         email=None,
-        children=[AulaContactChild(id=51, name="Bo Sample", first_name="Bo", relation="Far")],
+        children=[],
+        guardians=[AulaContactGuardian(41, "Sam Sample", "Sam", "Far", "Skolevej 1, 1234 Byen", None, "12 34 56 78", None, None)],
     )
 
 
@@ -1439,11 +1441,11 @@ async def test_the_contact_lists_are_neither_listed_nor_read_where_the_options_d
     assert "get_groups" not in aula.reads and "get_contacts" not in aula.reads
 
 
-async def test_a_group_s_guardians_are_read_on_asking_without_the_household_s_own(
+async def test_a_group_s_children_are_read_on_asking_with_their_guardians_without_the_household_s_own(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True), AulaGroup(62, "SFO", "S1", False)]}
-    aula.contacts = {61: [contact_of(41, "Sam Sample"), contact_of(PARENT.institution_profiles[0].id, PARENT.name)]}
+    aula.contacts = {61: [contact_of(52, "Ida Sample"), contact_of(CHILD.id, CHILD.name)]}
     await set_up(hass, freezer)
     groups = await _shown(client, {"type": "aula_connect/contact_groups/subscribe", "entry_id": _entry_id(hass)})
     assert groups == {
@@ -1454,20 +1456,28 @@ async def test_a_group_s_guardians_are_read_on_asking_without_the_household_s_ow
     }
     found = await _result(client, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61})
     assert found == {
-        "contacts": [
+        "children": [
             {
-                "id": 41,
-                "name": "Sam Sample",
-                "first_name": "Sam",
-                "address": "Skolevej 1, 1234 Byen",
-                "home_phone": None,
-                "mobile_phone": "12 34 56 78",
-                "work_phone": None,
-                "email": None,
-                "children": [{"name": "Bo Sample", "first_name": "Bo", "relation": "Far"}],
+                "id": 52,
+                "name": "Ida Sample",
+                "first_name": "Ida",
+                "guardians": [
+                    {
+                        "id": 41,
+                        "name": "Sam Sample",
+                        "first_name": "Sam",
+                        "relation": "Far",
+                        "address": "Skolevej 1, 1234 Byen",
+                        "home_phone": None,
+                        "mobile_phone": "12 34 56 78",
+                        "work_phone": None,
+                        "email": None,
+                    }
+                ],
             }
         ]
     }
+    assert aula.contact_roles == ["child"]
     assert aula.writes == []
 
 

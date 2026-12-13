@@ -89,7 +89,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Read news / Mark news seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
 | See pictures / Mark pictures seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
 | Read messages / Mark messages read or unread / Reply to messages | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read, or has not, as Aula's "Markér som ulæst" does; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| See the class's contact lists | Reading the guardians of the children's groups - their class, their after-school club - by name, with what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk, and in the diagnostics only pseudonymised, as every answer of Aula's is; the household's own guardians are left out. |
+| See the class's contact lists | Reading the children of the children's groups - their class, their after-school club - by name, as Aula's portal lists them, each with its guardians, what each is to the child, and what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk, and in the diagnostics only pseudonymised, as every answer of Aula's is; the household's own children are left out. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
@@ -630,7 +630,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
 | `aula_connect.get_threads` | The newest threads as last read, as the messages card shows them, and `more`, whether Aula has more further back; with `page` (from 1), that page of the threads further back, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. |
 | `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
-| `aula_connect.get_contacts` | The groups the children are in, or with `group_id` the guardians of that group's contact list. Takes the right to the contact lists. |
+| `aula_connect.get_contacts` | The groups the children are in, or with `group_id` the children of that group's contact list with their guardians. Takes the right to the contact lists. |
 | `aula_connect.get_opening_hours` | The child's institution's closed days and its hours from `start` to `end`, at most 62 days. Any user. |
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
@@ -797,7 +797,7 @@ response_variable: answer
 - **Something looks wrong.** Download the diagnostics from the integration's entry. They read
   Aula once more, from the start of this week and three weeks on, the birthdays for a year on,
   and hold what it answers - the messages of every thread of the newest page already read, never
-  of one unread or marked sensitive, the guardians' contact list of every group of the children,
+  of one unread or marked sensitive, the contact list of children of every group of the children,
   and every other method of Aula's that only reads, such as the posts, the gallery, the common
   files and the closed days and opening hours, the first items of each list one by one - with each answer's headers and when
   it came, and the newest failure of each request, an error such as a timeout among them, even

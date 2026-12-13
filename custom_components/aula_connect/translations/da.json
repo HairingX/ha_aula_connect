@@ -1219,7 +1219,7 @@
     },
     "get_contacts": {
       "name": "Hent kontakter",
-      "description": "Svarer med de grupper, børnene er i, eller med forældrene på én gruppes kontaktliste.",
+      "description": "Svarer med de grupper, børnene er i, eller med børnene på én gruppes kontaktliste og deres forældre.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",

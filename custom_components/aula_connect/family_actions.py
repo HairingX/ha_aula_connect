@@ -885,11 +885,6 @@ def _profiles(hass: HomeAssistant) -> list[AulaProfile]:
     return [profile for each in loaded_entries(hass) for profile in each.runtime_data.data_coordinator.data.profiles]
 
 
-def _household(hass: HomeAssistant) -> set[int]:
-    """The institution profile ids of the guardians of every loaded entry."""
-    return {own.id for profile in _profiles(hass) for own in profile.institution_profiles}
-
-
 def _family(hass: HomeAssistant) -> set[str]:
     """The names of the guardians of every loaded entry."""
     return {profile.name for profile in _profiles(hass)}
@@ -2102,9 +2097,10 @@ async def fresh_contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
 
 
 async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, group_id: int) -> dict[str, Any]:
-    """The guardians of a group of the entry's children, by name, with their children and what they
-    let Aula show of how to reach them. The household's own guardians are left out. It is kept in
-    memory a week at the most, never on disk.
+    """The children of a group of the entry's children, by name, each with its guardians, what each
+    is to the child and what they let Aula show of how to reach them, as Aula's portal lists a
+    contact list first. The household's own children are left out. It is kept in memory a week at
+    the most, never on disk.
 
     Raises:
         NotFoundError: None of the entry's children is in the group.
@@ -2118,25 +2114,30 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, group_id: int)
     if not any(group["id"] == group_id for group in contact_groups(runtime)["groups"]):
         raise NotFoundError("group_not_found", "None of the children is in that group", {"group_id": str(group_id)})
     found = await _aula(hass, runtime, lambda: coordinator.async_contacts(group_id))
-    household = _household(hass)
+    own = {child.id for each in loaded_entries(hass) for child in each.runtime_data.data_coordinator.data.children}
     return {
-        "contacts": [
+        "children": [
             {
-                "id": contact.id,
-                "name": contact.name,
-                "first_name": contact.first_name,
-                "address": contact.address,
-                "home_phone": contact.home_phone,
-                "mobile_phone": contact.mobile_phone,
-                "work_phone": contact.work_phone,
-                "email": contact.email,
-                "children": [
-                    {"name": child.name, "first_name": child.first_name, "relation": child.relation}
-                    for child in contact.children
+                "id": child.id,
+                "name": child.name,
+                "first_name": child.first_name,
+                "guardians": [
+                    {
+                        "id": guardian.id,
+                        "name": guardian.name,
+                        "first_name": guardian.first_name,
+                        "relation": guardian.relation,
+                        "address": guardian.address,
+                        "home_phone": guardian.home_phone,
+                        "mobile_phone": guardian.mobile_phone,
+                        "work_phone": guardian.work_phone,
+                        "email": guardian.email,
+                    }
+                    for guardian in child.guardians
                 ],
             }
-            for contact in found
-            if contact.id not in household
+            for child in found
+            if child.id not in own
         ],
     }
 

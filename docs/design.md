@@ -62,7 +62,7 @@ Home Assistant asks the user to log in again. A calendar reading a period outsid
 does so outside a refresh, so it starts logging in again itself.
 
 The diagnostics read Aula once more through the library - the messages of the threads already
-read on the newest page, never of one unread or sensitive, and the guardians' contact list of
+read on the newest page, never of one unread or sensitive, and the contact list of children of
 every group of the children among the rest - which keeps the newest answer to each request in
 memory and hands them out with every id, name, contact detail and link replaced by
 another of the same length, keyed by a secret kept in Home Assistant's storage: the same value
@@ -522,9 +522,10 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
 - `aula_connect/contact_groups/subscribe` takes an entry and, with `contacts`,
   sends the groups its children are in - each once, with the children in it, and `default`
   for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id
-  and answers with the guardians of that group's contact list by name, each with their children
-  and their relation to them and what they let Aula show of how to reach them; the household's
-  own guardians are left out, and a group none of the children is in is `not_found`. They are
+  and answers with the children of that group's contact list by name, as Aula's portal lists a
+  contact list first, each with its guardians, what each is to the child and what they let Aula
+  show of how to reach them; the household's own children are left out, and a group none of the
+  children is in is `not_found`. They are
   other families' personal data: read when asked, kept in memory for a week, never on disk or
   logged, and in the diagnostics only pseudonymised, as every answer is.
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's

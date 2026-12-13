@@ -114,7 +114,9 @@ class FakeAula:
         self.groups: dict[int, list[AulaGroup]] = {}
         """The groups of each child, by the child's id."""
         self.contacts: dict[int, list[AulaContact]] = {}
-        """The guardians of each group's contact list, by the group's id."""
+        """The people of each group's contact list, by the group's id."""
+        self.contact_roles: list[str] = []
+        """Whose contact list each read asked for: "child", "guardian" or "employee"."""
         self.reply_id: str | None = "r1"
         """The id Aula answers a reply with."""
         self.read_error: Exception | None = None
@@ -387,6 +389,7 @@ class FakeAula:
 
     async def get_contacts(self, group_id: int, role: str = "guardian") -> list[AulaContact]:
         self._call("get_contacts", write=False)
+        self.contact_roles.append(role)
         return list(self.contacts.get(group_id, []))
 
     async def reply(self, thread_id: int, text: str) -> str | None:

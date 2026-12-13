@@ -1219,7 +1219,7 @@
     },
     "get_contacts": {
       "name": "Get contacts",
-      "description": "Responds with the groups the children are in, or with the guardians of one group's contact list.",
+      "description": "Responds with the groups the children are in, or with the children of one group's contact list and their guardians.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",

@@ -315,14 +315,14 @@ class AulaContactsCoordinator(ShownCoordinator[dict[int, list[AulaGroup]]]):
         return await self._client.get_groups(self._data.data.children)
 
     async def async_contacts(self, group_id: int) -> list[AulaContact]:
-        """The guardians of the group's contact list, read where none are kept; read once for every
-        caller at the same time."""
+        """The children of the group's contact list with their guardians, read where none are kept;
+        read once for every caller at the same time."""
         async with self._contacts_lock:
             kept = self._contacts.get(group_id)
             if kept is not None:
                 return kept[0]
             try:
-                found = await self._client.get_contacts(group_id)
+                found = await self._client.get_contacts(group_id, "child")
             except Exception as err:
                 self.failures.failed(CONTACT_LIST, err, group_id)
                 raise

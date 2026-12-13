@@ -92,7 +92,7 @@ async def test_the_actions_answer_with_what_the_cards_read(hass: HomeAssistant, 
     with pytest.raises(probatio.Invalid):
         await _get(hass, "get_thread", thread_id=5, page=0)
     assert await _get(hass, "get_contacts") == {"groups": [{"id": 61, "name": "3.B", "default": True, "children": [CHILD.id]}]}
-    assert [contact["name"] for contact in (await _get(hass, "get_contacts", group_id=61))["contacts"]] == ["Sam Sample"]
+    assert [child["name"] for child in (await _get(hass, "get_contacts", group_id=61))["children"]] == ["Sam Sample"]
     hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-28", **child)
     assert hours["days"] == [{"date": "2026-12-28", "closed": False, "open": "06:30", "close": "17:00"}]
     assert [vacation["id"] for vacation in (await _get(hass, "get_vacations", **child))["vacations"]] == [4]
