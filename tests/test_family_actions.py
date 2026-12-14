@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import re
 from types import ModuleType
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -920,6 +921,15 @@ def album_note(album_id: int, media_id: int, notification_type: str = "Badge") -
     )
 
 
+class AtHome:
+    """Equal to an address of a picture at Home Assistant, signed for whoever it is given to."""
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, str) and re.fullmatch(r"/api/aula_connect/picture/\w+/[0-9a-f]{32}\?authSig=[\w.-]+", other) is not None
+
+
+AT_HOME = AtHome()
+
 TRIP = AulaAlbum(7, "Udflugt", "Turen til skoven", at(24, 9), "Karen Lund", ["https://media.example/7.jpg"])
 
 
@@ -937,7 +947,7 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_un
             "description": "Turen til skoven",
             "time": at(24, 9).isoformat(),
             "creator": "Karen Lund",
-            "thumbnails": ["https://media.example/7.jpg"],
+            "thumbnails": [AT_HOME],
             "unread": 2,
         },
         {"id": 8, "title": "Juleklip", "description": "", "time": None, "creator": None, "thumbnails": [], "unread": 0},
@@ -965,9 +975,9 @@ async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s
             "title": None,
             "description": None,
             "time": at(24, 9).isoformat(),
-            "thumbnail": "https://media.example/71/m.jpg",
-            "large": "https://media.example/71/l.jpg",
-            "url": "https://media.example/71.jpg",
+            "thumbnail": AT_HOME,
+            "large": AT_HOME,
+            "url": AT_HOME,
             "children": [CHILD.id],
             "unread": True,
             "by": "Karen Lund",

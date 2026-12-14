@@ -31,6 +31,7 @@ from .family import FamilyMemory
 from .notification_events import NotificationEvents, async_forget as async_forget_notifications
 from .packing_store import PackingStore, async_forget as async_forget_packing
 from .unsettled import async_forget_own as async_forget_own_unsettled, async_set_up as async_set_up_unsettled, unsettled_of
+from .pictures import AulaPictureView
 from .presence_plans import PresencePlans
 from .notifications import Kind
 from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
@@ -98,6 +99,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, devices_changed, event_filter=_device_switched)
     async_register_websocket_api(hass)
     async_register_services(hass)
+    hass.http.register_view(AulaPictureView(hass))
     return True
 
 

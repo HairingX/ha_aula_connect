@@ -51,7 +51,7 @@ from homeassistant.helpers.typing import VolDictType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import access, family_actions, listing
+from . import access, family_actions, listing, pictures
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS
 from .shown_coordinators import ShownCoordinator
@@ -905,7 +905,8 @@ async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "gallery_read")
         unread = access.sees_unread(hass, entry, connection.user)
-        return await family_actions.album(hass, entry.runtime_data, msg["album_id"], msg["index"], unread)
+        answer = await family_actions.album(hass, entry.runtime_data, msg["album_id"], msg["index"], unread)
+        return pictures.album_shown(hass, entry.runtime_data, answer, connection.refresh_token_id)
 
     await _respond(connection, msg, work)
 
@@ -1096,7 +1097,14 @@ async def ws_subscribe_posts(hass: HomeAssistant, connection: ActiveConnection, 
 async def ws_subscribe_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the newest albums of the entry's gallery, and again when they, or what of them is
     unseen, change."""
-    await _async_subscribe(hass, connection, msg, "gallery_read", lambda entry, unread: family_actions.albums(entry.runtime_data, unread), lambda entry: entry.runtime_data.albums_coordinator)
+    await _async_subscribe(
+        hass,
+        connection,
+        msg,
+        "gallery_read",
+        lambda entry, unread: pictures.albums_shown(hass, entry.runtime_data, family_actions.albums(entry.runtime_data, unread), connection.refresh_token_id),
+        lambda entry: entry.runtime_data.albums_coordinator,
+    )
 
 
 @_websocket_command(CONTACT_GROUPS_SCHEMA)

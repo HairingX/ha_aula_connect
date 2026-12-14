@@ -391,12 +391,28 @@ an older card.
   marked, and sends nothing where there are none. The notifications are read again after, in the background.
 - `aula_connect/albums/subscribe` takes an entry and, with `gallery_read`, sends the newest 20
   albums of its gallery: each one's title, description, when and by whom it was made, small
-  pictures of it with links Aula lets expire, and `unread`, how many of its pictures and videos
+  pictures of it, and `unread`, how many of its pictures and videos
   Aula has a badge of. `aula_connect/album` takes an entry, an album's id and an `index`, and
   answers with the album, how many pictures and videos it has in all, and 60 of them from the
   `index`th, the newest first: each a picture or a `video`, a picture of it at two sizes, its
   file, the entry's `children` tagged in it by id and every child `tagged` by name, whether it is
   `unread`, and `by` whom it was put there. It is read when it is asked for.
+- Every picture in those two answers - the albums' covers, and a picture's or a video's small and
+  large picture and a picture's file - is at an address of Home Assistant's own,
+  `/api/aula_connect/picture/<entry>/<key>`, signed for the refresh token of the connection it is
+  sent to (`async_sign_path`) for 8 days, the same address given again until a day of it is
+  left. The key is a hash of the entry and Aula's link without the query that signs it, so that
+  it stays the same while Aula keeps the picture, though Aula's link changes each time it is
+  read. The view takes the signature or a token like any of Home Assistant's, checks
+  `gallery_read` for the user, and answers with the picture read from Aula there and then, with
+  `Cache-Control: private, max-age=604800, immutable`: the browser keeps it a week, and Home
+  Assistant keeps nothing of it but Aula's link, in memory, forgotten a day after it was last
+  given. A link 40 minutes old or refused is read again first - a picture alone
+  (`get_media`), the covers with the albums - once for every address asking meanwhile; a picture
+  Aula has no more is `404`, and Aula unread or answering with no picture `502`. A video's file
+  is Aula's own link, as a browser streams it in ranges. Home Assistant's signing key is made
+  anew at each start, so the addresses change then. The actions answer with Aula's own links:
+  an automation has no browser to keep them.
 - The pictures are marked seen as Aula's portal marks them (`removeGalleryNotification`,
   `clearNewMediaIndicators`), each with `gallery_seen`, once, and the notifications are read
   again after, in the background, where any went. `aula_connect/media/shown` takes an entry and

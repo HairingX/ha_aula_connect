@@ -25,7 +25,7 @@ from custom_components.aula_connect.const import DOMAIN
 from .fake_aula import CHILD, FakeAula
 from .test_calendars import at, set_up
 from .test_entities import thread
-from .test_family_actions import TRIP, album_note, post_note
+from .test_family_actions import AT_HOME, TRIP, album_note, post_note
 from .test_family_entities import vacation_request
 from .test_fetching import message_note, request_note
 
@@ -306,7 +306,7 @@ def _album_sent() -> dict[str, Any]:
         "description": "Turen til skoven",
         "time": at(24, 9).isoformat(),
         "creator": "Karen Lund",
-        "thumbnails": ["https://media.example/7.jpg"],
+        "thumbnails": [AT_HOME],
         "unread": 0,
     }
 

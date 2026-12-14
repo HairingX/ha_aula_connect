@@ -280,6 +280,15 @@ can, and lets Aula's notifications say when to ask for more.
   appears and the notifications are over a minute old, the notifications are read first, so that
   it is unread or not as Aula has it. A contact list is forgotten a week after it was read, and
   when Aula Connect is reloaded.
+- The albums' and the pictures' images are given to the cards at Home Assistant's own addresses,
+  each the same while Aula keeps the picture, and opened only by a user signed in to Home
+  Assistant who may see the pictures: the address is signed for the user it is given to, for a
+  week, and signed anew a day before. Home Assistant reads the picture from Aula when the address
+  is opened, and keeps nothing of it; the browser keeps it a week, so that a picture seen once is
+  not read from Aula again on that device. Where Aula's link is 40 minutes old, or Aula refuses
+  it, it is read again first, once for every picture asking meanwhile. A video's file is Aula's
+  own link. Home Assistant signs its addresses anew when it starts, so a restart has each device
+  read the pictures it shows once more. The actions answer with Aula's own links.
 - A child's planned coming and going, who may fetch it, and what keeps a day from being planned -
   the institution's hours and closed days, the child's vacations - are read only while a card
   shows them, when it starts showing them and they are a quarter of an hour old, and once a

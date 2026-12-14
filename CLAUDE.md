@@ -88,6 +88,11 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   out every name, id, contact detail and text. The contact lists are read when asked, with what
   each guardian lets Aula show, and kept in memory a week at the most, forgotten at a reload: never
   on disk or logged, and in the diagnostics only pseudonymised, as every answer is.
+- The gallery's pictures go to the cards at Home Assistant's own addresses, signed for the user
+  they are given to and the same while Aula keeps the picture, so that each browser keeps a
+  picture a week; Home Assistant reads it from Aula when it is opened, with the right to see the
+  pictures, and keeps nothing of it but Aula's link, in memory. Aula's links to pictures are
+  never logged.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked done, the things ticked packed each day, the times and the
   name who fetched it each day read was planned with, to tell those used most, and when each
