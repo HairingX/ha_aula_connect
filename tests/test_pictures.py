@@ -302,3 +302,78 @@ async def test_a_picture_not_shown_for_a_day_is_forgotten_with_the_signatures_ru
     assert sorted(link.size for link in pictures.links.values()) == ["0", "thumbnail"]
     assert len(pictures.signed) == 2
     assert (await (await hass_client_no_auth()).get(large)).status == 401
+
+
+async def test_a_picture_aula_answers_without_an_image_type_is_served_by_its_own_bytes(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    png = b"\x89PNG\r\n\x1a\npicture"
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [PICTURE], 1)}
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", content=JPEG, headers={"Content-Type": "binary/octet-stream"})
+    _serve(aioclient_mock, "https://media.example/71/m.jpg?Signature=a", content=png)
+    await set_up(hass, freezer)
+    media = (await _album(hass, client))["media"][0]
+    http = await hass_client_no_auth()
+    large = await http.get(media["large"])
+    assert (large.status, large.headers["Content-Type"]) == (200, "image/jpeg")
+    thumbnail = await http.get(media["thumbnail"])
+    assert (thumbnail.status, thumbnail.headers["Content-Type"]) == (200, "image/png")
+
+
+async def test_why_aula_gave_no_picture_is_logged_without_its_link(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [PICTURE], 1)}
+    aula.media = {71: PICTURE}
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", content=b"<html>", headers={"Content-Type": "text/html"})
+    _serve(aioclient_mock, "https://media.example/71/m.jpg?Signature=a", status=403)
+    await set_up(hass, freezer)
+    media = (await _album(hass, client))["media"][0]
+    http = await hass_client_no_auth()
+    assert (await http.get(media["large"])).status == 502
+    assert "Aula answered text/html, no picture" in caplog.text
+    assert (await http.get(media["thumbnail"])).status == 502
+    assert "Aula answered HTTP 403" in caplog.text
+    assert "media.example" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("content", "status", "kind"),
+    [
+        (b"GIF89apicture", 200, "image/gif"),
+        (b"RIFF\0\0\0\0WEBPpicture", 200, "image/webp"),
+        (b"\0\0\0\x1cftypavifpicture", 200, "image/avif"),
+        (b"\0\0\0\x18ftypheicpicture", 200, "image/heic"),
+        (b"\0\0\0\x18ftypisomvideo", 502, None),
+        (b"RIFF\0\0\0\0WAVEsound", 502, None),
+    ],
+    ids=["gif", "webp", "avif", "heic", "video", "sound"],
+)
+async def test_a_picture_without_an_image_type_is_told_by_its_first_bytes(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+    content: bytes,
+    status: int,
+    kind: str | None,
+) -> None:
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [PICTURE], 1)}
+    aula.media = {71: PICTURE}
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", content=content, headers={"Content-Type": "application/octet-stream"})
+    await set_up(hass, freezer)
+    answer = await (await hass_client_no_auth()).get((await _album(hass, client))["media"][0]["large"])
+    assert (answer.status, answer.headers.get("Content-Type") if status == 200 else None) == (status, kind)

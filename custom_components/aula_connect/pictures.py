@@ -156,18 +156,44 @@ async def _read_from_aula(hass: HomeAssistant, runtime: AulaRuntimeData, media_i
         del pictures.reading[media_id]
 
 
-async def _fetch(hass: HomeAssistant, link: str) -> tuple[bytes, str] | None:
-    """The picture at Aula's link, and its type; None where Aula answered with none."""
+def _image_type(content: bytes) -> str | None:
+    """The type of picture `content` is, by its first bytes; None where it is no picture known."""
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content.startswith(b"GIF8"):
+        return "image/gif"
+    if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+        return "image/webp"
+    if content[4:8] == b"ftyp":
+        brand = content[8:12]
+        if brand in (b"avif", b"avis"):
+            return "image/avif"
+        if brand in (b"heic", b"heix", b"mif1", b"msf1"):
+            return "image/heic"
+    return None
+
+
+async def _fetch(hass: HomeAssistant, link: str) -> tuple[bytes, str] | str:
+    """The picture at Aula's link and its type, or why there is none.
+
+    Aula's storage may answer a picture without an image type, so the picture's own bytes tell it then.
+    """
     try:
         async with async_get_clientsession(hass).get(link, timeout=TIMEOUT) as response:
-            content_type = response.headers.get("Content-Type", "")
-            if response.status != HTTPStatus.OK or not content_type.startswith("image/"):
-                return None
-            return await response.read(), content_type
+            if response.status != HTTPStatus.OK:
+                return f"Aula answered HTTP {response.status}"
+            content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
+            content = await response.read()
     except (aiohttp.ClientError, TimeoutError) as err:
-        # The error of a download names its signed link; only its kind is logged.
-        _LOGGER.warning("A picture of the gallery could not be read: %s", type(err).__name__)
-        return None
+        # The error of a download names its signed link; only its kind is told.
+        return type(err).__name__
+    if content_type.startswith("image/"):
+        return content, content_type
+    if (found := _image_type(content)) is None:
+        return f"Aula answered {content_type or 'no type'}, no picture"
+    return content, found
 
 
 class AulaPictureView(HomeAssistantView):
@@ -193,13 +219,15 @@ class AulaPictureView(HomeAssistantView):
         if (link := links.get(key)) is None:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         found = await _fetch(hass, link.url) if time.monotonic() - link.read <= FRESH.total_seconds() else None
-        if found is None:
+        if not isinstance(found, tuple):
             # Aula's link has grown old, or Aula refused it: it is read again once.
             if not await _read_again(hass, runtime, link.media_id):
+                _LOGGER.warning("A picture of the gallery could not be read: Aula could not be read for its link")
                 return web.Response(status=HTTPStatus.BAD_GATEWAY)
             if (link := links.get(key)) is None:
                 return web.Response(status=HTTPStatus.NOT_FOUND)
-            if (found := await _fetch(hass, link.url)) is None:
+            if isinstance(found := await _fetch(hass, link.url), str):
+                _LOGGER.warning("A picture of the gallery could not be read: %s", found)
                 return web.Response(status=HTTPStatus.BAD_GATEWAY)
         content, content_type = found
-        return web.Response(body=content, content_type=content_type.split(";")[0], headers={"Cache-Control": CACHE_CONTROL})
+        return web.Response(body=content, content_type=content_type, headers={"Cache-Control": CACHE_CONTROL})
