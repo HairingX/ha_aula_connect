@@ -393,8 +393,9 @@ an older card.
   albums of its gallery: each one's title, description, when and by whom it was made, small
   pictures of it, and `unread`, how many of its pictures and videos
   Aula has a badge of. `aula_connect/album` takes an entry, an album's id and an `index`, and
-  answers with the album, how many pictures and videos it has in all, and 60 of them from the
-  `index`th, the newest first: each a picture or a `video`, a picture of it at two sizes, its
+  answers with the album, how many pictures and videos it has in all, and 12 of them from the
+  `index`th, the newest first, as Aula's web app reads an album, since Aula takes seconds to
+  answer for more: each a picture or a `video`, a picture of it at two sizes, its
   file, the entry's `children` tagged in it by id and every child `tagged` by name, whether it is
   `unread`, and `by` whom it was put there. It is read when it is asked for.
 - Every picture in those two answers - the albums' covers, and a picture's or a video's small and

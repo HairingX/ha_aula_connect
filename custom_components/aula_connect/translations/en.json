@@ -1161,7 +1161,7 @@
     },
     "get_album": {
       "name": "Get album",
-      "description": "Responds with an album and 60 of its pictures and videos, the newest first.",
+      "description": "Responds with an album and 12 of its pictures and videos, the newest first.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",

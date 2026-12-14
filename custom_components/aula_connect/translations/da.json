@@ -1161,7 +1161,7 @@
     },
     "get_album": {
       "name": "Hent et album",
-      "description": "Svarer med et album og 60 af dets billeder og videoer, de nyeste først.",
+      "description": "Svarer med et album og 12 af dets billeder og videoer, de nyeste først.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",

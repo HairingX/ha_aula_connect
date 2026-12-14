@@ -85,8 +85,11 @@ from .shown_coordinators import ShownCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-MEDIA = 60
-"""How many of an album's pictures and videos are read at a time."""
+MEDIA = 12
+"""How many of an album's pictures and videos are read at a time to be shown, as Aula's web app reads them."""
+
+MEDIA_IDS = 60
+"""How many of an album's pictures and videos are read at a time to find all of them."""
 
 MAX_HOURS_DAYS = 62
 """The most days the opening hours are read for at once."""
@@ -1471,7 +1474,7 @@ async def _album_media_ids(runtime: AulaRuntimeData, album_id: int) -> set[int]:
     found = set[int]()
     index = 0
     while True:
-        page = await client.get_album_media(profiles, album_id, index, MEDIA)
+        page = await client.get_album_media(profiles, album_id, index, MEDIA_IDS)
         found.update(media.id for media in page.media)
         index += len(page.media)
         if not page.media or index >= page.total:

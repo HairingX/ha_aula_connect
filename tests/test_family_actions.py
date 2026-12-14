@@ -955,6 +955,19 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_un
     assert aula.writes == []
 
 
+async def test_an_album_s_pictures_are_read_twelve_at_a_time_as_aula_s_web_app_shows_them(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    """Aula took seconds to answer a page of 60; its web app reads an album 12 at a time."""
+    media = [AulaMedia(media_id, False, None, None, None, None, None, None, []) for media_id in range(1, 31)]
+    aula.album_media = {7: AulaAlbumMedia(TRIP, media, 30)}
+    await set_up(hass, freezer)
+    first = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 0})
+    after = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 12})
+    assert [len(first["media"]), first["total"], len(after["media"])] == [12, 30, 12]
+    assert [each["id"] for each in after["media"]] == list(range(13, 25))
+
+
 async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s_children_are_tagged(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

@@ -635,7 +635,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_posts` | The newest 20 posts of the news, as the news card shows them. They are read when no card shows the news, as reading them is what showing them does. Takes the right to read the news. |
 | `aula_connect.get_post` | One post by `post_id`, read alone from Aula. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
 | `aula_connect.get_albums` | The newest 20 albums, as the pictures card shows them; read again once 45 minutes old. Takes the right to see the pictures. |
-| `aula_connect.get_album` | An album and 60 of its pictures and videos from `index`, the newest first. Takes the right to see the pictures. |
+| `aula_connect.get_album` | An album and 12 of its pictures and videos from `index`, the newest first, as Aula's web app reads them. Takes the right to see the pictures. |
 | `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
 | `aula_connect.get_threads` | The newest threads as last read, as the messages card shows them, and `more`, whether Aula has more further back; with `page` (from 1), that page of the threads further back, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. |
 | `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
