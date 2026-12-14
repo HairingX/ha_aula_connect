@@ -1225,7 +1225,7 @@
     },
     "get_contacts": {
       "name": "Get contacts",
-      "description": "Responds with the groups the children are in, or with the children of one group's contact list and their guardians.",
+      "description": "Without a group, responds with the groups the children are in, such as their class, each with its id. Called again with a group's id, responds with that group and every child in it, the household's own marked own, each with their guardians.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1233,7 +1233,7 @@
         },
         "group_id": {
           "name": "Group",
-          "description": "The group's id; without one, the groups are listed."
+          "description": "The id of a group listed by calling this without one."
         }
       }
     },

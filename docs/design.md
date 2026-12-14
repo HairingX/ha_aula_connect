@@ -528,10 +528,10 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
 - `aula_connect/contact_groups/subscribe` takes an entry and, with `contacts`,
   sends the groups its children are in - each once, with the children in it, and `default`
   for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id
-  and answers with the children of that group's contact list by name, as Aula's portal lists a
-  contact list first, each with its guardians, what each is to the child and what they let Aula
-  show of how to reach them; the household's own children are left out, and a group none of the
-  children is in is `not_found`. They are
+  and answers with the `group` (`id`, `name`) and every child of its contact list by name, as
+  Aula's portal lists a contact list first, the household's own marked `own`, so that the whole
+  class is there, each with its guardians, what each is to the child and what they let Aula
+  show of how to reach them; a group none of the children is in is `not_found`. They are
   other families' personal data: read when asked, kept in memory for a week, never on disk or
   logged, and in the diagnostics only pseudonymised, as every answer is.
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's

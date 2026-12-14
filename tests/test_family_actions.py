@@ -1441,7 +1441,7 @@ async def test_the_contact_lists_are_neither_listed_nor_read_where_the_options_d
     assert "get_groups" not in aula.reads and "get_contacts" not in aula.reads
 
 
-async def test_a_group_s_children_are_read_on_asking_with_their_guardians_without_the_household_s_own(
+async def test_a_group_s_children_are_read_on_asking_with_their_guardians_the_household_s_own_marked(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True), AulaGroup(62, "SFO", "S1", False)]}
@@ -1455,10 +1455,12 @@ async def test_a_group_s_children_are_read_on_asking_with_their_guardians_withou
         ]
     }
     found = await _result(client, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61})
-    assert found == {
-        "children": [
+    assert found["group"] == {"id": 61, "name": "3.B"}
+    assert [(child["id"], child["own"]) for child in found["children"]] == [(52, False), (CHILD.id, True)]
+    assert found["children"][:1] == [
             {
                 "id": 52,
+                "own": False,
                 "name": "Ida Sample",
                 "first_name": "Ida",
                 "guardians": [
@@ -1476,7 +1478,6 @@ async def test_a_group_s_children_are_read_on_asking_with_their_guardians_withou
                 ],
             }
         ]
-    }
     assert aula.contact_roles == ["child"]
     assert aula.writes == []
 

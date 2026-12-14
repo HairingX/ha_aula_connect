@@ -2099,8 +2099,8 @@ async def fresh_contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
 async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, group_id: int) -> dict[str, Any]:
     """The children of a group of the entry's children, by name, each with its guardians, what each
     is to the child and what they let Aula show of how to reach them, as Aula's portal lists a
-    contact list first. The household's own children are left out. It is kept in memory a week at
-    the most, never on disk.
+    contact list first, the household's own marked `own`, with the `group` they are of. It is kept
+    in memory a week at the most, never on disk.
 
     Raises:
         NotFoundError: None of the entry's children is in the group.
@@ -2111,14 +2111,17 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, group_id: int)
         if coordinator.read_at is None:
             text = error_text(coordinator.last_exception) if coordinator.last_exception is not None else ""
             raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text})
-    if not any(group["id"] == group_id for group in contact_groups(runtime)["groups"]):
+    group = next((group for group in contact_groups(runtime)["groups"] if group["id"] == group_id), None)
+    if group is None:
         raise NotFoundError("group_not_found", "None of the children is in that group", {"group_id": str(group_id)})
     found = await _aula(hass, runtime, lambda: coordinator.async_contacts(group_id))
     own = {child.id for each in loaded_entries(hass) for child in each.runtime_data.data_coordinator.data.children}
     return {
+        "group": {"id": group["id"], "name": group["name"]},
         "children": [
             {
                 "id": child.id,
+                "own": child.id in own,
                 "name": child.name,
                 "first_name": child.first_name,
                 "guardians": [
@@ -2137,7 +2140,6 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, group_id: int)
                 ],
             }
             for child in found
-            if child.id not in own
         ],
     }
 

@@ -1225,7 +1225,7 @@
     },
     "get_contacts": {
       "name": "Hent kontakter",
-      "description": "Svarer med de grupper, børnene er i, eller med børnene på én gruppes kontaktliste og deres forældre.",
+      "description": "Uden gruppe svarer den med de grupper, børnene er i, fx klassen, hver med sit id. Kaldt igen med en gruppes id svarer den med gruppen og alle børn i den, husstandens egne markeret own, hver med deres forældre.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1233,7 +1233,7 @@
         },
         "group_id": {
           "name": "Gruppe",
-          "description": "Gruppens id; uden et vises grupperne."
+          "description": "Id'et på en gruppe, som et kald uden gruppe har listet."
         }
       }
     },
