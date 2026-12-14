@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import Any, cast
 
 import pytest
-from aula_connect.api.models.module import AulaChildProfile, AulaInstitutionProfile
+from aula_connect.api.models.module import AulaChildProfile, AulaDailyOverview, AulaInstitutionProfile
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -22,7 +22,7 @@ from custom_components.aula_connect.aula_data import AulaConfigEntry
 from custom_components.aula_connect.const import DOMAIN
 
 from .conftest import MIGRATED
-from .fake_aula import CHILD, PARENT, FakeAula
+from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
 from .test_calendars import set_up
 from .test_init import DATA
 
@@ -115,6 +115,46 @@ async def test_an_installation_keeps_every_entity_id_and_unique_id_on_the_childs
     assert unread is not None and unread.attributes["friendly_name"] == "Aula Unread Message"
     parent = hass.states.get("calendar.aula_events_pat_school")
     assert parent is not None and parent.attributes["friendly_name"] == "Aula Events Pat School"
+
+
+RELEASED = {
+    "sensor.aula_status_alma_school": "Aula_status_Alma_School",
+    "sensor.aula_presence_alma_school": "Aula_presence_Alma_School",
+    "sensor.aula_present_duration_alma_school": "Aula_presence_duration_Alma_School",
+    "calendar.aula_events_alma_school": "Aula_events_Alma_School",
+    "calendar.aula_weekly_plans_alma_school": "Aula_weekly_plan_Alma_School",
+    "calendar.aula_birthdays_alma_school": "Aula_birthdays_Alma_School",
+    "calendar.aula_easyiq_weekly_plans_alma_school": "Aula_easyiq_weekplan_Alma_School",
+    "calendar.aula_newsletter_alma_school": "Aula_newsletter_Alma_School",
+    "calendar.aula_events_pat_school": "Aula_events_Pat_School",
+    "binary_sensor.aula_unread_message": "Aula_unread_message",
+    "binary_sensor.aula_unread_post": "Aula_unread_post",
+    "binary_sensor.aula_unread_calendar": "Aula_unread_calendar",
+    "binary_sensor.aula_unread_gallery": "Aula_unread_gallery",
+    "binary_sensor.aula_unread_presence": "Aula_unread_presence",
+}
+"""Every entity an installation of the last release had, by its entity id, with its unique id."""
+
+
+@pytest.mark.fresh_install
+async def test_an_installation_of_the_last_release_keeps_every_entity_working_and_changes_nothing_in_aula_until_chosen(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
+    registry = er.async_get(hass)
+    for entity_id, unique_id in RELEASED.items():
+        domain, object_id = entity_id.split(".")
+        registry.async_get_or_create(domain, DOMAIN, unique_id, suggested_object_id=object_id)
+    await set_up(hass, freezer, options={}, minor_version=2)
+    entry = _entry(hass)
+    assert (entry.state, entry.version, entry.minor_version) == (ConfigEntryState.LOADED, 2, 8)
+    assert dict(entry.options) == {"shared_rights": ["news_read", "gallery_read", "contacts", "pack_changes", "unread"]}
+    for entity_id, unique_id in RELEASED.items():
+        entity = registry.async_get(entity_id)
+        assert entity is not None and entity.unique_id == unique_id, entity_id
+        state = hass.states.get(entity_id)
+        assert state is not None and state.state != "unavailable", entity_id
+    assert aula.writes == []
 
 
 CHILD_KEYS = {
