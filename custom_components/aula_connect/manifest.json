@@ -11,6 +11,10 @@
     "documentation": "https://github.com/HairingX/ha_aula_connect/blob/main/README.md",
     "iot_class": "cloud_polling",
     "issue_tracker": "https://github.com/HairingX/ha_aula_connect/issues",
+    "loggers": [
+        "aula_connect",
+        "mitid_connect"
+    ],
     "requirements": [
         "aula_connect==0.4.0"
     ],

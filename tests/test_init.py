@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+import logging
 from zoneinfo import ZoneInfo
 from unittest.mock import AsyncMock, patch
 
@@ -10,6 +11,7 @@ import pytest
 from aula_connect.api.models.aula_parser import now as aula_now
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.loader import async_get_integration
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.aula_connect.const import CONF_ACCESS_TOKEN, DOMAIN
@@ -84,3 +86,11 @@ async def test_the_tokens_the_client_renews_are_kept_in_the_entry(hass: HomeAssi
     assert entry.data["refresh_token"] == "renewed-refresh"
     assert entry.data["token_expires_at"] == 3.0
     assert entry.data["mitid_username"] == "parent"
+
+
+async def test_debug_logging_of_the_integration_logs_its_libraries(hass: HomeAssistant) -> None:
+    """Home Assistant's "Enable debug logging" sets the level of the loggers the manifest lists."""
+    loggers = (await async_get_integration(hass, DOMAIN)).loggers or []
+    for library in ("aula_connect.api.aula_proxy_client", "mitid_connect.browser_client"):
+        name = logging.getLogger(library).name
+        assert any(name == logger or name.startswith(f"{logger}.") for logger in loggers), library

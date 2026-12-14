@@ -821,8 +821,9 @@ response_variable: answer
   child's coming and going, and each part of the regular read, such as the threads - with the
   error and when it came, until that read succeeds. A thread marked sensitive is never read. The secret
   that picks the replacements is kept in Home Assistant only. To see more, turn on debug logging
-  under the integration's entry. A debug log can hold your children's data: read it through
-  before sharing it.
+  under the integration's entry: it logs the libraries too, and how long each request to Aula
+  took, by the name of Aula's method alone ("Finished gallery.getMedia in 1.250 seconds"). A debug
+  log can hold your children's data: read it through before sharing it.
 
 ## Removal
 
