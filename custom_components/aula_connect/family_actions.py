@@ -1258,7 +1258,7 @@ def thread_marked(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int,
 
 
 async def prepare_mark_thread_unread(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, page: int | None = None) -> Prepared[bool]:
-    """Tell Aula the guardian has not read the thread, as "Markér som ulæst" in Aula does, once,
+    """Tell Aula the guardian has not read the thread, as Aula's "mark as unread" does, once,
     found further back than the newest page of threads too; it answers whether it was sent, which
     it is not where Aula told no subscription to the thread. The threads and the notifications, to
     which Aula adds one of the thread, are read again after, in the background. `page` is the page
@@ -1929,7 +1929,7 @@ def plan_saved(
 
 async def prepare_delete_plan_repeat(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, plan_id: int, day: date) -> Prepared[None]:
     """End the child's repeating plan `plan_id` the day before `day`, once, as Aula's portal's
-    "Fjern denne gentagelse" does; the child's plans that day are read first, for how the series
+    "remove this repetition" does; the child's plans that day are read first, for how the series
     repeats, and again after, in the background.
 
     It is refused where the guardian has no custody of the child (`NotAllowedError`).
@@ -2456,8 +2456,8 @@ async def prepare_decline_meeting(
     hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, event_id: int, slot_id: int | None, index: int | None
 ) -> Prepared[None]:
     """Decline the meeting `event_id` for the child, by the time booked for it, once, as Aula's
-    portal's "Afslå samtale for mit barn" does: for every guardian of the child, after which no
-    time can be booked. Where `slot_id` or `index` is given, the meeting is read first, and it is
+    portal's "decline the meeting for my child" does: for every guardian of the child, after which
+    no time can be booked. Where `slot_id` or `index` is given, the meeting is read first, and it is
     refused where Aula has no such event (`NotFoundError`), or they do not name the time booked
     (`InvalidError`).
     """

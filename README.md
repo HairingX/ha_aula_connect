@@ -80,7 +80,7 @@ chosen again.
 
 The children's days - their timetable, week plan, events, birthdays, opening hours, presence and
 vacations, the vacation requests waiting for an answer, and their planned coming and going in
-Komme/gå with who may fetch them - are always read, for every child
+Aula's presence module with who may fetch them - are always read, for every child
 whose device is enabled, and every user sees them. The rest takes a right:
 
 | Right | What it lets be done |
@@ -88,13 +88,13 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | See what is unread | Seeing what is unread - posts, pictures, threads, notifications - and its counts. |
 | Read news / Mark news seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
 | See pictures / Mark pictures seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
-| Read messages / Mark messages read or unread / Reply to messages | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read, or has not, as Aula's "Markér som ulæst" does; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
+| Read messages / Mark messages read or unread / Reply to messages | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read, or has not, as Aula's "mark as unread" does; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
 | See the class's contact lists | Reading the children of the children's groups - their class, their after-school club - by name, as Aula's portal lists them, each with its guardians, what each is to the child, and what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk, and in the diagnostics only pseudonymised, as every answer of Aula's is. Every child of the group is listed, the household's own marked as such, so that the whole class is seen. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
-| Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as "Ryd notifikationer fra" in Aula does. |
-| Plan coming and going | Planning in Aula's Komme/gå when a child comes and goes, and how it goes home - fetched by someone, deciding itself within an interval, sent home, or going home with another child - for a day or repeating every week or every other week, and ending a repeat; adding and deleting the names of those who may fetch the children; and reading the children a child may go home with, which names other children. Aula lets only a guardian with custody of the child do it. |
+| Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as Aula's "clear notifications from" does. |
+| Plan coming and going | Planning in Aula's presence module when a child comes and goes, and how it goes home - fetched by someone, deciding itself within an interval, sent home, or going home with another child - for a day or repeating every week or every other week, and ending a repeat; adding and deleting the names of those who may fetch the children; and reading the children a child may go home with, which names other children. Aula lets only a guardian with custody of the child do it. |
 | Answer invitations and book meetings | Answering the guardian's invitations to events in Aula's calendar - attending or not, with how many adults and children come where the invitation asks, for one occurrence or the whole series where Aula lets it - and booking, moving and declining a time of a meeting, such as a school-home meeting, for a child. Declining a meeting declines it for every guardian of the child, and no time can be booked after. Aula's notifications of the invitation are left as Aula leaves them. |
 | Change what is to be packed | Changing what a child brings on some days - [the changes](#things-to-bring) to the things to bring. They are kept in Home Assistant alone; nothing is sent to Aula. |
 | Troubleshooting: read everything in Aula | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
@@ -211,10 +211,10 @@ counts as a day off. The day moves on within 10 minutes of midnight.
 | `binary_sensor.aula_unread_post` | A post is unread: `total` posts. | `total`, `alert`, `title` |
 | `binary_sensor.aula_unread_calendar` | Something in the calendar is unread: `total` items. | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
 | `binary_sensor.aula_unread_gallery` | Something in the gallery or an album is unseen: `total` pictures and videos. | `total` |
-| `binary_sensor.aula_unread_presence` | Something in Komme/gå is unread, such as a vacation request: `total` items. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
+| `binary_sensor.aula_unread_presence` | Something in Aula's presence module is unread, such as a vacation request: `total` items. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
 | `event.aula_calendar` | Fires for each item Aula notifies of in its calendar, such as an invitation. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 | `event.aula_schedule` | The same, for the schedule. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_presence` | The same, for Komme/gå, such as a vacation request. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_presence` | The same, for Aula's presence module, such as a vacation request. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 | `event.aula_messages` | The same, for the messages; there only where reading the messages is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 | `event.aula_posts` | The same, for the posts; there only where reading the news is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 | `event.aula_pictures` | The same, for the gallery and the albums, the new pictures of one album at a read as one; there only where seeing the pictures is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
@@ -228,8 +228,8 @@ sensitive message shows no subject or text; read it in Aula.
 Unread is what Aula's notifications say, and nothing else: an item is unread while Aula has a
 badge of it, as Aula counts only badges; an alert alone, which can outlive its badge, is not. The
 gallery and the albums are one. A
-thread is the one exception: it is unread by its own read mark in Aula, which "Markér som ulæst"
-in Aula sets too.
+thread is the one exception: it is unread by its own read mark in Aula, which Aula's "mark as unread"
+sets too.
 
 The events are there only where "See what is unread" is shared. Each event type is one of Aula's own
 kinds of notification in snake case, such as `invited_to_parental_meeting`,
@@ -303,7 +303,7 @@ can, and lets Aula's notifications say when to ask for more.
   reply, a plan, a vacation, a name to fetch a child, an invitation answered, a meeting's time -
   reads again only what it touched, after it has answered: the presence, the notifications, the
   threads, the vacation requests, the plans shown, or the calendar's events, and the event the
-  overview of what is unread holds is read anew when it is next shown. **Opdater** in a card reads what the card
+  overview of what is unread holds is read anew when it is next shown. **Refresh** in a card reads what the card
   shows now.
 
 A single read that fails does not change anything: Aula Connect waits 10 seconds and reads that
@@ -390,7 +390,8 @@ entities:
   changes; report it under [issues](https://github.com/HairingX/ha_aula_connect/issues).
 - The login is approved only by scanning a QR code with the MitID app. MitID code displays,
   code readers and approving in the app on the phone that shows the page are not supported.
-- The texts Aula Connect adds to calendar events, such as "Vikar" and "fylder", are in Danish.
+- The texts Aula Connect adds to calendar events, such as the word for a substitute teacher and the
+  one for the age a child turns, are in Danish.
 - Aula reports two presence states whose meaning is not known; the status sensor then shows 9
   or 10.
 - What is sent to Aula is limited to the actions below. A new message cannot be started, only a
@@ -499,7 +500,7 @@ touches is worked out when it is made ready:
 | `message/reply`, `thread/reply` | the reply in the thread through the login, by its text on one line, and the thread's read mark |
 | `thread/read`, `thread/unread` | the thread's read mark through the login |
 | `post/seen`, `album/seen` | the post or the album through the login |
-| `notifications/clear` | the login's notifications of that part of Aula, or every part; Overblik is both `posts` and `file_scanning` |
+| `notifications/clear` | the login's notifications of that part of Aula, or every part; Aula's overview is both `posts` and `file_scanning` |
 | `plan/save`, `plan/delete_repeat` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan. A plan saved as fetched by a name (`picked_up_by`) also relies on that name among those who fetch the child, so it clashes with that name added or deleted, though not with another plan naming it |
 | `pickup/add`, `pickup/delete` | the names who fetch the child through the login, by the name, its spacing and case aside |
 | `album/opened`, `media/shown` | nothing: they clash with nothing |
@@ -571,7 +572,7 @@ shared ones.
 
 | Action | What it does in Aula |
 |--------|----------------------|
-| `aula_connect.report_sick` | Reports the child sick today at the institution Aula has it at, the way that institution lets guardians: in Aula's presence module (Komme/gå), or through IST's Tabulex where its Aula widget is how the institution takes sick reports. Responds with the way it was reported. |
+| `aula_connect.report_sick` | Reports the child sick today at the institution Aula has it at, the way that institution lets guardians: in Aula's presence module, or through IST's Tabulex where its Aula widget is how the institution takes sick reports. Responds with the way it was reported. |
 | `aula_connect.undo_sick` | Takes back today's sick report. |
 | `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), whether it is reported sick there today already, and the request it would send. It takes the right to report sick. |
 | `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to `end`: the start today or later, the end at most a year after it, a comment of at most 250 characters. |
@@ -579,16 +580,16 @@ shared ones.
 | `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
 | `aula_connect.send_message` | Replies in one of the child's threads, to everyone in it, as plain text. Nothing is sent without a thread. |
 | `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer unread. Where Aula has none, nothing is sent. Responds with how many were marked. |
-| `aula_connect.save_plan` | Plans in Aula's Komme/gå when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until `repeat_to` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. Responds with `saved`. |
-| `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "Slet gentagelsen" does. A plan that does not repeat is never deleted, only changed. Responds with `deleted`. |
+| `aula_connect.save_plan` | Plans in Aula's presence module when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until `repeat_to` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. Responds with `saved`. |
+| `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "delete the repetition" does. A plan that does not repeat is never deleted, only changed. Responds with `deleted`. |
 | `aula_connect.add_pickup` | Saves `name`, 2 to 100 characters, as one who may fetch the children `child_ids`. Responds with `added`. |
 | `aula_connect.delete_pickup` | Deletes the name `pickup_id` saved as one who may fetch a child; the people Aula relates to the child, such as its parents, are never deleted. Responds with `deleted`. |
 | `aula_connect.answer_event` | Answers the guardian's invitation to the event `event_id`: `answer` `accepted` or `declined`, with how many `adults` and `children` come (0 to 20 each) where the invitation asks, and at least one when accepting. For a repeating event, `occurrence` answers the occurrence on that day alone, the day `get_event` tells as `series.occurrence`; without it, the whole series, where Aula lets it be answered at once. A meeting is booked, not answered; an event past its deadline, or one the guardian is not invited to, is refused before anything is sent. Responds with `answered`. |
 | `aula_connect.book_meeting_time` | Books the time `index` of the slot `slot_id` of the meeting `event_id` for the child, as `get_event` with `child_id` lists them in `meeting.times`. A time with no room left is refused before anything is sent; one taken meanwhile is refused by Aula, and the error says to choose another. Responds with `booked`. |
 | `aula_connect.move_meeting_time` | Moves the child's time booked in the meeting `event_id` to the time `index` of the slot `slot_id`, as `book_meeting_time` books it. Responds with `moved`. |
-| `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "Afslå samtale for mit barn" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. Responds with `declined`. |
-| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `unknown`, as the cards' **Tjek igen** does. `unsettled_id` is the change's id, which the `unknown` error gives as its placeholder `unsettled_id`; the change must be one shown to the user. Responds with `result` - `done`, `not_done`, `sending` for a change still out, or `unknown` where that cannot be read - and `found`, what was found for each of the user's children of the change. |
-| `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as "Ryd notifikationer fra" in Aula does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's Overblik), or `pictures` (Aula's Galleri, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
+| `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "decline the meeting for my child" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. Responds with `declined`. |
+| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `unknown`, as the cards' **Check again** does. `unsettled_id` is the change's id, which the `unknown` error gives as its placeholder `unsettled_id`; the change must be one shown to the user. Responds with `result` - `done`, `not_done`, `sending` for a change still out, or `unknown` where that cannot be read - and `found`, what was found for each of the user's children of the change. |
+| `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as Aula's "clear notifications from" does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's overview), or `pictures` (Aula's gallery, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,
 `child_id`, which is the attribute `child_id` of the child's picture entity. Where the
@@ -644,7 +645,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
 | `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
-| `aula_connect.get_plans` | The child's weekdays from `start` to the day before `end`, at most 21 days, each with its plan in Komme/gå, when the child came and went (`presence`), and why it cannot be planned (`past`, `weekend`, `too_far`, `closed` or `vacation`), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`). Read where older than a quarter of an hour. Any user. |
+| `aula_connect.get_plans` | The child's weekdays from `start` to the day before `end`, at most 21 days, each with its plan in Aula's presence module, when the child came and went (`presence`), and why it cannot be planned (`past`, `weekend`, `too_far`, `closed` or `vacation`), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`). Read where older than a quarter of an hour. Any user. |
 | `aula_connect.get_plan_overlap` | The period of the child's plans saved before that a plan from `date`, repeating by `repeat` until `repeat_to`, would overwrite, as Aula tells it; none for a plan that does not repeat. Takes the right to plan coming and going. |
 | `aula_connect.get_go_home_with` | The children the child may go home with, as Aula lists them to choose from, each with its group; read now and kept nowhere. Takes the right to plan coming and going. |
 | `aula_connect.get_packing` | What the child brings on `date` - [the things to bring](#things-to-bring) for the subjects on its timetable that day, with the changes applied - and the changes that can apply that day. Any user. |
@@ -692,8 +693,8 @@ at once or adding one renames nothing.
 
 A child brings, on a day, the things of the rules for each subject on its timetable that day, in
 the order of the lessons, but a lesson whose status says it is cancelled. A subject is matched by
-its name or its abbreviation, with or without the class, so that a rule for "Idræt" applies to
-the lessons "IDR" and "3.B IDR" alike, for the Danish school subjects Aula Connect knows. Each
+its name or its abbreviation, with or without the class, so that a rule for `Idræt` (PE) applies
+to the lessons `IDR` and `3.B IDR` alike, for the Danish school subjects Aula Connect knows. Each
 thing is brought once, with what it holds for the child, one level deep; a thing that holds
 itself, however deep, is left out of what it holds.
 
@@ -731,9 +732,9 @@ data:
   kind: replace
   where:
     kind: subject
-    name: Idræt
-  thing: Udesko
-  replaces: Indesko
+    name: Idræt # PE, as Aula names it
+  thing: Outdoor shoes
+  replaces: Indoor shoes
 ```
 
 ## Actions

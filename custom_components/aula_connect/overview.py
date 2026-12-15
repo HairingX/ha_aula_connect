@@ -40,8 +40,8 @@ CLEARED: Mapping[NotificationModule, frozenset[NotificationArea]] = {
     for module in NotificationModule
 }
 """The areas whose badges Aula deletes when a part of it is cleared: those its portal counts under
-the part, and those of each kind cleared with it, as clearing Galleri deletes the badges of the
-new pictures in the Album area too."""
+the part, and those of each kind cleared with it, as clearing Aula's gallery deletes the badges
+of the new pictures in the Album area too."""
 
 
 def _request(request: AulaVacationRequest) -> dict[str, Any]:
@@ -197,7 +197,7 @@ def cleared(hass: HomeAssistant, runtime: AulaRuntimeData, modules: Sequence[Not
 
 async def prepare_clear(hass: HomeAssistant, runtime: AulaRuntimeData, kind: Kind | None) -> family_actions.Prepared[None]:
     """Tell Aula to clear the guardian's badge notifications of the part of Aula `kind` is in, or
-    of every part that has one unread, as Aula's "Ryd notifikationer fra" does, once; it answers
+    of every part that has one unread, as Aula's "clear notifications from" does, once; it answers
     how many unread items of each kind that cleared, among the notifications last read, and, where
     the messages were cleared, how many threads stay unread by their own read mark. Where every
     part is asked for and none has one unread, nothing is sent. The entry reads its notifications

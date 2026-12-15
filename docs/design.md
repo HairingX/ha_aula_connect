@@ -119,7 +119,7 @@ more, as Aula's own app has push notifications to say so and the integration non
   thread read, both after a reply, the vacation requests and the notifications after an answer
   to a request - so that the answer to the user does not wait; and the notifications first, where
   they are over a minute old, when a post or an album appears. Notifications read this way that
-  came or went read the threads or the vacation requests too. **Opdater** of the threads or the
+  came or went read the threads or the vacation requests too. **Refresh** of the threads or the
   notifications asks for a round (`async_request_read`), which Home Assistant's debouncer runs at
   once and at most once more after 10 seconds.
 - **The calendar coordinator**, every 10 minutes: birthdays, events, weekly plans, EasyIQ plans
@@ -138,13 +138,13 @@ more, as Aula's own app has push notifications to say so and the integration non
   the listener came. Where that read fails, what was read before is kept and shown; only where
   nothing has been read is the subscription refused. The news has no interval: it is read when it is first
   shown, and again only when a notification of a post comes while it is shown, or on
-  **Opdater** - never at an interval, as reading the feed moves Aula's mark of when the posts
+  **Refresh** - never at an interval, as reading the feed moves Aula's mark of when the posts
   were last seen (`aula-behaviour.md` in the library). The albums are read every 45 minutes while
   shown, as Aula's links to their pictures expire within the hour, and when a notification of a
   picture comes while they are shown, a new picture in an album already known too; one that comes
   while a read is under way reads again after it, unless what was read holds its post or album.
   The contact groups are read weekly, and each group's contact list is kept in memory and
-  forgotten a week after it was read, on **Opdater** and at an unload: never on disk. **Opdater** is the coordinator's
+  forgotten a week after it was read, on **Refresh** and at an unload: never on disk. **Refresh** is the coordinator's
   `async_request_refresh`. Where a post or an album appears that the list before did not have, and
   the notifications are over a minute old, the notifications are read first.
 - **What is unread** (`notifications.py`) is what Aula's notifications say, and nothing else:
@@ -157,8 +157,8 @@ more, as Aula's own app has push notifications to say so and the integration non
   the posts, the pictures and videos with their albums (Aula's Gallery and Album areas are one
   kind, so that no picture counts twice), the vacation requests' answers, and the threads Aula
   notifies of. The entities, the events, the websocket commands and the counts all use
-  them. A thread is the one exception: it is unread by its own read mark, which "Markér som ulæst"
-  in Aula sets too; a notification of a message only has the threads read again.
+  them. A thread is the one exception: it is unread by its own read mark, which Aula's "mark as unread"
+  sets too; a notification of a message only has the threads read again.
 - **The events** (`notification_events.py`) follow the data coordinator's reads of the
   notifications. Each read, the items not seen at the read before fire once, on the event entity
   of their kind, by Aula's own event type in snake case; the new pictures and videos of one album
@@ -210,7 +210,7 @@ lists the child. A child Aula lists anew gets its device and entities at the rea
 - Three sensors per child (status, presence, minutes present), from the daily overview.
 - Five binary sensors per entry, for what is unread, from the message threads and notifications.
 - An event entity per entry for each kind of Aula's notifications - calendar, schedule, presence
-  (Komme/gå), messages, posts, pictures (Gallery and Album), documents, administration and file
+  (Aula's coming and going), messages, posts, pictures (Gallery and Album), documents, administration and file
   scanning - each with every event type Aula's web app knows, as which kind sends which type is
   not known. Its data is uniform: the entry's id, and Aula's ids of what the item is about
   (`child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
@@ -422,7 +422,7 @@ an older card.
   `aula_connect/album/opened` takes an album's id, which the card sends when it opens the album,
   and deletes the album's own notifications, that it was shared or had pictures added. Both look
   among the notifications last read, and send nothing where none is found: opening a picture or
-  an album asks Aula nothing more. `aula_connect/album/seen` ("Markér som set") deletes the
+  an album asks Aula nothing more. `aula_connect/album/seen` (Aula's "mark as seen") deletes the
   badges of every unseen picture of the album, by the notifications read anew first; a
   notification that the guardian is tagged in a picture names no album, so where there is one,
   the album's pictures are read, 60 at a time, to know whether it is in it. Each answers with how
@@ -450,10 +450,10 @@ an older card.
   whether Aula clears the kind's notifications at once.
 - `aula_connect/notifications/clear` takes an entry and a kind, or none for all, and, with
   `clear_notifications`, tells Aula once to clear the guardian's badges of the part of Aula the
-  kind is in, as Aula's "Ryd notifikationer fra" does (`notifications.deleteBadgeNotificationByModule`):
-  the calendar, Komme/gå, the messages, the documents, the posts with the file scanning (Aula's
-  Overblik), or the pictures (Aula's Galleri). Aula's portal counts its Gallery area alone under
-  Galleri, but clearing it deletes the badges of new pictures, in its Album area, too, as the
+  kind is in, as Aula's "clear notifications from" does (`notifications.deleteBadgeNotificationByModule`):
+  the calendar, the coming and going, the messages, the documents, the posts with the file
+  scanning (Aula's overview), or the pictures (Aula's gallery). Aula's portal counts its Gallery
+  area alone under the gallery, but clearing it deletes the badges of new pictures, in its Album area, too, as the
   owner's test showed. Without a kind, only the parts with something
   unread among the notifications last read are sent, as Aula's portal offers only the parts a
   profile has and a part not known might make Aula refuse the whole call; where none has, nothing
@@ -562,7 +562,7 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   read, so that a connection closed meanwhile stops it, and one stopped meanwhile lets go of what
   it followed at once. `aula_connect/refresh` takes an entry and a `kind` - `posts`, `albums`,
   `threads`, `contacts` or `notifications`, each with its right to read, `unread` for the
-  notifications - and reads it as **Opdater** asks, through the coordinator's
+  notifications - and reads it as **Refresh** asks, through the coordinator's
   `async_request_refresh` and Home Assistant's debouncer: at once, answering once read, but within
   ten seconds of a read it started it answers at once and reads at the end of those ten seconds.
   The subscriptions send what changed.
@@ -573,7 +573,7 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   `not_found`. It answers whether there was a message to mark, and the threads are read again
   after, in the background.
 - `aula_connect/thread/unread` takes an entry and a thread's id and, with the same right, tells
-  Aula once that the thread has not been read, as Aula's "Markér som ulæst" does
+  Aula once that the thread has not been read, as Aula's "mark as unread" does
   (`messaging.updateSubscriptionStatus` with the thread's subscription). It finds a thread as
   `aula_connect/thread/read` does, answers whether it was sent - not where Aula told no
   subscription to the thread - and the threads and the notifications are read again after, as
@@ -785,9 +785,9 @@ absent, and days that overlap or either absent; a child's plans clash where two 
 day, a series covers a day, or both touch one plan. A touch may only rely on its thing (`uses`), as
 a plan fetched by a name relies on that name among those who fetch the child: it clashes with a
 change of the name, never with another touch that only relies on it. The table is the README's. Making a plan, or
-ending its repeat, ready reads the child's plans of that day (`get_presence_plans`, as Komme/gå
-reads them), for the series the day is in; a name deleted keeps the name it resolves. A reply's
-part is its text on one line, a name's its words in lower case, and clearing Overblik clears both
+ending its repeat, ready reads the child's plans of that day (`get_presence_plans`, as Aula's
+presence module reads them), for the series the day is in; a name deleted keeps the name it resolves. A reply's
+part is its text on one line, a name's its words in lower case, and clearing Aula's overview clears both
 `posts` and `file_scanning`.
 
 ### The lock
@@ -877,7 +877,7 @@ of the list.
 
 ## Planned coming and going
 
-A child's plans in Aula's Komme/gå ("Tider"), who may fetch it, and what keeps a day from being
+A child's plans in Aula's presence module (its Times tab), who may fetch it, and what keeps a day from being
 planned are part of its day: every user may read them. They are kept in memory alone, per entry
 (`PresencePlans`), never in the diagnostics, and read only while a subscription
 shows them: per child, its presence configuration (the ways home it is offered, and which times
