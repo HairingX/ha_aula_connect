@@ -281,6 +281,12 @@ an older card.
   kept refuses the command, and nothing is kept, saved or sent; those kept are sent once, so that a
   window's save is one decision.
   The `request` is the store's own: no answer and no subscription sends it.
+  `aula_connect/pack/preview` takes an entry, `child_ids`, a `date` and `changes` (0 to 50, as
+  above) and, with `pack_changes`, answers `children`, for each child its `child_id`, `pack`, what
+  it would bring that day were the changes kept for it that day, made after every change kept, as
+  the week sends a day, and `idle`, the indexes of the changes that would change nothing of it. It
+  keeps, saves and sends nothing, and reads Aula no more than the week does: a window shows what a
+  change makes of the day, a thing added with what it holds, before anything is kept.
   `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the same right,
   forgets it, answering `{}`. `aula_connect/pack/change/icon` takes an entry, a `change_id` and an
   `icon` (null for none) and, with the same right, sets the change's icon, answering with the

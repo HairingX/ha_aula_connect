@@ -575,3 +575,63 @@ async def test_a_thing_renamed_is_sent_again_with_the_changes_naming_it_still_ap
         sent.append((await client.receive_json())["event"])
     assert sent[-1]["pack"] == {"2026-12-28": [{**BAG, "name": "Sportstaske", "contents": soaped, "changed": True}]}
     assert sent[-1]["changes"] == [{**soap, "where": {"kind": "thing", "name": "Sportstaske"}, "ends": None}]
+
+
+def _preview(hass: HomeAssistant, day: str, items: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
+    """The websocket command that previews `items` for Alma on `day`, but for `fields`."""
+    return {"type": "aula_connect/pack/preview", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "date": day, "changes": items, **fields}
+
+
+async def test_a_preview_shows_a_thing_added_with_what_it_holds_and_the_changes_to_it_keeping_nothing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer)
+    await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-30")
+    bag = _item(kind="add", where={"kind": "day"}, thing="Idrætstaske", replaces=None)
+    soap = _item(kind="add", where={"kind": "thing", "name": "Idrætstaske"}, thing="Sæbe", replaces=None, icon="mdi:hand-wash")
+    answer = await _result(client, _preview(hass, "2026-12-29", [bag, soap]))
+    contents = [{"name": "Håndklæde", "icon": None}, {"name": "Sæbe", "icon": "mdi:hand-wash"}]
+    assert answer == {"children": [{"child_id": CHILD.id, "pack": [{**BAG, "subject": None, "contents": contents, "changed": True}], "idle": []}]}
+    await _nothing_sent(client)
+    assert await _saved_after_a_while(hass, freezer, hass_storage) is None
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == []
+
+
+async def test_a_preview_without_changes_shows_the_day_as_it_is(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    assert await _result(client, _preview(hass, "2026-12-28", [])) == {"children": [{"child_id": CHILD.id, "pack": [BAG], "idle": []}]}
+
+
+async def test_a_preview_tells_the_changes_that_change_nothing_for_a_child(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    umbrella = _item(kind="remove", where={"kind": "day"}, thing=None, replaces="Paraply")
+    answer = await _result(client, _preview(hass, "2026-12-28", [_item(), umbrella]))
+    assert answer == {"children": [{"child_id": CHILD.id, "pack": [SHOES], "idle": [1]}]}
+
+
+@pytest.mark.parametrize(
+    ("fields", "code"),
+    [
+        ({"changes": [{"kind": "remove", "where": {"kind": "day"}, "thing": None, "replaces": None}]}, "invalid_format"),
+        ({"changes": [_item()] * 51}, "invalid_format"),
+        ({"child_ids": []}, "invalid_format"),
+        ({"child_ids": [99]}, "not_found"),
+        ({"entry_id": "gone"}, "not_found"),
+    ],
+)
+async def test_a_preview_that_cannot_be_made_is_refused(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any], code: str
+) -> None:
+    await _set_up(hass, aula, freezer)
+    assert await _error(client, _preview(hass, "2026-12-28", [_item()], **fields)) == code
+
+
+async def test_a_preview_is_made_only_with_the_right_to_change_what_is_packed(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer, {**STANDARD, "shared_rights": [right for right in RIGHTS if right != "pack_changes"]})
+    assert await _error(client, _preview(hass, "2026-12-28", [_item()])) == "not_allowed"
