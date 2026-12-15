@@ -1,5 +1,5 @@
-"""A child's planned coming and going in Aula's Komme/gå, who may fetch it, and what keeps a day
-from being planned, read from Aula only while shown and kept in memory alone.
+"""A child's planned coming and going in Aula's presence module, who may fetch it, and what keeps
+a day from being planned, read from Aula only while shown and kept in memory alone.
 
 What is kept of a child is read when it is first shown and older than PLANS_INTERVAL, every
 PLANS_INTERVAL while it is shown, and again after a change made through Aula Connect. Of it, only

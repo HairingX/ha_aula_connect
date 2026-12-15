@@ -261,8 +261,8 @@ _BUILT_IN = {
 
 
 def subject_key(title: str) -> str:
-    """The key a subject is matched by, the same for each of its names: "IDR", "3.B IDR" and
-    "Idræt" alike."""
+    """The key a subject is matched by, the same for each of its names: `IDR`, `3.B IDR` and
+    `Idræt` alike."""
     return _title_key(_BUILT_IN.get(_title_key(title), _plain(title)))
 
 

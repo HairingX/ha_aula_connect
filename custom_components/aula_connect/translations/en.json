@@ -1081,7 +1081,7 @@
     },
     "check_change": {
       "name": "Check a change",
-      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the cards' Tjek igen does, where the change is shown to you. Answers with result: done, not_done, sending, or unknown where that cannot be read, and found: what was found for each of your children.",
+      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the cards' Check again does, where the change is shown to you. Answers with result: done, not_done, sending, or unknown where that cannot be read, and found: what was found for each of your children.",
       "fields": {
         "unsettled_id": {
           "name": "Change",
@@ -1091,7 +1091,7 @@
     },
     "clear_notifications": {
       "name": "Clear notifications",
-      "description": "Clears the guardian's notifications of one part of Aula, or of every part, as \"Ryd notifikationer fra\" in Aula does: what was unread there can no longer be seen to be. Sent once. Responds with how many unread items of each kind it cleared.",
+      "description": "Clears the guardian's notifications of one part of Aula, or of every part, as Aula's \"clear notifications from\" does: what was unread there can no longer be seen to be. Sent once. Responds with how many unread items of each kind it cleared.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1099,7 +1099,7 @@
         },
         "kind": {
           "name": "Part of Aula",
-          "description": "Its notifications are cleared with those Aula clears with them: the posts with the file scanning, as Aula's Overblik. Without one, every part."
+          "description": "Its notifications are cleared with those Aula clears with them: the posts with the file scanning, as Aula's overview. Without one, every part."
         }
       }
     },
@@ -1373,7 +1373,7 @@
     },
     "get_plans": {
       "name": "Get coming and going",
-      "description": "Responds with the child's weekdays in a period of at most 21 days, each with its plan in Aula's Komme/gå and why it cannot be planned, the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
+      "description": "Responds with the child's weekdays in a period of at most 21 days, each with its plan in Aula's presence module and why it cannot be planned, the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1421,7 +1421,7 @@
     },
     "save_plan": {
       "name": "Plan coming and going",
-      "description": "Saves in Aula's Komme/gå when the child comes and goes on a day, and from it on where it repeats, overwriting what was planned; sent once. A day that has passed, a weekend, a day more than a year ahead, a closed day, a day on vacation and a time outside the institution's hours are refused.",
+      "description": "Saves in Aula's presence module when the child comes and goes on a day, and from it on where it repeats, overwriting what was planned; sent once. A day that has passed, a weekend, a day more than a year ahead, a closed day, a day on vacation and a time outside the institution's hours are refused.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1479,7 +1479,7 @@
     },
     "delete_plan_repeat": {
       "name": "Delete a repeat of coming and going",
-      "description": "Ends the child's repeating plan in Aula's Komme/gå the day before the day given, as Aula's \"Slet gentagelsen\" does; sent once.",
+      "description": "Ends the child's repeating plan in Aula's presence module the day before the day given, as Aula's \"delete the repetition\" does; sent once.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1629,7 +1629,7 @@
     },
     "decline_meeting": {
       "name": "Decline a meeting",
-      "description": "Declines a meeting in Aula for the child, by its time booked, as Aula's \"Afslå samtale for mit barn\" does; sent once. It declines it for all the child's guardians, takes it from their calendars, and no other time can be booked after.",
+      "description": "Declines a meeting in Aula for the child, by its time booked, as Aula's \"decline the meeting for my child\" does; sent once. It declines it for all the child's guardians, takes it from their calendars, and no other time can be booked after.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",

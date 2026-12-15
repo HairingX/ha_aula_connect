@@ -347,15 +347,15 @@ add_pack_change:
             - remove
     where:
       required: true
-      example: '{"kind": "subject", "name": "Idræt"}'
+      example: '{"kind": "subject", "name": "PE"}'
       selector:
         object:
     thing:
-      example: Indesko
+      example: Indoor shoes
       selector:
         text:
     replaces:
-      example: Idrætstaske
+      example: PE bag
       selector:
         text:
     icon:
@@ -435,7 +435,7 @@ save_plan:
       selector:
         time:
     exit_with:
-      example: Mor
+      example: Mum
       selector:
         text:
     self_decider_start:
@@ -449,7 +449,7 @@ save_plan:
         text:
           multiline: true
     spare_time:
-      example: '{"start": "14:00", "end": "15:00", "comment": "Fodbold"}'
+      example: '{"start": "14:00", "end": "15:00", "comment": "Football"}'
       selector:
         object:
     repeat: *repeat
@@ -478,7 +478,7 @@ add_pickup:
         object:
     name:
       required: true
-      example: Farmor
+      example: Grandma
       selector:
         text:
 delete_pickup:
