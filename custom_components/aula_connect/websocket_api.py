@@ -123,6 +123,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_add_pack_changes)
     _async_register_command(hass, ws_delete_pack_change)
     _async_register_command(hass, ws_pack_change_icon)
+    _async_register_command(hass, ws_preview_pack)
     _async_register_command(hass, ws_tick_task)
     _async_register_command(hass, ws_tick_packed)
     _async_register_command(hass, ws_subscribe_plans)
@@ -215,6 +216,13 @@ PACK_CHANGES_SCHEMA: VolDictType = {
     probatio.Optional("to"): probatio.Any(None, cv.date),
     probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=1, max=MAX_PACK_CHANGES)),
     probatio.Optional("request"): probatio.All(str, probatio.Length(min=1, max=64)),
+}
+PACK_PREVIEW_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/preview",
+    probatio.Required("entry_id"): str,
+    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("date"): cv.date,
+    probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(max=MAX_PACK_CHANGES)),
 }
 PACK_CHANGE_ICON_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/change/icon",
@@ -787,6 +795,28 @@ async def ws_add_pack_changes(hass: HomeAssistant, connection: ActiveConnection,
             children, msg["from"], msg.get("to"), msg["changes"], connection.user.name, request=msg.get("request")
         )
         return {"changes": changes}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(PACK_PREVIEW_SCHEMA)
+@_async_response
+async def ws_preview_pack(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with what each child would bring on `date` were the changes kept for it, and which
+    of them would change nothing of it, keeping nothing."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        children = [family_actions.entry_child(hass, entry.runtime_data, child_id) for child_id in msg["child_ids"]]
+        day: date = msg["date"]
+        days = (day, day + timedelta(days=1))
+        answers: list[dict[str, Any]] = []
+        for child in children:
+            pack, idle = entry.runtime_data.packing.preview(child.id, day, await async_child_lessons(entry, child, days), msg["changes"])
+            packed = packed_days(entry.runtime_data.memory, child.id, {day.isoformat(): list(pack)})[day.isoformat()]
+            answers.append({"child_id": child.id, "pack": packed, "idle": idle})
+        return {"children": answers}
 
     await _respond(connection, msg, work)
 

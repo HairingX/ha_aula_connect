@@ -274,6 +274,44 @@ class PackingStore:
             self._changes = still
             self._save_and_tell()
 
+    def preview(self, child: int, day: date, lessons: Sequence[Mapping[str, Any]], items: Sequence[Mapping[str, Any]]) -> tuple[list[PackItem], list[int]]:
+        """What `child` would bring on `day` were `items` kept for it that day, made after every
+        change kept, and the indexes of those that would change nothing of it; nothing is kept.
+
+        Args:
+            lessons: The child's lessons of the day, each with its `start` as an ISO time, its
+                `title` and its `status`.
+
+        Raises:
+            InvalidError: An item cannot be kept, as `async_add_many` says.
+        """
+        held = [Lesson(lesson["title"], lesson["status"]) for lesson in lessons]
+        created = dt_util.utcnow().isoformat()
+        tried: list[Change] = [
+            {
+                "id": f"preview-{index}",
+                "children": [child],
+                "from": day.isoformat(),
+                "to": day.isoformat(),
+                "kind": kind,
+                "where": where,
+                "thing": thing,
+                "replaces": replaces,
+                "icon": icon,
+                "author": None,
+                "created": created,
+            }
+            for index, (kind, where, thing, replaces, icon) in enumerate(map(_checked, items))
+        ]
+        things, rules = self._standard
+        pack = day_pack(things, rules, [*self._changes, *tried], child, day, held)
+        idle = [
+            index
+            for index in range(len(tried))
+            if day_pack(things, rules, [*self._changes, *tried[:index], *tried[index + 1 :]], child, day, held) == pack
+        ]
+        return pack, idle
+
     def days(self, child: int, first: date, after: date, lessons: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         """What `child` brings each day from `first` to the day before `after`, by its ISO day, as
         `pack`; the changes for the child that can apply on one of them, each with the last day it
