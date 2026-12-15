@@ -347,7 +347,7 @@ add_pack_change:
             - remove
     where:
       required: true
-      example: '{"kind": "subject", "name": "PE"}'
+      example: '{"kind": "subject", "name": "Idræt"}'
       selector:
         object:
     thing:

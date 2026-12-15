@@ -693,7 +693,7 @@ at once or adding one renames nothing.
 
 A child brings, on a day, the things of the rules for each subject on its timetable that day, in
 the order of the lessons, but a lesson whose status says it is cancelled. A subject is matched by
-its name or its abbreviation, with or without the class, so that a rule for PE, `Idræt`, applies
+its name or its abbreviation, with or without the class, so that a rule for `Idræt` (PE) applies
 to the lessons `IDR` and `3.B IDR` alike, for the Danish school subjects Aula Connect knows. Each
 thing is brought once, with what it holds for the child, one level deep; a thing that holds
 itself, however deep, is left out of what it holds.
@@ -732,7 +732,7 @@ data:
   kind: replace
   where:
     kind: subject
-    name: PE
+    name: Idræt # PE, as Aula names it
   thing: Outdoor shoes
   replaces: Indoor shoes
 ```
