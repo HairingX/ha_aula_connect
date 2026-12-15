@@ -17,6 +17,9 @@ REACH_KINDS = ["all", "only", "except"]
 CHANGE_KINDS = ["replace", "add", "remove"]
 """What a change does: put one thing in place of another, add one, or remove one."""
 
+MAX_PACK_CHANGES = 50
+"""The most changes kept together at once."""
+
 WHERE_KINDS = ["thing", "subject", "day"]
 """The part of the standard a change changes: what a thing holds, what a subject brings, or what
 the day itself brings."""

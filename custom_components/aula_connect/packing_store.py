@@ -17,7 +17,7 @@ from homeassistant.util.ulid import ulid_now
 
 from .const import DOMAIN
 from .family_actions import InvalidError, NotFoundError
-from .packing import ICON, Change, Lesson, PackItem, covering, day_pack, ends, kept, rename_changes, stored_standard, used_things
+from .packing import ICON, Change, Lesson, PackItem, Where, covering, day_pack, ends, kept, rename_changes, stored_standard, used_things
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -67,6 +67,30 @@ def _checked_icon(icon: str | None) -> str | None:
     if icon is not None and not ICON.match(icon):
         raise InvalidError("pack_change_icon", "The icon is no mdi icon")
     return icon
+
+
+def _checked(item: Mapping[str, Any]) -> tuple[str, Where, str | None, str | None, str | None]:
+    """The `kind`, `where`, `thing`, `replaces` and `icon` of the change `item`, trimmed.
+
+    Raises:
+        InvalidError: It changes a thing or a subject without naming it, or the day naming
+            something; it adds or replaces naming no thing to bring, or removes naming one; it
+            replaces or removes naming nothing to take away, or adds naming something; its icon is
+            no mdi icon, or it removes with one.
+    """
+    kind, where = item["kind"], item["where"]
+    where_name = _name(where.get("name"))
+    if (where["kind"] == "day") != (where_name is None):
+        raise InvalidError("pack_change_where", "A thing or a subject is named, and the day is not")
+    thing, replaces = _name(item.get("thing")), _name(item.get("replaces"))
+    if (kind == "remove") != (thing is None):
+        raise InvalidError("pack_change_thing", "An addition or a replacement names the thing to bring, and a removal does not")
+    if (kind == "add") != (replaces is None):
+        raise InvalidError("pack_change_replaces", "A replacement or a removal names the thing taken away, and an addition does not")
+    icon = _checked_icon(item.get("icon"))
+    if icon is not None and thing is None:
+        raise InvalidError("pack_change_icon", "A removal brings no thing to have an icon")
+    return kind, {"kind": where["kind"], "name": where_name}, thing, replaces, icon
 
 
 class PackingStore:
@@ -152,52 +176,67 @@ class PackingStore:
         icon: str | None = None,
         request: str | None = None,
     ) -> Change:
-        """Keep a change for `children` from `start` to `end`, both included, or until further
-        notice where `end` is None, with `icon` for the thing it brings, and return it without its
-        `request`.
-
-        Once the change is found valid, where one made with the same `request` is kept, nothing is
-        kept, saved or told, and that one is returned; without `request`, a change is always kept.
+        """Keep one change, as `async_add_many` keeps several, and return it.
 
         Raises:
-            InvalidError: It ends before it starts; it changes a thing or a subject without naming
-                it, or the day naming something; it adds or replaces naming no thing to bring, or
-                removes naming one; it replaces or removes naming nothing to take away, or adds
-                naming something; its icon is no mdi icon, or it removes with one.
+            InvalidError: As `async_add_many` raises it.
+        """
+        item = {"kind": kind, "where": where, "thing": thing, "replaces": replaces, "icon": icon}
+        return self.async_add_many(children, start, end, [item], author, request=request)[0]
+
+    @callback
+    def async_add_many(
+        self,
+        children: Sequence[int],
+        start: date,
+        end: date | None,
+        items: Sequence[Mapping[str, Any]],
+        author: str | None,
+        *,
+        request: str | None = None,
+    ) -> list[Change]:
+        """Keep a change for each of `items` (`kind`, `where`, `thing`, `replaces` and `icon`, the
+        icon of the thing it brings) for `children` from `start` to `end`, both included, or until
+        further notice where `end` is None, and return them in order without their `request`.
+
+        All are kept or none: once every one is found valid, where changes made with the same
+        `request` are kept, nothing is kept, saved or told, and those are returned; without
+        `request`, the changes are always kept. The listeners are told once.
+
+        Raises:
+            InvalidError: It ends before it starts; a change changes a thing or
+                a subject without naming it, or the day naming something; it adds or replaces
+                naming no thing to bring, or removes naming one; it replaces or removes naming
+                nothing to take away, or adds naming something; its icon is no mdi icon, or it
+                removes with one.
         """
         if end is not None and end < start:
             raise InvalidError("pack_change_period", "The change ends before it starts")
-        where_name = _name(where.get("name"))
-        if (where["kind"] == "day") != (where_name is None):
-            raise InvalidError("pack_change_where", "A thing or a subject is named, and the day is not")
-        thing, replaces = _name(thing), _name(replaces)
-        if (kind == "remove") != (thing is None):
-            raise InvalidError("pack_change_thing", "An addition or a replacement names the thing to bring, and a removal does not")
-        if (kind == "add") != (replaces is None):
-            raise InvalidError("pack_change_replaces", "A replacement or a removal names the thing taken away, and an addition does not")
-        icon = _checked_icon(icon)
-        if icon is not None and thing is None:
-            raise InvalidError("pack_change_icon", "A removal brings no thing to have an icon")
-        change: Change = {
-            "id": ulid_now(),
-            "children": list(dict.fromkeys(children)),
-            "from": start.isoformat(),
-            "to": None if end is None else end.isoformat(),
-            "kind": kind,
-            "where": {"kind": where["kind"], "name": where_name},
-            "thing": thing,
-            "replaces": replaces,
-            "icon": icon,
-            "author": author,
-            "created": dt_util.utcnow().isoformat(),
-        }
+        created = dt_util.utcnow().isoformat()
+        changes: list[Change] = [
+            {
+                "id": ulid_now(),
+                "children": list(dict.fromkeys(children)),
+                "from": start.isoformat(),
+                "to": None if end is None else end.isoformat(),
+                "kind": kind,
+                "where": where,
+                "thing": thing,
+                "replaces": replaces,
+                "icon": icon,
+                "author": author,
+                "created": created,
+            }
+            for kind, where, thing, replaces, icon in map(_checked, items)
+        ]
         if request is not None:
-            if (made := next((earlier for earlier in self._changes if earlier.get("request") == request), None)) is not None:
-                return _shown(made)
-            change["request"] = request
-        self._changes.append(change)
+            if made := [earlier for earlier in self._changes if earlier.get("request") == request]:
+                return [_shown(change) for change in made]
+            for change in changes:
+                change["request"] = request
+        self._changes.extend(changes)
         self._save_and_tell()
-        return _shown(change)
+        return [_shown(change) for change in changes]
 
     @callback
     def async_rename(self, old: str, new: str) -> None:
