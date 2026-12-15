@@ -1,7 +1,181 @@
 {
+  "entity": {
+    "binary_sensor": {
+      "school_today": {
+        "default": "mdi:school"
+      },
+      "school_tomorrow": {
+        "default": "mdi:school-outline"
+      },
+      "vacation_request": {
+        "default": "mdi:calendar-question"
+      }
+    },
+    "sensor": {
+      "school_start": {
+        "default": "mdi:clock-start"
+      },
+      "school_end": {
+        "default": "mdi:clock-end"
+      }
+    },
+    "image": {
+      "picture": {
+        "default": "mdi:account-circle"
+      }
+    },
+    "todo": {
+      "important": {
+        "default": "mdi:flag-outline"
+      }
+    },
+    "event": {
+      "calendar": {
+        "default": "mdi:calendar-alert"
+      },
+      "schedule": {
+        "default": "mdi:timetable"
+      },
+      "presence": {
+        "default": "mdi:calendar-account"
+      },
+      "messages": {
+        "default": "mdi:message-badge"
+      },
+      "posts": {
+        "default": "mdi:newspaper-plus"
+      },
+      "pictures": {
+        "default": "mdi:image-plus"
+      },
+      "documents": {
+        "default": "mdi:file-document-alert"
+      },
+      "administration": {
+        "default": "mdi:shield-account"
+      },
+      "file_scanning": {
+        "default": "mdi:file-alert"
+      }
+    }
+  },
   "services": {
     "read": {
       "service": "mdi:database-search-outline"
+    },
+    "report_sick": {
+      "service": "mdi:emoticon-sick-outline"
+    },
+    "undo_sick": {
+      "service": "mdi:undo"
+    },
+    "check_sick_report": {
+      "service": "mdi:clipboard-check-outline"
+    },
+    "add_vacation": {
+      "service": "mdi:beach"
+    },
+    "delete_vacation": {
+      "service": "mdi:calendar-remove"
+    },
+    "answer_vacation_request": {
+      "service": "mdi:calendar-check"
+    },
+    "send_message": {
+      "service": "mdi:send"
+    },
+    "probe_widgets": {
+      "service": "mdi:magnify-scan"
+    },
+    "mark_post_seen": {
+      "service": "mdi:newspaper-check"
+    },
+    "check_change": {
+      "service": "mdi:check-circle-outline"
+    },
+    "clear_notifications": {
+      "service": "mdi:notification-clear-all"
+    },
+    "get_event": {
+      "service": "mdi:calendar-search"
+    },
+    "get_posts": {
+      "service": "mdi:newspaper-variant-multiple-outline"
+    },
+    "get_post": {
+      "service": "mdi:newspaper-variant-outline"
+    },
+    "get_albums": {
+      "service": "mdi:image-multiple-outline"
+    },
+    "get_album": {
+      "service": "mdi:image-album"
+    },
+    "get_media": {
+      "service": "mdi:image-search-outline"
+    },
+    "get_threads": {
+      "service": "mdi:forum-outline"
+    },
+    "get_thread": {
+      "service": "mdi:message-text-outline"
+    },
+    "get_contacts": {
+      "service": "mdi:card-account-phone-outline"
+    },
+    "get_opening_hours": {
+      "service": "mdi:clock-outline"
+    },
+    "get_vacations": {
+      "service": "mdi:beach"
+    },
+    "get_vacation_requests": {
+      "service": "mdi:calendar-question"
+    },
+    "get_notifications": {
+      "service": "mdi:bell-badge-outline"
+    },
+    "add_pack_change": {
+      "service": "mdi:bag-personal-plus"
+    },
+    "delete_pack_change": {
+      "service": "mdi:bag-personal-off"
+    },
+    "get_packing": {
+      "service": "mdi:bag-personal"
+    },
+    "get_plans": {
+      "service": "mdi:calendar-clock"
+    },
+    "get_plan_overlap": {
+      "service": "mdi:calendar-sync"
+    },
+    "save_plan": {
+      "service": "mdi:calendar-edit"
+    },
+    "delete_plan_repeat": {
+      "service": "mdi:calendar-remove-outline"
+    },
+    "add_pickup": {
+      "service": "mdi:account-plus"
+    },
+    "delete_pickup": {
+      "service": "mdi:account-remove"
+    },
+    "get_go_home_with": {
+      "service": "mdi:account-multiple"
+    },
+    "answer_event": {
+      "service": "mdi:calendar-check"
+    },
+    "book_meeting_time": {
+      "service": "mdi:calendar-account"
+    },
+    "move_meeting_time": {
+      "service": "mdi:calendar-arrow-right"
+    },
+    "decline_meeting": {
+      "service": "mdi:calendar-remove"
     }
   }
 }

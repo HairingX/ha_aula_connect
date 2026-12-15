@@ -17,6 +17,92 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   the name the entry was set up under (`entity_prefix`) and the entity's key, and changing one is
   agreed with the user first.
 - The README names every entity and attribute, and a test holds it to them.
+- Aula is asked as little as it can be: its notifications, read every 5 minutes, say when to
+  read the rest, and what is read only when looked at - the news, the albums, the contact lists -
+  has a coordinator of its own that reads only while a card's subscription listens, kept in
+  memory for every screen alike. A child's planned coming and going and who may fetch it are
+  read the same way, while a card shows them, once a quarter of an hour old. The children's
+  presence is read by their institution's hours and their own day. After a change made in Aula, only what it touched is read again, in the
+  background, and the answer does not wait for it.
+- The cards' data is sent by subscriptions, Home Assistant's own pattern: at once, then only what
+  changed, shaped by the rights of the user subscribing, checked anew at each subscription; each
+  ends with `{"ended": true}` when the entry is unloaded, and none outlives a reload. There are no
+  commands kept for an older card.
+- Unread is the only concept: an item is unread while Aula has a badge of it, as Aula counts
+  only badges, its badge and alert one item, and one function per kind of notification makes them into the ids of what
+  is unread, for the entities, the events, the websocket commands and the counts alike; Aula's
+  Gallery and Album are one kind. A thread is the one exception: it is unread by its own read
+  mark. There is no "new": no timer, nothing that "appeared". A notification's fields are read
+  from the library's model of it, never by their name.
+- A login may belong to a person. Its options give that person's user, its owner, a set of
+  rights, and everyone else - other users, wall screens, automations - the shared set; a script
+  or an assistant acts as the user who starts it or speaks to it, as Home Assistant gives it that
+  user's context. A login that belongs to no one has the shared set alone, for everyone.
+  Everything can be shared, but marking seen or clearing notifications without seeing what is
+  unread. The children's days are no right: every
+  user reads them. Every websocket command and action takes its right, as Home Assistant's own
+  mechanisms are the only lock: no detection or guessing beyond them. What is unread is
+  shown only with the right to see it. Entities, which every user reads, follow the shared set: what is not shared is no entity,
+  and what no set has is not read from Aula. A child is left out by disabling its device; two
+  logins' entities of the same child are disabled by hand.
+- It changes things in Aula only where the user asking has the right to that kind of change, and
+  only on a user's explicit action - an action called, or a websocket command the cards send after
+  the user confirms: reporting a child sick and taking it back,
+  registering and deleting a vacation, answering a vacation request, planning when a child comes
+  and goes (`plan/save`, whose way home is `exit_type`, as `type` is the message's own) and
+  ending a repeat of it, adding and deleting a name to fetch the children, answering an
+  invitation and booking, moving and declining a meeting's time for a child, replying in a thread -
+  which marks it read to the reply and deletes the notifications of its messages, once the reply
+  has gone - marking a post or an album's pictures seen, marking a thread read, and clearing the
+  notifications of a part of Aula. The one exception is the pictures, marked as Aula marks them:
+  a picture opened in a card is marked seen, and an album opened has its own notifications
+  deleted. Each is
+  sent once, never from a coordinator's poll and never retried. A change refused before or as
+  it was sent (`not_sent`) is not read back; where one went out without a good answer, what it
+  did is read back and said, with the check made when it was sent; where that cannot be read, the
+  error says so with the change's id, and a check made again later by that id reads it back
+  from what was kept of it, or answers unknown where only it can tell. Deleting a name who fetches and declining a meeting read back
+  through their refusal (`Prepared.refused`).
+  Nothing is sent without an explicit
+  thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
+  right of their own, no administrator, and only read: a probe never reads an address
+  whose name tells of a change.
+- The library does not hold a plan to the institution's hours, its closed days or the child's
+  vacations: Aula Connect reads them anew before a plan is saved and refuses a day or a time
+  they keep out, as Aula's portal does; the right `presence_plans`, added to an owner's chosen
+  rights by the entry's migration, is the shared set's only where chosen.
+- An invitation is answered, and a meeting's time booked, moved or declined, as Aula's portal does
+  it, the library refusing before sending what the portal would not send; a time taken meanwhile is
+  `slot_taken`. The right `event_answers`, added to an owner's chosen rights by the migration to
+  minor version 8, is the shared set's only where chosen. After such a change the calendar's
+  events and the notifications are read again in the background, and the event the overview kept
+  is forgotten, to be read anew; none of Aula's notifications is deleted for it.
+- Everything the cards read, an action responds with too, with the same right. A post is read
+  alone (`posts.getById`), which may tell Aula it was read, only by the action `get_post` a user
+  calls; nothing automatic reads one - no coordinator, no window opened, not the overview of what
+  is unread.
+- The messages are read only for a user with the right to read them, and a thread marked
+  sensitive never: Aula asks for it to be read in Aula alone. Everything is shown as Aula's own app
+  shows it to the family, names of other guardians and children included: in the messages, the
+  pictures, the news and the contact lists. Only the diagnostics, which are handed to others, take
+  out every name, id, contact detail and text. The contact lists are read when asked, with what
+  each guardian lets Aula show, and kept in memory a week at the most, forgotten at a reload: never
+  on disk or logged, and in the diagnostics only pseudonymised, as every answer is.
+- The gallery's pictures go to the cards at Home Assistant's own addresses, signed for the user
+  they are given to and the same while Aula keeps the picture, so that each browser keeps a
+  picture a week; Home Assistant reads it from Aula when it is opened, with the right to see the
+  pictures, and keeps nothing of it but Aula's link, in memory. Aula's links to pictures are
+  never logged.
+- What it remembers of a family - the days a child was sick, the thread written in and the days
+  written, what is important ticked done, the things ticked packed each day, the times and the
+  name who fetched it each day read was planned with, to tell those used most, and when each
+  child came and went each day as Aula told it that day - is in a private Store per entry, kept
+  60 days and removed with the entry. A tick is never told to Aula, and takes no right: every user
+  ticks, as the children do on a shared screen. The ids of the notifications seen, never their
+  text, are in another private Store per entry, removed with it, so that each item Aula notifies
+  of fires its event once, across restarts.
+- The websocket commands are the contract with `HairingX/ha_aula_connect_card`: a change to one is
+  agreed with the card first.
 - The library developed alongside it is `aula_connect`, listed in `pyproject.toml` for test
   builds and CI.
 - The code is GPL-3.0-or-later, as the Aula integration it comes from.

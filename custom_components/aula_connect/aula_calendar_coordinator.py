@@ -7,7 +7,7 @@ from collections.abc import Awaitable
 from typing import Dict, List, TypeVar
 from homeassistant.util.dt import now
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -131,10 +131,7 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         """Read the followed calendars that are due, keeping the others as they were read."""
         try:
             async with asyncio.timeout(UPDATE_TIMEOUT.total_seconds()):
-                data = await self._fetch_data(self._birthday_listeners, self._event_listeners, self._weekly_plan_listeners, self._easyiq_weekplan_listeners, self._newsletter_listeners)
-                if isinstance(data, Exception):
-                    raise data
-                return data
+                return await self._fetch_data(self._birthday_listeners, self._event_listeners, self._weekly_plan_listeners, self._easyiq_weekplan_listeners, self._newsletter_listeners)
         except AulaCredentialError as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_expired") from err
         except Exception as err:
@@ -143,14 +140,9 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
                 translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": error_text(err)}
             ) from None
 
-    async def _fetch_data(self, birthdaylisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], eventlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]], weekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], easyiqweekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], newsletterlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]]) -> AulaCalendarCoordinatorData|Exception:
-        try:
-            logindata = await read_twice("the login", self._client.login)
-            self.aula_version = logindata.api_version
-        except AulaCredentialError:
-            raise
-        except Exception as ex:
-            return ex
+    async def _fetch_data(self, birthdaylisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], eventlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]], weekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], easyiqweekplanlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]], newsletterlisteners: Dict[int, AulaCalendarCoordinatorMeta[AulaChildProfile]]) -> AulaCalendarCoordinatorData:
+        # The data coordinator logs in at each of its refreshes, which always come first.
+        self.aula_version = self._client.aula_version
 
         # Each kind is read on its own, so that one failing keeps none of the others from updating.
         failures = dict[str, str]()
@@ -344,13 +336,15 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         return self._eventmap.get(profile.id, [])
 
     async def async_add_event_key(self, profile: AulaInstitutionProfile) -> None:
-        """Follow the institution profile's events, and read what is due now."""
+        """Follow the institution profile's events, and read them now where they were not read yet."""
         id = profile.id
         meta = self._event_listeners.setdefault(id, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]())
         _LOGGER.debug(f"async_add_event_key {id}")
         meta.keys.append(profile)
         self._eventmap.setdefault(id, [])
-        await self.async_refresh()
+        # Another entity may follow the profile already; its events are then read when due.
+        if meta.last_updated is None:
+            await self.async_refresh()
 
     async def async_remove_event_key(self, profile: AulaInstitutionProfile) -> None:
         """Stop following the profile's events for one calendar; forget them when none follows them."""
@@ -362,6 +356,15 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         if len(meta.keys) == 0:
             self._event_listeners.pop(id)
             self._eventmap.pop(id)
+
+    @callback
+    def async_read_events_soon(self) -> None:
+        """Read the events followed again in the background, though they are not due."""
+        for meta in self._event_listeners.values():
+            meta.last_updated = None
+        entry = self.config_entry
+        assert entry is not None
+        entry.async_create_background_task(self.hass, self.async_request_refresh(), "aula_connect read events", eager_start=False)
 
     async def _fetch_events(self, listeners: Dict[int, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]]):
         request_data_institutions = list[AulaInstitutionProfile]()
@@ -387,13 +390,15 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         return self._weeklyplanmap.get(profile.id, [])
 
     async def async_add_weekly_plan_key(self, profile: AulaChildProfile) -> None:
-        """Follow the child's weekly plans, and read what is due now."""
+        """Follow the child's weekly plans, and read them now where they were not read yet."""
         id = profile.id
         meta = self._weekly_plan_listeners.setdefault(id, AulaCalendarCoordinatorMeta[AulaChildProfile]())
         _LOGGER.debug(f"async_add_weekly_plan_key {id}")
         meta.keys.append(profile)
         self._weeklyplanmap.setdefault(id, [])
-        await self.async_refresh()
+        # Another entity may follow the child already; its plans are then read when due.
+        if meta.last_updated is None:
+            await self.async_refresh()
 
     async def async_remove_weekly_plan_key(self, profile: AulaChildProfile) -> None:
         """Stop following the child's weekly plans for one calendar; forget them when none follows them."""

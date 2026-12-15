@@ -15,7 +15,8 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.aula_connect.aula_calendar_coordinator import AulaCalendarCoordinator
 from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinator
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.family import FamilyMemory
 from custom_components.aula_connect.redact import error_text
 
 from .test_init import DATA
@@ -53,7 +54,8 @@ def test_tokens_codes_and_passwords_are_taken_out(text: str) -> None:
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"}, version=2, minor_version=2
+        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"},
+        options={"shared_rights": RIGHTS}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)
     return entry
@@ -78,8 +80,8 @@ async def test_a_partial_failure_logs_no_token(hass: HomeAssistant, caplog: pyte
     client = AsyncMock()
     client.anomalies = MagicMock(return_value=())
     client.login.return_value = MagicMock(profiles=[], api_version=23)
-    client.get_message_threads.side_effect = _unreachable()
-    coordinator = AulaDataCoordinator("Aula", hass, client, entry)
+    client.get_message_thread_page.side_effect = _unreachable()
+    coordinator = AulaDataCoordinator("Aula", hass, client, entry, FamilyMemory(hass, entry.entry_id))
     await coordinator.async_refresh()
     assert coordinator.last_update_success
     assert "Aula could be read only in part" in caplog.text

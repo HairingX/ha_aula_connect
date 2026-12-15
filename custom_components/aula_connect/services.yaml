@@ -18,39 +18,53 @@ read:
             - calendar.getDailyAggregatedEvents
             - calendar.getDailyEventCountForGroup
             - calendar.getEventById
+            - calendar.getEventsByGroupHomeChildPairs
             - calendar.geteventsbygroupid
             - calendar.getEventsByProfileIdsAndResourceIds
-            - calendar.getEventsForInstitutions
             - calendar.getEventTypes
+            - calendar.getFutureVacationRequests
             - calendar.getImportantDates
+            - calendar.getTimeSlotResponse
+            - calendarFeed.getEventTypesRelevantForPortalRole
+            - CalendarFeed.getFeedConfigurations
+            - CalendarFeed.getPolicyAnswer
+            - CentralConfiguration.getDataPolicy
+            - centralConfiguration.getLoginImportantInformation
+            - CentralConfiguration.getOpenDataPolicy
             - comments.getComments
             - commonFiles.getCommonFiles
+            - commonFiles.getPersonalDataPolicies
             - consents.getConsentResponses
             - gallery.getAlbums
             - gallery.getMedia
             - gallery.getMediaById
-            - gallery.getMediaByInstitutionProfileId
             - groups.getGroupById
             - groups.getGroupsByContext
+            - groups.getMemberships
             - groups.getMembershipsLight
-            - messaging.getAutoReply
             - messaging.getCommonInboxes
             - messaging.getFolders
-            - notifications.getNotificationSettingsForActiveProfile
+            - messaging.getOtpInboxesForLoggedInProfile
+            - Notifications.getNotificationSettingsForActiveProfile
             - notifications.getNotificationsForActiveProfile
             - posts.getAllPosts
             - posts.getById
-            - presence.getActivityOverview
+            - presence.getClosedDays
             - presence.getDailyOverview
+            - presence.getGeneralOpeningHours
+            - presence.getGoHomeWithList
+            - presence.getOpeningHoursByInstitutionCodes
+            - presence.getOverlappingPresenceTemplates
             - presence.getPickupResponsibles
             - presence.getPresenceConfigurationByChildIds
-            - presence.getPresenceRegistrationDetail
-            - presence.getPresenceRegistrations
             - presence.getPresenceStates
             - presence.getPresenceTemplates
+            - presence.getSpecificOpeningHourOverview
+            - presence.getVacationAnnouncementsByChildren
+            - presence.getVacationRegistrationResponse
             - presence.getVacationRegistrationsByChildren
             - profiles.getContactlist
-            - profiles.getContactParents
+            - profiles.getProfileByProfileCtx
             - profiles.getProfileContext
             - profiles.getProfileMasterData
             - profiles.getProfilesByLogin
@@ -69,3 +83,473 @@ read:
       example: '{"instProfileIds": [1234567], "resourceIds": [], "start": "2026-11-16 00:00:00.0000+01:00", "end": "2026-11-23 00:00:00.0000+01:00"}'
       selector:
         object:
+report_sick:
+  fields:
+    config_entry_id: &entry
+      required: true
+      selector:
+        config_entry:
+          integration: aula_connect
+    child_id: &child
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+undo_sick:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+check_sick_report:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+add_vacation:
+  fields:
+    config_entry_id: *entry
+    child_ids:
+      required: true
+      example: "[1234567]"
+      selector:
+        object:
+    start:
+      required: true
+      selector:
+        date:
+    end:
+      required: true
+      selector:
+        date:
+    comment:
+      selector:
+        text:
+          multiline: true
+delete_vacation:
+  fields:
+    config_entry_id: *entry
+    vacation_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+answer_vacation_request:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    request_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    days:
+      required: true
+      example: '[{"date": "2026-12-21", "is_coming": false}, {"date": "2026-12-22", "is_coming": true, "entry_time": "08:00", "exit_time": "15:00"}]'
+      selector:
+        object:
+    comment:
+      selector:
+        text:
+          multiline: true
+send_message:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    thread_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    text:
+      required: true
+      selector:
+        text:
+          multiline: true
+probe_widgets:
+  fields:
+    config_entry_id: *entry
+    reads:
+      required: false
+      selector:
+        text:
+          multiple: true
+mark_post_seen:
+  fields:
+    config_entry_id: *entry
+    post_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+check_change:
+  fields:
+    unsettled_id:
+      required: true
+      example: 01JABCDEFGHJKMNPQRSTVWXYZ0
+      selector:
+        text:
+clear_notifications:
+  fields:
+    config_entry_id: *entry
+    kind: &kind
+      required: false
+      selector:
+        select:
+          translation_key: kind
+          options:
+            - calendar
+            - presence
+            - messages
+            - posts
+            - pictures
+            - documents
+            - file_scanning
+get_event:
+  fields:
+    config_entry_id: *entry
+    event_id: &event
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    child_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
+    occurrence: &occurrence
+      selector:
+        date:
+get_posts:
+  fields:
+    config_entry_id: *entry
+get_post:
+  fields:
+    config_entry_id: *entry
+    post_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+get_albums:
+  fields:
+    config_entry_id: *entry
+get_album:
+  fields:
+    config_entry_id: *entry
+    album_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    index:
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          mode: box
+get_media:
+  fields:
+    config_entry_id: *entry
+    media_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+get_threads:
+  fields:
+    config_entry_id: *entry
+    page:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
+get_thread:
+  fields:
+    config_entry_id: *entry
+    thread_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    page:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
+get_contacts:
+  fields:
+    config_entry_id: *entry
+    group_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          mode: box
+get_opening_hours:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    start:
+      required: true
+      selector:
+        date:
+    end:
+      required: true
+      selector:
+        date:
+get_vacations:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+get_vacation_requests:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+get_notifications:
+  fields:
+    config_entry_id: *entry
+add_pack_change:
+  fields:
+    config_entry_id: *entry
+    child_ids:
+      required: true
+      example: "[1234567]"
+      selector:
+        object:
+    from:
+      required: true
+      selector:
+        date:
+    to:
+      selector:
+        date:
+    kind:
+      required: true
+      selector:
+        select:
+          translation_key: change_kind
+          options:
+            - replace
+            - add
+            - remove
+    where:
+      required: true
+      example: '{"kind": "subject", "name": "Idræt"}'
+      selector:
+        object:
+    thing:
+      example: Indesko
+      selector:
+        text:
+    replaces:
+      example: Idrætstaske
+      selector:
+        text:
+    icon:
+      example: mdi:shoe-sneaker
+      selector:
+        icon:
+delete_pack_change:
+  fields:
+    config_entry_id: *entry
+    change_id:
+      required: true
+      selector:
+        text:
+get_packing:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    date:
+      required: true
+      selector:
+        date:
+get_plans:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    start:
+      required: true
+      selector:
+        date:
+    end:
+      required: true
+      selector:
+        date:
+get_plan_overlap:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    date:
+      required: true
+      selector:
+        date:
+    repeat: &repeat
+      default: never
+      selector:
+        select:
+          translation_key: repeat
+          options:
+            - never
+            - weekly
+            - every_2_weeks
+    repeat_to: &repeat_to
+      selector:
+        date:
+save_plan:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    date:
+      required: true
+      selector:
+        date:
+    exit_type:
+      selector:
+        select:
+          translation_key: exit_type
+          options:
+            - picked_up_by
+            - self_decider
+            - send_home
+            - go_home_with
+    entry:
+      example: "08:00"
+      selector:
+        time:
+    exit:
+      example: "15:30"
+      selector:
+        time:
+    exit_with:
+      example: Mor
+      selector:
+        text:
+    self_decider_start:
+      selector:
+        time:
+    self_decider_end:
+      selector:
+        time:
+    comment:
+      selector:
+        text:
+          multiline: true
+    spare_time:
+      example: '{"start": "14:00", "end": "15:00", "comment": "Fodbold"}'
+      selector:
+        object:
+    repeat: *repeat
+    repeat_to: *repeat_to
+delete_plan_repeat:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+    plan_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    date:
+      required: true
+      selector:
+        date:
+add_pickup:
+  fields:
+    config_entry_id: *entry
+    child_ids:
+      required: true
+      example: "[1234567]"
+      selector:
+        object:
+    name:
+      required: true
+      example: Farmor
+      selector:
+        text:
+delete_pickup:
+  fields:
+    config_entry_id: *entry
+    pickup_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+get_go_home_with:
+  fields:
+    config_entry_id: *entry
+    child_id: *child
+answer_event:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    answer:
+      required: true
+      selector:
+        select:
+          translation_key: event_answer
+          options:
+            - accepted
+            - declined
+    occurrence: *occurrence
+    adults: &participants
+      selector:
+        number:
+          min: 0
+          max: 20
+          mode: box
+    children: *participants
+book_meeting_time:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    child_id: *child
+    slot_id: &slot
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    index: &index
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+move_meeting_time:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    child_id: *child
+    slot_id: *slot
+    index: *index
+decline_meeting:
+  fields:
+    config_entry_id: *entry
+    event_id: *event
+    child_id: *child
+    slot_id:
+      selector:
+        number:
+          min: 1
+          mode: box
+    index:
+      selector:
+        number:
+          min: 0
+          mode: box

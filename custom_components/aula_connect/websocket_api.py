@@ -1,32 +1,79 @@
-"""A read-only websocket API of the entries' children and their days: lessons, events, weekly plan tasks and
-birthdays, and what Aula tells of one event alone."""
+"""The websocket API of the entries' children: their days - lessons, events, weekly plan tasks and
+birthdays - and what Aula tells of one event alone; their day today; the news, the albums, the
+threads, the contact lists and what is unread, each sent at once and again when it changes; the
+threads further back, a page at a time; the unread items of one kind, one by one; and what a
+guardian does in Aula for them, each on the user's explicit action: report sick, register a
+vacation, answer a vacation request, plan when a child comes and goes and who fetches it, answer
+an invitation and book a meeting's time, reply in a thread, mark what is unread seen or read, and
+clear notifications; the ticks of what is important done and of the things packed, kept at home
+alone; and the children's planned coming and going, sent at once and again when it changes."""
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 import asyncio
-from collections.abc import Awaitable, Callable
-from datetime import date, datetime, time, timedelta
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 import probatio
-from aula_connect.api.models.constants import AulaCalendarEventType
-from aula_connect.api.models.module import AulaCalendarEvent, AulaChildProfile, AulaEventDetail
+from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyPlanTaskType
+from aula_connect.api.models.module import (
+    AulaCalendarEvent,
+    AulaChildProfile,
+    AulaPresencePlanChange,
+    AulaRepeatPattern,
+    AulaSpareTimeActivity,
+    AulaVacationDay,
+    EVENT_ANSWERS,
+    PARTICIPANTS_MAX,
+)
 from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.components.websocket_api.const import ERR_HOME_ASSISTANT_ERROR, ERR_INVALID_FORMAT, ERR_NOT_FOUND, WebSocketCommandHandler
+from homeassistant.components.websocket_api.const import (
+    ERR_HOME_ASSISTANT_ERROR,
+    ERR_INVALID_FORMAT,
+    ERR_NOT_FOUND,
+    WebSocketCommandHandler,
+)
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange, ConfigEntryState
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.auth.models import User
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import VolDictType
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .aula_data import AulaConfigEntry
+from . import access, family_actions, listing, pictures
+from .aula_data import AulaConfigEntry, AulaRuntimeData
+from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS
+from .shown_coordinators import ShownCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import DOMAIN
-from .redact import error_text
+from .devices import child_identifier
+from .entity import child_unique_id
+from .family_actions import (
+    FamilyActionError,
+    InvalidError,
+    NotAllowedError,
+    NotFoundError,
+    Prepared,
+    Sending,
+    all_day_dates,
+)
+from .notifications import Kind
+from .family import FamilyMemory
+from .packing import CHANGE_KINDS, WHERE_KINDS, thing_key
+from .presence_plans import PLAN_TYPES, REPEATS, weeks_of
+from .unsettled import declared, unsettled_of
+from . import overview
 
 MAX_DAYS = 21
 """The most days one subscription covers."""
@@ -42,6 +89,9 @@ _websocket_command: Callable[[VolDictType], Callable[[WebSocketCommandHandler], 
 _async_register_command: Callable[[HomeAssistant, WebSocketCommandHandler], None] = getattr(
     websocket_api, "async_register_command"
 )
+
+ERR_NOT_ALLOWED = "not_allowed"
+"""The error of a change in Aula the entry's options do not allow."""
 _async_response: Callable[
     [Callable[[HomeAssistant, ActiveConnection, dict[str, Any]], Awaitable[None]]], WebSocketCommandHandler
 ] = getattr(websocket_api, "async_response")
@@ -53,6 +103,36 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_children)
     _async_register_command(hass, ws_subscribe_week)
     _async_register_command(hass, ws_event)
+    _async_register_command(hass, ws_subscribe_today)
+    _async_register_command(hass, ws_check_sick)
+    _async_register_command(hass, ws_threads)
+    _async_register_command(hass, ws_vacations)
+    _async_register_command(hass, ws_subscribe_posts)
+    _async_register_command(hass, ws_opening_hours)
+    _async_register_command(hass, ws_subscribe_albums)
+    _async_register_command(hass, ws_album)
+    _async_register_command(hass, ws_subscribe_messages)
+    _async_register_command(hass, ws_thread)
+    _async_register_command(hass, ws_thread_page)
+    _async_register_command(hass, ws_subscribe_contact_groups)
+    _async_register_command(hass, ws_contacts)
+    _async_register_command(hass, ws_vacation_requests)
+    _async_register_command(hass, ws_subscribe_unread)
+    _async_register_command(hass, ws_refresh)
+    _async_register_command(hass, ws_notification_items)
+    _async_register_command(hass, ws_add_pack_change)
+    _async_register_command(hass, ws_delete_pack_change)
+    _async_register_command(hass, ws_pack_change_icon)
+    _async_register_command(hass, ws_tick_task)
+    _async_register_command(hass, ws_tick_packed)
+    _async_register_command(hass, ws_subscribe_plans)
+    _async_register_command(hass, ws_plan_overlap)
+    _async_register_command(hass, ws_go_home_with)
+    _async_register_command(hass, ws_check)
+    _async_register_command(hass, ws_subscribe_unsettled)
+    _async_register_command(hass, ws_request)
+    for command, change in CHANGES.items():
+        _async_register_command(hass, _change_command(command, change))
 
 
 def _loaded_entries(hass: HomeAssistant) -> list[AulaConfigEntry]:
@@ -71,27 +151,1088 @@ WEEK_SCHEMA: VolDictType = {
 EVENT_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/event",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_id"): int,
+    probatio.Optional("child_id"): int,
     probatio.Required("event_id"): int,
+    probatio.Optional("occurrence"): probatio.Any(None, cv.date),
 }
+PARTICIPANTS = probatio.Any(None, probatio.All(int, probatio.Range(min=0, max=PARTICIPANTS_MAX)))
+"""How many adults, or children, an answer says come, or none."""
+EVENT_ANSWER_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/event/answer",
+    probatio.Required("entry_id"): str,
+    probatio.Required("event_id"): int,
+    probatio.Required("answer"): probatio.In(list(EVENT_ANSWERS)),
+    probatio.Optional("occurrence"): probatio.Any(None, cv.date),
+    probatio.Optional("adults"): PARTICIPANTS,
+    probatio.Optional("children"): PARTICIPANTS,
+}
+
+
+def _child_schema(command: str, **fields: Any) -> VolDictType:
+    """The schema of a command about one child of an entry, with its further fields."""
+    return {
+        probatio.Required("type"): command,
+        probatio.Required("entry_id"): str,
+        probatio.Required("child_id"): int,
+        **{probatio.Required(name): value for name, value in fields.items()},
+    }
+
+
+TODAY_SCHEMA = _child_schema("aula_connect/today/subscribe")
+REPORT_SICK_SCHEMA = _child_schema("aula_connect/sick/report")
+UNDO_SICK_SCHEMA = _child_schema("aula_connect/sick/undo")
+CHECK_SICK_SCHEMA = _child_schema("aula_connect/sick/check")
+THREADS_SCHEMA: VolDictType = {
+    **_child_schema("aula_connect/threads"),
+    probatio.Optional("thread_ids", default=[]): [int],
+}
+REPLY_SCHEMA = _child_schema("aula_connect/message/reply", thread_id=int, text=str)
+VACATIONS_SCHEMA = _child_schema("aula_connect/vacations")
+OPENING_HOURS_SCHEMA = _child_schema("aula_connect/opening_hours", start=cv.date, end=cv.date)
+ADD_VACATION_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/vacation/add",
+    probatio.Required("entry_id"): str,
+    probatio.Required("child_ids"): [int],
+    probatio.Required("start"): cv.date,
+    probatio.Required("end"): cv.date,
+    probatio.Optional("comment", default=""): str,
+}
+PACK_CHANGE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/change/add",
+    probatio.Required("entry_id"): str,
+    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("from"): cv.date,
+    probatio.Optional("to"): probatio.Any(None, cv.date),
+    probatio.Required("kind"): probatio.In(CHANGE_KINDS),
+    probatio.Required("where"): {
+        probatio.Required("kind"): probatio.In(WHERE_KINDS),
+        probatio.Optional("name"): probatio.Any(None, str),
+    },
+    probatio.Optional("thing"): probatio.Any(None, str),
+    probatio.Optional("replaces"): probatio.Any(None, str),
+    probatio.Optional("icon"): probatio.Any(None, str),
+    probatio.Optional("request"): probatio.All(str, probatio.Length(min=1, max=64)),
+}
+PACK_CHANGE_ICON_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/change/icon",
+    probatio.Required("entry_id"): str,
+    probatio.Required("change_id"): str,
+    probatio.Required("icon"): probatio.Any(None, str),
+}
+DELETE_PACK_CHANGE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/change/delete",
+    probatio.Required("entry_id"): str,
+    probatio.Required("change_id"): str,
+}
+TICK_TASK_SCHEMA = _child_schema("aula_connect/task/tick", task_id=str, date=cv.date, done=bool)
+TICK_PACKED_SCHEMA = _child_schema("aula_connect/pack/tick", date=cv.date, thing=probatio.All(str, probatio.Length(min=1)), done=bool)
+# A command's own "id" is the message's, so the vacation and the request are named apart.
+DELETE_VACATION_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/vacation/delete",
+    probatio.Required("entry_id"): str,
+    probatio.Required("vacation_id"): int,
+}
+POST_SEEN_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/post/seen",
+    probatio.Required("entry_id"): str,
+    probatio.Required("post_id"): int,
+}
+ALBUM_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/album",
+    probatio.Required("entry_id"): str,
+    probatio.Required("album_id"): int,
+    probatio.Optional("index", default=0): probatio.All(int, probatio.Range(min=0)),
+}
+ALBUM_SEEN_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/album/seen",
+    probatio.Required("entry_id"): str,
+    probatio.Required("album_id"): int,
+}
+PAGE = probatio.All(int, probatio.Range(min=1))
+"""A page of the threads further back than the newest, 1 the first."""
+THREAD_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
+    probatio.Optional("page"): PAGE,
+}
+MEDIA_SHOWN_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/media/shown",
+    probatio.Required("entry_id"): str,
+    probatio.Required("media_id"): int,
+}
+ALBUM_OPENED_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/album/opened",
+    probatio.Required("entry_id"): str,
+    probatio.Required("album_id"): int,
+}
+KINDS = [kind.value for kind in Kind]
+"""The kinds of what Aula notifies of, by their names."""
+NOTIFICATION_ITEMS_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/notifications/items",
+    probatio.Required("entry_id"): str,
+    probatio.Required("kind"): probatio.In(KINDS),
+}
+CLEAR_NOTIFICATIONS_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/notifications/clear",
+    probatio.Required("entry_id"): str,
+    probatio.Optional("kind"): probatio.In(KINDS),
+}
+REFRESH_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/refresh",
+    probatio.Required("entry_id"): str,
+    probatio.Required("kind"): probatio.In(list(family_actions.REFRESHED)),
+}
+
+
+def _entry_schema(command: str) -> VolDictType:
+    """The schema of a command about one entry."""
+    return {probatio.Required("type"): command, probatio.Required("entry_id"): str}
+
+
+POSTS_SCHEMA = _entry_schema("aula_connect/posts/subscribe")
+ALBUMS_SCHEMA = _entry_schema("aula_connect/albums/subscribe")
+MESSAGES_SCHEMA = _entry_schema("aula_connect/messages/subscribe")
+CONTACT_GROUPS_SCHEMA = _entry_schema("aula_connect/contact_groups/subscribe")
+UNREAD_SCHEMA = _entry_schema("aula_connect/unread/subscribe")
+UNSETTLED_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsettled/subscribe"}
+CONTACTS_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/contacts",
+    probatio.Required("entry_id"): str,
+    probatio.Required("group_id"): int,
+}
+THREAD_PAGE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/threads/page",
+    probatio.Required("entry_id"): str,
+    probatio.Required("page"): PAGE,
+}
+THREAD_READ_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread/read",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
+    probatio.Optional("page"): PAGE,
+}
+THREAD_UNREAD_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread/unread",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
+    probatio.Optional("page"): PAGE,
+}
+THREAD_REPLY_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/thread/reply",
+    probatio.Required("entry_id"): str,
+    probatio.Required("thread_id"): int,
+    probatio.Required("text"): str,
+    probatio.Optional("page"): PAGE,
+}
+VACATION_REQUESTS_SCHEMA = _child_schema("aula_connect/vacation_requests")
+DAY_SCHEMA: VolDictType = {
+    probatio.Required("date"): cv.date,
+    probatio.Required("is_coming"): bool,
+    probatio.Optional("entry_time"): probatio.Any(None, cv.time),
+    probatio.Optional("exit_time"): probatio.Any(None, cv.time),
+}
+ANSWER_VACATION_REQUEST_SCHEMA: VolDictType = {
+    **_child_schema("aula_connect/vacation_request/answer", request_id=int, days=[DAY_SCHEMA]),
+    probatio.Optional("comment", default=""): str,
+}
+
+
+PLANS_SCHEMA = _child_schema("aula_connect/plans/subscribe", start=cv.date, end=cv.date)
+CLOCK = probatio.Any(None, cv.time)
+"""A time of day, or none."""
+TEXT = probatio.Any(None, str)
+"""A text, or none."""
+PLAN_FIELDS: VolDictType = {
+    # The message's own "type" names the command, so the way home is named apart.
+    probatio.Optional("exit_type"): probatio.Any(None, probatio.In(list(PLAN_TYPES))),
+    probatio.Optional("entry"): CLOCK,
+    probatio.Optional("exit"): CLOCK,
+    probatio.Optional("exit_with"): TEXT,
+    probatio.Optional("self_decider_start"): CLOCK,
+    probatio.Optional("self_decider_end"): CLOCK,
+    probatio.Optional("comment"): TEXT,
+    probatio.Optional("spare_time"): probatio.Any(
+        None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): TEXT}
+    ),
+    probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
+    probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
+}
+"""A day's plan as the cards send it, beside its day."""
+PLAN_SAVE_SCHEMA: VolDictType = {**_child_schema("aula_connect/plan/save", date=cv.date), **PLAN_FIELDS}
+PLAN_OVERLAP_SCHEMA: VolDictType = {
+    **_child_schema("aula_connect/plan/overlap", date=cv.date),
+    probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
+    probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
+}
+PLAN_DELETE_REPEAT_SCHEMA = _child_schema("aula_connect/plan/delete_repeat", plan_id=int, date=cv.date)
+PICKUP_ADD_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pickup/add",
+    probatio.Required("entry_id"): str,
+    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("name"): str,
+}
+PICKUP_DELETE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pickup/delete",
+    probatio.Required("entry_id"): str,
+    probatio.Required("pickup_id"): int,
+}
+GO_HOME_WITH_SCHEMA = _child_schema("aula_connect/go_home_with")
+MEETING_BOOK_SCHEMA = _child_schema("aula_connect/meeting/book", event_id=int, slot_id=int, index=int)
+MEETING_MOVE_SCHEMA = _child_schema("aula_connect/meeting/move", event_id=int, slot_id=int, index=int)
+MEETING_DECLINE_SCHEMA: VolDictType = {
+    **_child_schema("aula_connect/meeting/decline", event_id=int),
+    probatio.Optional("slot_id"): probatio.Any(None, int),
+    probatio.Optional("index"): probatio.Any(None, int),
+}
+
+
+def plan_change(day: date, fields: Mapping[str, Any]) -> AulaPresencePlanChange:
+    """A day's plan as validated by PLAN_FIELDS."""
+    kind = fields.get("exit_type")
+    spare = fields.get("spare_time")
+    return AulaPresencePlanChange(
+        day=day,
+        activity_type=None if kind is None else PLAN_TYPES[kind],
+        entry_time=fields.get("entry"),
+        exit_time=fields.get("exit"),
+        exit_with=fields.get("exit_with"),
+        self_decider_start=fields.get("self_decider_start"),
+        self_decider_end=fields.get("self_decider_end"),
+        comment=fields.get("comment"),
+        spare_time_activity=None if spare is None else AulaSpareTimeActivity(spare["start"], spare["end"], spare.get("comment")),
+        repeat_pattern=AulaRepeatPattern(fields.get("repeat", "never")),
+        repeat_to=fields.get("repeat_to"),
+    )
+
+
+def vacation_days(days: list[dict[str, Any]]) -> list[AulaVacationDay]:
+    """The days of an answer to a vacation request, as validated by DAY_SCHEMA."""
+    return [AulaVacationDay(day["date"], day["is_coming"], day.get("entry_time"), day.get("exit_time")) for day in days]
+
+
+type Prepare = Callable[[HomeAssistant, AulaRuntimeData, Mapping[str, Any]], Awaitable[Prepared[Any]]]
+"""What makes a change ready through an entry, from its runtime data, captured once, and the
+change's own arguments, as its schema validated them."""
+
+
+@dataclass(frozen=True)
+class Change:
+    """A change sent to Aula: its schema and what makes it ready."""
+
+    schema: VolDictType
+    prepare: Prepare
+
+
+def _children(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> list[AulaChildProfile]:
+    return [family_actions.entry_child(hass, runtime, child_id) for child_id in data["child_ids"]]
+
+
+def _child(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> AulaChildProfile:
+    return family_actions.entry_child(hass, runtime, data["child_id"])
+
+
+async def _report_sick(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_report_sick(hass, runtime, _child(hass, runtime, data))
+
+
+async def _undo_sick(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_undo_sick(hass, runtime, _child(hass, runtime, data))
+
+
+async def _reply(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_reply(hass, runtime, _child(hass, runtime, data), data["thread_id"], data["text"])
+
+
+async def _reply_all(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_reply_all(hass, runtime, data["thread_id"], data["text"], data.get("page"))
+
+
+async def _add_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    children = _children(hass, runtime, data)
+    return await family_actions.prepare_add_vacation(hass, runtime, children, data["start"], data["end"], data.get("comment", ""))
+
+
+async def _delete_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_delete_vacation(hass, runtime, data["vacation_id"])
+
+
+async def _answer_request(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    days = vacation_days(data["days"])
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_answer_vacation_request(hass, runtime, child, data["request_id"], days, data.get("comment", ""))
+
+
+async def _save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_save_plan(hass, runtime, _child(hass, runtime, data), plan_change(data["date"], data))
+
+
+async def _delete_repeat(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_delete_plan_repeat(hass, runtime, _child(hass, runtime, data), data["plan_id"], data["date"])
+
+
+async def _add_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_add_pickup(hass, runtime, _children(hass, runtime, data), data["name"])
+
+
+async def _delete_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_delete_pickup(hass, runtime, data["pickup_id"])
+
+
+async def _answer_event(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_answer_event(
+        hass, runtime, data["event_id"], data["answer"], data.get("occurrence"), data.get("adults"), data.get("children")
+    )
+
+
+async def _book(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_book_meeting_time(hass, runtime, child, data["event_id"], data["slot_id"], data["index"])
+
+
+async def _move(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_move_meeting_time(hass, runtime, child, data["event_id"], data["slot_id"], data["index"])
+
+
+async def _decline(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    child = _child(hass, runtime, data)
+    return await family_actions.prepare_decline_meeting(hass, runtime, child, data["event_id"], data.get("slot_id"), data.get("index"))
+
+
+async def _thread_read(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_thread_read(hass, runtime, data["thread_id"], data.get("page"))
+
+
+async def _thread_unread(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_thread_unread(hass, runtime, data["thread_id"], data.get("page"))
+
+
+async def _post_seen(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_post_seen(hass, runtime, data["post_id"])
+
+
+async def _album_opened(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_album_opened(hass, runtime, data["album_id"])
+
+
+async def _album_seen(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_album_seen(hass, runtime, data["album_id"])
+
+
+async def _media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await family_actions.prepare_mark_media_shown(hass, runtime, data["media_id"])
+
+
+async def _clear(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    return await overview.prepare_clear(hass, runtime, Kind(data["kind"]) if data.get("kind") is not None else None)
+
+
+CHANGES: dict[str, Change] = {
+    "sick/report": Change(REPORT_SICK_SCHEMA, _report_sick),
+    "sick/undo": Change(UNDO_SICK_SCHEMA, _undo_sick),
+    "message/reply": Change(REPLY_SCHEMA, _reply),
+    "thread/reply": Change(THREAD_REPLY_SCHEMA, _reply_all),
+    "vacation/add": Change(ADD_VACATION_SCHEMA, _add_vacation),
+    "vacation/delete": Change(DELETE_VACATION_SCHEMA, _delete_vacation),
+    "vacation_request/answer": Change(ANSWER_VACATION_REQUEST_SCHEMA, _answer_request),
+    "plan/save": Change(PLAN_SAVE_SCHEMA, _save_plan),
+    "plan/delete_repeat": Change(PLAN_DELETE_REPEAT_SCHEMA, _delete_repeat),
+    "pickup/add": Change(PICKUP_ADD_SCHEMA, _add_pickup),
+    "pickup/delete": Change(PICKUP_DELETE_SCHEMA, _delete_pickup),
+    "event/answer": Change(EVENT_ANSWER_SCHEMA, _answer_event),
+    "meeting/book": Change(MEETING_BOOK_SCHEMA, _book),
+    "meeting/move": Change(MEETING_MOVE_SCHEMA, _move),
+    "meeting/decline": Change(MEETING_DECLINE_SCHEMA, _decline),
+    "thread/read": Change(THREAD_READ_SCHEMA, _thread_read),
+    "thread/unread": Change(THREAD_UNREAD_SCHEMA, _thread_unread),
+    "post/seen": Change(POST_SEEN_SCHEMA, _post_seen),
+    "album/opened": Change(ALBUM_OPENED_SCHEMA, _album_opened),
+    "album/seen": Change(ALBUM_SEEN_SCHEMA, _album_seen),
+    "media/shown": Change(MEDIA_SHOWN_SCHEMA, _media_shown),
+    "notifications/clear": Change(CLEAR_NOTIFICATIONS_SCHEMA, _clear),
+}
+"""Each change sent to Aula, by its command without "aula_connect/"."""
+
+CHECK_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/check", probatio.Required("unsettled_id"): str}
+REQUEST = probatio.All(str, probatio.Length(min=1, max=64))
+"""A card's key of the tap that sends a change."""
+REQUEST_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/request",
+    probatio.Required("request"): REQUEST,
+    probatio.Required("age"): probatio.All(probatio.Any(int, float), probatio.Range(min=0)),
+}
+
+
+CARD_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
+"""What may be read through an entry, by the cards' names, by the right that lets it; the
+children's days, `day`, may always be."""
+
+CARD_CHANGES = {
+    "sick_reports": "sick_reports",
+    "vacations": "vacations",
+    "vacation_requests": "vacation_requests",
+    "messages_reply": "messages",
+    "messages_mark_read": "read_messages",
+    "news_seen": "news_seen",
+    "gallery_seen": "gallery_seen",
+    "clear_notifications": "clear_notifications",
+    "pack_changes": "pack_changes",
+    "presence_plans": "presence_plans",
+    "event_answers": "event_answers",
+}
+"""What may be changed through an entry - in Aula, and what is to be packed - by the cards' names,
+by the right that lets it."""
 
 
 @_websocket_command(CHILDREN_SCHEMA)
 @callback
 def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with the children of every loaded entry, entry by entry."""
-    children = [
-        {
-            "entry_id": entry.entry_id,
-            "child_id": child.id,
-            "first_name": child.first_name,
-            "name": child.name,
-            "institution_name": child.institution_profile.institution_name,
-        }
-        for entry in _loaded_entries(hass)
-        for child in entry.runtime_data.data_coordinator.data.children
-    ]
+    """Answer with the children of every loaded entry, the user's own logins first: each with its
+    picture, the entry's guardian, what the user may read through it and what they may change."""
+    registry = er.async_get(hass)
+    user = connection.user
+    entries = sorted(_loaded_entries(hass), key=lambda entry: not access.is_own(hass, entry, user))
+    children = list[dict[str, Any]]()
+    for entry in entries:
+        coordinator = entry.runtime_data.data_coordinator
+        data = coordinator.data
+        guardian = data.profiles[0].name if data.profiles else entry.title
+        own = access.is_own(hass, entry, user)
+        rights = access.rights(hass, entry, user)
+        reads = ["day", *(read for right, read in CARD_READS.items() if right in rights)]
+        changes = [change for right, change in CARD_CHANGES.items() if right in rights]
+        for child in family_actions.enabled_children(hass, entry.runtime_data):
+            children.append({
+                "entry_id": entry.entry_id,
+                "child_id": child.id,
+                "first_name": child.first_name,
+                "name": child.name,
+                "institution_name": child.institution_profile.institution_name,
+                "picture_entity": registry.async_get_entity_id("image", DOMAIN, child_unique_id(coordinator, "picture", child)),
+                "guardian": guardian,
+                "own": own,
+                "reads": reads,
+                "allowed": changes,
+            })
     connection.send_result(msg["id"], {"children": children})
+
+
+async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Callable[[], Awaitable[dict[str, Any]]]) -> None:
+    """Answer with what `work` gives, or with the error that tells why it could not be done, with
+    its translation and placeholders."""
+    try:
+        result = await work()
+    except FamilyActionError as err:
+        connection.send_error(msg["id"], family_actions.code_of(err), str(err), err.translation_key, DOMAIN, err.placeholders)
+    else:
+        connection.send_result(msg["id"], result)
+
+
+def _entry_and_child(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[AulaConfigEntry, AulaChildProfile]:
+    entry = family_actions.loaded_entry(hass, msg["entry_id"])
+    return entry, family_actions.entry_child(hass, entry.runtime_data, msg["child_id"])
+
+
+async def send_change(
+    hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any], user_id: str | None, request: str | None = None
+) -> dict[str, Any]:
+    """Send the change `command` names once, with its own arguments `given`, as its schema
+    validated them, for the user `user_id`, None for none, and their key of the tap, `request`,
+    None for none; what it answers. See `family_actions.run`."""
+    runtime = entry.runtime_data
+    sending = Sending(command, given, user_id, request)
+    return await family_actions.run(hass, runtime, sending, lambda: CHANGES[command].prepare(hass, runtime, given))
+
+
+def change_arguments(command: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """The arguments of the change `command` names, validated by its schema, with the entry's.
+
+    Raises:
+        probatio.Invalid: They are not the change's.
+    """
+    return probatio.Schema(CHANGES[command].schema)({**arguments, "type": f"aula_connect/{command}"})
+
+
+def remake(hass: HomeAssistant) -> family_actions.Remake:
+    """What makes the check of a listed change ready through a login, its arguments validated."""
+
+    def ready(runtime: AulaRuntimeData, command: str, arguments: dict[str, Any]) -> Callable[[], Awaitable[Prepared[Any]]]:
+        try:
+            given = change_arguments(command, arguments)
+        except probatio.Invalid as err:
+            raise InvalidError("invalid_request", f"Not checked: {err}", {"reason": str(err)}) from None
+        return lambda: CHANGES[command].prepare(hass, runtime, given)
+
+    return ready
+
+
+async def check_unsettled(hass: HomeAssistant, user: User | None, unsettled_id: str) -> dict[str, Any]:
+    """Read back the listed change `unsettled_id`, where it is shown to `user`, sending nothing:
+    `result`, its status after, as `family_actions.check_listed` tells it, and `found`, the part
+    found of each child the user is shown it for.
+
+    Raises:
+        NotFoundError: No such change is shown to the user.
+    """
+    unsettled = unsettled_of(hass)
+    listed = unsettled.get(unsettled_id)
+    if listed is None or listing.shown(hass, user, listed) is None:
+        raise NotFoundError("unsettled_not_found", "No such unsettled change")
+    result = await family_actions.check_listed(hass, listed, remake(hass))
+    now = unsettled.get(unsettled_id)
+    told = None if now is None else listing.shown(hass, user, now)
+    return {"result": result, "found": {} if told is None else told["found"]}
+
+
+def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
+    """The command that sends `change` once, where the user asking has its right, its tap's key
+    `request` noted."""
+
+    async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+        user = connection.user
+        request: str | None = msg.get("request")
+
+        async def work() -> dict[str, Any]:
+            entry = family_actions.loaded_entry(hass, msg["entry_id"])
+            access.require(hass, entry, user, declared(command).right)
+            return await send_change(hass, entry, command, msg, user.id, request)
+
+        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request, work))
+
+    return _websocket_command({**change.schema, probatio.Optional("request"): REQUEST})(_async_response(handle))
+
+
+@_websocket_command(CHECK_SCHEMA)
+@_async_response
+async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Read back whether a listed change was done, sending nothing, where it is shown to the user:
+    `result`, `done`, `not_done`, `sending` or `unknown`, and `found`."""
+    await _respond(connection, msg, lambda: check_unsettled(hass, connection.user, msg["unsettled_id"]))
+
+
+@_websocket_command(REQUEST_SCHEMA)
+@callback
+def ws_request(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell what became of the user's request, sent `age` seconds ago, reading nothing; see
+    `family_actions.request_answer`."""
+    connection.send_result(msg["id"], family_actions.request_answer(hass, connection.user.id, msg["request"], msg["age"]))
+
+
+@_websocket_command(CHECK_SICK_SCHEMA)
+@_async_response
+async def ws_check_sick(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell whether the child can be reported sick from here, and where, sending nothing."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        access.require(hass, entry, connection.user, "sick_reports")
+        return await family_actions.check_sick_report(hass, entry.runtime_data, child)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREADS_SCHEMA)
+@_async_response
+async def ws_threads(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the threads about the child, and the one remembered for it; the threads
+    `thread_ids` names are found further back than the newest page too."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        access.require(hass, entry, connection.user, "messages_reply")
+        return await family_actions.threads(hass, entry.runtime_data, child, msg["thread_ids"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(OPENING_HOURS_SCHEMA)
+@_async_response
+async def ws_opening_hours(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the days the child's institution is closed, and its hours from `start` to `end`."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        return await family_actions.opening_hours(hass, entry.runtime_data, child, msg["start"], msg["end"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(VACATIONS_SCHEMA)
+@_async_response
+async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the vacations registered for the child."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        return await family_actions.vacations(hass, entry.runtime_data, child)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(PACK_CHANGE_SCHEMA)
+@_async_response
+async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Keep a change to what children of one entry bring, made by the connection's user, answering
+    with the change kept already where one was made with the same `request`."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        children = [family_actions.entry_child(hass, entry.runtime_data, child_id).id for child_id in msg["child_ids"]]
+        change = entry.runtime_data.packing.async_add(
+            children,
+            msg["from"],
+            msg.get("to"),
+            msg["kind"],
+            msg["where"],
+            msg.get("thing"),
+            msg.get("replaces"),
+            connection.user.name,
+            icon=msg.get("icon"),
+            request=msg.get("request"),
+        )
+        return {"change": change}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(PACK_CHANGE_ICON_SCHEMA)
+@_async_response
+async def ws_pack_change_icon(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Give the thing a kept change brings an icon, or take it away, answering with the change."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        return {"change": entry.runtime_data.packing.async_set_icon(msg["change_id"], msg["icon"])}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(DELETE_PACK_CHANGE_SCHEMA)
+@_async_response
+async def ws_delete_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Forget a change to what children of one entry bring, answering alike where it is not kept."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        entry.runtime_data.packing.async_delete(msg["change_id"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(TICK_TASK_SCHEMA)
+@_async_response
+async def ws_tick_task(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tick what the child's weekly plan marks as important for `date` done, or take the tick back;
+    kept at home alone, never told to Aula. A tick is taken back whatever the plan holds now."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        day: date = msg["date"]
+        if msg["done"] and not await _important_on(entry, child, day, msg["task_id"]):
+            raise NotFoundError("task_not_found", "No such task that day", {"task_id": msg["task_id"]})
+        entry.runtime_data.memory.tick(child.id, msg["task_id"], day, msg["done"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
+async def _important_on(entry: AulaConfigEntry, child: AulaChildProfile, day: date, task_id: str) -> bool:
+    """Whether the child's weekly plan marks the task `task_id` important for `day`."""
+    if not entry.runtime_data.data_coordinator.weekly_plans_supported():
+        return False
+    tasks = await _async_tasks(entry, child, (day, day + timedelta(days=1)))
+    return any(task["id"] == task_id and task["type"] == AulaWeeklyPlanTaskType.TASK for task in tasks)
+
+
+@_websocket_command(TICK_PACKED_SCHEMA)
+@_async_response
+async def ws_tick_packed(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tick a thing the child brings on `date` packed, or take the tick back; kept at home alone.
+    A tick is taken back whatever the day holds now."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        day: date = msg["date"]
+        key = thing_key(msg["thing"])
+        if msg["done"]:
+            after = day + timedelta(days=1)
+            found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)))
+            if all(thing_key(item["name"]) != key for item in found["pack"][day.isoformat()]):
+                raise NotFoundError("thing_not_brought", "The child brings no such thing that day", {"thing": msg["thing"]})
+        entry.runtime_data.memory.tick_packed(child.id, day, key, msg["done"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(PLAN_OVERLAP_SCHEMA)
+@_async_response
+async def ws_plan_overlap(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the period of the child's plans that a plan repeating from `date` would overwrite."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        access.require(hass, entry, connection.user, "presence_plans")
+        return await family_actions.plan_overlap(hass, entry.runtime_data, child, msg["date"], AulaRepeatPattern(msg["repeat"]), msg.get("repeat_to"))
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(GO_HOME_WITH_SCHEMA)
+@_async_response
+async def ws_go_home_with(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the children the child may go home with."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        access.require(hass, entry, connection.user, "presence_plans")
+        return await family_actions.go_home_with(hass, entry.runtime_data, child)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(ALBUM_SCHEMA)
+@_async_response
+async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with an album of the entry's gallery and its pictures and videos from `index` on."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "gallery_read")
+        unread = access.sees_unread(hass, entry, connection.user)
+        answer = await family_actions.album(hass, entry.runtime_data, msg["album_id"], msg["index"], unread)
+        return pictures.album_shown(hass, entry.runtime_data, answer, connection.refresh_token_id)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(NOTIFICATION_ITEMS_SCHEMA)
+@_async_response
+async def ws_notification_items(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the items of a kind Aula's notifications leave unread to the entry's guardian,
+    one by one, each as far as the user may see it."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "unread")
+        return await overview.items(hass, entry, Kind(msg["kind"]), access.rights(hass, entry, connection.user))
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREAD_SCHEMA)
+@_async_response
+async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with a thread's newest messages."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "messages_read")
+        unread = access.sees_unread(hass, entry, connection.user)
+        return await family_actions.thread_messages(hass, entry.runtime_data, msg["thread_id"], unread, msg.get("page"))
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(THREAD_PAGE_SCHEMA)
+@_async_response
+async def ws_thread_page(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with a page of the entry's threads further back than the newest, and whether more follow."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "messages_read")
+        unread = access.sees_unread(hass, entry, connection.user)
+        return await family_actions.thread_page(hass, entry.runtime_data, msg["page"], unread)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(REFRESH_SCHEMA)
+@_async_response
+async def ws_refresh(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Read again now what the entry keeps of `kind`, as a user asked."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, family_actions.REFRESHED[msg["kind"]])
+        await family_actions.refresh(hass, entry.runtime_data, msg["kind"])
+        return {}
+
+    await _respond(connection, msg, work)
+
+
+class _EntrySubscription:
+    """Sends what `payload` makes of an entry's data at once and each time it changes, until the
+    entry is no longer loaded; then it sends `{"ended": true}` once and stops."""
+
+    def __init__(
+        self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, payload: Callable[[], dict[str, Any]]
+    ) -> None:
+        self._connection = connection
+        self._msg_id = msg_id
+        self._entry_id = entry.entry_id
+        self._payload = payload
+        self._sent: dict[str, Any] | None = None
+        self._answered = False
+        self.ended = False
+        self._stops = [async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed)]
+
+    @callback
+    def async_answer(self) -> None:
+        """Answer the subscription, and send the payload as it is now."""
+        self._answered = True
+        self._connection.send_result(self._msg_id)
+        self.async_send()
+
+    @callback
+    def async_follow(self, stop: Callable[[], None]) -> None:
+        """Call `stop` once the subscription stops, or now where it has stopped."""
+        if self.ended:
+            stop()
+        else:
+            self._stops.append(stop)
+
+    @callback
+    def async_send(self) -> None:
+        """Send the payload as it is now, where it differs from what was sent last."""
+        payload = self._payload()
+        if payload != self._sent and self._answered and not self.ended:
+            self._sent = payload
+            self._connection.send_message(event_message(self._msg_id, payload))
+
+    @callback
+    def async_unsubscribe(self) -> None:
+        """Stop sending; nothing more once stopped."""
+        if self.ended:
+            return
+        self.ended = True
+        for stop in self._stops:
+            stop()
+
+    @callback
+    def _async_entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        # An entry is unloaded before it is removed or reloaded.
+        if entry.entry_id == self._entry_id and entry.state is not ConfigEntryState.LOADED and not self.ended:
+            # Before it is answered, the answer says that the entry is gone.
+            if self._answered:
+                self._connection.send_message(event_message(self._msg_id, {"ended": True}))
+            self.async_unsubscribe()
+
+
+async def _async_subscribe(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+    right: str,
+    payload: Callable[[AulaConfigEntry, bool], dict[str, Any]],
+    coordinator: Callable[[AulaConfigEntry], ShownCoordinator[Any]] | None = None,
+    part: str | None = None,
+    reads: tuple[str, ...] = (),
+) -> None:
+    """Subscribe the connection to what `payload` makes of an entry's data, as a user with or without
+    the right to see what is unread is shown it, where they have `right`.
+
+    Where the data comes from a `coordinator` of what is read only while shown, it is read first
+    where it is not fresh; a `part` of the data coordinator's is counted as shown. Where it comes
+    from the data coordinator's parts `reads`, those never read are read first, together. Any of
+    them that cannot be read is an error.
+    """
+    try:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, right)
+    except NotFoundError as err:
+        connection.send_error(msg["id"], ERR_NOT_FOUND, str(err))
+        return
+    except NotAllowedError as err:
+        connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
+        return
+    unread = access.sees_unread(hass, entry, connection.user)
+    subscription = _EntrySubscription(hass, connection, msg["id"], entry, lambda: payload(entry, unread))
+    # Before the first read, so that a connection closed meanwhile stops it.
+    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
+    data_coordinator = entry.runtime_data.data_coordinator
+    if coordinator is not None:
+        try:
+            subscription.async_follow(await coordinator(entry).async_show(subscription.async_send))
+        except UpdateFailed as err:
+            subscription.async_unsubscribe()
+            if connection.subscriptions.pop(msg["id"], None) is not None:
+                connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
+            return
+    if missing := [read for read in reads if not data_coordinator.has_read(read)]:
+        await data_coordinator.async_read(*missing)
+        if not all(data_coordinator.has_read(read) for read in missing):
+            subscription.async_unsubscribe()
+            if connection.subscriptions.pop(msg["id"], None) is not None:
+                connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, "Aula could not be read")
+            return
+    if subscription.ended:
+        # A closed connection has forgotten its subscriptions; one still open is told.
+        if connection.subscriptions.pop(msg["id"], None) is not None:
+            connection.send_error(msg["id"], ERR_NOT_FOUND, "The Aula Connect entry is not loaded")
+        return
+    if part is not None:
+        subscription.async_follow(data_coordinator.async_show(part))
+    # What is unread follows the notifications, which the data coordinator reads.
+    subscription.async_follow(data_coordinator.async_add_listener(subscription.async_send))
+    subscription.async_answer()
+
+
+@_websocket_command(POSTS_SCHEMA)
+@_async_response
+async def ws_subscribe_posts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the newest posts of the entry's news feed, and again when they, or what of them is
+    unread, change."""
+    await _async_subscribe(hass, connection, msg, "news_read", lambda entry, unread: family_actions.posts(entry.runtime_data, unread), lambda entry: entry.runtime_data.posts_coordinator)
+
+
+@_websocket_command(ALBUMS_SCHEMA)
+@_async_response
+async def ws_subscribe_albums(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the newest albums of the entry's gallery, and again when they, or what of them is
+    unseen, change."""
+    await _async_subscribe(
+        hass,
+        connection,
+        msg,
+        "gallery_read",
+        lambda entry, unread: pictures.albums_shown(hass, entry.runtime_data, family_actions.albums(entry.runtime_data, unread), connection.refresh_token_id),
+        lambda entry: entry.runtime_data.albums_coordinator,
+    )
+
+
+@_websocket_command(CONTACT_GROUPS_SCHEMA)
+@_async_response
+async def ws_subscribe_contact_groups(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the groups the entry's children are in, for their contact lists, and again when they change."""
+    await _async_subscribe(
+        hass,
+        connection,
+        msg,
+        "contacts",
+        lambda entry, _: family_actions.contact_groups(entry.runtime_data),
+        lambda entry: entry.runtime_data.contacts_coordinator,
+    )
+
+
+@_websocket_command(MESSAGES_SCHEMA)
+@_async_response
+async def ws_subscribe_messages(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the newest threads of the entry's messages, and again when they change."""
+    await _async_subscribe(hass, connection, msg, "messages_read", lambda entry, unread: family_actions.message_threads(entry.runtime_data, unread), part=MESSAGE_THREADS, reads=(MESSAGE_THREADS,))
+
+
+@_websocket_command(UNREAD_SCHEMA)
+@_async_response
+async def ws_subscribe_unread(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send what Aula's notifications leave unread to the entry's guardian, by kind, and again when it changes."""
+    await _async_subscribe(
+        hass, connection, msg, "unread", lambda entry, _: family_actions.unread_items(entry.runtime_data), reads=(NOTIFICATIONS, MESSAGE_THREADS)
+    )
+
+
+@callback
+def _person_changed(data: EventStateChangedData) -> bool:
+    return data["entity_id"].startswith("person.")
+
+
+class _UserSubscription:
+    """Sends the listed changes shown to the connection's user at once and each time what is shown
+    may have changed - the list, the devices, an entry's state or options, the persons - where it
+    differs from what was sent last, until it is unsubscribed."""
+
+    def __init__(self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int) -> None:
+        self._hass = hass
+        self._connection = connection
+        self._msg_id = msg_id
+        self._sent: dict[str, Any] | None = None
+        self._stops = [
+            unsettled_of(hass).async_listen(self.async_send),
+            hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._async_event),
+            hass.bus.async_listen(EVENT_STATE_CHANGED, self._async_event, event_filter=_person_changed),
+            async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed),
+        ]
+
+    @callback
+    def async_send(self) -> None:
+        """Send what is shown now, where it differs from what was sent last."""
+        payload = listing.changes_for(self._hass, self._connection.user)
+        if payload != self._sent:
+            self._sent = payload
+            self._connection.send_message(event_message(self._msg_id, payload))
+
+    @callback
+    def async_unsubscribe(self) -> None:
+        """Stop sending."""
+        for stop in self._stops:
+            stop()
+        self._stops = []
+
+    @callback
+    def _async_event(self, _: Event[Any]) -> None:
+        self.async_send()
+
+    @callback
+    def _async_entry_changed(self, _: ConfigEntryChange, __: ConfigEntry) -> None:
+        self.async_send()
+
+
+@_websocket_command(UNSETTLED_SCHEMA)
+@callback
+def ws_subscribe_unsettled(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the changes sent to Aula through any entry until they are settled that are shown to
+    the user, as `listing.changes_for` tells them, at once and each time they change; an entry
+    unloaded ends nothing."""
+    subscription = _UserSubscription(hass, connection, msg["id"])
+    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
+    connection.send_result(msg["id"])
+    subscription.async_send()
+
+
+@_websocket_command(CONTACTS_SCHEMA)
+@_async_response
+async def ws_contacts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the guardians of a group's contact list."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "contacts")
+        return await family_actions.contacts(hass, entry.runtime_data, msg["group_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(VACATION_REQUESTS_SCHEMA)
+@_async_response
+async def ws_vacation_requests(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Answer with the child's vacation requests, day by day."""
+
+    async def work() -> dict[str, Any]:
+        entry, child = _entry_and_child(hass, msg)
+        return await family_actions.vacation_requests(hass, entry.runtime_data, child)
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(TODAY_SCHEMA)
+@callback
+def ws_subscribe_today(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the child's day today, and again each time the entry's data is read anew."""
+    try:
+        entry, child = _entry_and_child(hass, msg)
+    except FamilyActionError:
+        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
+        return
+    subscription = _TodaySubscription(hass, connection, msg["id"], entry, child)
+    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
+    connection.send_result(msg["id"])
+    subscription.async_send()
 
 
 @_websocket_command(WEEK_SCHEMA)
@@ -104,11 +1245,7 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
         connection.send_error(msg["id"], ERR_INVALID_FORMAT, f"end must be after start, by at most {MAX_DAYS} days")
         return
     entry = next((entry for entry in _loaded_entries(hass) if entry.entry_id == msg["entry_id"]), None)
-    child = (
-        None
-        if entry is None
-        else next((child for child in entry.runtime_data.data_coordinator.data.children if child.id == msg["child_id"]), None)
-    )
+    child = None if entry is None else next((child for child in family_actions.enabled_children(hass, entry.runtime_data) if child.id == msg["child_id"]), None)
     if entry is None or child is None:
         connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
         return
@@ -119,72 +1256,65 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
     subscription.async_send()
 
 
+@_websocket_command(PLANS_SCHEMA)
+@_async_response
+async def ws_subscribe_plans(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the child's weekdays from `start` to the day before `end`, each with its plan, and who
+    may fetch it, and again when they change; what is older than a quarter of an hour is read first."""
+    start: date = msg["start"]
+    end: date = msg["end"]
+    if not start < end <= start + timedelta(days=MAX_DAYS):
+        connection.send_error(msg["id"], ERR_INVALID_FORMAT, f"end must be after start, by at most {MAX_DAYS} days")
+        return
+    try:
+        entry, child = _entry_and_child(hass, msg)
+    except FamilyActionError:
+        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
+        return
+    weeks = weeks_of(start, end)
+    store = entry.runtime_data.plans
+    subscription = _PlansSubscription(hass, connection, msg["id"], entry, child, (start, end))
+    # Before the first read, so that a connection closed meanwhile stops it.
+    connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
+    subscription.async_follow(store.async_show(child.id, weeks, subscription.async_send))
+    try:
+        await store.async_fresh(child, weeks)
+    except UpdateFailed as err:
+        subscription.async_unsubscribe()
+        if connection.subscriptions.pop(msg["id"], None) is not None:
+            connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
+        return
+    if subscription.ended:
+        # A closed connection has forgotten its subscriptions; one still open is told.
+        if connection.subscriptions.pop(msg["id"], None) is not None:
+            connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
+        return
+    subscription.async_answer()
+
+
 @_websocket_command(EVENT_SCHEMA)
 @_async_response
 async def ws_event(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with what Aula tells of one event alone, as it concerns the child and its guardian.
+    """Answer with what Aula tells of one event alone, as it concerns the guardian, the entry's
+    children it invites, and the child asked for, where one is."""
 
-    Of those invited, only how many there are and how many answered are told, not who.
-    """
-    entry = next((entry for entry in _loaded_entries(hass) if entry.entry_id == msg["entry_id"]), None)
-    data = None if entry is None else entry.runtime_data.data_coordinator.data
-    child = None if data is None else next((child for child in data.children if child.id == msg["child_id"]), None)
-    if entry is None or data is None or child is None:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
-        return
-    try:
-        detail = await entry.runtime_data.client.get_event(msg["event_id"])
-    except Exception as err:
-        connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, f"The event could not be read: {error_text(err)}")
-        return
-    if detail is None:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such event")
-        return
-    own = [institution.id for profile in data.profiles for institution in profile.institution_profiles]
-    connection.send_result(msg["id"], event_details(detail, child, own))
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        child = family_actions.entry_child(hass, entry.runtime_data, msg["child_id"]) if "child_id" in msg else None
+        return await family_actions.event(hass, entry.runtime_data, msg["event_id"], child, msg.get("occurrence"))
+
+    await _respond(connection, msg, work)
 
 
-def event_details(detail: AulaEventDetail, child: AulaChildProfile, own: list[int]) -> dict[str, Any]:
-    """What the event tells, as it concerns the child and the guardian's institution profiles `own`."""
-    first, after = all_day_dates(detail.start_datetime, detail.end_datetime) if detail.all_day else (detail.start_datetime, detail.end_datetime)
-    invitation = detail.invitation_of(own)
-    booking = detail.booking_for(child.id)
-    return {
-        "id": str(detail.id),
-        "title": detail.title,
-        "type": detail.type,
-        "all_day": detail.all_day,
-        "start": first.isoformat(),
-        "end": after.isoformat(),
-        "description": detail.description_html,
-        "location": detail.location,
-        "institution_name": detail.institution_name,
-        "creator": {"name": detail.creator_name, "role": detail.creator_role} if detail.creator_name else None,
-        "co_organizers": detail.co_organizer_names,
-        "invited_groups": detail.invited_group_names,
-        "invited": len(detail.invitations),
-        "answered": sum(1 for invitation in detail.invitations if invitation.response != "waiting"),
-        "response_required": detail.response_required,
-        "response_deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
-        "deadline_passed": detail.deadline_exceeded,
-        "answer": invitation.response if invitation else None,
-        "answered_at": invitation.answered_at.isoformat() if invitation and invitation.answered_at else None,
-        "booked": {
-            "start": booking.time.start_datetime.isoformat(),
-            "end": booking.time.end_datetime.isoformat(),
-            "location": booking.location,
-        } if booking else None,
-        "attachments": detail.attachment_count,
-        "private": detail.private,
-        "deleted": detail.deleted,
-    }
+@callback
+def _disabled_by_changed(data: dr.EventDeviceRegistryUpdatedData) -> bool:
+    return data["action"] == "update" and "disabled_by" in data["changes"]
 
 
-class _WeekSubscription:
-    """Sends a child's days to a connection, each time Aula is read anew for the child.
-
-    When the entry is no longer loaded, or the child is gone from it, it sends `{"ended": true}` once
-    and stops.
+class _ChildSubscription(ABC):
+    """Sends what concerns a child to a connection where it differs from what was sent last, until
+    the entry is no longer loaded or the child's device is disabled; then it sends
+    `{"ended": true}` once and stops. Nothing is sent while the child is gone from the entry.
     """
 
     def __init__(
@@ -194,25 +1324,31 @@ class _WeekSubscription:
         msg_id: int,
         entry: AulaConfigEntry,
         child: AulaChildProfile,
-        days: Days,
     ) -> None:
         self._hass = hass
         self._connection = connection
         self._msg_id = msg_id
         self._entry = entry
         self._child = child
-        self._days = days
         self._task: asyncio.Task[None] | None = None
         self._ended = False
+        self._sent: dict[str, Any] | None = None
         self._remove_listeners = [
-            entry.runtime_data.calendar_coordinator.async_add_listener(self._async_updated),
             entry.runtime_data.data_coordinator.async_add_listener(self._async_children_updated),
             async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed),
+            # Home Assistant reloads an entry when a device is enabled, never when one is disabled.
+            hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._async_device_updated, event_filter=_disabled_by_changed),
         ]
 
     @callback
+    def _async_device_updated(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        device = dr.async_get(self._hass).async_get(event.data["device_id"])
+        if device is not None and device.disabled and child_identifier(self._entry.entry_id, self._child) in device.identifiers:
+            self._async_end()
+
+    @callback
     def async_send(self) -> None:
-        """Send the days as they are now, in place of a sending still under way."""
+        """Send what concerns the child now, in place of a sending still under way."""
         if self._task is not None:
             self._task.cancel()
         self._task = self._hass.async_create_task(self._send())
@@ -243,13 +1379,76 @@ class _WeekSubscription:
 
     @callback
     def _async_children_updated(self) -> None:
-        coordinator = self._entry.runtime_data.data_coordinator
-        if coordinator.last_update_success and all(child.id != self._child.id for child in coordinator.data.children):
-            self._async_end()
+        self._async_data_updated()
+
+    @callback
+    def _async_data_updated(self) -> None:
+        """Take in a read of the entry's data coordinator."""
 
     async def _send(self) -> None:
-        payload = await async_child_days(self._entry, self._child, self._days)
-        self._connection.send_message(event_message(self._msg_id, payload))
+        if all(child.id != self._child.id for child in self._entry.runtime_data.data_coordinator.data.children):
+            return
+        payload = await self._payload()
+        if payload != self._sent:
+            self._sent = payload
+            self._connection.send_message(event_message(self._msg_id, payload))
+
+    @abstractmethod
+    async def _payload(self) -> dict[str, Any]:
+        """What is sent of the child."""
+
+
+class _TodaySubscription(_ChildSubscription):
+    """Sends a child's day today each time the entry's data is read anew; while sent, the vacation
+    requests are read again once a quarter of an hour old."""
+
+    def __init__(
+        self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, child: AulaChildProfile
+    ) -> None:
+        super().__init__(hass, connection, msg_id, entry, child)
+        self._remove_listeners.append(entry.runtime_data.data_coordinator.async_show(VACATION_REQUESTS))
+
+    @callback
+    def _async_data_updated(self) -> None:
+        if self._entry.runtime_data.data_coordinator.last_update_success:
+            self.async_send()
+
+    async def _payload(self) -> dict[str, Any]:
+        return family_actions.today(self._entry.runtime_data, self._child)
+
+
+class _WeekSubscription(_ChildSubscription):
+    """Sends a child's days each time Aula is read anew for the child, and what the child brings
+    and what is ticked each time the standard, a change of it or a tick changes, from the days as
+    last read."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        connection: ActiveConnection,
+        msg_id: int,
+        entry: AulaConfigEntry,
+        child: AulaChildProfile,
+        days: Days,
+    ) -> None:
+        super().__init__(hass, connection, msg_id, entry, child)
+        self._days = days
+        self._read: dict[str, Any] | None = None
+        self._remove_listeners.append(entry.runtime_data.calendar_coordinator.async_add_listener(self._async_updated))
+        self._remove_listeners.append(entry.runtime_data.packing.async_listen(self.async_send))
+        self._remove_listeners.append(entry.runtime_data.memory.async_listen(self.async_send))
+
+    async def _payload(self) -> dict[str, Any]:
+        if self._read is None:
+            self._read = await async_child_days(self._entry, self._child, self._days)
+        runtime = self._entry.runtime_data
+        brought = runtime.packing.days(self._child.id, *self._days, self._read["lessons"])
+        return {
+            **self._read,
+            **brought,
+            "tasks": ticked_tasks(runtime.memory, self._child.id, self._read["tasks"]),
+            "pack": packed_days(runtime.memory, self._child.id, brought["pack"]),
+        }
 
     @callback
     def _async_updated(self) -> None:
@@ -261,7 +1460,67 @@ class _WeekSubscription:
             or self._child.id in data.updated_weekly_plans_for_listener_keys
             or self._child.id in data.updated_birthdays_for_listener_keys
         ):
+            self._read = None
             self.async_send()
+
+
+class _PlansSubscription(_ChildSubscription):
+    """Sends a child's planned coming and going each time what is kept of it, or the child's
+    profile, changes; nothing before it is answered."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        connection: ActiveConnection,
+        msg_id: int,
+        entry: AulaConfigEntry,
+        child: AulaChildProfile,
+        days: Days,
+    ) -> None:
+        super().__init__(hass, connection, msg_id, entry, child)
+        self._days = days
+        self._answered = False
+
+    @property
+    def ended(self) -> bool:
+        """Whether the subscription has stopped."""
+        return self._ended
+
+    @callback
+    def async_follow(self, stop: Callable[[], None]) -> None:
+        """Call `stop` once the subscription stops."""
+        self._remove_listeners.append(stop)
+
+    @callback
+    def async_answer(self) -> None:
+        """Answer the subscription, and send what concerns the child now."""
+        self._answered = True
+        self._connection.send_result(self._msg_id)
+        self.async_send()
+
+    @callback
+    def async_send(self) -> None:
+        if self._answered:
+            super().async_send()
+
+    @callback
+    def _async_end(self) -> None:
+        # Before it is answered, the answer says that the child is gone.
+        if self._answered:
+            super()._async_end()
+        else:
+            self.async_unsubscribe()
+
+    @callback
+    def _async_data_updated(self) -> None:
+        if self._entry.runtime_data.data_coordinator.last_update_success:
+            self.async_send()
+
+    async def _payload(self) -> dict[str, Any]:
+        # Custody is the child's profile's, read anew with the entry's data.
+        children = self._entry.runtime_data.data_coordinator.data.children
+        child = next((found for found in children if found.id == self._child.id), self._child)
+        return self._entry.runtime_data.plans.answer(child, *self._days)
 
 
 def _midnight(day: date) -> datetime:
@@ -304,6 +1563,27 @@ def _overlaps(start: datetime, end: datetime, days: Days) -> bool:
     return start < after and (end > first or start >= first)
 
 
+async def async_child_lessons(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]]:
+    """The child's lessons from the first day to the day before the last, as the days have them."""
+    lessons, _ = await _async_events(entry, child, days)
+    return lessons
+
+
+def ticked_tasks(memory: FamilyMemory, child_id: int, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The child's weekly plan tasks, each with `done`, whether it is important and ticked done."""
+    ticked = memory.ticked(child_id)
+    return [{**task, "done": task["type"] == AulaWeeklyPlanTaskType.TASK and task["id"] in ticked} for task in tasks]
+
+
+def packed_days(memory: FamilyMemory, child_id: int, pack: Mapping[str, list[Any]]) -> dict[str, list[dict[str, Any]]]:
+    """What the child brings by its ISO day, each thing with `packed`, whether it is ticked packed that day."""
+    days = dict[str, list[dict[str, Any]]]()
+    for day, items in pack.items():
+        packed = memory.packed(child_id, date.fromisoformat(day))
+        days[day] = [{**item, "packed": thing_key(item["name"]) in packed} for item in items]
+    return days
+
+
 async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> dict[str, Any]:
     """The child's lessons, other events, weekly plan tasks and birthdays from the first day to the day before the last.
 
@@ -328,14 +1608,6 @@ async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days
     }
 
 
-def all_day_dates(start: datetime, end: datetime) -> tuple[date, date]:
-    """The local days an all-day event covers: the first, and the day after the last."""
-    first = dt_util.as_local(start).date()
-    last = dt_util.as_local(end)
-    after = last.date() if last.time() == time(0) else last.date() + timedelta(days=1)
-    return first, max(after, first + timedelta(days=1))
-
-
 def _times(child: AulaChildProfile, event: AulaCalendarEvent) -> tuple[datetime, datetime, bool]:
     """When the event is for the child, and whether that is a booked time slot."""
     booked = booked_time_slot(child.institution_profile, event) if is_meeting(event) else None
@@ -357,15 +1629,17 @@ async def _async_events(
     )
     lessons = list[tuple[datetime, datetime, dict[str, Any]]]()
     events = list[tuple[datetime, datetime, dict[str, Any]]]()
-    seen = set[int]()
+    seen = set[tuple[int, datetime]]()
     for part, items in sources:
         for event in items:
-            if event.id in seen or not shown_for(child, institution, event):
+            # A repeating event is listed once for each occurrence, with the event's id.
+            key = (event.id, event.start_datetime)
+            if key in seen or not shown_for(child, institution, event):
                 continue
             start, end, booked = _times(child, event)
             if not _overlaps(start, end, part):
                 continue
-            seen.add(event.id)
+            seen.add(key)
             location = event.primary_resource.name if event.primary_resource is not None else None
             if event.type == AulaCalendarEventType.LESSON:
                 lesson = event.lesson
@@ -390,6 +1664,7 @@ async def _async_events(
                     "title": event.title,
                     "type": event.type,
                     "location": location,
+                    "occurrence": None if event.occurrence is None else event.occurrence.isoformat(),
                 }))
     return (
         [item for _, _, item in sorted(lessons, key=lambda item: (item[0], item[1]))],

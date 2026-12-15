@@ -1,18 +1,22 @@
 {
     "domain": "aula_connect",
     "name": "Aula Connect",
-    "after_dependencies": [
-        "http"
-    ],
     "codeowners": [
         "@HairingX"
     ],
     "config_flow": true,
+    "dependencies": [
+        "http"
+    ],
     "documentation": "https://github.com/HairingX/ha_aula_connect/blob/main/README.md",
     "iot_class": "cloud_polling",
     "issue_tracker": "https://github.com/HairingX/ha_aula_connect/issues",
+    "loggers": [
+        "aula_connect",
+        "mitid_connect"
+    ],
     "requirements": [
-        "aula_connect==0.4.0"
+        "aula_connect==0.5.0"
     ],
     "version": "0.0.0"
 }

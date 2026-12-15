@@ -6,8 +6,15 @@ weekly plans. Aula Connect logs in to Aula with your MitID, as you do on aula.dk
 what Aula says about your children in Home Assistant:
 
 - whether each child is checked in, checked out, sick or on a trip, and since when;
-- whether there are unread messages, posts, calendar events, photos or presence requests;
-- calendars of the school's events, the weekly plans, the class's birthdays and the newsletters.
+- whether there are unread messages, posts, calendar events, photos or presence requests, and
+  an event for each item Aula notifies of;
+- calendars of the school's events, the weekly plans, the class's birthdays and the newsletters;
+- each child's picture, what its weekly plan marks as important as a to-do list, whether it has school today and
+  tomorrow, when its school starts and ends, and the vacation requests waiting for an answer.
+
+On a user's explicit action - an action called, or a tap in the Aula Connect cards - it can also
+change things in Aula: report a child sick, register or delete a vacation, answer a vacation
+request, and reply in a thread to the teachers. See [Changing things in Aula](#changing-things-in-aula).
 
 Aula itself, the login and the API, is reached through the library
 [aula_connect](https://github.com/HairingX/aula_connect).
@@ -16,13 +23,13 @@ Aula itself, the login and the API, is reached through the library
 
 - Get a notification on your phone when a child is checked out of after-school care.
 - See on a wall tablet who is at school and who is at home.
-- Show tomorrow's weekly plan and homework on the family dashboard in the evening.
+- Show tomorrow's weekly plan, and what is important for it, on the family dashboard in the evening.
 - Get told when a new message or post arrives in Aula, without the Aula app.
 
 ## Requirements
 
 - A parent login to Aula through MitID, with the MitID app on a phone.
-- Home Assistant 2026.10.4 or later, with HACS.
+- Home Assistant 2026.11.0 or later, with HACS.
 
 ## Installation
 
@@ -37,6 +44,9 @@ Aula itself, the login and the API, is reached through the library
    use the link in the dialog.
 5. In the MitID app on your phone, scan the QR code and approve. If your MitID has more than one
    identity, choose it on the page.
+6. Choose the person who uses this login - you are offered - or leave it empty for one everyone
+   in the home uses alike. Where you choose one, choose what they may do, then what everyone else
+   may do. The [options](#options) change it later.
 
 The QR code must be scanned from another screen than the phone with the MitID app on it: open
 the setup on a computer or tablet, or open the link on one.
@@ -45,11 +55,82 @@ the setup on a computer or tablet, or open the link on one.
 
 | Field | What it is |
 |-------|------------|
-| Name | What this Aula login is called in Home Assistant, `Aula` unless you change it. The entity ids start with it, such as `sensor.aula_presence_alma_school`. Each login needs its own name. |
+| Name in Home Assistant | What this Aula login is called in Home Assistant, `Aula` unless you change it. The entity ids start with it, such as `sensor.aula_alma_school_presence`. Each login needs its own name. |
 | MitID user ID | The user ID you log in to MitID with. It is used only to start the MitID login. |
 
 Each MitID account can be set up once. Two parents with their own MitID can each set up their
 own login under different names.
+
+### Options
+
+Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose what
+to change: **Who uses it and what they may do**, or the family's [**Things to bring**](#things-to-bring).
+
+Under **Who uses it and what they may do**, you choose whose login this is, and what may be done
+through it; the last page, **Help develop Aula Connect**, asks whether to be told when Aula sends
+something new, which is off unless chosen.
+
+**Person** names the person the login belongs to. Their user - its owner - has the owner's
+rights; everyone else has the shared ones: the other users and an automation,
+which Home Assistant runs without a user. A script or an assistant acts as the user who starts
+it or speaks to it, as Home Assistant gives it that user's context: a script the owner starts may
+do all the owner may. Leave it empty for a login everyone in the home uses alike: then everyone
+has the shared rights. A login whose person is gone, or is no user, has no owner until it is
+chosen again.
+
+The children's days - their timetable, week plan, events, birthdays, opening hours, presence and
+vacations, the vacation requests waiting for an answer, and their planned coming and going in
+Komme/gå with who may fetch them - are always read, for every child
+whose device is enabled, and every user sees them. The rest takes a right:
+
+| Right | What it lets be done |
+|-------|----------------------|
+| See what is unread | Seeing what is unread - posts, pictures, threads, notifications - and its counts. |
+| Read news / Mark news seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
+| See pictures / Mark pictures seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
+| Read messages / Mark messages read or unread / Reply to messages | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read, or has not, as Aula's "Markér som ulæst" does; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
+| See the class's contact lists | Reading the children of the children's groups - their class, their after-school club - by name, as Aula's portal lists them, each with its guardians, what each is to the child, and what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk, and in the diagnostics only pseudonymised, as every answer of Aula's is. Every child of the group is listed, the household's own marked as such, so that the whole class is seen. |
+| Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
+| Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
+| Answer vacation requests | Answering an institution's vacation request, day by day. |
+| Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as "Ryd notifikationer fra" in Aula does. |
+| Plan coming and going | Planning in Aula's Komme/gå when a child comes and goes, and how it goes home - fetched by someone, deciding itself within an interval, sent home, or going home with another child - for a day or repeating every week or every other week, and ending a repeat; adding and deleting the names of those who may fetch the children; and reading the children a child may go home with, which names other children. Aula lets only a guardian with custody of the child do it. |
+| Answer invitations and book meetings | Answering the guardian's invitations to events in Aula's calendar - attending or not, with how many adults and children come where the invitation asks, for one occurrence or the whole series where Aula lets it - and booking, moving and declining a time of a meeting, such as a school-home meeting, for a child. Declining a meeting declines it for every guardian of the child, and no time can be booked after. Aula's notifications of the invitation are left as Aula leaves them. |
+| Change what is to be packed | Changing what a child brings on some days - [the changes](#things-to-bring) to the things to bring. They are kept in Home Assistant alone; nothing is sent to Aula. |
+| Troubleshooting: read everything in Aula | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
+
+The owner may do all of it until you take some off. Everyone else, whether the login belongs to
+someone or not, may read the news, the pictures and the contact lists, and change what is to be
+packed, until you choose otherwise: nothing that is unread, not the messages, and no change in
+Aula, as what is done is done in the guardian's name. A login whose rights were chosen before
+"Change what is to be packed" came gets it in both sets; one whose rights were chosen before "Plan coming and
+going" or "Answer invitations and book meetings" came gets it for its owner alone. Anything can be shared. Marking seen or read, and clearing notifications, take
+"See what is unread" in the same set too, as they act only on what is unread: the options refuse it
+otherwise.
+
+A user without "See what is unread" sees everything as read. A vacation request waiting for an answer
+is the children's, and is shown with their days.
+
+The entities are every user's in Home Assistant, so they tell only what is shared: the children's
+entities are always there, the login's entities of what is unread only where "See what is unread" is
+shared, and they are removed once it is not. The events of the messages, the posts and the pictures
+are there only where reading them is shared too. An unread message's subject, text and
+recipients, and an unread post's title, are told only where the messages and the news are shared
+to be read. What no one may do is not read from Aula at all. A login set up with a release before
+its rights shares what is unread, so that it keeps those entities; the rights chosen in a test
+build are not taken over, and are chosen again under **Configure**.
+
+The rights apply to everything that goes through Aula Connect: the cards, the actions, the
+entities, the automations. They are not a lock on Home Assistant itself: an administrator can
+change them under **Configure**, and whoever reaches Home Assistant's files or backups reaches the
+login too.
+
+Two logins of the same family - each parent's - each give the children's entities; disable the
+ones you do not want under **Settings > Entities**. To leave a child out, disable its device (see
+[Entities](#entities)).
+
+The login is reloaded when whose it is or its rights change; the things to bring are kept
+without reloading it.
 
 ### Coming from the Aula integration
 
@@ -57,30 +138,64 @@ Aula Connect is a new integration under the domain `aula_connect`, and does not 
 over from the Aula integration (`aula`). To change over:
 
 1. Delete the Aula integration under **Settings > Devices & services**, and remove it in HACS.
-2. Set up Aula Connect as above, with the name `Aula`. Its entities then get the same entity
-   ids as the Aula integration's had, so dashboards, automations and history carry on.
+2. Set up Aula Connect as above, with the name `Aula`. The login's entities then get the same
+   entity ids as the Aula integration's had. A child's entities are named after the child's
+   device, such as `sensor.aula_alma_school_presence` where the Aula integration had
+   `sensor.aula_presence_alma_school`; to keep a dashboard or an automation as it is, give the
+   entity its old id under **Settings > Entities**.
 
 ## Entities
 
-Every login gets one device, named as the login, with these entities. `<child>` is the child's
-first name and `<institution>` the institution's name, as Aula has them.
+Every login gets a device, named as the login, and under it a device for each child at each
+institution Aula lists it at, named by the child's first name and the institution's name, such
+as `Alma · School`. A child at a school and an after-school club has two devices. The entities of
+a child at an institution are on its device, and the login's own on the login's.
+In the entity ids below, `<child>` is the child's first name and `<institution>` the
+institution's name, as Aula has them; an installation set up before the children had devices
+keeps the entity ids it had, such as `sensor.aula_presence_alma_school`.
+Its list of homework is now each child's list of what is important: its word in the entity id
+becomes `important` (`vigtigt` for one named in Danish), such as
+`todo.aula_important_alma_school`, where no other entity has that id.
+
+To leave a child at an institution out - one it no longer attends, or one you do not want in
+Home Assistant - open **Settings > Devices & services > Aula Connect**, select the device, and
+select **Disable**. A disabled device is not read from Aula at all: none of its entities, no
+presence, calendars or picture, and the child at that institution is not in the cards or the
+actions. **Enable** brings it back. A child Aula lists at a new institution gets its device and
+entities by itself, at the next read. When Aula no longer lists a child at an institution, its
+device is removed with its entities; a disabled one is kept until you delete it, which is
+allowed once Aula no longer lists it.
 
 ### For each child
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.aula_status_<child>_<institution>` | What Aula says about the child today: Not present, Sick, Reported absent, Present, Field trip, Sleeping, Spare time activity, Present at location or Checked out. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
-| `sensor.aula_presence_<child>_<institution>` | Present while the child is at the institution, on a field trip, asleep or at a location; Not present before arriving, when sick or reported absent, at a spare time activity and when checked out; Unknown otherwise. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
-| `sensor.aula_present_duration_<child>_<institution>` | Minutes the child has been checked in today. | `check_in_time`, `check_out_time`, `main_group` |
-| `calendar.aula_events_<child>_<institution>` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
-| `calendar.aula_weekly_plans_<child>_<institution>` | The weekly plan's tasks and comments, one all-day event each. | |
-| `calendar.aula_birthdays_<child>_<institution>` | The birthdays Aula ties to the child, such as its class's, with the age each turns. | |
-| `calendar.aula_easyiq_weekly_plans_<child>_<institution>` | The EasyIQ weekly plan. | |
-| `calendar.aula_newsletter_<child>_<institution>` | The MinUddannelse newsletters, one for each week, with their HTML as the description. | |
+| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today: Not present, Sick, Reported absent, Present, Field trip, Sleeping, Spare time activity, Present at location or Checked out. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_presence` | Present while the child is at the institution, on a field trip, asleep or at a location; Not present before arriving, when sick or reported absent, at a spare time activity and when checked out; Unknown otherwise. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_present_duration` | Minutes the child has been checked in today. | `check_in_time`, `check_out_time`, `main_group` |
+| `calendar.aula_<child>_<institution>_events` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
+| `calendar.aula_<child>_<institution>_weekly_plans` | The weekly plan's tasks and comments, one all-day event each. | |
+| `calendar.aula_<child>_<institution>_birthdays` | The birthdays Aula ties to the child, such as its class's, with the age each turns. | |
+| `calendar.aula_<child>_<institution>_easyiq_weekly_plans` | The EasyIQ weekly plan. | |
+| `calendar.aula_<child>_<institution>_newsletter` | The MinUddannelse newsletters, one for each week, with their HTML as the description. | |
+| `image.aula_<child>_<institution>_picture` | The child's profile picture in Aula, read anew when it is shown, as Aula's link to it expires within the hour; the time it last changed. Aula's link is never an attribute. | `child_id` |
+| `todo.aula_<child>_<institution>_important` | What the weekly plan marks as important - its tasks: homework, things to bring, things to decide - each due on its day: the number not ticked. Ticking one is remembered in Home Assistant only, never told to Aula; a task cannot be added, renamed or removed, as the plan is the teachers'. | |
+| `binary_sensor.aula_<child>_<institution>_school_today` | On when the child has lessons today; off on a day without, and on a holiday. | `start`, `end` |
+| `binary_sensor.aula_<child>_<institution>_school_tomorrow` | The same for tomorrow. | `start`, `end` |
+| `sensor.aula_<child>_<institution>_school_start` | When the child's first lesson today starts; unknown on a day off. | |
+| `sensor.aula_<child>_<institution>_school_end` | When the child's last lesson today ends; unknown on a day off. | |
+| `binary_sensor.aula_<child>_<institution>_vacation_request` | On while the institution waits for an answer to a vacation request that can still be answered: `count` of them, and the first `deadline`. | `count`, `deadline` |
 
-The weekly plan and birthday calendars come with an institution that has weekly plans in Aula,
-the EasyIQ calendar with one that has EasyIQ's weekly plans, and the newsletter calendar with
-one that has MinUddannelse's newsletters.
+`check_in_time_expected` and `check_out_time_expected` are the times the family planned the child
+to come and go today, and the cards show them as planned; none where Aula tells only its default
+time, which is no plan, such as 05:00 to 23:59 on a day without one.
+
+The weekly plan and birthday calendars and the list of what is important come with an institution that has
+weekly plans in Aula, the EasyIQ calendar with one that has EasyIQ's weekly plans, and the
+newsletter calendar with one that has MinUddannelse's newsletters.
+
+A school day is told from the lessons in the institution's calendar; a day with a holiday in it
+counts as a day off. The day moves on within 10 minutes of midnight.
 
 ### For each parent
 
@@ -92,23 +207,104 @@ one that has MinUddannelse's newsletters.
 
 | Entity | On when | Attributes |
 |--------|---------|------------|
-| `binary_sensor.aula_unread_message` | A message thread is unread. | `total`, `subject`, `text`, `timestamp`, `recipients`, `sensitive`, `muted`, `marked` |
-| `binary_sensor.aula_unread_post` | A post is unread. | `total`, `alert`, `title` |
-| `binary_sensor.aula_unread_calendar` | A calendar event is unread. | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
-| `binary_sensor.aula_unread_gallery` | Photos or albums are unseen. | `total` |
-| `binary_sensor.aula_unread_presence` | A presence request, such as a holiday request, is unanswered. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
+| `binary_sensor.aula_unread_message` | A message thread is unread, by its own read mark in Aula: `total` of them. | `total`, `subject`, `text`, `timestamp`, `recipients`, `sensitive`, `muted`, `marked` |
+| `binary_sensor.aula_unread_post` | A post is unread: `total` posts. | `total`, `alert`, `title` |
+| `binary_sensor.aula_unread_calendar` | Something in the calendar is unread: `total` items. | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
+| `binary_sensor.aula_unread_gallery` | Something in the gallery or an album is unseen: `total` pictures and videos. | `total` |
+| `binary_sensor.aula_unread_presence` | Something in Komme/gå is unread, such as a vacation request: `total` items. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
+| `event.aula_calendar` | Fires for each item Aula notifies of in its calendar, such as an invitation. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_schedule` | The same, for the schedule. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_presence` | The same, for Komme/gå, such as a vacation request. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_messages` | The same, for the messages; there only where reading the messages is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_posts` | The same, for the posts; there only where reading the news is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_pictures` | The same, for the gallery and the albums, the new pictures of one album at a read as one; there only where seeing the pictures is shared. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_documents` | The same, for the documents. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_administration` | The same, for what Aula tells a group's administrators. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_file_scanning` | The same, for files Aula's scan refused. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 
-The attributes of the unread sensors describe the first unread item. A sensitive message shows
-no subject or text; read it in Aula.
+The attributes of the unread sensors describe the first unread item of those they count, one Aula also alerts of before the others. A
+sensitive message shows no subject or text; read it in Aula.
+
+Unread is what Aula's notifications say, and nothing else: an item is unread while Aula has a
+badge of it, as Aula counts only badges; an alert alone, which can outlive its badge, is not. The
+gallery and the albums are one. A
+thread is the one exception: it is unread by its own read mark in Aula, which "Markér som ulæst"
+in Aula sets too.
+
+The events are there only where "See what is unread" is shared. Each event type is one of Aula's own
+kinds of notification in snake case, such as `invited_to_parental_meeting`,
+`vacation_response_required`, `substitute_added`, `new_message_private_inbox` or `new_media`;
+an automation picks the ones it wants by `event_type`. An event fires once for each item Aula
+notifies of, never again for the same item, its badge and its alert as one, nor when a child's device is
+disabled and enabled again; what Aula notified of while Home Assistant was down fires once Home
+Assistant has started, as automations listen from then, and what was there when the login was
+first set up never does. It tells
+Aula's ids of what it is about, each empty where Aula names none: `config_entry_id` (the login),
+`child_id` (the child's id, as the actions take it, where Aula says), `event_id`, `response_id`
+(a vacation request's), `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id` and
+`document_id`. Of a message it tells only its thread's `subject`, never its text, and none of a
+thread marked sensitive; of a post only its `title`. Home Assistant keeps an event's data in its
+database. The ids of the notifications seen are kept in Home Assistant's storage, never their
+text, and deleted with the entry. In a Home Assistant in Danish, the events are named in Danish,
+such as `event.aula_kalender` and `event.aula_beskeder`.
 
 ## How the data is updated
 
-Aula Connect asks Aula; Aula does not tell it when something changes.
+Aula Connect asks Aula; Aula does not tell it when something changes. It asks as little as it
+can, and lets Aula's notifications say when to ask for more.
 
-- Presence, messages and notifications are read every 5 minutes.
+- The notifications are read every 5 minutes.
+- The threads and the vacation requests are read once an hour, and at once when the notifications
+  of them change: a new one comes, or one goes as it was seen in Aula. While a card shows them,
+  they are read once they are a quarter of an hour old, when the card starts showing them too.
+- A child's presence is read by its institution's hours and its own day: every 5 minutes while it
+  is expected to arrive or to leave, every 15 while it is there, every hour while it is sick, and
+  not at all once it has gone home, or on a day off, until the institution opens again. A child
+  still checked in while the institution is closed - after closing, at night, on a weekend or a
+  closed day - is read every hour until it is checked out, as Aula checks it out by itself, late at
+  night or early in the morning. It is also read at midnight, as what Aula tells
+  is of the day it is read on: a day's presence is never shown, nor taken as sick, on the next.
+  The hours are read once a day; an institution that tells none in Aula is taken
+  as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
+- The way each child is reported sick is read once an hour, where someone may report sick.
 - The calendars are looked at every 10 minutes. Events, weekly plans, EasyIQ plans and
   newsletters are read again every 2 hours, birthdays once a day, two weeks ahead.
 - Looking further ahead or back in a calendar asks Aula for that period there and then.
+- The news, the albums and the contact lists are read only while a card shows them, kept in
+  memory for every screen alike, never on disk. The news is read when a card starts showing it,
+  and again only when a notification of a post comes while it is shown: never at an interval, as
+  reading it moves Aula's mark of when the news was last seen. The albums are read when a card
+  starts showing them and they are 45 minutes old, every 45 minutes while it shows them, as Aula's
+  links to their pictures expire within the hour, and when a notification of a picture comes while
+  they are shown. The albums shown are never older than 45 minutes. Where a post or an album
+  appears and the notifications are over a minute old, the notifications are read first, so that
+  it is unread or not as Aula has it. A contact list is forgotten a week after it was read, and
+  when Aula Connect is reloaded.
+- The albums' and the pictures' images are given to the cards at Home Assistant's own addresses,
+  each the same while Aula keeps the picture, and opened only by a user signed in to Home
+  Assistant who may see the pictures: the address is signed for the user it is given to, for a
+  week, and signed anew a day before. Home Assistant reads the picture from Aula when the address
+  is opened, and keeps nothing of it; the browser keeps it a week, so that a picture seen once is
+  not read from Aula again on that device. Where Aula's link is 40 minutes old, or Aula refuses
+  it, it is read again first, once for every picture asking meanwhile. A video's file is Aula's
+  own link. Home Assistant signs its addresses anew when it starts, so a restart has each device
+  read the pictures it shows once more. The actions answer with Aula's own links.
+- A child's planned coming and going, who may fetch it, and what keeps a day from being planned -
+  the institution's hours and closed days, the child's vacations - are read only while a card
+  shows them, when it starts showing them and they are a quarter of an hour old, and once a
+  quarter of an hour while it shows them; kept in memory for every screen alike, never on disk nor
+  in the diagnostics.
+- What is unread is counted from the notifications alone: no list is read to count it.
+- The cards' overview of what is unread reads, when it shows the unread of a kind, each event
+  they are about alone from Aula, once for each; the rest it tells from the notifications and from
+  what is read already. It never reads a post alone.
+- Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
+  made in Aula through Aula Connect - a sick report, a post or an album seen, a thread read, a
+  reply, a plan, a vacation, a name to fetch a child, an invitation answered, a meeting's time -
+  reads again only what it touched, after it has answered: the presence, the notifications, the
+  threads, the vacation requests, the plans shown, or the calendar's events, and the event the
+  overview of what is unread holds is read anew when it is next shown. **Opdater** in a card reads what the card
+  shows now.
 
 A single read that fails does not change anything: Aula Connect waits 10 seconds and reads that
 part once more - the login, presence, messages, notifications, or one kind of calendar, such as
@@ -126,12 +322,12 @@ automation:
   - alias: "Alma is checked out"
     triggers:
       - trigger: state
-        entity_id: sensor.aula_status_alma_school
+        entity_id: sensor.aula_alma_school_status
         to: "8"
     actions:
       - action: notify.notify
         data:
-          message: "Alma has been checked out ({{ state_attr('sensor.aula_status_alma_school', 'exit_with') }})."
+          message: "Alma has been checked out ({{ state_attr('sensor.aula_alma_school_status', 'exit_with') }})."
 ```
 
 A notification when a message arrives in Aula:
@@ -158,7 +354,7 @@ script:
     sequence:
       - action: calendar.get_events
         target:
-          entity_id: calendar.aula_weekly_plans_alma_school
+          entity_id: calendar.aula_alma_school_weekly_plans
         data:
           start_date_time: "{{ (today_at() + timedelta(days=1)).isoformat() }}"
           duration:
@@ -167,7 +363,7 @@ script:
       - action: notify.notify
         data:
           message: >-
-            {{ plan['calendar.aula_weekly_plans_alma_school'].events
+            {{ plan['calendar.aula_alma_school_weekly_plans'].events
                | map(attribute='summary') | join('\n') }}
 ```
 
@@ -176,9 +372,9 @@ The calendars show in Home Assistant's own calendar, and on a dashboard with the
 ```yaml
 type: calendar
 entities:
-  - calendar.aula_events_alma_school
-  - calendar.aula_weekly_plans_alma_school
-  - calendar.aula_birthdays_alma_school
+  - calendar.aula_alma_school_events
+  - calendar.aula_alma_school_weekly_plans
+  - calendar.aula_alma_school_birthdays
 ```
 
 ## Changing and logging in again
@@ -197,14 +393,366 @@ entities:
 - The texts Aula Connect adds to calendar events, such as "Vikar" and "fylder", are in Danish.
 - Aula reports two presence states whose meaning is not known; the status sensor then shows 9
   or 10.
-- Nothing is sent to Aula: messages cannot be answered, nor presence registered, from Home
-  Assistant.
+- What is sent to Aula is limited to the actions below. A new message cannot be started, only a
+  reply in a thread there is; pick-up times, check-in and check-out cannot be registered.
+- A child reported sick through IST's Tabulex cannot be reported well again from Home
+  Assistant: Tabulex takes no report back. It is found in Tabulex by its whole name, else its
+  first name, and only at the institution Aula has it at; elsewhere it is not reported.
+- Whether the family wrote to the teachers yesterday is known only of replies sent through Home
+  Assistant, and a school day there is any weekday.
+- Photos are not in Home Assistant's media browser yet.
+- The windows **Things to bring** opens for a thing, a part of it and a rule are labelled in Home
+  Assistant's own language, not the user's, as Home Assistant's frontend translates nothing
+  there. A thing added on the page of the things is offered for what another thing holds only
+  once the page is opened again; until then it is typed.
+- A subject is matched by the Danish school subjects' names and abbreviations Aula Connect knows;
+  the names a dashboard gives subjects of its own are not known to it.
+
+## Changing things in Aula
+
+> **None of these has been tried against the real Aula yet.** They are built from what Aula's own
+> web portal sends, and tested against a simulated Aula. Try each once, on a date you choose -
+> for example a vacation far ahead that you then delete - before relying on it.
+
+Aula Connect changes something in Aula only where its [options](#options) give whoever asks the
+right to that kind of change, and only when they ask for it: an action called by hand,
+by a script or an automation, or a tap in the Aula Connect cards, which ask for confirmation
+first. The one exception is the pictures: as in Aula, a picture opened in the cards is marked
+seen, and an album opened has its own notifications - that it was shared, or had pictures added -
+deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself.
+A change refused before or as it was sent - Aula could not be reached, or refused it - was not
+done, the error says so (`not_sent`), and nothing is read back. Only a change that went out
+without a good answer is read back, as Aula may have done it all the same: where it would show is
+read at once; found done, it answers as done, with `after_error` true in the websocket answer,
+and in the action's response where it has one; found not done, the error says so (`not_done`),
+and it can be sent again; where that cannot be read, the error says Aula is not answering, so it
+cannot be seen whether it went through (`unknown`, with the change's id as the placeholder
+`unsettled_id`). Then `aula_connect/check`, and the action `aula_connect.check_change`, read it
+again later by that id, sending nothing, and what a change found done
+touched is read again in the background, as after a change Aula answered well; a reply,
+notifications cleared and an album's pictures marked seen are held to what was read before they
+were sent, kept with the change while it is listed unsettled, so without it they answer
+`unknown`. A check only reads, so what would now keep a change from being sent - a day passed,
+given a vacation or closed since, the guardian's custody, a request, a thread, an event or a name
+gone, a time no longer booked - never keeps it from being read back: it answers what Aula shows,
+and `unknown` where what it would be held to is gone.
+
+Aula Connect keeps every change sent to Aula that is not yet settled, so that a reload, another
+phone or the wall screen knows of a change that may have gone, and none is sent twice. A change is
+listed from the moment it is sent - `sending` while it is out, `unknown` once it went out without
+telling whether it was done, `checking` while a check reads it back - until Aula's answer or a
+read back tells it done or not done, or Aula refused it. A change Aula answered well, or refused,
+leaves the list at once, what it was answered as kept for a request it held back; one a read back
+settled stays a minute more, `done` or `not_done`, so that every screen can say so, then goes. There is one list for every login, kept in Home
+Assistant's storage across a restart and a reload, a change out when Home Assistant stopped being
+`unknown` after it; a change is written to it before it is sent, and one that cannot be written is
+not sent (`not_written`). A change of a login's own goes with that login when it is removed; a
+change of the children stays listed while any login, loaded or not, has one of its children, and
+goes with the last; removing the last login removes the list. A change kept from before of
+children no login has any more is listed no more when Home Assistant starts. A sick report, and a
+day or series planned, leave the list once their days are over by Home Assistant's time zone, and
+any change unsettled for 7 days is no longer kept, which the log says, naming the kind of change
+alone.
+
+Every change is declared either a change of the children's in Aula - their presence, their
+vacations, their time in a meeting - or one of the login's own. Its children are read when it is
+made ready and kept with it for good: a vacation or a name deleted is a change of the children
+Aula registers the vacation or saves the name for, but a child whose device is disabled in every
+login, which is left out; a vacation registered for none of the login's children left in is
+refused, nothing sent (`vacation_not_found`). Two changes are the same where they do the same in Aula, though sent apart: a
+change of the children's through any login, one of the login's own through that login alone; a
+thread's page and who sent it never count, and a text counts trimmed:
+
+| Change | The same where it has the same | Its children | Through |
+|--------|--------------------------------|--------------|---------|
+| `sick/report`, `sick/undo` | command, child and day | the child | any login |
+| `vacation/add` | children, first and last day, and comment | the children | any login |
+| `vacation/delete` | vacation | those the vacation is registered for, as read when it was made ready | any login |
+| `vacation_request/answer` | request, child and answer: the days and the comment | the child | any login |
+| `plan/save` | child, day and every field of the plan: the way home (`exit_type`), `entry`, `exit`, `exit_with`, `self_decider_start` and `self_decider_end`, the comment, the spare time, `repeat` and `repeat_to` | the child | any login |
+| `plan/delete_repeat` | child, plan and day | the child | any login |
+| `pickup/add` | children and name, its spacing aside | the children | any login |
+| `pickup/delete` | name | the child the name is saved for, as read when it was made ready | any login |
+| `meeting/book`, `meeting/move` | command, event, child, slot and the time's index | the child | any login |
+| `meeting/decline` | event and child, with or without the time booked | the child | any login |
+| `message/reply`, `thread/reply` | thread and text: a reply is the same by either command | none | the same login |
+| `thread/read`, `thread/unread` | command and thread | none | the same login |
+| `notifications/clear` | kind, or none for every part | none | the same login |
+| `post/seen`, `album/seen` | command, and the post or the album | none | the same login |
+| `album/opened`, `media/shown` | command, and the album or the picture | none | the same login |
+| `event/answer` | event, occurrence, answer (`accepted` or `declined`), and the adults and children coming: the guardian's own | none | the same login |
+
+While a change is listed and not settled, a change that is the same, or that clashes with it, is
+refused, nothing sent (`unsettled`, with the listed change's id as the placeholder `unsettled_id`,
+and `same`, `true` where it is the same), whoever sends it and from where; Aula Connect decides
+this in the same step as it writes the change down, so two taps on two screens cannot both go.
+Two changes clash where each touches the same thing in Aula, on days that overlap; what each
+touches is worked out when it is made ready:
+
+| Change | Touches |
+|--------|---------|
+| `sick/report`, `sick/undo` | the child's sickness, on the day |
+| `vacation/add`, `vacation/delete` | each child's vacations, from the first day to the last |
+| `vacation_request/answer` | the request, for the child |
+| `event/answer` | the guardian's answer to the event through the login, for the occurrence, or every occurrence |
+| `meeting/book`, `meeting/move`, `meeting/decline` | the child's time in the meeting |
+| `message/reply`, `thread/reply` | the reply in the thread through the login, by its text on one line, and the thread's read mark |
+| `thread/read`, `thread/unread` | the thread's read mark through the login |
+| `post/seen`, `album/seen` | the post or the album through the login |
+| `notifications/clear` | the login's notifications of that part of Aula, or every part; Overblik is both `posts` and `file_scanning` |
+| `plan/save`, `plan/delete_repeat` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan. A plan saved as fetched by a name (`picked_up_by`) also relies on that name among those who fetch the child, so it clashes with that name added or deleted, though not with another plan naming it |
+| `pickup/add`, `pickup/delete` | the names who fetch the child through the login, by the name, its spacing and case aside |
+| `album/opened`, `media/shown` | nothing: they clash with nothing |
+
+The lock is held per child: a child a read back found done or not done no longer holds back a
+change, though another child of the same change is still unknown. A change of the login's own
+holds back until it is found.
+
+A sick report and taking one back are read back on their day alone, as Aula tells only today's
+presence. What is packed is no change in Aula, and is never listed.
+
+`aula_connect/unsettled/subscribe`, with no entry, sends `{"changes": [...]}`, the changes the user
+subscribing is shown, at once and each time what they are shown changes - the list, a child's
+device enabled or disabled, a login set up, unloaded or its options changed, a person changed -
+never the same twice; it is not ended by an entry's unload, and a change of a login not loaded is
+shown as it is kept. A change is shown to a user where it could hold back a change of theirs:
+through the login it went through, for a change of the login's own, or through any login with an
+enabled device of one of its children, where the user has the right of that change or of a change
+that clashes with it. Each change has `id`, Aula Connect's own, `command`, without
+`aula_connect/`, `entry_id`, the login it went through, `status` (`sending`, `unknown`,
+`checking`, `done` or `not_done`), `sent`, when (ISO, UTC), `about`, what it is about - `from` and
+`to`, its first and last day or null, for a change of a child's plans `repeat` (`never`,
+`weekly`, `every_2_weeks`), how its days repeat from `from`, and the one of `event_id`, `occurrence`, `thread_id`,
+`post_id`, `album_id`, `media_id`, `request_id` and `kind` it concerns - `same`, equal for two
+changes that do the same, `children`, those of its children the user is shown it for, none for a
+change of the login's own, `found`, what a read back found for each of those, `done` or
+`not_done` by the child's id, `title` (a thread's subject, a vacation request's title, where
+making it ready read one), `comment` and `text`. A thread's subject and a reply's text are told
+only to a user who reads the messages through the login it went through, and a comment only where
+every child of the change is one the user is shown it for; otherwise they are null and named in
+`untold`. Who sent it is not told.
+
+`aula_connect/check` with `unsettled_id`, and the action `aula_connect.check_change` with the same,
+read back that listed change where it is shown to the user (`not_found` otherwise), and send
+nothing. Aula Connect reads each child's part through a loaded login that has the child, the one
+the change went through first, whatever rights the user has through it - the child is the same
+child in Aula for every guardian - and keeps what it finds; a part no loaded login can read stays
+unknown. It answers `result`: `done` where every child counted was found done, `not_done` where
+any was not, `sending` for a change still out, which it does not read, and `unknown` otherwise;
+and `found`, what was found for the user's own children. Checks of one change at the same time
+read it once. A change whose every child, or for a login's own the one read, has been found is
+settled. A change or a check whose login is unloaded while it is made ready is `not_found`, and
+nothing is sent or listed; a change Aula answered is told as Aula answered it though its login was
+unloaded meanwhile; one that went out without a good answer after its login was unloaded is
+`unknown`, unread, and stays listed.
+
+Every change sent from the websocket API may carry `request`, a key of the tap that sent it, up to
+64 characters; the actions send none. Aula Connect notes it the moment the change arrives, and
+keeps what became of it 24 hours, in its storage. A change sent again with a `request` already
+answered is answered as before, never sent again, and one sent again while the first is made ready
+is refused (`invalid_format`, `request_preparing`). `aula_connect/request` with `request` and `age` answers,
+reading nothing and only for the user who sent it: `{"status": "preparing"}` while it is made
+ready; `{"status": "unknown"}` where nothing is kept of it, so nothing was sent; `{"status":
+"forgotten"}` where nothing is kept of it and `age`, the seconds since the tap as its client
+counts them, is more than the 24 hours an outcome is kept, so that what became of it cannot be
+told; `{"status":
+"done", "result": ...}`, its answer; `{"status": "failed", "error": ...}`, its error's `code`,
+`message`, `translation_key` and `translation_placeholders`; or `{"status": "unsettled",
+"unsettled_id": ..., "same": ..., "change": ...}`, the listed change it is or that held it back,
+with that change's status, or what it was settled as, null where neither is kept any more.
+
+What a change done remembers of the family -
+a sick day, the thread written in - is remembered by the login as it is when Aula answers: by the
+login reloaded, and by none where it was removed. What it touched is read again only while the
+login is loaded. It is done as the guardian whose MitID the entry logged in with. A user calls them with their own
+rights - the owner's where the login is theirs, the shared ones otherwise - and so does a script or
+an assistant, with the rights of the user who starts it or speaks to it; an automation has the
+shared ones.
+
+| Action | What it does in Aula |
+|--------|----------------------|
+| `aula_connect.report_sick` | Reports the child sick today at the institution Aula has it at, the way that institution lets guardians: in Aula's presence module (Komme/gå), or through IST's Tabulex where its Aula widget is how the institution takes sick reports. Responds with the way it was reported. |
+| `aula_connect.undo_sick` | Takes back today's sick report. |
+| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), whether it is reported sick there today already, and the request it would send. It takes the right to report sick. |
+| `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to `end`: the start today or later, the end at most a year after it, a comment of at most 250 characters. |
+| `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
+| `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
+| `aula_connect.send_message` | Replies in one of the child's threads, to everyone in it, as plain text. Nothing is sent without a thread. |
+| `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer unread. Where Aula has none, nothing is sent. Responds with how many were marked. |
+| `aula_connect.save_plan` | Plans in Aula's Komme/gå when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until `repeat_to` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. Responds with `saved`. |
+| `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "Slet gentagelsen" does. A plan that does not repeat is never deleted, only changed. Responds with `deleted`. |
+| `aula_connect.add_pickup` | Saves `name`, 2 to 100 characters, as one who may fetch the children `child_ids`. Responds with `added`. |
+| `aula_connect.delete_pickup` | Deletes the name `pickup_id` saved as one who may fetch a child; the people Aula relates to the child, such as its parents, are never deleted. Responds with `deleted`. |
+| `aula_connect.answer_event` | Answers the guardian's invitation to the event `event_id`: `answer` `accepted` or `declined`, with how many `adults` and `children` come (0 to 20 each) where the invitation asks, and at least one when accepting. For a repeating event, `occurrence` answers the occurrence on that day alone, the day `get_event` tells as `series.occurrence`; without it, the whole series, where Aula lets it be answered at once. A meeting is booked, not answered; an event past its deadline, or one the guardian is not invited to, is refused before anything is sent. Responds with `answered`. |
+| `aula_connect.book_meeting_time` | Books the time `index` of the slot `slot_id` of the meeting `event_id` for the child, as `get_event` with `child_id` lists them in `meeting.times`. A time with no room left is refused before anything is sent; one taken meanwhile is refused by Aula, and the error says to choose another. Responds with `booked`. |
+| `aula_connect.move_meeting_time` | Moves the child's time booked in the meeting `event_id` to the time `index` of the slot `slot_id`, as `book_meeting_time` books it. Responds with `moved`. |
+| `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "Afslå samtale for mit barn" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. Responds with `declined`. |
+| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `unknown`, as the cards' **Tjek igen** does. `unsettled_id` is the change's id, which the `unknown` error gives as its placeholder `unsettled_id`; the change must be one shown to the user. Responds with `result` - `done`, `not_done`, `sending` for a change still out, or `unknown` where that cannot be read - and `found`, what was found for each of the user's children of the change. |
+| `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as "Ryd notifikationer fra" in Aula does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's Overblik), or `pictures` (Aula's Galleri, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
+
+Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,
+`child_id`, which is the attribute `child_id` of the child's picture entity. Where the
+institution takes sick reports in IST's Tabulex, `report_sick` reports the child sick there, for
+today, through the login's widget into Tabulex, and it cannot be taken back; `undo_sick` says so.
+Where it takes them not from guardians at all, `report_sick` says so and sends nothing. Each
+responds with the route it took: `aula` or `tabulex`.
+
+```yaml
+action: aula_connect.report_sick
+data:
+  config_entry_id: <the Aula Connect entry>
+  child_id: "{{ state_attr('image.aula_alma_school_picture', 'child_id') }}"
+```
+
+```yaml
+action: aula_connect.add_vacation
+data:
+  config_entry_id: <the Aula Connect entry>
+  child_ids: ["{{ state_attr('image.aula_alma_school_picture', 'child_id') }}"]
+  start: "2027-07-05"
+  end: "2027-07-23"
+  comment: Sommerferie
+```
+
+What a sick report needs to remember - the days each child was sick, as reported through Home
+Assistant or seen in the presence, the thread the family last wrote to the
+teachers in, and the days it wrote - is kept in Home Assistant's storage for 60 days, and
+deleted with the entry. So is what is important ticked done and what was ticked packed each day, and what each day of a child's coming and
+going read from Aula was planned with - the times and the name who fetched it - from which the
+dashboard offers the times and names used most, and when each child came and went each day, as
+Aula told it that day, so that the dashboard can show it for the days gone by.
+
+## Reading Aula in automations
+
+Everything the cards read, an automation or a script reads with an action that responds, as
+`calendar.get_events` does. A user calls them with their own rights, a script or an assistant
+with those of the user who starts it or speaks to it, and an automation with the shared ones;
+what is unread is told only to whom may see it. Each takes `config_entry_id`.
+
+| Action | Responds with |
+|--------|---------------|
+| `aula_connect.get_event` | What Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered, the guardian's answer and the deadline, and `children`, those of the login's children Aula lists as invited, each with the time booked for it - empty where Aula lists none. With `child_id`, `booked` is that child's time. It tells too whether the guardian may answer it (`can_answer`) and with what (`answer_options`), how many may come and have said they come where it asks (`participants`), the occurrence read of a repeating event and whether the series may be answered at once (`series`), and a meeting's times, each as it concerns the child `child_id` (`meeting`). With `occurrence`, a day, it reads that occurrence of a repeating event. Any user. |
+| `aula_connect.get_posts` | The newest 20 posts of the news, as the news card shows them. They are read when no card shows the news, as reading them is what showing them does. Takes the right to read the news. |
+| `aula_connect.get_post` | One post by `post_id`, read alone from Aula. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
+| `aula_connect.get_albums` | The newest 20 albums, as the pictures card shows them; read again once 45 minutes old. Takes the right to see the pictures. |
+| `aula_connect.get_album` | An album and 12 of its pictures and videos from `index`, the newest first, as Aula's web app reads them. Takes the right to see the pictures. |
+| `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
+| `aula_connect.get_threads` | The newest threads as last read, as the messages card shows them, and `more`, whether Aula has more further back; with `page` (from 1), that page of the threads further back, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. |
+| `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
+| `aula_connect.get_contacts` | Without `group_id`, the groups the children are in, each with its `id` and `name`; with `group_id`, that `group` and every child of its contact list (`own` for the household's own) with their guardians. Takes the right to the contact lists. |
+| `aula_connect.get_opening_hours` | The child's institution's closed days and its hours from `start` to `end`, at most 62 days. Any user. |
+| `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
+| `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
+| `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
+| `aula_connect.get_plans` | The child's weekdays from `start` to the day before `end`, at most 21 days, each with its plan in Komme/gå, when the child came and went (`presence`), and why it cannot be planned (`past`, `weekend`, `too_far`, `closed` or `vacation`), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`). Read where older than a quarter of an hour. Any user. |
+| `aula_connect.get_plan_overlap` | The period of the child's plans saved before that a plan from `date`, repeating by `repeat` until `repeat_to`, would overwrite, as Aula tells it; none for a plan that does not repeat. Takes the right to plan coming and going. |
+| `aula_connect.get_go_home_with` | The children the child may go home with, as Aula lists them to choose from, each with its group; read now and kept nowhere. Takes the right to plan coming and going. |
+| `aula_connect.get_packing` | What the child brings on `date` - [the things to bring](#things-to-bring) for the subjects on its timetable that day, with the changes applied - and the changes that can apply that day. Any user. |
+
+```yaml
+actions:
+  - action: aula_connect.get_event
+    data:
+      config_entry_id: "{{ trigger.to_state.attributes.config_entry_id }}"
+      event_id: "{{ trigger.to_state.attributes.event_id }}"
+    response_variable: invitation
+  - action: notify.notify
+    data:
+      message: "{{ invitation.title }}, answer by {{ invitation.response_deadline }}"
+```
+
+What an action responds with is the user's: Home Assistant keeps it in an automation's or a
+script's trace.
+
+## Things to bring
+
+The family's standard of what to bring is kept in Aula Connect's options, under **Configure** >
+**Things to bring**, in two lists, one page each, and saved once the second is done:
+
+- **Things**: each thing once, by a name no other thing has (whatever its capitals), with an
+  optional icon (`mdi:...`) and text, and what it holds: other things, each for every child, only
+  the children chosen, or every child but them. A gym bag may hold a towel for one child and
+  indoor shoes for another.
+- **Packing rules**: what to bring for a subject on the timetable - the subject, the things, and
+  the children it is for, chosen as above. A thing a rule names that is not among the things is
+  brought as written.
+
+The children are chosen from the login's, and the subjects from the timetable as Aula Connect
+read it. What a thing holds is chosen from the things saved before, and a thing added on the same
+page can be typed; a rule's things are chosen from the things as the first page left them. A thing
+or a subject not offered can always be typed. Each list is checked when its page is done, and a
+mistake is named by its list and row: a thing without a name, two things of the same name, an
+icon that is no `mdi:` icon, a part of a thing that names no thing, a rule without a subject or
+without things.
+
+A thing renamed in its place - the only one whose name changed, with no thing added, removed or
+moved - is renamed wherever it is named, whatever its capitals: in what other things hold, in the
+rules, and in the changes kept, so that a change still applies. Moving things, renaming several
+at once or adding one renames nothing.
+
+A child brings, on a day, the things of the rules for each subject on its timetable that day, in
+the order of the lessons, but a lesson whose status says it is cancelled. A subject is matched by
+its name or its abbreviation, with or without the class, so that a rule for "Idræt" applies to
+the lessons "IDR" and "3.B IDR" alike, for the Danish school subjects Aula Connect knows. Each
+thing is brought once, with what it holds for the child, one level deep; a thing that holds
+itself, however deep, is left out of what it holds.
+
+### Changing what is packed
+
+A change puts one thing in place of another, adds one, or removes one, for some children, from a
+day to another or until further notice. It changes what a thing holds (`where` of kind `thing`,
+with the thing's name), what a subject brings (`subject`, with its name), or the day itself
+(`day`, with no name): the day's own additions are brought on a day with lessons, or on the one
+day a change is made for. A change is made against the standard, never against another change.
+
+Of the changes of the same thing in the same place for a child on a day, the one starting last
+applies, and of two starting the same day the one made last; a change for some days within one
+until further notice applies on its own days alone, and the one until further notice again after
+them. A change until further notice ends the day before a later one of the same thing in the same
+place starts for the child; that day is told as `ends`. A thing of a subject is decided by the
+later of the subject's change and the day's.
+
+The changes are kept in Home Assistant's storage, private to the login, until 14 days after the
+last day they can apply, and deleted with the entry; nothing of them is sent to Aula. Making or
+deleting one takes the right "Change what is to be packed", on by default for everyone.
+
+| Action | What it does |
+|--------|--------------|
+| `aula_connect.add_pack_change` | Keeps a change for `child_ids` from `from` to `to`, both included, or until further notice without `to`: `kind` is `replace`, `add` or `remove`; `where` is `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing` is the thing to bring, for `replace` and `add`; `replaces` the thing taken away, for `replace` and `remove`; `icon`, an `mdi:` icon for a thing brought that the standard has no icon for. Responds with the change, its `id` and its `author`: the user calling, or none for an automation. Each call keeps a change of its own, the same as one kept or not, and the latest decides. |
+| `aula_connect.delete_pack_change` | Deletes the change `change_id`. A change not kept is deleted already: it is no error, and nothing is saved. |
+
+```yaml
+action: aula_connect.add_pack_change
+data:
+  config_entry_id: <the Aula Connect entry>
+  child_ids: ["{{ state_attr('image.aula_alma_school_picture', 'child_id') }}"]
+  from: "2027-01-04"
+  to: "2027-01-08"
+  kind: replace
+  where:
+    kind: subject
+    name: Idræt
+  thing: Udesko
+  replaces: Indesko
+```
 
 ## Actions
 
+**Probe widget services** (`aula_connect.probe_widgets`) learns, in one run, how each Aula widget
+with a login of its own - such as IST's into Tabulex - logs the guardian in, and what its service
+loads and answers, to learn how a child could be reported sick there. It follows each login as a
+browser does, but never into Aula's, MitID's or UniLogin's own logins; reads the scripts of the
+page it ends at; and reads with GET the addresses the service's own code names, but never one
+whose name tells of a change, such as delete, save, send or report. With `reads`, it also reads
+the addresses given. It responds with how each step, page and answer is built - host, path,
+status, the names of fields and cookies, a page's title and headings, the scripts' text, and
+each JSON answer by its shape and pseudonymised as the diagnostics pseudonymise Aula's - never a
+value of a token, cookie or field. It posts nothing but each login's own forms. Only a user with the
+right to read Aula as it answers may use it. The diagnostics hold its latest report.
+
 **Read from Aula** (`aula_connect.read`) reads one method of Aula's API and answers as the
 diagnostics do: every id, name, contact detail and link replaced by another of the same length,
-and no token. Only an administrator may use it. Use it to see what Aula sends where the
+and no token. Only a user with the right to read Aula as it answers may use it. Use it to see what Aula sends where the
 integration does not read it yet. The method is chosen from those known to exist, listed with their
 parameters in the library's [catalog of Aula's methods](https://github.com/HairingX/aula_connect/blob/main/docs/aula-methods.md),
 or typed as Aula spells it; an unlisted one is read where its name starts with `get` or `find`
@@ -247,15 +795,20 @@ response_variable: answer
 - **The login fails.** Select **Next** on the error to start a new login.
 - **The entities are unavailable.** Aula could not be read; the log says why. Aula Connect tries
   again by itself.
-- **Aula sends something Aula Connect does not know.** A notice under Settings > System >
-  Repairs names what - a notification of an unknown kind, an answer that could not be read, a new
+- **Aula sends something Aula Connect does not know.** Nothing is said of it, but in the log at
+  debug level and in the diagnostics, unless **Tell me when Aula sends something new** is chosen
+  under **Configure**, for those who test and help develop Aula Connect. Then a notice under
+  Settings > System > Repairs names what - a notification of an unknown kind, an answer that could not be read, a new
   version of Aula's API, one notice for each - and asks for the diagnostics; its **Learn more**
   leads to [how to report it](CONTRIBUTING.md). A notice goes away by
   itself once Aula has not sent it again for a day, a restart or a reload counted in. A notice
   ignored stays ignored.
 - **Something looks wrong.** Download the diagnostics from the integration's entry. They read
   Aula once more, from the start of this week and three weeks on, the birthdays for a year on,
-  and hold what it answers - the messages of every thread too, except those marked sensitive - with each answer's headers and when
+  and hold what it answers - the messages of every thread of the newest page already read, never
+  of one unread or marked sensitive, the contact list of children of every group of the children,
+  and every other method of Aula's that only reads, such as the posts, the gallery, the common
+  files and the closed days and opening hours, the first items of each list one by one - with each answer's headers and when
   it came, and the newest failure of each request, an error such as a timeout among them, even
   where it later succeeded. The MitID user ID and every token are hidden wherever they stand. All
   the answers say is replaced, but how they are built: every word of every text, every id, code,
@@ -263,10 +816,14 @@ response_variable: answer
   "Pyny", the same each time - so that what belongs together still does, and the text fills as
   much as on the screen. Kept are the keys, the kinds Aula names, such as a message's type or a
   notification's area, HTML's tags, dates, times and numbers that are no ids. Read the file through
-  before sharing it all the same. A thread marked sensitive is never read. The secret
+  before sharing it all the same. They also say, under `read_failures`, each of Aula Connect's
+  own reads whose latest attempt failed - the news, the albums, the contact groups and lists, a
+  child's coming and going, and each part of the regular read, such as the threads - with the
+  error and when it came, until that read succeeds. A thread marked sensitive is never read. The secret
   that picks the replacements is kept in Home Assistant only. To see more, turn on debug logging
-  under the integration's entry. A debug log can hold your children's data: read it through
-  before sharing it.
+  under the integration's entry: it logs the libraries too, and how long each request to Aula
+  took, by the name of Aula's method alone ("Finished gallery.getMedia in 1.250 seconds"). A debug
+  log can hold your children's data: read it through before sharing it.
 
 ## Removal
 
@@ -276,6 +833,6 @@ response_variable: answer
 
 ## Origin and licence
 
-The integration comes from [HairingX/aula](https://github.com/HairingX/aula), a fork of
-[scaarup/aula](https://github.com/scaarup/aula), and is licensed as it is: GNU GPL v3.0 or later
-(`LICENSE`).
+The integration comes from [HairingX/aula](https://github.com/HairingX/aula), itself changed from
+an earlier Home Assistant integration for Aula under the GNU GPL, and is licensed as it is: GNU
+GPL v3.0 or later (`LICENSE`); it has been changed since.

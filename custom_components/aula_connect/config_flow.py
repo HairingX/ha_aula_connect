@@ -3,35 +3,47 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from datetime import datetime
 import logging
 from typing import Any, cast
 
 from aula_connect.login.client import AulaLoginClient
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_ID
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import UnknownFlow
-from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError, get_url
-import aiohttp
 import probatio
 
+from .aula_data import AulaConfigEntry
+from .packing import StandardError, Thing, parse_standard, rename_rules, rename_things, renamed, stored_standard
+from .packing_form import async_labels, rules_schema, things_schema
+from .packing_store import async_rename
 from .auth_session import AuthSession, auth_sessions, mitid_status
 from .redact import error_text
+from .session import aula_session
 from .const import (
     AUTH_METHOD_APP,
     CONF_ACCESS_TOKEN,
     CONF_AUTH_METHOD,
     CONF_ENTITY_PREFIX,
     CONF_MITID_USERNAME,
+    CONF_PERSON,
+    CONF_REPORT_NEW,
     CONF_REFRESH_TOKEN,
+    CONF_OWNER_RIGHTS,
+    CONF_PACKING,
+    CONF_SHARED_RIGHTS,
+    CONF_THINGS,
     CONF_TOKEN_EXPIRES_AT,
+    DEFAULT_SHARED_RIGHTS,
+    NEEDS_UNREAD,
+    RIGHTS,
     DOMAIN,
     account_id,
 )
@@ -48,6 +60,76 @@ USER_SCHEMA = probatio.Schema(
 
 USERNAME_SCHEMA = probatio.Schema({probatio.Required(CONF_MITID_USERNAME): cv.string})
 
+# Home Assistant's selectors are registered through a decorator, which a strict check takes for
+# an unknown type; these are the types they have.
+_entity_selector: Callable[[selector.EntitySelectorConfig], object] = getattr(selector, "EntitySelector")
+_select_selector: Callable[[selector.SelectSelectorConfig], object] = getattr(selector, "SelectSelector")
+
+def owner_schema(person: str | None) -> probatio.Schema:
+    """Whom the login belongs to, `person` offered; none for a login everyone uses."""
+    return probatio.Schema(
+        {
+            probatio.Optional(CONF_PERSON, description={"suggested_value": person} if person else None): _entity_selector(
+                selector.EntitySelectorConfig(domain="person")
+            ),
+        }
+    )
+
+
+def rights_errors(chosen: list[str]) -> dict[str, str]:
+    """What is wrong with `chosen` as one set of rights: marking seen or clearing notifications
+    without seeing what is unread."""
+    return {"base": "needs_unread"} if "unread" not in chosen and set(chosen) & set(NEEDS_UNREAD) else {}
+
+
+def rights_schema(key: str, chosen: list[str]) -> probatio.Schema:
+    """The rights `key` names, those `chosen` ticked."""
+    return probatio.Schema(
+        {
+            probatio.Optional(key, default=chosen): _select_selector(
+                selector.SelectSelectorConfig(options=RIGHTS, multiple=True, translation_key="rights")
+            ),
+        }
+    )
+
+
+def users_person(hass: HomeAssistant, user: str | None) -> str | None:
+    """The person `user` is, where they are one."""
+    return next(
+        (state.entity_id for state in hass.states.async_all("person") if user and state.attributes.get("user_id") == user),
+        None,
+    )
+
+
+def person_name(hass: HomeAssistant, person: str) -> str:
+    """The name `person` is shown by, or its entity id where it is gone."""
+    state = hass.states.get(person)
+    return state.name if state else person
+
+
+class _RightsSteps:
+    """The steps that ask whom a login belongs to and what may be done through it: the owner's
+    rights where it is someone's, then the shared ones, which every other user and an automation
+    have, and which become the entities."""
+
+    _person: str | None = None
+    _owner_rights: list[str] = RIGHTS
+    _shared_rights: list[str] | None = None
+
+    def _shared_default(self) -> list[str]:
+        return DEFAULT_SHARED_RIGHTS if self._shared_rights is None else self._shared_rights
+
+    def _sharing_step_id(self) -> str:
+        """The step asking for the shared rights: everyone else's where the login is someone's,
+        else everyone's."""
+        return "sharing" if self._person else "everyone"
+
+    def _rights_options(self, shared: list[str]) -> dict[str, Any]:
+        if not self._person:
+            return {CONF_SHARED_RIGHTS: shared}
+        return {CONF_PERSON: self._person, CONF_OWNER_RIGHTS: self._owner_rights, CONF_SHARED_RIGHTS: shared}
+
+
 IDENTITY_TIMEOUT = 300
 """Seconds the login waits for the user to choose between several MitID identities."""
 
@@ -55,17 +137,139 @@ LOGIN_KEPT_FOR = 60
 """Seconds a completed login is kept for its page to see it complete."""
 
 
-class AulaCustomConfigFlow(ConfigFlow, domain=DOMAIN):
+class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
+    """Choose whom the entry's login belongs to and what may be done through it, with which the
+    entry is reloaded, or the family's things to bring, with which it is not."""
+
+    _things: list[Thing] = []
+    _renamed: tuple[str, str] | None = None
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what to change."""
+        return self.async_show_menu(step_id="init", menu_options=["rights", "packing"])
+
+    async def async_step_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask whom the login belongs to, as it is now."""
+        options = self.config_entry.options
+        if user_input is not None:
+            self._person = user_input.get(CONF_PERSON) or None
+            self._owner_rights = list(options.get(CONF_OWNER_RIGHTS, RIGHTS))
+            self._shared_rights = list(options.get(CONF_SHARED_RIGHTS, DEFAULT_SHARED_RIGHTS))
+            return await self.async_step_owner_rights() if self._person else await self.async_step_sharing()
+        return self.async_show_form(step_id="rights", data_schema=owner_schema(options.get(CONF_PERSON)))
+
+    async def async_step_packing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the things, as they are now, before the packing rules."""
+        entry = cast(AulaConfigEntry, self.config_entry)
+        saved, rules = stored_standard(entry.options)
+        labels = await async_labels(self.hass)
+        if user_input is None:
+            return self.async_show_form(step_id="packing", data_schema=things_schema(entry, labels, saved, rules))
+        try:
+            things, _ = parse_standard(user_input.get(CONF_THINGS, []), [])
+        except StandardError as error:
+            return self.async_show_form(
+                step_id="packing",
+                data_schema=things_schema(entry, labels, saved, rules, user_input.get(CONF_THINGS, [])),
+                errors={error.field: error.key},
+                description_placeholders=error.placeholders,
+            )
+        self._renamed = renamed(saved, things)
+        self._things = things if self._renamed is None else rename_things(things, *self._renamed)
+        return await self.async_step_rules()
+
+    async def async_step_rules(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the packing rules, as they are now, with the things just given to choose from,
+        and keep both without reloading the entry, as nothing of them is read from Aula.
+
+        A thing renamed in its place is renamed where the rules and the changes name it.
+        """
+        entry = cast(AulaConfigEntry, self.config_entry)
+        _, saved = stored_standard(entry.options)
+        if self._renamed is not None:
+            saved = rename_rules(saved, *self._renamed)
+        labels = await async_labels(self.hass)
+        if user_input is None:
+            return self.async_show_form(step_id="rules", data_schema=rules_schema(entry, labels, self._things, saved))
+        try:
+            things, rules = parse_standard(self._things, user_input.get(CONF_PACKING, []))
+        except StandardError as error:
+            return self.async_show_form(
+                step_id="rules",
+                data_schema=rules_schema(entry, labels, self._things, saved, user_input.get(CONF_PACKING, [])),
+                errors={error.field: error.key},
+                description_placeholders=error.placeholders,
+            )
+        if self._renamed is not None:
+            rules = rename_rules(rules, *self._renamed)
+            await async_rename(self.hass, entry, *self._renamed)
+        self.automatic_reload = False
+        return self.async_create_entry(data={**entry.options, CONF_THINGS: things, CONF_PACKING: rules})
+
+    async def async_step_owner_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what the login's owner may do."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._owner_rights = list(user_input.get(CONF_OWNER_RIGHTS, []))
+            errors = rights_errors(self._owner_rights)
+            if not errors:
+                return await self.async_step_sharing()
+        return self.async_show_form(
+            step_id="owner_rights",
+            data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights),
+            errors=errors,
+            description_placeholders={"person": person_name(self.hass, self._person or "")},
+        )
+
+    async def async_step_sharing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what everyone else may do, and keep the options."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._shared_rights = list(user_input.get(CONF_SHARED_RIGHTS, []))
+            errors = rights_errors(self._shared_rights)
+            if not errors:
+                return await self.async_step_development()
+        return self.async_show_form(
+            step_id=self._sharing_step_id(),
+            data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()),
+            errors=errors,
+        )
+
+    async def async_step_everyone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what everyone may do, where the login is no one's."""
+        return await self.async_step_sharing(user_input)
+
+    async def async_step_development(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask whether to be told when Aula sends something new, and keep the options."""
+        if user_input is not None:
+            report = {CONF_REPORT_NEW: True} if user_input.get(CONF_REPORT_NEW) else {}
+            standard = {key: value for key, value in self.config_entry.options.items() if key in (CONF_THINGS, CONF_PACKING)}
+            return self.async_create_entry(data={**self._rights_options(self._shared_default()), **report, **standard})
+        reporting = self.config_entry.options.get(CONF_REPORT_NEW) is True
+        return self.async_show_form(
+            step_id="development",
+            data_schema=probatio.Schema({probatio.Optional(CONF_REPORT_NEW, default=reporting): cv.boolean}),
+        )
+
+
+class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
     """Set up an Aula login, logging in through MitID."""
 
     VERSION = 2
-    MINOR_VERSION = 2
+    MINOR_VERSION = 8
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> AulaOptionsFlow:
+        """The flow of the entry's options."""
+        return AulaOptionsFlow()
 
     def __init__(self) -> None:
         self._entry_id = "Aula"
         self._mitid_username = ""
         self._tokens: dict[str, Any] = {}
         self._reauth_entry: ConfigEntry | None = None
+        self._data: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the name and the MitID user ID of a new Aula login."""
@@ -110,8 +314,7 @@ class AulaCustomConfigFlow(ConfigFlow, domain=DOMAIN):
         self.hass.http.register_view(AulaAuthStatusView(self.hass))
         self.hass.http.register_view(AulaAuthSelectIdentityView(self.hass))
 
-        # A session of the login's own, as its cookies are the login's.
-        http_session = async_create_clientsession(self.hass, auto_cleanup=False, cookie_jar=aiohttp.CookieJar())
+        http_session = aula_session(self.hass, auto_cleanup=False)
         client = AulaLoginClient(http_session, mitid_username=self._mitid_username, auth_method=AUTH_METHOD_APP)
         session = AuthSession(client=client, http_session=http_session)
         auth_sessions(self.hass)[self.flow_id] = session
@@ -168,7 +371,49 @@ class AulaCustomConfigFlow(ConfigFlow, domain=DOMAIN):
                 unique_id=account_id(self._mitid_username),
                 data={**self._reauth_entry.data, **data},
             )
-        return self.async_create_entry(title=self._entry_id, data={**data, CONF_ENTITY_PREFIX: self._entry_id})
+        self._data = {**data, CONF_ENTITY_PREFIX: self._entry_id}
+        return await self.async_step_owner()
+
+    async def async_step_owner(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask whom the login belongs to, the user setting it up offered."""
+        if user_input is not None:
+            self._person = user_input.get(CONF_PERSON) or None
+            return await self.async_step_owner_rights() if self._person else await self.async_step_sharing()
+        return self.async_show_form(step_id="owner", data_schema=owner_schema(users_person(self.hass, self.context.get("user_id"))))
+
+    async def async_step_owner_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what the login's owner may do."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._owner_rights = list(user_input.get(CONF_OWNER_RIGHTS, []))
+            errors = rights_errors(self._owner_rights)
+            if not errors:
+                return await self.async_step_sharing()
+        return self.async_show_form(
+            step_id="owner_rights",
+            data_schema=rights_schema(CONF_OWNER_RIGHTS, self._owner_rights),
+            errors=errors,
+            description_placeholders={"person": person_name(self.hass, self._person or "")},
+        )
+
+    async def async_step_sharing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what everyone else may do, and create the entry."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._shared_rights = list(user_input.get(CONF_SHARED_RIGHTS, []))
+            errors = rights_errors(self._shared_rights)
+            if not errors:
+                options = self._rights_options(self._shared_rights)
+                return self.async_create_entry(title=self._entry_id, data=self._data, options=options)
+        return self.async_show_form(
+            step_id=self._sharing_step_id(),
+            data_schema=rights_schema(CONF_SHARED_RIGHTS, self._shared_default()),
+            errors=errors,
+        )
+
+    async def async_step_everyone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask what everyone may do, where the login is no one's."""
+        return await self.async_step_sharing(user_input)
 
     async def async_step_auth_error(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Say the login failed, and try again when the user asks to."""

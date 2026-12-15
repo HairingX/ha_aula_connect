@@ -1,11 +1,25 @@
 rules:
   # Bronze
-  action-setup: done
+  action-setup:
+    status: done
+    comment: >-
+      The actions are registered in async_setup, and each checks that its entry is loaded and
+      takes the right of the user calling, an automation the shared one. Those that read respond
+      with what the cards read; those that change Aula are sent once, on the call only. The
+      changes to what is packed are kept in the entry's own store, and never sent to Aula.
   appropriate-polling:
     status: done
     comment: >-
-      The data coordinator polls every 5 minutes; the calendar coordinator every 10 minutes,
-      fetching birthdays daily and events, weekly plans and newsletters every 2 hours.
+      The data coordinator reads Aula's notifications every 5 minutes, and the rest only when it
+      is due: the threads and vacation requests hourly, a quarter of an hour while a card shows
+      them, and when their notifications change, the children's presence by their institutions'
+      hours and their own day, not at all once they have gone home, and the way each child is
+      reported sick hourly. The calendar coordinator reads every 10 minutes what is due: birthdays
+      daily, events, weekly plans and newsletters every 2 hours. The news, the albums and the
+      contact groups have coordinators of their own, which no entity listens to, so they read only
+      while a card's subscription does: the news never at an interval, the albums every 45
+      minutes, the contact groups weekly. A write to Aula is never sent from a poll, and never
+      retried; after one, only what it touched is read again.
   brands:
     status: done
     comment: Its own icon and logo, shipped in brand/, which Home Assistant serves for custom integrations.
@@ -14,7 +28,8 @@ rules:
     status: done
     comment: >-
       The tests cover every line of the config flow: setup, logging in again, reconfiguring, a
-      failed login, and an account or name already set up.
+      failed login, and an account or name already set up; and of the options: the rights, and
+      the things to bring with each way they are refused.
   config-flow:
     status: todo
     comment: >-
@@ -33,8 +48,8 @@ rules:
   entity-event-setup:
     status: done
     comment: >-
-      Calendars register with their coordinator in async_added_to_hass and unregister in
-      async_will_remove_from_hass.
+      Calendars, the school day entities and the lists of what is important register with their coordinator
+      in async_added_to_hass and unregister in async_will_remove_from_hass.
   entity-unique-id: done
   has-entity-name: done
   runtime-data: done
@@ -51,9 +66,7 @@ rules:
   # Silver
   action-exceptions: done
   config-entry-unloading: done
-  docs-configuration-parameters:
-    status: exempt
-    comment: The integration has no options flow.
+  docs-configuration-parameters: done
   docs-installation-parameters: done
   entity-unavailable:
     status: done
@@ -70,7 +83,12 @@ rules:
     comment: The tests cover every line of the integration; the build fails below 100%.
 
   # Gold
-  devices: done
+  devices:
+    status: done
+    comment: >-
+      A device for the login, and under it a child device for each child at each institution
+      Aula lists it at, named by the child's first name and the institution's name; the entities
+      of a child at an institution are on its device.
   diagnostics: done
   discovery-update-info:
     status: exempt
@@ -88,18 +106,20 @@ rules:
   docs-troubleshooting: done
   docs-use-cases: done
   dynamic-devices:
-    status: todo
+    status: done
     comment: >-
-      Entities for children are created at setup only; a child added to the account appears
-      after a reload.
+      A child Aula lists at a new institution gets its device and entities at the next read of
+      the data coordinator, without a reload. The login's own entities, the parents' calendars
+      among them, are on the login's device and set up with the entry.
   entity-category:
     status: done
     comment: Every entity is primary data; none is configuration or diagnostic.
   entity-device-class:
     status: done
     comment: >-
-      Sensors use the enum and duration device classes; no binary sensor device class fits an
-      unread item.
+      Sensors use the enum, duration and timestamp device classes; no binary sensor device class
+      fits an unread item, a school day or a vacation request, and no event device class fits a
+      notification of Aula's.
   entity-disabled-by-default:
     status: todo
     comment: No entity is disabled by default, and which are rarely used has not been assessed.
@@ -107,12 +127,24 @@ rules:
   exception-translations: done
   icon-translations:
     status: todo
-    comment: The entities' icons are set in code through _attr_icon; icons.json holds only the action's.
+    comment: >-
+      The child's picture, important list, school day, vacation request and event entities and the
+      actions take their icons from icons.json; the older sensors and binary sensors still set
+      theirs in code through _attr_icon, as it follows their state.
   reconfiguration-flow: done
-  repair-issues: done
+  repair-issues:
+    status: done
+    comment: >-
+      A repair issue asks for the diagnostics when Aula sends what Aula Connect does not know, only
+      where the entry's options ask to be told, for those who test and help develop it, who can
+      act on it by sending them; for everyone else it is only logged, as no one else can.
   stale-devices:
-    status: exempt
-    comment: An entry is one device, which goes with the entry.
+    status: done
+    comment: >-
+      After each read of the login, the device of a child Aula no longer lists at an institution
+      is removed with its entities, unless the user disabled it; a disabled one, left out of
+      every read on purpose, is kept, and async_remove_config_entry_device lets the user delete
+      it once Aula no longer lists the child. The login's device goes with the entry.
 
   # Platinum
   async-dependency: done

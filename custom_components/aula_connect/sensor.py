@@ -1,20 +1,25 @@
-"""The sensors of an Aula login: each child's status, presence and time present today."""
+"""The sensors of an Aula login: each child's status, presence and time present today, and when
+its school starts and ends today."""
 
 from dataclasses import dataclass
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.sensor.const import SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.dt import now
 from typing import Any, List
 import datetime
 import logging
 
+from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import DAILY_OVERVIEWS, AulaDataCoordinator, AulaDataCoordinatorData
-from aula_connect.api.models.aula_profile_models import AulaChildProfile, AulaDailyOverview
-from .entity import AulaEntityBase
+from aula_connect.api.models.aula_profile_models import AulaChildProfile
+from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities
+from .schedule import planned_in, planned_out
+from .school_day import school_day
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,15 +28,34 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback):
-    """Add the status, presence and presence duration sensors of each child."""
+    """Add the status, presence and presence duration sensors of each child, and its school's start and end today."""
     coordinator = entry.runtime_data.data_coordinator
-    entities: List[SensorEntity] = []
-    children = coordinator.data.children
-    for child in children:
-        entities.append(AulaStatusSensor(coordinator, child))
-        entities.append(AulaPresenceSensor(coordinator, child))
-        entities.append(AulaPresenceDurationSensor(coordinator, child))
-    async_add_entities(entities)
+    calendar_coordinator = entry.runtime_data.calendar_coordinator
+
+    def create(child: AulaChildProfile) -> List[SensorEntity]:
+        return [
+            AulaStatusSensor(coordinator, child),
+            AulaPresenceSensor(coordinator, child),
+            AulaPresenceDurationSensor(coordinator, child),
+            AulaSchoolTimeSensor(calendar_coordinator, child, start=True),
+            AulaSchoolTimeSensor(calendar_coordinator, child, start=False),
+        ]
+
+    async_add_child_entities(entry, async_add_entities, create)
+
+
+class AulaSchoolTimeSensor(AulaChildEventsEntity, SensorEntity):
+    """When a child's first lesson today starts, or its last ends; nothing on a day off."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: AulaCalendarCoordinator, child: AulaChildProfile, start: bool) -> None:
+        super().__init__(coordinator, "school_start" if start else "school_end", child)
+        self._start = start
+
+    def _set_values(self) -> None:
+        day = school_day(self.coordinator, self._child, now().date())
+        self._attr_native_value = None if day is None else day.start if self._start else day.end
 
 class _ChildPresenceSensor(AulaEntityBase[AulaChildProfile], SensorEntity):
     """A sensor of a child's daily overview, unavailable while Aula gives none for the child."""
@@ -40,7 +64,7 @@ class _ChildPresenceSensor(AulaEntityBase[AulaChildProfile], SensorEntity):
 
     def _readable(self, data: AulaDataCoordinatorData) -> bool:
         child = self.coordinator_context
-        return super()._readable(data) and any(item.institution_profile.id == child.id for item in data.daily_overviews)
+        return super()._readable(data) and data.overview(child.id) is not None
 
 
 class AulaStatusSensor(_ChildPresenceSensor):
@@ -55,15 +79,11 @@ class AulaStatusSensor(_ChildPresenceSensor):
         first_name = profile.first_name
         institution_name = profile.institution_profile.institution_name
         self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        self._attr_translation_placeholders = { "name": first_name, "institution": institution_name }
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview: AulaDailyOverview | None = None
-        for item in data.daily_overviews:
-            if item.institution_profile.id == context.id:
-                daily_overview = item
+        daily_overview = data.overview(context.id)
 
         self._attr_icon = "mdi:map-marker-off"
         attributes["check_in_time"] = None
@@ -86,8 +106,8 @@ class AulaStatusSensor(_ChildPresenceSensor):
             self._attr_icon = statemeta.icon
             attributes["check_in_time"] = daily_overview.check_in_time
             attributes["check_out_time"] = daily_overview.check_out_time
-            attributes["check_in_time_expected"] = daily_overview.check_in_time_expected
-            attributes["check_out_time_expected"] = daily_overview.check_out_time_expected
+            attributes["check_in_time_expected"] = planned_in(daily_overview)
+            attributes["check_out_time_expected"] = planned_out(daily_overview)
             attributes["exit_with"] = daily_overview.exit_with
             attributes["institution_name"] = daily_overview.institution_profile.institution_name
             if daily_overview.location is not None:
@@ -108,15 +128,11 @@ class AulaPresenceSensor(_ChildPresenceSensor):
         first_name = profile.first_name
         institution_name = profile.institution_profile.institution_name
         self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        self._attr_translation_placeholders = { "name": first_name, "institution": institution_name }
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview: AulaDailyOverview | None = None
-        for item in data.daily_overviews:
-            if item.institution_profile.id == context.id:
-                daily_overview = item
+        daily_overview = data.overview(context.id)
 
         self._attr_icon = "mdi:map-marker-off"
         attributes["check_in_time"] = None
@@ -134,18 +150,31 @@ class AulaPresenceSensor(_ChildPresenceSensor):
             self._attr_icon = statemeta.icon
             attributes["check_in_time"] = daily_overview.check_in_time
             attributes["check_out_time"] = daily_overview.check_out_time
-            attributes["check_in_time_expected"] = daily_overview.check_in_time_expected
-            attributes["check_out_time_expected"] = daily_overview.check_out_time_expected
+            attributes["check_in_time_expected"] = planned_in(daily_overview)
+            attributes["check_out_time_expected"] = planned_out(daily_overview)
             attributes["exit_with"] = daily_overview.exit_with
             attributes["institution_name"] = daily_overview.institution_profile.institution_name
         self._attr_extra_state_attributes = attributes
 
 class AulaPresenceDurationSensor(_ChildPresenceSensor):
-    """How many minutes a child has been, or was, present at the institution today."""
+    """How many minutes a child has been, or was, present at the institution today; counted on
+    each minute while it is checked in and not out, as Aula is not read that often."""
 
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _counting = False
+
+    async def async_added_to_hass(self) -> None:
+        """Count on each minute while the entity is in Home Assistant."""
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_change(self.hass, self._minute_passed, second=0))
+
+    @callback
+    def _minute_passed(self, _: datetime.datetime) -> None:
+        if self._counting:
+            self._init_data()
+            self.async_write_ha_state()
 
     def __init__(self, coordinator: AulaDataCoordinator, profile: AulaChildProfile) -> None:
         super().__init__(coordinator, name="presence_duration", context=profile)
@@ -153,21 +182,18 @@ class AulaPresenceDurationSensor(_ChildPresenceSensor):
         first_name = profile.first_name
         institution_name = profile.institution_profile.institution_name
         self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        self._attr_translation_placeholders = { "name": first_name, "institution": institution_name }
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview: AulaDailyOverview | None = None
-        for item in data.daily_overviews:
-            if item.institution_profile.id == context.id:
-                daily_overview = item
+        daily_overview = data.overview(context.id)
 
         self._attr_icon = "mdi:timer"
         attributes["check_in_time"] = None
         attributes["check_out_time"] = None
         attributes["main_group"] = self._profile.main_group.name
         self._attr_native_value = None
+        self._counting = False
 
         if daily_overview is not None:
             statemeta = StateMetaParser.parse_presencetimer(daily_overview.status)
@@ -180,6 +206,7 @@ class AulaPresenceDurationSensor(_ChildPresenceSensor):
             nowtime:datetime.time|None = None
             if intime is not None:
                 if outtime is None:
+                    self._counting = True
                     nowtime = now().time()
                     if intime > nowtime:
                         outtime = intime

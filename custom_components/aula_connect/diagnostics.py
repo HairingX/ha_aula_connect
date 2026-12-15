@@ -8,11 +8,13 @@ import secrets
 from datetime import timedelta
 from typing import Any
 
+from aula_connect.api.models.module import AulaChildProfile
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 from homeassistant.util import dt as dt_util
 
+from . import family_actions
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .redact import error_text
@@ -37,13 +39,24 @@ async def pseudonym_key(hass: HomeAssistant) -> bytes:
     return bytes.fromhex(saved["key"])
 
 
+async def _check(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile) -> dict[str, Any]:
+    """What reporting the child sick would do, as yes and no alone: none of the child's data."""
+    try:
+        check = await family_actions.check_sick_report(hass, entry.runtime_data, child)
+    except family_actions.FamilyActionError as err:
+        return {"error": err.translation_key}
+    return {key: check[key] for key in ("route", "child_found", "same_institution", "sick_today")}
+
+
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
     """How the entry's reading of Aula goes, and everything Aula answers now, with who someone is
     replaced.
 
     The MitID user ID and the tokens are credentials, and are never included. Each read is made
     again first; every id, name, contact detail and link in the answers is replaced by another of
-    its length, the same one each time.
+    its length, the same one each time. Each of the entry's own reads whose latest attempt failed
+    is named with its error and when. The report of the latest probe of the widgets' services,
+    where an administrator made one, is added as it is.
     """
     runtime = entry.runtime_data
     start = dt_util.start_of_local_day() - timedelta(days=dt_util.now().weekday())
@@ -66,6 +79,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaCon
             "daily_overviews": len(data.daily_overviews) if data else None,
             "message_threads": len(data.message_threads) if data else None,
             "notifications": len(data.notifications) if data else None,
+            "threads_not_as_notified": data_coordinator.mismatches,
         },
         "widgets": {
             "weekly_plans": data_coordinator.weekly_plans_supported(),
@@ -84,5 +98,22 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaCon
             {"kind": anomaly.kind.value, "detail": anomaly.detail, "last_seen": anomaly.last_seen.isoformat()}
             for anomaly in runtime.client.anomalies()
         ],
+        "read_failures": sorted(
+            (
+                failure
+                for failures in (
+                    data_coordinator.failures,
+                    runtime.posts_coordinator.failures,
+                    runtime.albums_coordinator.failures,
+                    runtime.contacts_coordinator.failures,
+                    runtime.plans.failures,
+                )
+                for failure in failures.as_list()
+            ),
+            key=lambda failure: failure["at"],
+        ),
         "aula": {"not_read": failed, **answers},
+        "sick_report_checks": [await _check(hass, entry, child) for child in (data.children if data else [])],
+        # The probe's report names steps, fields and cookies, never a value of one.
+        "widget_probe": None if runtime.client.widget_probe is None else runtime.client.widget_probe.as_dict(),
     }

@@ -14,24 +14,25 @@
       "invalid_auth": "Login mislykkedes. Tjek venligst dine oplysninger og prøv igen.",
       "invalid_id": "Ugyldigt ID.",
       "invalid_response": "Ugyldigt svar fra API, prøv venligst igen senere.",
-      "account_in_use": "Denne MitID-konto er allerede sat op i et andet Aula-login."
+      "account_in_use": "Denne MitID-konto er allerede sat op i et andet Aula-login.",
+      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver \"Se, hvad der er ulæst\"."
     },
     "step": {
       "user": {
         "title": "Log ind på Aula med MitID",
-        "description": "Aula Connect logger ind på Aula med dit MitID, som du gør på aula.dk. Du godkender ved at scanne en QR-kode med MitID-appen på din telefon.",
+        "description": "Du godkender med MitID-appen på din telefon.",
         "data": {
-          "id": "Navn",
+          "id": "Navn i Home Assistant",
           "mitid_username": "MitID bruger-ID"
         },
         "data_description": {
-          "id": "Hvad dette Aula-login hedder i Home Assistant, fx familiens navn.",
-          "mitid_username": "Det bruger-ID, du logger ind på MitID med."
+          "id": "Fx familiens navn.",
+          "mitid_username": "Det, du logger ind på MitID med."
         }
       },
       "authenticate": {
-        "title": "Log ind med MitID",
-        "description": "Godkend login ved at scanne QR-koden med MitID-appen på din telefon. Åbner der ingen side, så åbn selv [MitID-login]({login_path})."
+        "title": "Godkend med MitID",
+        "description": "Scan QR-koden med MitID-appen. Åbner der ingen side, så åbn [MitID-login]({login_path})."
       },
       "auth_error": {
         "title": "Login mislykkedes",
@@ -57,6 +58,34 @@
       "reauth_confirm": {
         "title": "Log ind på Aula igen",
         "description": "Aula accepterer ikke længere login for MitID-bruger-id {username}. Vælg Næste, og godkend med MitID."
+      },
+      "owner": {
+        "title": "Hvem bruger dette login?",
+        "description": "Vælg en person for at give dem egne rettigheder. Uden en person gælder det, du deler, for alle.",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "sharing": {
+        "title": "Hvad må alle andre?",
+        "description": "Andre brugere og automationer får det, du vælger her.",
+        "data": {
+          "shared_rights": "Rettigheder"
+        }
+      },
+      "owner_rights": {
+        "title": "Hvad må {person}?",
+        "description": "Det gælder på dashboardet og i de handlinger, {person} selv kører.",
+        "data": {
+          "owner_rights": "Rettigheder"
+        }
+      },
+      "everyone": {
+        "title": "Hvad må alle?",
+        "description": "Alle brugere og automationer får det, du vælger her.",
+        "data": {
+          "shared_rights": "Rettigheder"
+        }
       }
     }
   },
@@ -158,28 +187,64 @@
             "name": "Alarm"
           }
         }
+      },
+      "school_today": {
+        "name": "Skole I Dag",
+        "state_attributes": {
+          "start": {
+            "name": "Start"
+          },
+          "end": {
+            "name": "Slut"
+          }
+        }
+      },
+      "school_tomorrow": {
+        "name": "Skole I Morgen",
+        "state_attributes": {
+          "start": {
+            "name": "Start"
+          },
+          "end": {
+            "name": "Slut"
+          }
+        }
+      },
+      "vacation_request": {
+        "name": "Ferieanmodning",
+        "state_attributes": {
+          "count": {
+            "name": "Antal"
+          },
+          "deadline": {
+            "name": "Svarfrist"
+          }
+        }
       }
     },
     "calendar": {
       "birthdays": {
-        "name": "Fødselsdage {name} {institution}"
+        "name": "Fødselsdage"
       },
       "events": {
+        "name": "Begivenheder"
+      },
+      "parent_events": {
         "name": "Begivenheder {name} {institution}"
       },
       "easyiq_weekplan": {
-        "name": "EasyIQ Ugeplaner {name} {institution}"
+        "name": "EasyIQ Ugeplaner"
       },
       "newsletter": {
-        "name": "Ugebrev {name} {institution}"
+        "name": "Ugebrev"
       },
       "weekly_plan": {
-        "name": "Ugeplaner {name} {institution}"
+        "name": "Ugeplaner"
       }
     },
     "sensor": {
       "presence": {
-        "name": "Tilstede {name} {institution}",
+        "name": "Tilstede",
         "state": {
           "not_present": "Ikke tilstede",
           "present": "Tilstede",
@@ -210,7 +275,7 @@
         }
       },
       "presence_duration": {
-        "name": "Tilstede Varighed {name} {institution}",
+        "name": "Tilstede Varighed",
         "state_attributes": {
           "check_in_time": {
             "name": "Check-in Tid"
@@ -224,7 +289,7 @@
         }
       },
       "status": {
-        "name": "Status {name} {institution}",
+        "name": "Status",
         "state": {
           "0": "Ikke til stede",
           "1": "Syg",
@@ -270,6 +335,398 @@
             "name": "Hovedgruppe"
           }
         }
+      },
+      "school_start": {
+        "name": "Skolestart"
+      },
+      "school_end": {
+        "name": "Skoleslut"
+      }
+    },
+    "image": {
+      "picture": {
+        "name": "Billede",
+        "state_attributes": {
+          "child_id": {
+            "name": "Barnets id"
+          }
+        }
+      }
+    },
+    "todo": {
+      "important": {
+        "name": "Vigtigt"
+      }
+    },
+    "event": {
+      "calendar": {
+        "name": "Kalender",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "schedule": {
+        "name": "Skema",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "presence": {
+        "name": "Komme/gå",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "messages": {
+        "name": "Beskeder",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "posts": {
+        "name": "Opslag",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "pictures": {
+        "name": "Billeder",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "documents": {
+        "name": "Dokumenter",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "administration": {
+        "name": "Administration",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
+      },
+      "file_scanning": {
+        "name": "Filscanning",
+        "state_attributes": {
+          "config_entry_id": {
+            "name": "Aula-konto"
+          },
+          "child_id": {
+            "name": "Barnets id"
+          },
+          "event_id": {
+            "name": "Begivenhedens id"
+          },
+          "response_id": {
+            "name": "Svarets id"
+          },
+          "post_id": {
+            "name": "Opslagets id"
+          },
+          "thread_id": {
+            "name": "Trådens id"
+          },
+          "album_id": {
+            "name": "Albummets id"
+          },
+          "media_ids": {
+            "name": "Billedernes id"
+          },
+          "common_file_id": {
+            "name": "Filens id"
+          },
+          "document_id": {
+            "name": "Dokumentets id"
+          },
+          "subject": {
+            "name": "Emne"
+          },
+          "title": {
+            "name": "Titel"
+          }
+        }
       }
     }
   },
@@ -285,6 +742,138 @@
     },
     "method_not_read_only": {
       "message": "{method} læses ikke: {reason}"
+    },
+    "child_not_found": {
+      "message": "Aula Connect-posten har intet barn med id'et {child_id}."
+    },
+    "task_not_found": {
+      "message": "Det vigtige den dag har ingen opgave med id'et {task_id}."
+    },
+    "thing_not_brought": {
+      "message": "Barnet skal ikke have {thing} med den dag."
+    },
+    "thread_not_found": {
+      "message": "Der kan ikke svares i nogen tråd {thread_id} om barnet. Vælg en af barnets tråde."
+    },
+    "request_not_found": {
+      "message": "Barnet har ingen ferieanmodning {request_id}."
+    },
+    "invalid_request": {
+      "message": "Intet blev sendt til Aula: {reason}"
+    },
+    "no_sick_route": {
+      "message": "Aula giver ingen måde at sygemelde dette barn. Giv institutionen besked på anden vis."
+    },
+    "important_not_found": {
+      "message": "Punktet er ikke på listen."
+    },
+    "important_only_ticked": {
+      "message": "Det vigtige kommer fra ugeplanen: det kan kun krydses af, og kun derhjemme."
+    },
+    "sick_report_final": {
+      "message": "Sygemeldingen kan ikke fortrydes herfra."
+    },
+    "sick_report_unprepared": {
+      "message": "Barnet kan ikke meldes syg herfra. Meld syg i Aula."
+    },
+    "group_not_found": {
+      "message": "Ingen af børnene er i den gruppe."
+    },
+    "thread_sensitive": {
+      "message": "Tråden er markeret følsom. Læs den i Aula."
+    },
+    "not_allowed": {
+      "message": "Dette logins indstillinger lader dig ikke gøre det. Gør det som den person, loginet tilhører, eller ændr det, der deles."
+    },
+    "event_not_found": {
+      "message": "Aula har ingen begivenhed {event_id}."
+    },
+    "post_not_found": {
+      "message": "Aula har intet opslag {post_id}."
+    },
+    "media_not_found": {
+      "message": "Aula har intet billede eller video {media_id}."
+    },
+    "invalid_period": {
+      "message": "Perioden skal gå fremad og være højst {days} dage."
+    },
+    "not_cleared": {
+      "message": "Aula rydder ikke notifikationer for {kind} samlet."
+    },
+    "pack_change_period": {
+      "message": "Rettelsen slutter, før den begynder."
+    },
+    "pack_change_where": {
+      "message": "En rettelse af en ting eller et fag nævner den, og en rettelse af dagen nævner intet."
+    },
+    "pack_change_thing": {
+      "message": "En rettelse, der tilføjer eller erstatter en ting, nævner den ting, der skal med, og en fjernelse nævner ingen."
+    },
+    "pack_change_replaces": {
+      "message": "En rettelse, der erstatter eller fjerner en ting, nævner den ting, der tages væk, og en tilføjelse nævner ingen."
+    },
+    "pack_change_icon": {
+      "message": "Ikonet skal være et af Material Design Icons, som mdi:bag-personal, og en fjernelse har intet."
+    },
+    "pack_change_not_found": {
+      "message": "Der gemmes ingen ændring af det, der pakkes, med id {change_id}."
+    },
+    "no_custody": {
+      "message": "Aula lader kun en forælder med forældremyndighed planlægge barnets komme/gå."
+    },
+    "plan_day_past": {
+      "message": "Intet blev sendt til Aula: {date} er gået."
+    },
+    "plan_day_weekend": {
+      "message": "Intet blev sendt til Aula: {date} er i en weekend."
+    },
+    "plan_day_too_far": {
+      "message": "Intet blev sendt til Aula: {date} er mere end et år frem."
+    },
+    "plan_day_closed": {
+      "message": "Intet blev sendt til Aula: institutionen har lukket {date}."
+    },
+    "plan_day_vacation": {
+      "message": "Intet blev sendt til Aula: barnet holder ferie {date}."
+    },
+    "plan_outside_hours": {
+      "message": "Intet blev sendt til Aula: en tid er uden for institutionens åbningstid den dag, {open} til {close}."
+    },
+    "pickup_not_found": {
+      "message": "Intet navn gemt til at hente børnene har id'et {pickup_id}."
+    },
+    "not_done": {
+      "message": "Aula bekræftede det ikke, og det blev ikke gjort."
+    },
+    "not_sent": {
+      "message": "Aula kunne ikke nås eller afviste det, så det blev ikke gjort: {error}"
+    },
+    "not_written": {
+      "message": "Den kunne ikke skrives ned, før den blev sendt, så den blev ikke sendt: {error}"
+    },
+    "unknown": {
+      "message": "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem. Tjek det igen senere med ændringens id: {unsettled_id}."
+    },
+    "unsettled": {
+      "message": "En ændring, det endnu ikke vides, om blev gjort, holder denne tilbage, så den blev ikke sendt. Tjek den ændring først: {unsettled_id}."
+    },
+    "unsettled_not_found": {
+      "message": "Ingen sådan ændring venter på at blive kendt som gjort eller ej."
+    },
+    "slot_taken": {
+      "message": "Tiden er taget og blev ikke booket. Vælg en anden."
+    },
+    "meeting_time_not_booked": {
+      "message": "Intet blev sendt til Aula: den tid, der er nævnt, er ikke den, der er booket til barnet."
+    },
+    "vacation_not_found": {
+      "message": "Intet vist barn har en ferie med id'et {vacation_id}."
+    },
+    "request_preparing": {
+      "message": "Dette tryk er allerede ved at blive sendt."
+    },
+    "unconfirmed": {
+      "message": "Aula bekræftede det ikke."
     }
   },
   "issues": {
@@ -308,7 +897,7 @@
   "services": {
     "read": {
       "name": "Læs fra Aula",
-      "description": "Læser én metode i Aulas API, der kun henter, med GET eller med indhold via POST, og svarer med navne og id'er erstattet, som diagnostikken gør. Kun en administrator kan bruge den. Det, der vises med Vis, er ikke længere anonymt.",
+      "description": "Læser én metode i Aulas API, der kun henter, med GET eller med indhold via POST, og svarer med navne og id'er erstattet, som diagnostikken gør. Det, der vises med Vis, er ikke længere anonymt.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -330,6 +919,927 @@
           "name": "Indhold",
           "description": "Sendes som JSON med POST, til en metode Aula spørges sådan, fx calendar.getEventsByProfileIdsAndResourceIds. Udeladt spørges metoden med GET."
         }
+      }
+    },
+    "report_sick": {
+      "name": "Sygemeld",
+      "description": "Sygemelder barnet i dag hos den institution, Aula har det hos, på den måde institutionen lader forældre gøre det, og svarer med, hvordan det blev meldt. Kun i dag. Hos nogle institutioner kan en sygemelding ikke tages tilbage. Skriv til institutionen med Send besked.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "undo_sick": {
+      "name": "Tag sygemelding tilbage",
+      "description": "Tager dagens sygemelding af barnet tilbage, hvor Aula viser barnet som sygt i dag.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "add_vacation": {
+      "name": "Registrér ferie",
+      "description": "Registrerer ferie eller fri i Aula, hele dage. Start i dag eller senere, slut højst et år efter.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "child_ids": {
+          "name": "Børn",
+          "description": "Id'erne på de børn, det gælder: attributten child_id på deres billeder."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Den første dag."
+        },
+        "end": {
+          "name": "Slut",
+          "description": "Den sidste dag."
+        },
+        "comment": {
+          "name": "Kommentar",
+          "description": "Højst 250 tegn."
+        }
+      }
+    },
+    "delete_vacation": {
+      "name": "Slet ferie",
+      "description": "Sletter en ferie registreret for et af børnene, hvor Aula lader den ændre.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "vacation_id": {
+          "name": "Ferie",
+          "description": "Feriens id, som kortet viser det."
+        }
+      }
+    },
+    "answer_vacation_request": {
+      "name": "Besvar ferieanmodning",
+      "description": "Besvarer institutionens ferieanmodning: for hver hverdag fra i dag, om barnet kommer, med tider hvor anmodningen beder om dem.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "request_id": {
+          "name": "Anmodning",
+          "description": "Anmodningens id, som kortet viser det."
+        },
+        "days": {
+          "name": "Dage",
+          "description": "En liste af dage, hver med date, is_coming, og entry_time og exit_time hvor anmodningen beder om tider."
+        },
+        "comment": {
+          "name": "Kommentar",
+          "description": "En kommentar til institutionen."
+        }
+      }
+    },
+    "send_message": {
+      "name": "Send besked",
+      "description": "Svarer i en af barnets tråde i Aula, til alle i den. Intet sendes uden en tråd.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "thread_id": {
+          "name": "Tråd",
+          "description": "Trådens id, som kortet viser barnets tråde."
+        },
+        "text": {
+          "name": "Tekst",
+          "description": "Almindelig tekst, højst 6600 tegn."
+        }
+      }
+    },
+    "probe_widgets": {
+      "name": "Undersøg widgettjenester",
+      "description": "Følger én gang, som en browser, hvordan hver Aula-widget med sit eget login (fx IST's til Tabulex) logger forælderen ind, læser tjenestens scripts og de adresser, de nævner, og svarer med, hvordan hvert trin, hver side og hvert svar er bygget: JSON pseudonymiseret, aldrig en værdi af et token, en cookie eller et felt. Den læser aldrig en adresse, der nævner en ændring.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "reads": {
+          "name": "Flere adresser",
+          "description": "Adresser, eller stier på siden, hvert login ender på, der også læses med GET."
+        }
+      }
+    },
+    "check_sick_report": {
+      "name": "Kontrollér sygemelding",
+      "description": "Fortæller, om barnet kan meldes syg herfra, og hvor, og sender intet: vejen, om barnet findes der, hos den institution, Aula har det hos, om det allerede er meldt syg i dag, og det kald en sygemelding ville sende. Det virker, uanset hvad indstillingerne tillader.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "mark_post_seen": {
+      "name": "Markér opslag som set",
+      "description": "Fortæller Aula, at et opslag er set, så det ikke længere er ulæst i Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, det gøres som."
+        },
+        "post_id": {
+          "name": "Opslag",
+          "description": "Opslagets id, som kortet viser det."
+        }
+      }
+    },
+    "check_change": {
+      "name": "Tjek en ændring",
+      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som kortenes Tjek igen gør, hvor ændringen vises for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
+      "fields": {
+        "unsettled_id": {
+          "name": "Ændring",
+          "description": "Ændringens id, som fejlen ukendt nævnte det."
+        }
+      }
+    },
+    "clear_notifications": {
+      "name": "Ryd notifikationer",
+      "description": "Rydder forælderens notifikationer for én del af Aula, eller for alle, som \"Ryd notifikationer fra\" i Aula gør: bagefter kan det ikke ses, hvad der var ulæst. Sendes én gang. Svarer med, hvor mange ulæste ting af hver slags der blev ryddet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "kind": {
+          "name": "Del af Aula",
+          "description": "Dens notifikationer ryddes med dem, Aula rydder sammen med dem: opslagene med filscanningen, som Aulas Overblik. Uden en, alle dele."
+        }
+      }
+    },
+    "get_event": {
+      "name": "Hent begivenhed",
+      "description": "Svarer med det, Aula fortæller om én begivenhed eller indkaldelse: beskrivelse, sted, arrangører, forælderens svar, svarfristen, og hvilke af loginets børn den inviterer, hver med den tid, der er booket til barnet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "event_id": {
+          "name": "Begivenhed",
+          "description": "Begivenhedens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Det barn, den bookede tid fortælles for: attributten child_id på barnets billede. Valgfrit."
+        },
+        "occurrence": {
+          "name": "Forekomst",
+          "description": "Dagen for forekomsten af en gentagen begivenhed, som notifikationen om invitationen nævner den. Valgfrit."
+        }
+      }
+    },
+    "get_posts": {
+      "name": "Hent opslag",
+      "description": "Svarer med de nyeste opslag fra nyhederne, som nyhedskortet viser dem.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        }
+      }
+    },
+    "get_post": {
+      "name": "Hent opslag alene",
+      "description": "Svarer med ét opslag, læst alene fra Aula. At læse et opslag alene kan fortælle Aula, at opslaget er læst.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "post_id": {
+          "name": "Opslag",
+          "description": "Opslagets id, som opslagenes hændelse fortæller det."
+        }
+      }
+    },
+    "get_albums": {
+      "name": "Hent album",
+      "description": "Svarer med de nyeste album i galleriet, som billedkortet viser dem.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        }
+      }
+    },
+    "get_album": {
+      "name": "Hent et album",
+      "description": "Svarer med et album og 12 af dets billeder og videoer, de nyeste først.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "album_id": {
+          "name": "Album",
+          "description": "Albummets id, som billedernes hændelse fortæller det."
+        },
+        "index": {
+          "name": "Fra",
+          "description": "Det første billede, der svares med, talt fra 0."
+        }
+      }
+    },
+    "get_media": {
+      "name": "Hent billede",
+      "description": "Svarer med ét billede eller én video, læst alene fra Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "media_id": {
+          "name": "Billede",
+          "description": "Billedets id, et af de media_ids, billedernes hændelse fortæller."
+        }
+      }
+    },
+    "get_threads": {
+      "name": "Hent tråde",
+      "description": "Svarer med de nyeste beskedtråde, som beskedkortet viser dem, eller en side af de ældre, læst fra Aula når der spørges; en følsom tråd uden sin tekst. Fortæller om Aula har flere ældre.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "page": {
+          "name": "Side",
+          "description": "En side af trådene før de nyeste, talt fra 1, læst fra Aula nu. Uden den de nyeste, som de sidst blev læst."
+        }
+      }
+    },
+    "get_thread": {
+      "name": "Hent tråd",
+      "description": "Svarer med en tråds nyeste beskeder. En følsom tråd læses aldrig: læs den i Aula.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "thread_id": {
+          "name": "Tråd",
+          "description": "Trådens id, som beskedernes hændelse fortæller det."
+        },
+        "page": {
+          "name": "Side",
+          "description": "Siden af ældre tråde, tråden blev vist på, som Hent tråde svarer med; den søges først der."
+        }
+      }
+    },
+    "get_contacts": {
+      "name": "Hent kontakter",
+      "description": "Uden gruppe svarer den med de grupper, børnene er i, fx klassen, hver med sit id. Kaldt igen med en gruppes id svarer den med gruppen og alle børn i den, husstandens egne markeret own, hver med deres forældre.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "group_id": {
+          "name": "Gruppe",
+          "description": "Id'et på en gruppe, som et kald uden gruppe har listet."
+        }
+      }
+    },
+    "get_opening_hours": {
+      "name": "Hent åbningstider",
+      "description": "Svarer med de dage, barnets institution har lukket, og dens åbningstider dag for dag, for en periode på højst 62 dage.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Den første dag."
+        },
+        "end": {
+          "name": "Slut",
+          "description": "Den sidste dag."
+        }
+      }
+    },
+    "get_vacations": {
+      "name": "Hent ferie",
+      "description": "Svarer med den ferie og fri, der er meldt for barnet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "get_vacation_requests": {
+      "name": "Hent ferieanmodninger",
+      "description": "Svarer med barnets ferieanmodninger dag for dag, med de svar, Aula har.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "get_notifications": {
+      "name": "Hent notifikationer",
+      "description": "Svarer med det, Aulas notifikationer lader stå ulæst, efter slags, hver ting med Aulas id'er for det, den handler om.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        }
+      }
+    },
+    "add_pack_change": {
+      "name": "Ret hvad der skal pakkes",
+      "description": "Retter familiens standard for, hvad der skal med, for nogle børn, fra en dag til en anden eller indtil videre, og svarer med rettelsen; hvert kald gemmer sin egen rettelse. Aula får intet at vide.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Den Aula Connect-post, hvis standard rettes."
+        },
+        "child_ids": {
+          "name": "Børn",
+          "description": "Id'erne på de børn, det gælder: attributten child_id på deres billedentiteter."
+        },
+        "from": {
+          "name": "Fra",
+          "description": "Den første dag."
+        },
+        "to": {
+          "name": "Til",
+          "description": "Den sidste dag; uden en, indtil videre."
+        },
+        "kind": {
+          "name": "Rettelse",
+          "description": "Sæt en ting i stedet for en anden, tilføj en, eller fjern en."
+        },
+        "where": {
+          "name": "Hvor",
+          "description": "Hvad der rettes: kind thing og tingens navn for det, en ting indeholder, kind subject og fagets navn for det, et fag skal have med, eller kind day for selve dagen."
+        },
+        "thing": {
+          "name": "Ting",
+          "description": "Den ting, der skal med, hvor en tilføjes eller sættes i stedet for en anden."
+        },
+        "replaces": {
+          "name": "I stedet for",
+          "description": "Den ting, der tages væk, hvor en erstattes eller fjernes."
+        },
+        "icon": {
+          "name": "Ikon",
+          "description": "Ikonet for den ting, der skal med, hvor standarden ikke selv har et ikon til den."
+        }
+      }
+    },
+    "delete_pack_change": {
+      "name": "Slet en rettelse af hvad der skal pakkes",
+      "description": "Sletter en rettelse af familiens standard for, hvad der skal med; en, der ikke er gemt, er allerede slettet og ingen fejl.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Den Aula Connect-post, hvis standard blev rettet."
+        },
+        "change_id": {
+          "name": "Rettelse",
+          "description": "Rettelsens id, som tilføjelsen svarede med."
+        }
+      }
+    },
+    "get_packing": {
+      "name": "Hent hvad der skal med",
+      "description": "Svarer med, hvad barnet skal have med en dag, ud fra familiens standard, dagens lektioner og rettelserne, og med de rettelser, der kan gælde den dag.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Den Aula Connect-post, hvis standard og Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på dets billedentitet."
+        },
+        "date": {
+          "name": "Dato",
+          "description": "Dagen."
+        }
+      }
+    },
+    "get_plans": {
+      "name": "Hent komme/gå",
+      "description": "Svarer med barnets hverdage i en periode på højst 21 dage, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges, de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Den første dag."
+        },
+        "end": {
+          "name": "Slut",
+          "description": "Dagen efter den sidste."
+        }
+      }
+    },
+    "get_plan_overlap": {
+      "name": "Hent overlappende tider",
+      "description": "Svarer med den periode af barnets gemte tider, som en plan, der gentages fra dagen, ville overskrive, som Aula fortæller det, eller ingen. Den læser kun.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "date": {
+          "name": "Dag",
+          "description": "Planens første dag."
+        },
+        "repeat": {
+          "name": "Gentag",
+          "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
+        },
+        "repeat_to": {
+          "name": "Gentag til",
+          "description": "Den sidste dag, det gentages; uden en, uden slut."
+        }
+      }
+    },
+    "save_plan": {
+      "name": "Planlæg komme/gå",
+      "description": "Gemmer i Aulas Komme/gå, hvornår barnet kommer og går en dag, og fra den dag, hvor det gentages, og overskriver det planlagte; sendes én gang. En dag, der er gået, en weekend, en dag mere end et år frem, en lukkedag, en feriedag og en tid uden for institutionens åbningstid afvises.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "date": {
+          "name": "Dag",
+          "description": "Dagen, den første af en gentagelse."
+        },
+        "exit_type": {
+          "name": "Hjem",
+          "description": "Hvordan barnet kommer hjem, blandt dem institutionen tilbyder."
+        },
+        "entry": {
+          "name": "Kommer",
+          "description": "Hvornår barnet kommer, hvor forælderen må sætte det."
+        },
+        "exit": {
+          "name": "Går",
+          "description": "Hvornår barnet går, hentes eller sendes hjem, hvor forælderen må sætte det."
+        },
+        "exit_with": {
+          "name": "Med",
+          "description": "Hvem der henter barnet, eller det barn, det går hjem med, som listen over børn at gå hjem med nævner det."
+        },
+        "self_decider_start": {
+          "name": "Selvbestemmer fra",
+          "description": "Hvornår et barn, der selv bestemmer, tidligst må gå."
+        },
+        "self_decider_end": {
+          "name": "Selvbestemmer til",
+          "description": "Hvornår et barn, der selv bestemmer, senest må gå."
+        },
+        "comment": {
+          "name": "Bemærkning",
+          "description": "Hvad familien skriver til institutionen, højst 250 tegn."
+        },
+        "spare_time": {
+          "name": "Fritidsaktivitet",
+          "description": "Fritidsaktivitetens start, slut og bemærkning, hvor barnet har en."
+        },
+        "repeat": {
+          "name": "Gentag",
+          "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
+        },
+        "repeat_to": {
+          "name": "Gentag til",
+          "description": "Den sidste dag, det gentages; uden en, uden slut."
+        }
+      }
+    },
+    "delete_plan_repeat": {
+      "name": "Slet en gentagelse af komme/gå",
+      "description": "Afslutter barnets gentagne plan i Aulas Komme/gå dagen før den givne dag, som Aulas \"Slet gentagelsen\" gør; sendes én gang.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "plan_id": {
+          "name": "Plan",
+          "description": "Planens id, som tiderne gives med det."
+        },
+        "date": {
+          "name": "Fra",
+          "description": "Den første dag, den ikke længere gentages."
+        }
+      }
+    },
+    "add_pickup": {
+      "name": "Tilføj henteansvarlig",
+      "description": "Gemmer et navn i Aula som en, der må hente børnene; sendes én gang.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "child_ids": {
+          "name": "Børn",
+          "description": "Id'erne på de børn, det gælder: attributten child_id på deres billeder."
+        },
+        "name": {
+          "name": "Navn",
+          "description": "Navnet, 2 til 100 tegn."
+        }
+      }
+    },
+    "delete_pickup": {
+      "name": "Slet henteansvarlig",
+      "description": "Sletter et navn gemt i Aula som en, der må hente et barn; sendes én gang. De personer, Aula knytter til et barn, slettes aldrig.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "pickup_id": {
+          "name": "Navn",
+          "description": "Id'et på det gemte navn, som de henteansvarlige gives med det."
+        }
+      }
+    },
+    "get_go_home_with": {
+      "name": "Hent hvem barnet kan gå hjem med",
+      "description": "Svarer med de børn, barnet må gå hjem med, som Aula viser dem at vælge imellem, hver med sin hovedgruppe. Den læser kun.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        }
+      }
+    },
+    "answer_event": {
+      "name": "Svar på en invitation",
+      "description": "Svarer på forælderens invitation til en begivenhed i Aula, deltager eller deltager ikke, som Aulas \"Deltag\" og \"Afvis\" gør; sendes én gang. Afvises, når svarfristen er overskredet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Begivenhed",
+          "description": "Begivenhedens id, som kalenderens hændelse fortæller det."
+        },
+        "answer": {
+          "name": "Svar",
+          "description": "Deltager eller deltager ikke."
+        },
+        "occurrence": {
+          "name": "Forekomst",
+          "description": "Dagen for den forekomst, der svares for, \"kun denne gang\", som begivenheden fortæller den; uden den hele begivenheden, en serie, hvor Aula lader den besvare på én gang."
+        },
+        "adults": {
+          "name": "Voksne",
+          "description": "Hvor mange voksne der kommer, 0 til 20, hvor invitationen spørger."
+        },
+        "children": {
+          "name": "Børn",
+          "description": "Hvor mange børn der kommer, 0 til 20, hvor invitationen spørger."
+        }
+      }
+    },
+    "book_meeting_time": {
+      "name": "Book en samtaletid",
+      "description": "Booker en tid til en samtale i Aula for barnet, såsom en skole-hjem-samtale; sendes én gang. En tid, der er taget i mellemtiden, siges at være det og bookes ikke.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Samtale",
+          "description": "Samtalens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "slot_id": {
+          "name": "Tidsrum",
+          "description": "Id'et på det tidsrum, tiden er i, som samtalens tider gives med det."
+        },
+        "index": {
+          "name": "Tid",
+          "description": "Tidens plads i tidsrummet, som samtalens tider gives med den."
+        }
+      }
+    },
+    "move_meeting_time": {
+      "name": "Flyt en samtaletid",
+      "description": "Flytter barnets bookede tid til en samtale i Aula til en anden; sendes én gang. En tid, der er taget i mellemtiden, siges at være det, og den bookede tid beholdes.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Samtale",
+          "description": "Samtalens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "slot_id": {
+          "name": "Tidsrum",
+          "description": "Id'et på det tidsrum, den nye tid er i, som samtalens tider gives med det."
+        },
+        "index": {
+          "name": "Tid",
+          "description": "Den nye tids plads i tidsrummet, som samtalens tider gives med den."
+        }
+      }
+    },
+    "decline_meeting": {
+      "name": "Afslå en samtale",
+      "description": "Afslår en samtale i Aula for barnet ved dets bookede tid, som Aulas \"Afslå samtale for mit barn\" gør; sendes én gang. Den afslås for alle barnets forældre/kontaktpersoner, forsvinder fra deres kalendere, og der kan ikke bookes en anden tid bagefter.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula-konto",
+          "description": "Aula Connect-posten for den forælder, der gør det i Aula."
+        },
+        "event_id": {
+          "name": "Samtale",
+          "description": "Samtalens id, som kalenderens hændelse fortæller det."
+        },
+        "child_id": {
+          "name": "Barn",
+          "description": "Barnets id: attributten child_id på barnets billede."
+        },
+        "slot_id": {
+          "name": "Tidsrum",
+          "description": "Tidsrummet for den bookede tid; hvor det gives, skal det være det bookede. Valgfrit."
+        },
+        "index": {
+          "name": "Tid",
+          "description": "Pladsen for den bookede tid i tidsrummet; hvor den gives, skal den være den bookede. Valgfrit."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hvad vil du ændre?",
+        "menu_options": {
+          "rights": "Hvem bruger det, og hvad må de",
+          "packing": "Ting og pakkeregler"
+        }
+      },
+      "rights": {
+        "title": "Hvem bruger dette login?",
+        "description": "Vælg en person for at give dem egne rettigheder. Uden en person gælder det, du deler, for alle.",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "owner_rights": {
+        "title": "Hvad må {person}?",
+        "description": "Det gælder på dashboardet og i de handlinger, {person} selv kører.",
+        "data": {
+          "owner_rights": "Rettigheder"
+        }
+      },
+      "sharing": {
+        "title": "Hvad må alle andre?",
+        "description": "Andre brugere og automationer får det, du vælger her.",
+        "data": {
+          "shared_rights": "Rettigheder"
+        }
+      },
+      "everyone": {
+        "title": "Hvad må alle?",
+        "description": "Alle brugere og automationer får det, du vælger her.",
+        "data": {
+          "shared_rights": "Rettigheder"
+        }
+      },
+      "development": {
+        "title": "Hjælp med at udvikle Aula Connect",
+        "description": "Til dig, der tester og hjælper med at udvikle Aula Connect: en reparationsbesked, når Aula sender noget, Aula Connect ikke kender, så du kan sende en diagnostik.",
+        "data": {
+          "report_new": "Sig til, når Aula sender noget nyt"
+        }
+      },
+      "packing": {
+        "title": "Ting",
+        "description": "Definér hver ting én gang med det, den indeholder, for hvilke børn. Derefter kommer pakkereglerne.",
+        "data": {
+          "things": "Ting"
+        },
+        "data_description": {
+          "things": "Et navn, et valgfrit ikon og en tekst, og de ting, den indeholder, for alle børn eller kun nogle. En ting, der omdøbes, omdøbes også, hvor reglerne og rettelserne nævner den."
+        }
+      },
+      "rules": {
+        "title": "Pakkeregler",
+        "description": "Sig, hvad der skal med til et fag på skemaet. Et barn skal have en regels ting med de dage, faget er på dets skema.",
+        "data": {
+          "packing": "Pakkeregler"
+        },
+        "data_description": {
+          "packing": "Faget, de ting der skal med til det, og de børn, det gælder for."
+        }
+      }
+    },
+    "error": {
+      "needs_unread": "At markere som set eller læst og at rydde notifikationer kræver \"Se, hvad der er ulæst\".",
+      "thing_without_name": "Ting {row} har intet navn.",
+      "thing_named_twice": "Ting {row}: en anden ting hedder allerede {name}.",
+      "thing_icon": "Ting {row} ({name}): ikonet skal være et mdi-ikon, fx mdi:bag-personal.",
+      "part_without_thing": "Ting {row} ({name}): del {part} af det, den indeholder, nævner ingen ting.",
+      "rule_without_subject": "Pakkeregel {row} har intet fag.",
+      "rule_without_items": "Pakkeregel {row} ({subject}) nævner ingen ting, der skal med."
+    }
+  },
+  "selector": {
+    "rights": {
+      "options": {
+        "unread": "Se, hvad der er ulæst",
+        "news_read": "Læse nyheder",
+        "news_seen": "Markere nyheder som set",
+        "gallery_read": "Se billeder",
+        "gallery_seen": "Markere billeder som set",
+        "messages_read": "Læse beskeder",
+        "messages_mark_read": "Markere beskeder som læst eller ulæst",
+        "messages_reply": "Svare på beskeder",
+        "contacts": "Se klassens kontaktlister",
+        "sick_reports": "Sygemelde",
+        "vacations": "Melde ferie og fri",
+        "vacation_requests": "Svare på ferieanmodninger",
+        "clear_notifications": "Rydde notifikationer",
+        "pack_changes": "Rette hvad der skal pakkes",
+        "presence_plans": "Planlægge komme/gå",
+        "event_answers": "Svare på invitationer og booke samtaler",
+        "tools": "Fejlfinding: læse alt i Aula"
+      }
+    },
+    "kind": {
+      "options": {
+        "calendar": "Kalender",
+        "presence": "Komme/gå",
+        "messages": "Beskeder",
+        "posts": "Opslag",
+        "pictures": "Billeder",
+        "documents": "Dokumenter",
+        "file_scanning": "Filscanning"
+      }
+    },
+    "things": {
+      "fields": {
+        "name": {
+          "name": "Navn"
+        },
+        "icon": {
+          "name": "Ikon"
+        },
+        "text": {
+          "name": "Tekst"
+        },
+        "contents": {
+          "name": "Indhold"
+        }
+      }
+    },
+    "parts": {
+      "fields": {
+        "thing": {
+          "name": "Ting"
+        },
+        "for": {
+          "name": "Gælder for"
+        },
+        "children": {
+          "name": "Børn"
+        }
+      }
+    },
+    "packing": {
+      "fields": {
+        "subject": {
+          "name": "Fag"
+        },
+        "items": {
+          "name": "Ting"
+        },
+        "for": {
+          "name": "Gælder for"
+        },
+        "children": {
+          "name": "Børn"
+        }
+      }
+    },
+    "reach": {
+      "options": {
+        "all": "Alle børn",
+        "only": "Kun de valgte børn",
+        "except": "Alle børn undtagen de valgte"
+      }
+    },
+    "change_kind": {
+      "options": {
+        "replace": "Sæt i stedet for en anden",
+        "add": "Tilføj",
+        "remove": "Fjern"
+      }
+    },
+    "repeat": {
+      "options": {
+        "never": "Aldrig",
+        "weekly": "Hver uge",
+        "every_2_weeks": "Hver anden uge"
+      }
+    },
+    "exit_type": {
+      "options": {
+        "picked_up_by": "Hentes af",
+        "self_decider": "Selvbestemmer",
+        "send_home": "Send hjem",
+        "go_home_with": "Gå hjem med"
+      }
+    },
+    "event_answer": {
+      "options": {
+        "accepted": "Deltager",
+        "declined": "Deltager ikke"
       }
     }
   }

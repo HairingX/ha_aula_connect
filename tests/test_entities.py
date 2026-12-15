@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from datetime import time
 from pathlib import Path
@@ -9,16 +10,21 @@ from typing import Any, TypeVar
 from unittest.mock import patch
 
 import pytest
+from aula_connect.api.models.aula_notification_models import (
+    AulaAlbumSharedNotification,
+    AulaInvitedToEventResponseRequiredNotification,
+    AulaMediaAddedToAlbumNotification,
+    AulaNewMediaNotification,
+    AulaPostWasDeletedNotification,
+    AulaVacationResponseRequiredNotification,
+)
 from aula_connect.api.models.module import (
-    AulaAlbumNotification,
-    AulaCalendarEventNotification,
+    AulaNotification,
     AulaDailyOverview,
-    AulaGalleryNotification,
     AulaLocation,
     AulaMessageText,
     AulaMessageThread,
     AulaPostNotification,
-    AulaPresenceNotification,
     AulaThreadRecipient,
     NotificationType,
 )
@@ -27,11 +33,15 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import async_fire_time_changed
+
+from custom_components.aula_connect.const import DOMAIN
 
 from .fake_aula import SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 
-NOTIFICATION = TypeVar("NOTIFICATION")
+NOTIFICATION = TypeVar("NOTIFICATION", bound=AulaNotification)
+_NOTIFICATION_IDS = itertools.count(1)
 
 TRANSLATIONS = Path(__file__).parent.parent / "custom_components" / "aula_connect" / "translations"
 COMMON_ATTRIBUTES = {"friendly_name", "icon", "device_class", "unit_of_measurement", "state_class", "options"}
@@ -84,6 +94,21 @@ async def test_the_status_shows_where_the_child_is(
     assert state.attributes["institution_name"] == "School"
 
 
+async def test_the_status_shows_the_new_day_s_from_midnight_not_yesterday_s(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=7)]
+    await set_up(hass, freezer)
+    freezer.move_to(at(28, 23, 58))
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_refresh()
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
+    freezer.move_to(at(29, 0, 0))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.aula_status_alma_school")
+    assert state is not None and state.state == "0"
+
+
 async def test_a_status_aula_has_not_documented_is_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -130,6 +155,42 @@ async def test_the_presence_duration_counts_the_minutes_since_check_in(
     assert state.attributes["icon"] == icon
     assert state.attributes["check_in_time"] == check_in
     assert state.attributes["check_out_time"] == check_out
+
+
+@pytest.mark.parametrize(
+    ("default_in", "default_out", "expected"),
+    [
+        (True, True, (None, None)),
+        (False, False, (time(8, 0), time(15, 30))),
+        (True, False, (None, time(15, 30))),
+        (None, True, (time(8, 0), None)),
+    ],
+    ids=["both_default", "both_planned", "default_entry", "default_exit"],
+)
+async def test_the_presence_sensors_tell_only_the_times_the_family_planned_never_aula_s_defaults(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    default_in: bool | None,
+    default_out: bool | None,
+    expected: tuple[time | None, time | None],
+) -> None:
+    aula.daily_overviews = [
+        AulaDailyOverview(
+            id=1,
+            institution_profile=SCHOOL,
+            status=0,
+            check_in_time_expected=time(8, 0),
+            check_out_time_expected=time(15, 30),
+            is_default_check_in_time_expected=default_in,
+            is_default_check_out_time_expected=default_out,
+        )
+    ]
+    await set_up(hass, freezer)
+    for entity_id in ("sensor.aula_status_alma_school", "sensor.aula_presence_alma_school"):
+        state = hass.states.get(entity_id)
+        assert state is not None
+        assert (state.attributes["check_in_time_expected"], state.attributes["check_out_time_expected"]) == expected
 
 
 async def test_the_presence_duration_is_unavailable_once_aula_gives_no_daily_overview_twice_in_a_row(
@@ -192,9 +253,9 @@ def recipient(name: str) -> AulaThreadRecipient:
 
 def notification(kind: type[NOTIFICATION], badge: bool = True, **fields: Any) -> NOTIFICATION:
     values: dict[str, Any] = {
-        "notification_area": "",
+        "notification_area": str(kind.NOTIFICATION_AREA or ""),
         "notification_event_type": "",
-        "notification_id": str(len(fields)),
+        "notification_id": f"{kind.__name__}:{next(_NOTIFICATION_IDS)}",
         "notification_type": NotificationType.BADGE if badge else NotificationType.ALERT,
         "expires": at(31, 9),
         "triggered": at(27, 9),
@@ -216,8 +277,8 @@ async def test_the_unread_message_describes_the_first_thread_not_muted(
 ) -> None:
     latest = AulaMessagePreview(id="m1", send_datetime=at(27, 9, 30), text=AulaMessageText(html="<p>Bring boots</p>"))
     aula.message_threads = [
-        thread("Read", read=True),
-        thread("Muted", muted=True),
+        thread("Read", id=1, read=True),
+        thread("Muted", id=2, muted=True),
         thread(
             "Trip",
             recipients=[recipient("Jane"), recipient("John")],
@@ -225,7 +286,7 @@ async def test_the_unread_message_describes_the_first_thread_not_muted(
             marked=True,
             latest_message=latest,
         ),
-        thread("Later"),
+        thread("Later", id=5),
     ]
     await set_up(hass, freezer)
     assert _attributes(
@@ -242,6 +303,40 @@ async def test_the_unread_message_describes_the_first_thread_not_muted(
             "marked": True,
         },
     )
+
+
+async def test_the_unread_message_says_nothing_of_a_thread_where_its_login_belongs_to_someone_and_does_not_share_its_messages(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    latest = AulaMessagePreview(id="m1", send_datetime=at(27, 9, 30), text=AulaMessageText(html="<p>Bring boots</p>"))
+    aula.message_threads = [thread("Trip", recipients=[recipient("Jane")], latest_message=latest)]
+    aula.notifications = [
+        notification(AulaPostNotification, title="Juleklip"),
+        notification(
+            AulaVacationResponseRequiredNotification,
+            notification_area="Presence",
+            end_datetime=at(31, 0),
+            is_presence_times_required=False,
+            message_text="Will Alma be there?",
+            related_child_institution_profile_id=11,
+            related_child_name="Alma",
+            response_deadline=at(29, 12),
+            start_datetime=at(30, 0),
+            vacation_registration_response_id=1,
+            vacation_request_name="Christmas",
+        ),
+        notification(
+            AulaInvitedToEventResponseRequiredNotification, notification_area="Calendar", event_id=1, title="Meeting", is_all_day_event=True, start_datetime=at(30, 0), end_datetime=at(31, 0)
+        ),
+    ]
+    await set_up(hass, freezer, options={"person": "person.pat", "shared_rights": ["day", "unread"]})
+    assert _attributes(hass, "binary_sensor.aula_unread_message", "total", "subject", "text", "recipients") == (
+        "on",
+        {"total": 1, "subject": None, "text": None, "recipients": None},
+    )
+    assert _attributes(hass, "binary_sensor.aula_unread_post", "title")[1] == {"title": None}
+    assert _attributes(hass, "binary_sensor.aula_unread_presence", "title")[1] == {"title": "Christmas"}
+    assert _attributes(hass, "binary_sensor.aula_unread_calendar", "title")[1]["title"] is not None
 
 
 async def test_only_muted_unread_messages_describe_the_first_of_them(
@@ -284,21 +379,31 @@ async def test_photos_and_albums_are_counted_as_unseen(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.notifications = [
-        notification(AulaGalleryNotification, album_id=1, media_ids=[1, 2, 3], related_institution="School"),
-        notification(AulaAlbumNotification, album_id=2, media_id=4, related_institution="School"),
+        notification(AulaMediaAddedToAlbumNotification, album_id=1, media_ids=[1, 2, 3]),
+        notification(AulaNewMediaNotification, album_id=1, media_id=3),
+        notification(AulaNewMediaNotification, album_id=2, media_id=4),
         notification(AulaPostNotification, title="Not a photo"),
     ]
     await set_up(hass, freezer)
     assert _attributes(hass, "binary_sensor.aula_unread_gallery", "total") == ("on", {"total": 4})
 
 
-async def test_an_unread_calendar_event_prefers_an_alert_and_counts_the_badges(
+async def test_an_album_shared_without_pictures_is_unseen_with_none_counted(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    def invitation(title: str, badge: bool) -> AulaCalendarEventNotification:
+    aula.notifications = [notification(AulaAlbumSharedNotification, notification_area="Gallery", album_id=1)]
+    await set_up(hass, freezer)
+    assert _attributes(hass, "binary_sensor.aula_unread_gallery", "total") == ("on", {"total": 0})
+
+
+async def test_the_unread_calendar_counts_each_item_with_a_badge_and_describes_the_first_unread(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    def invitation(title: str, badge: bool) -> AulaInvitedToEventResponseRequiredNotification:
         return notification(
-            AulaCalendarEventNotification,
+            AulaInvitedToEventResponseRequiredNotification,
             badge,
+            notification_area="Calendar",
             event_id=len(title),
             title=title,
             is_all_day_event=True,
@@ -314,8 +419,8 @@ async def test_an_unread_calendar_event_prefers_an_alert_and_counts_the_badges(
         "on",
         {
             "total": 1,
-            "alert": True,
-            "title": "Alert",
+            "alert": False,
+            "title": "Badge",
             "all_day": True,
             "start_datetime": at(30, 0),
             "end_datetime": at(31, 0),
@@ -323,28 +428,46 @@ async def test_an_unread_calendar_event_prefers_an_alert_and_counts_the_badges(
     )
 
 
-async def test_an_unread_post_prefers_an_alert_and_counts_the_badges(
+async def test_the_unread_posts_count_each_post_with_a_badge_once_and_describe_the_first_unread_with_an_alert(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.notifications = [
-        notification(AulaPostNotification, True, title="First"),
-        notification(AulaPostNotification, True, title="Second"),
-        notification(AulaPostNotification, False, title="Alert"),
+        notification(AulaPostNotification, True, title="First", post_id=1),
+        notification(AulaPostNotification, True, title="First", post_id=1, notification_id="PostSharedWithMe:1:Badge"),
+        notification(AulaPostNotification, False, title="First", post_id=1, notification_id="PostSharedWithMe:1:Alert"),
+        notification(AulaPostNotification, True, title="Second", post_id=2),
+        notification(AulaPostNotification, False, title="Alert", post_id=3),
     ]
     await set_up(hass, freezer)
     assert _attributes(hass, "binary_sensor.aula_unread_post", "total", "alert", "title") == (
         "on",
-        {"total": 2, "alert": True, "title": "Alert"},
+        {"total": 2, "alert": True, "title": "First"},
     )
 
 
-async def test_an_unanswered_presence_request_prefers_an_alert_and_counts_the_badges(
+async def test_an_unread_notification_of_the_posts_that_names_no_post_is_neither_counted_nor_described(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    def request(name: str, badge: bool) -> AulaPresenceNotification:
+    aula.notifications = [
+        notification(AulaPostWasDeletedNotification, notification_area="Posts", title="Slettet", post_title="Juleklip"),
+        notification(AulaPostNotification, True, title="Second", post_id=2),
+    ]
+    await set_up(hass, freezer)
+    assert _attributes(hass, "binary_sensor.aula_unread_post", "total", "alert", "title") == (
+        "on",
+        {"total": 1, "alert": False, "title": "Second"},
+    )
+
+
+async def test_the_unread_presence_counts_each_request_with_a_badge_and_describes_the_first_unread_with_an_alert(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    def request(name: str, badge: bool) -> AulaVacationResponseRequiredNotification:
         return notification(
-            AulaPresenceNotification,
+            AulaVacationResponseRequiredNotification,
             badge,
+            notification_id=f"VacationRequest:{name}:{'Badge' if badge else 'Alert'}",
+            notification_area="Presence",
             end_datetime=at(31, 0),
             is_presence_times_required=False,
             message_text=f"Will {name} be there?",
@@ -356,7 +479,7 @@ async def test_an_unanswered_presence_request_prefers_an_alert_and_counts_the_ba
             vacation_request_name=name,
         )
 
-    aula.notifications = [request("Christmas", True), request("Winter", True), request("Easter", False)]
+    aula.notifications = [request("Easter", False), request("Christmas", True), request("Winter", True), request("Winter", False)]
     await set_up(hass, freezer)
     assert _attributes(
         hass, "binary_sensor.aula_unread_presence", "total", "alert", "title", "text", "start_datetime", "end_datetime"
@@ -365,22 +488,23 @@ async def test_an_unanswered_presence_request_prefers_an_alert_and_counts_the_ba
         {
             "total": 2,
             "alert": True,
-            "title": "Easter",
-            "text": "Will Easter be there?",
+            "title": "Winter",
+            "text": "Will Winter be there?",
             "start_datetime": at(30, 0),
             "end_datetime": at(31, 0),
         },
     )
 
 
-async def test_an_alert_alone_is_described_but_does_not_count_as_unread(
+async def test_an_alert_alone_is_neither_counted_nor_described_as_unread(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.notifications = [notification(AulaPostNotification, False, title="Alert")]
+    """Aula counts only badges unread, and an alert can outlive its badge."""
+    aula.notifications = [notification(AulaPostNotification, False, title="Alert", post_id=1)]
     await set_up(hass, freezer)
     assert _attributes(hass, "binary_sensor.aula_unread_post", "total", "alert", "title") == (
         "off",
-        {"total": 0, "alert": True, "title": "Alert"},
+        {"total": 0, "alert": False, "title": None},
     )
 
 

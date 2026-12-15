@@ -1,15 +1,37 @@
-"""The binary sensors of an Aula login: unread messages, media, calendar events, posts and presence."""
+"""The binary sensors of an Aula login: what is unread of messages, pictures, the calendar, posts and presence,
+and for each child whether it has school today and tomorrow, and a vacation request to answer."""
+
+from datetime import timedelta
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from typing import Any, List
 import logging
 
-from .entity import AulaEntityBase
-from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, AulaDataCoordinator, AulaDataCoordinatorData
+from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities, child_unique_id
+from .aula_calendar_coordinator import AulaCalendarCoordinator
+from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator, AulaDataCoordinatorData, pending_vacation_requests
+from .rights import shares
 from .aula_data import AulaConfigEntry
-from aula_connect.api.module import AulaMessageThread, AulaAlbumNotification, AulaCalendarEventNotification, AulaGalleryNotification, AulaPostNotification, AulaPresenceNotification, NotificationType
+from .school_day import school_day
+from .notifications import (
+    EventNotified,
+    Kind,
+    alerted,
+    event_notified,
+    first_of,
+    first_thing,
+    post_title,
+    unread,
+    unread_pictures,
+    unread_post_items,
+    unread_posts,
+    unread_threads,
+    vacation_request,
+)
+from aula_connect.api.module import AulaChildProfile, AulaMessageThread
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,19 +40,67 @@ PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback):
-    """Add the login's unread message, gallery, calendar, post and presence binary sensors."""
+    """Add the login's unread message, gallery, calendar, post and presence binary sensors where the
+    login shares what is unread, and each child's school day and vacation request."""
     coordinator = entry.runtime_data.data_coordinator
-    entities: List[BinarySensorEntity] = []
-    entities.append(AulaUnreadMessageBinarySensor(coordinator))
-    entities.append(AulaUnreadGalleryBinarySensor(coordinator))
-    entities.append(AulaUnreadCalendarEventBinarySensor(coordinator))
-    entities.append(AulaUnreadPostBinarySensor(coordinator))
-    entities.append(AulaUnreadPresenceBinarySensor(coordinator))
-    async_add_entities(entities)
+    if shares(entry, "unread"):
+        async_add_entities([
+            AulaUnreadMessageBinarySensor(coordinator),
+            AulaUnreadGalleryBinarySensor(coordinator),
+            AulaUnreadCalendarEventBinarySensor(coordinator),
+            AulaUnreadPostBinarySensor(coordinator),
+            AulaUnreadPresenceBinarySensor(coordinator),
+        ])
+    calendar_coordinator = entry.runtime_data.calendar_coordinator
+
+    def create(child: AulaChildProfile) -> List[BinarySensorEntity]:
+        return [
+            AulaSchoolDayBinarySensor(calendar_coordinator, child, days_ahead=0),
+            AulaSchoolDayBinarySensor(calendar_coordinator, child, days_ahead=1),
+            AulaVacationRequestBinarySensor(coordinator, child),
+        ]
+
+    async_add_child_entities(entry, async_add_entities, create)
+
+
+class AulaSchoolDayBinarySensor(AulaChildEventsEntity, BinarySensorEntity):
+    """Whether a child has lessons today, or tomorrow, and when they start and end; a holiday counts as none."""
+
+    def __init__(self, coordinator: AulaCalendarCoordinator, child: AulaChildProfile, days_ahead: int) -> None:
+        super().__init__(coordinator, "school_tomorrow" if days_ahead else "school_today", child)
+        self._days_ahead = days_ahead
+
+    def _set_values(self) -> None:
+        day = school_day(self.coordinator, self._child, dt_util.now().date() + timedelta(days=self._days_ahead))
+        self._attr_is_on = None if day is None else day.is_school_day
+        self._attr_extra_state_attributes = {
+            "start": None if day is None else day.start,
+            "end": None if day is None else day.end,
+        }
+
+
+class AulaVacationRequestBinarySensor(AulaEntityBase[AulaChildProfile], BinarySensorEntity):
+    """Whether a child's institution waits for an answer to a vacation request, with how many and the first deadline."""
+
+    _reads = VACATION_REQUESTS
+
+    def __init__(self, coordinator: AulaDataCoordinator, child: AulaChildProfile) -> None:
+        super().__init__(coordinator, name="vacation_request", context=child)
+        self._attr_unique_id = child_unique_id(coordinator, "vacation_request", child)
+        self._init_data()
+
+    def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
+        pending = pending_vacation_requests(data, context)
+        deadlines = [request.response_deadline for request in pending if request.response_deadline is not None]
+        self._attr_is_on = bool(pending)
+        self._attr_extra_state_attributes = {
+            "count": len(pending),
+            "deadline": min(deadlines) if deadlines else None,
+        }
 
 
 class AulaUnreadGalleryBinarySensor(AulaEntityBase[None], BinarySensorEntity):
-    """Whether Aula has notified of new pictures or albums, with how many."""
+    """Whether Aula's gallery and albums have anything unseen, with how many pictures and videos."""
 
     _reads = NOTIFICATIONS
 
@@ -38,24 +108,15 @@ class AulaUnreadGalleryBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         super().__init__(coordinator, name="unread_gallery", context=None)
         self._init_data()
 
-    def _set_values(self, data: AulaDataCoordinatorData, context:None) -> None:
-        self._attr_is_on = False
-        notifications = data.notifications
-        total = 0
-        for notification in notifications:
-            if  isinstance(notification, AulaGalleryNotification):
-                total += len(notification.media_ids)
-            elif isinstance(notification, AulaAlbumNotification):
-                total += 1
+    def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
+        unseen = unread_pictures(data.notifications)
+        self._attr_is_on = bool(unseen.media or unseen.albums)
+        self._attr_icon = "mdi:image-album"
+        self._attr_extra_state_attributes = {"total": len(unseen.media)}
 
-        self._attr_is_on = total > 0
-        self._attr_icon = 'mdi:image-album'
-        attributes = dict[str, Any]()
-        attributes["total"] = total
-        self._attr_extra_state_attributes = attributes
 
 class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEntity):
-    """Whether Aula has unread calendar event notifications, with the first, an alert before others."""
+    """Whether Aula's calendar has anything unread, with how much and the first unread, one with an alert before others."""
 
     _reads = NOTIFICATIONS
 
@@ -63,41 +124,27 @@ class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEnti
         super().__init__(coordinator, name="unread_calendar", context=None)
         self._init_data()
 
-    def _set_values(self, data: AulaDataCoordinatorData, context:None) -> None:
-        self._attr_is_on = False
-        notifications = data.notifications
-        total = 0
-        first: AulaCalendarEventNotification|None = None
-        for notification in notifications:
-            if  isinstance(notification, AulaCalendarEventNotification):
-                if notification.notification_type == NotificationType.BADGE:
-                    total += 1
-                if not first:
-                    first = notification
-                elif first.notification_type == NotificationType.BADGE and notification.notification_type == NotificationType.ALERT:
-                    first = notification
-
+    def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
+        total = len(unread(data.notifications, Kind.CALENDAR))
+        first = first_thing(data.notifications, Kind.CALENDAR)
+        told = event_notified(first) if first else EventNotified()
         self._attr_is_on = total > 0
-        self._attr_icon = 'mdi:calendar-badge'
-        attributes = dict[str, Any]()
-        attributes["total"] = total
-        attributes["alert"] = False
-        attributes["all_day"] = None
-        attributes["end_datetime"] = None
-        attributes["start_datetime"] = None
-        attributes["title"] = None
-        if first:
-            attributes["alert"] = first.notification_type == NotificationType.ALERT
-            attributes["all_day"] = first.is_all_day_event
-            attributes["end_datetime"] = first.end_datetime
-            attributes["start_datetime"] = first.start_datetime
-            attributes["title"] = first.title
-        self._attr_extra_state_attributes = attributes
+        self._attr_icon = "mdi:calendar-badge"
+        self._attr_extra_state_attributes = {
+            "total": total,
+            "alert": alerted(first or []),
+            "all_day": told.all_day,
+            "end_datetime": told.end,
+            "start_datetime": told.start,
+            "title": told.title,
+        }
+
 
 class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
     """Whether the login has unread message threads, with the first, an unmuted one before others."""
 
     _reads = MESSAGE_THREADS
+    _unrecorded_attributes = frozenset({"text"})
 
     def __init__(self, coordinator: AulaDataCoordinator):
         super().__init__(coordinator, name="unread_message", context=None)
@@ -105,12 +152,11 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
 
     def _set_values(self, data: AulaDataCoordinatorData, context:None) -> None:
         self._attr_is_on = False
-        threads = data.message_threads
+        unread_ids = unread_threads(data.message_threads)
+        total = len(unread_ids)
         first: AulaMessageThread|None = None
-        total = 0
-        for thread in threads:
-            if not thread.read:
-                total += 1
+        for thread in data.message_threads:
+            if thread.id in unread_ids:
                 if not first: first = thread
                 elif first.muted and not thread.muted: first = thread
 
@@ -125,7 +171,7 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         attributes["recipients"] = None
         attributes["timestamp"] = None
         attributes["text"] = None
-        if first is not None:
+        if first is not None and self._shares("messages_read"):
             attributes["subject"] = first.subject
             attributes["sensitive"] = first.sensitive
             attributes["muted"] = first.muted
@@ -148,7 +194,7 @@ class AulaUnreadMessageBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         self._attr_extra_state_attributes = attributes
 
 class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
-    """Whether Aula has unread post notifications, with the first, an alert before others."""
+    """Whether posts are unread, with how many and the first unread, one with an alert before others."""
 
     _reads = NOTIFICATIONS
 
@@ -156,33 +202,22 @@ class AulaUnreadPostBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         super().__init__(coordinator, name="unread_post", context=None)
         self._init_data()
 
-    def _set_values(self, data: AulaDataCoordinatorData, context:None) -> None:
-        self._attr_is_on = False
-        notifications = data.notifications
-        total = 0
-        first: AulaPostNotification|None = None
-        for notification in notifications:
-            if  isinstance(notification, AulaPostNotification):
-                if notification.notification_type == NotificationType.BADGE:
-                    total += 1
-                if not first:
-                    first = notification
-                elif first.notification_type == NotificationType.BADGE and notification.notification_type == NotificationType.ALERT:
-                    first = notification
-
+    def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
+        total = len(unread_posts(data.notifications))
+        first = first_of(unread_post_items(data.notifications))
+        shown = first is not None and self._shares("news_read")
         self._attr_is_on = total > 0
-        self._attr_icon = 'mdi:bulletin-board'
-        attributes = dict[str, Any]()
-        attributes["total"] = total
-        attributes["alert"] = False
-        attributes["title"] = None
-        if first:
-            attributes["alert"] = first.notification_type == NotificationType.ALERT
-            attributes["title"] = first.title
-        self._attr_extra_state_attributes = attributes
+        self._attr_icon = "mdi:bulletin-board"
+        self._attr_extra_state_attributes = {
+            "total": total,
+            "alert": alerted(first) if first and shown else False,
+            "title": post_title(first) if first and shown else None,
+        }
+
 
 class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
-    """Whether Aula has unread presence notifications, with the first, an alert before others."""
+    """Whether Aula's presence has anything unread, such as a vacation request, with how much and
+    the first unread, one with an alert before others."""
 
     _reads = NOTIFICATIONS
 
@@ -190,33 +225,17 @@ class AulaUnreadPresenceBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         super().__init__(coordinator, name="unread_presence", context=None)
         self._init_data()
 
-    def _set_values(self, data: AulaDataCoordinatorData, context:None) -> None:
-        self._attr_is_on = False
-        notifications = data.notifications
-        total = 0
-        first: AulaPresenceNotification|None = None
-        for notification in notifications:
-            if  isinstance(notification, AulaPresenceNotification):
-                if notification.notification_type == NotificationType.BADGE:
-                    total += 1
-                if not first:
-                    first = notification
-                elif first.notification_type == NotificationType.BADGE and notification.notification_type == NotificationType.ALERT:
-                    first = notification
-
+    def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
+        total = len(unread(data.notifications, Kind.PRESENCE))
+        first = first_thing(data.notifications, Kind.PRESENCE)
+        request = vacation_request(first) if first else None
         self._attr_is_on = total > 0
-        self._attr_icon = 'mdi:calendar-multiselect'
-        attributes = dict[str, Any]()
-        attributes["total"] = total
-        attributes["alert"] = False
-        attributes["title"] = None
-        attributes["text"] = None
-        attributes["start_datetime"] = None
-        attributes["end_datetime"] = None
-        if first:
-            attributes["alert"] = first.notification_type == NotificationType.ALERT
-            attributes["title"] = first.vacation_request_name
-            attributes["text"] = first.message_text
-            attributes["start_datetime"] = first.start_datetime
-            attributes["end_datetime"] = first.end_datetime
-        self._attr_extra_state_attributes = attributes
+        self._attr_icon = "mdi:calendar-multiselect"
+        self._attr_extra_state_attributes = {
+            "total": total,
+            "alert": alerted(first or []),
+            "title": request.vacation_request_name if request else None,
+            "text": request.message_text if request else None,
+            "start_datetime": request.start_datetime if request else None,
+            "end_datetime": request.end_datetime if request else None,
+        }

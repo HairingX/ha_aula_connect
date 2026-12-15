@@ -17,21 +17,21 @@ from aula_connect.methods import METHODS
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, UnknownUser
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 
-from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN
+from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN, RIGHTS
 
 from .fake_aula import FakeAula
-from .test_calendars import set_up
+from .test_calendars import ALL_ALLOWED, set_up
 from .test_init import DATA
 
 
 async def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, version=2, minor_version=2
+        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": RIGHTS}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -114,16 +114,49 @@ async def test_the_action_refuses_an_entry_not_loaded_and_a_method_that_does_not
 
 
 @pytest.mark.usefixtures("aula_without_children")
-async def test_only_an_administrator_may_read_aula(
-    hass: HomeAssistant, hass_admin_user: MockUser, hass_read_only_user: MockUser
+async def test_a_user_who_is_no_administrator_reads_aula_with_the_right_to_find_faults(
+    hass: HomeAssistant, hass_read_only_user: MockUser
 ) -> None:
     entry = await _entry(hass)
-    assert await _read(hass, entry.entry_id, context=Context(user_id=hass_admin_user.id)) is not None
-    with pytest.raises(Unauthorized) as refused:
-        await _read(hass, entry.entry_id, context=Context(user_id=hass_read_only_user.id))
-    assert not isinstance(refused.value, UnknownUser)
+    assert await _read(hass, entry.entry_id, context=Context(user_id=hass_read_only_user.id)) is not None
+
+
+@pytest.mark.usefixtures("aula_without_children")
+@pytest.mark.parametrize(
+    ("action", "data"),
+    [
+        ("read", {"method": "profiles.getProfileContext"}),
+        ("probe_widgets", {}),
+        ("report_sick", {"child_id": 1}),
+    ],
+)
+async def test_an_action_called_by_a_user_home_assistant_does_not_know_is_refused(
+    hass: HomeAssistant, action: str, data: dict[str, Any]
+) -> None:
+    entry = await _entry(hass)
     with pytest.raises(UnknownUser):
-        await _read(hass, entry.entry_id, context=Context(user_id="no-such-user"))
+        await hass.services.async_call(
+            DOMAIN, action, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True, context=Context(user_id="no-such-user")
+        )
+    client: Any = entry.runtime_data.client
+    client.read.assert_not_called()
+
+
+@pytest.mark.usefixtures("aula_without_children")
+async def test_aula_is_read_as_it_answers_only_where_the_login_lets_its_tools_be_used(
+    hass: HomeAssistant, hass_admin_user: MockUser
+) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": []}, version=2, minor_version=5
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError) as refused:
+        await _read(hass, entry.entry_id, context=Context(user_id=hass_admin_user.id))
+    assert refused.value.translation_key == "not_allowed"
+    client: Any = entry.runtime_data.client
+    client.read.assert_not_called()
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -140,10 +173,32 @@ async def test_the_action_says_why_aula_could_not_be_read_without_its_token(hass
     assert not isinstance(invalid.value, ServiceValidationError)
 
 
+REPORTING = {**ALL_ALLOWED, "report_new": True}
+
+
+async def test_what_aula_sends_that_is_not_known_is_only_logged_unless_the_options_ask_to_be_told(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula, caplog: pytest.LogCaptureFixture
+) -> None:
+    issues = ir.async_get(hass)
+    await set_up(hass, freezer, options=REPORTING)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    aula.found = [Anomaly(AnomalyKind.UNKNOWN_SHAPE, "GET calendar.x: data.new (bool)", dt_util.utcnow())]
+    await entry.runtime_data.data_coordinator.async_refresh()
+    issue = f"unknown_shape_{entry.entry_id}"
+    assert issues.async_get_issue(DOMAIN, issue) is not None
+    hass.config_entries.async_update_entry(entry, options=ALL_ALLOWED)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    caplog.set_level("DEBUG", "custom_components.aula_connect")
+    await entry.runtime_data.data_coordinator.async_refresh()
+    assert issues.async_get_issue(DOMAIN, issue) is None
+    assert "Aula sent what is not known (unknown_shape): GET calendar.x: data.new (bool)" in caplog.text
+
+
 async def test_aula_sending_what_is_not_known_asks_for_the_diagnostics_a_kind_an_issue_until_it_stops(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula
 ) -> None:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     coordinator = entry.runtime_data.data_coordinator
     issues = ir.async_get(hass)
@@ -168,7 +223,7 @@ async def test_aula_sending_what_is_not_known_asks_for_the_diagnostics_a_kind_an
 
 
 async def _ignored_issue_after_a_reload(hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula) -> str:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     aula.found = [Anomaly(AnomalyKind.UNREADABLE_RESPONSE, "weekly plans", dt_util.utcnow())]
     await entry.runtime_data.data_coordinator.async_refresh()
@@ -205,7 +260,7 @@ async def test_an_issue_from_before_a_reload_goes_once_a_whole_window_passed_wit
 async def test_an_issue_names_ten_details_and_how_many_more(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula
 ) -> None:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     aula.found = [Anomaly(AnomalyKind.UNKNOWN_NOTIFICATION_AREA, f"Area{n:02}", dt_util.utcnow()) for n in range(12)]
     await entry.runtime_data.data_coordinator.async_refresh()
@@ -217,7 +272,7 @@ async def test_an_issue_names_ten_details_and_how_many_more(
 async def test_what_aula_sent_is_reported_when_the_login_fails_too(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, aula: FakeAula
 ) -> None:
-    await set_up(hass, freezer)
+    await set_up(hass, freezer, options=REPORTING)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     aula.found = [Anomaly(AnomalyKind.UNREADABLE_RESPONSE, "profiles", dt_util.utcnow())]
     aula.login_error = ParseError("Aula's answer of profiles could not be read")
@@ -245,3 +300,8 @@ def test_the_action_offers_every_method_known_to_exist_that_it_reads() -> None:
     readable = [method.name for method in METHODS.values() if method.readable]
     assert selector["custom_value"] is True
     assert selector["options"] == sorted(readable, key=str.lower)
+
+
+def test_the_action_that_checks_a_change_takes_the_id_its_unknown_error_gives() -> None:
+    services = yaml.safe_load((Path(__file__).parent.parent / "custom_components" / DOMAIN / "services.yaml").read_text(encoding="utf-8"))
+    assert services["check_change"]["fields"]["unsettled_id"]["required"] is True

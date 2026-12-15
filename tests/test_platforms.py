@@ -31,6 +31,14 @@ async def test_an_account_without_children_has_only_its_unread_sensors(hass: Hom
 
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert sorted(entity.unique_id for entity in entities) == [
+        "Aula_administration",
+        "Aula_calendar",
+        "Aula_documents",
+        "Aula_file_scanning",
+        "Aula_pictures",
+        "Aula_posts",
+        "Aula_presence",
+        "Aula_schedule",
         "Aula_unread_calendar",
         "Aula_unread_gallery",
         "Aula_unread_message",
@@ -39,7 +47,7 @@ async def test_an_account_without_children_has_only_its_unread_sensors(hass: Hom
     ]
     for entity in entities:
         state = hass.states.get(entity.entity_id)
-        assert state is not None and state.state == "off"
+        assert state is not None and state.state == ("unknown" if entity.domain == "event" else "off")
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert [device.identifiers for device in devices] == [{(DOMAIN, "Aula")}]
 
@@ -57,7 +65,7 @@ async def test_the_entry_keeps_its_client_and_coordinators_as_runtime_data(hass:
         sessions.append(async_create_clientsession(*args, **kwargs))
         return sessions[-1]
 
-    with patch("custom_components.aula_connect.async_create_clientsession", side_effect=create):
+    with patch("custom_components.aula_connect.session.async_create_clientsession", side_effect=create):
         assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     [session] = sessions
@@ -94,6 +102,6 @@ async def test_the_entities_are_unavailable_while_aula_cannot_be_read(hass: Home
 
 def test_the_platforms_update_their_entities_in_parallel() -> None:
     """The entities read what the coordinators fetched, so updating them never waits on Aula."""
-    from custom_components.aula_connect import binary_sensor, calendar, sensor
+    from custom_components.aula_connect import binary_sensor, calendar, event, sensor
 
-    assert [module.PARALLEL_UPDATES for module in (sensor, binary_sensor, calendar)] == [0, 0, 0]
+    assert [module.PARALLEL_UPDATES for module in (sensor, binary_sensor, calendar, event)] == [0, 0, 0, 0]

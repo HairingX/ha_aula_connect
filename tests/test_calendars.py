@@ -33,7 +33,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.const import DOMAIN, RIGHTS
 
 from .fake_aula import CHILD, PARENT_AT_SCHOOL, SCHOOL, FakeAula, failing_once
 from .test_init import DATA
@@ -63,12 +63,36 @@ def event(event_id: int, title: str, start: datetime, end: datetime, **fields: A
     return AulaCalendarEvent(**values)
 
 
-async def set_up(hass: HomeAssistant, freezer: FrozenDateTimeFactory, loads: bool = True) -> None:
-    """Set up an entry of the made-up account at a Monday morning in Copenhagen."""
+ALL_ALLOWED: dict[str, Any] = {"shared_rights": RIGHTS}
+"""The options of a login everyone may do all through."""
+
+
+def without(*rights: str) -> dict[str, Any]:
+    """The options of a login everyone may do all through, but `rights`."""
+    return {"shared_rights": [right for right in RIGHTS if right not in rights]}
+
+
+async def set_up(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    loads: bool = True,
+    options: dict[str, Any] | None = None,
+    minor_version: int = 2,
+) -> None:
+    """Set up an entry of the made-up account at a Monday morning in Copenhagen, every change allowed unless `options` say otherwise.
+
+    The entry is of `minor_version`, from before its rights unless it says otherwise.
+    """
     await hass.config.async_set_time_zone("Europe/Copenhagen")
     freezer.move_to(NOW)
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"}, version=2, minor_version=2
+        domain=DOMAIN,
+        unique_id="account",
+        title="Aula",
+        data={**DATA, "entity_prefix": "Aula"},
+        options=ALL_ALLOWED if options is None else options,
+        version=2,
+        minor_version=minor_version,
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id) is loads
@@ -398,24 +422,25 @@ async def test_the_calendars_show_what_aula_says_a_day_later(
     }
 
 
-async def test_calendars_aula_cannot_be_read_at_start_are_tried_again(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
-) -> None:
-    with patch.object(aula, "login", side_effect=[await aula.login(), ConnectionError("down")]):
-        await set_up(hass, freezer, loads=False)
-    [entry] = hass.config_entries.async_entries(DOMAIN)
-    assert entry.state is ConfigEntryState.SETUP_RETRY
-
-
 async def test_calendars_whose_login_aula_no_longer_accepts_ask_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    with patch.object(aula, "login", side_effect=[await aula.login(), AulaCredentialError("expired")]):
-        await set_up(hass, freezer, loads=False)
-    [entry] = hass.config_entries.async_entries(DOMAIN)
-    assert entry.state is ConfigEntryState.SETUP_ERROR
+    with patch.object(aula, "get_calendar_events", side_effect=AulaCredentialError("expired")):
+        await set_up(hass, freezer)
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
+
+
+async def test_calendars_log_in_no_more_than_the_rest_does(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    with patch.object(aula, "login", wraps=aula.login) as login:
+        await set_up(hass, freezer)
+        assert login.call_count == 1
+        freezer.move_to(at(28, 10, 11))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert login.call_count == 2
 
 
 CALENDARS = {
@@ -461,17 +486,18 @@ async def test_a_calendar_that_fails_twice_in_a_row_alone_becomes_unavailable_sa
     assert caplog.text.count("Aula's calendars can be read in full again") == 1
 
 
-async def test_calendars_whose_login_fails_later_become_unavailable(
+async def test_calendars_that_take_too_long_to_read_become_unavailable(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
-    with patch.object(aula, "login", side_effect=ConnectionError("down")):
-        freezer.move_to(at(28, 10, 11))
+    with patch(
+        "custom_components.aula_connect.aula_calendar_coordinator.AulaCalendarCoordinator._fetch_data", side_effect=TimeoutError
+    ):
+        freezer.move_to(at(28, 12, 11))
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
     state = hass.states.get("calendar.aula_events_alma_school")
-    assert state is not None
-    assert state.state == "unavailable"
+    assert state is not None and state.state == "unavailable"
 
 
 async def test_unloading_the_entry_removes_its_calendars(

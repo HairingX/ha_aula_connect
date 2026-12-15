@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from multidict import CIMultiDict, CIMultiDictProxy
 from aula_connect.api.aula_errors import AulaCredentialError
-from aula_connect.api.models.module import AulaDailyOverview
+from aula_connect.api.models.module import AulaDailyOverview, AulaMessageThreadPage
 from aula_connect.http import HttpResponse, SentRequest
 from aula_connect.login import AulaLoginClient
 from freezegun.api import FrozenDateTimeFactory
@@ -19,7 +19,8 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinator
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.family import FamilyMemory
 
 from .fake_aula import SCHOOL, FakeAula, failing_once
 from .test_calendars import at, events, set_up
@@ -28,7 +29,8 @@ from .test_init import DATA
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"}, version=2, minor_version=2
+        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"},
+        options={"shared_rights": RIGHTS}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)
     return entry
@@ -84,8 +86,8 @@ async def test_a_partial_failure_is_logged_once_and_the_recovery_once(
     client.anomalies = MagicMock(return_value=())
     client.login.return_value = MagicMock(profiles=[], api_version=23)
     down = ConnectionError("down")
-    client.get_message_threads.side_effect = [down, down, down, down, []]
-    coordinator = AulaDataCoordinator("Aula", hass, client, entry)
+    client.get_message_thread_page.side_effect = [down, down, down, down, AulaMessageThreadPage([], False)]
+    coordinator = AulaDataCoordinator("Aula", hass, client, entry, FamilyMemory(hass, entry.entry_id))
     for _ in range(3):
         await coordinator.async_refresh()
         assert coordinator.last_update_success
@@ -117,13 +119,14 @@ async def test_a_refresh_token_aula_calls_invalid_asks_to_log_in_again(hass: Hom
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
 
 
-@pytest.mark.parametrize("method", ["login", "get_daily_overviews", "get_message_threads", "get_notifications"])
+@pytest.mark.parametrize("method", ["login", "get_daily_overviews", "get_message_thread_page", "get_notifications"])
 async def test_a_read_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, method: str
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, method, side_effect=AulaCredentialError("expired")):
-        freezer.move_to(at(28, 10, 6))
+        # An hour on, when each part is due again.
+        freezer.move_to(at(28, 11, 6))
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
@@ -132,7 +135,7 @@ async def test_a_read_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
 
 PARTS = [
     ("get_daily_overviews", "daily overviews", "sensor.aula_presence_alma_school", "binary_sensor.aula_unread_message"),
-    ("get_message_threads", "message threads", "binary_sensor.aula_unread_message", "sensor.aula_presence_alma_school"),
+    ("get_message_thread_page", "message threads", "binary_sensor.aula_unread_message", "sensor.aula_presence_alma_school"),
     ("get_notifications", "notifications", "binary_sensor.aula_unread_post", "sensor.aula_presence_alma_school"),
 ]
 
@@ -140,6 +143,14 @@ PARTS = [
 async def _refresh(hass: HomeAssistant, freezer: FrozenDateTimeFactory, *minutes: int) -> None:
     for minute in minutes:
         freezer.move_to(at(28, 10, minute))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def _refresh_hourly(hass: HomeAssistant, freezer: FrozenDateTimeFactory, *hours: int) -> None:
+    """Refresh at each of `hours`, when every part is due again."""
+    for hour in hours:
+        freezer.move_to(at(28, hour, 6))
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -179,13 +190,13 @@ async def test_a_part_that_fails_twice_in_a_row_makes_only_its_entities_unavaila
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
     await set_up(hass, freezer)
     with patch.object(aula, method, side_effect=ConnectionError("down")):
-        await _refresh(hass, freezer, 6, 11)
+        await _refresh_hourly(hass, freezer, 11, 12)
     unreadable, readable = hass.states.get(entity), hass.states.get(other)
     assert unreadable is not None and unreadable.state == "unavailable"
     assert readable is not None and readable.state != "unavailable"
     assert f"Aula could be read only in part, twice in a row: {part}: down" in caplog.text
     assert caplog.text.count("Aula could be read only in part") == 1
-    await _refresh(hass, freezer, 16)
+    await _refresh_hourly(hass, freezer, 13)
     back = hass.states.get(entity)
     assert back is not None and back.state != "unavailable"
     assert "Aula can be read in full again" in caplog.text
