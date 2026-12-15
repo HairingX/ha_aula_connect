@@ -70,7 +70,7 @@ from .family_actions import (
 )
 from .notifications import Kind
 from .family import FamilyMemory
-from .packing import CHANGE_KINDS, WHERE_KINDS, thing_key
+from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, thing_key
 from .presence_plans import PLAN_TYPES, REPEATS, weeks_of
 from .unsettled import declared, unsettled_of
 from . import overview
@@ -120,7 +120,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_subscribe_unread)
     _async_register_command(hass, ws_refresh)
     _async_register_command(hass, ws_notification_items)
-    _async_register_command(hass, ws_add_pack_change)
+    _async_register_command(hass, ws_add_pack_changes)
     _async_register_command(hass, ws_delete_pack_change)
     _async_register_command(hass, ws_pack_change_icon)
     _async_register_command(hass, ws_tick_task)
@@ -198,11 +198,6 @@ ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Optional("comment", default=""): str,
 }
 PACK_CHANGE_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/pack/change/add",
-    probatio.Required("entry_id"): str,
-    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
-    probatio.Required("from"): cv.date,
-    probatio.Optional("to"): probatio.Any(None, cv.date),
     probatio.Required("kind"): probatio.In(CHANGE_KINDS),
     probatio.Required("where"): {
         probatio.Required("kind"): probatio.In(WHERE_KINDS),
@@ -211,6 +206,14 @@ PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Optional("thing"): probatio.Any(None, str),
     probatio.Optional("replaces"): probatio.Any(None, str),
     probatio.Optional("icon"): probatio.Any(None, str),
+}
+PACK_CHANGES_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/changes/add",
+    probatio.Required("entry_id"): str,
+    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("from"): cv.date,
+    probatio.Optional("to"): probatio.Any(None, cv.date),
+    probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=1, max=MAX_PACK_CHANGES)),
     probatio.Optional("request"): probatio.All(str, probatio.Length(min=1, max=64)),
 }
 PACK_CHANGE_ICON_SCHEMA: VolDictType = {
@@ -770,29 +773,20 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
     await _respond(connection, msg, work)
 
 
-@_websocket_command(PACK_CHANGE_SCHEMA)
+@_websocket_command(PACK_CHANGES_SCHEMA)
 @_async_response
-async def ws_add_pack_change(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Keep a change to what children of one entry bring, made by the connection's user, answering
-    with the change kept already where one was made with the same `request`."""
+async def ws_add_pack_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Keep changes to what children of one entry bring, made by the connection's user, all or
+    none, answering with the changes kept already where they were made with the same `request`."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "pack_changes")
         children = [family_actions.entry_child(hass, entry.runtime_data, child_id).id for child_id in msg["child_ids"]]
-        change = entry.runtime_data.packing.async_add(
-            children,
-            msg["from"],
-            msg.get("to"),
-            msg["kind"],
-            msg["where"],
-            msg.get("thing"),
-            msg.get("replaces"),
-            connection.user.name,
-            icon=msg.get("icon"),
-            request=msg.get("request"),
+        changes = entry.runtime_data.packing.async_add_many(
+            children, msg["from"], msg.get("to"), msg["changes"], connection.user.name, request=msg.get("request")
         )
-        return {"change": change}
+        return {"changes": changes}
 
     await _respond(connection, msg, work)
 
