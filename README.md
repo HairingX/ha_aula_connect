@@ -831,9 +831,3 @@ response_variable: answer
 1. Under **Settings > Devices & services**, open **Aula Connect**, and select **Delete** in the
    menu of each login. Its tokens are deleted with it.
 2. In HACS, remove Aula Connect, and restart Home Assistant.
-
-## Origin and licence
-
-The integration comes from [HairingX/aula](https://github.com/HairingX/aula), itself changed from
-an earlier Home Assistant integration for Aula under the GNU GPL, and is licensed as it is: GNU
-GPL v3.0 or later (`LICENSE`); it has been changed since.
