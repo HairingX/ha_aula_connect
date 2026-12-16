@@ -949,6 +949,34 @@ async def test_a_vacation_deleted_whose_children_are_left_out_everywhere_is_not_
     assert fake.writes == []
 
 
+async def test_a_vacation_deleted_through_a_login_that_leaves_its_child_out_is_not_sent(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    """Every change through a login is asked for its own children shown, as a vacation added is,
+    though another login shows the child."""
+    first, first_id, _ = await _two_logins_apart(hass, freezer)
+    first.vacations = [AulaVacation(7, CHILD.id, date(2027, 2, 15), date(2027, 2, 16), None, True)]
+    _switch(hass, first_id, CHILD, False)
+    await hass.async_block_till_done()
+    answer = await _ask(client, {"type": "aula_connect/vacation/delete", "entry_id": first_id, "vacation_id": 7})
+    assert answer["error"]["translation_key"] == "vacation_not_found"
+    assert first.writes == []
+    added = await _ask(client, _vacation(first_id, CHILD.id))
+    assert added["error"]["code"] == "not_found"
+
+
+async def test_a_vacation_deleted_for_a_child_shown_is_the_change_of_every_child_it_reaches_shown_anywhere(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    first, first_id, _ = await _two_logins_apart(hass, freezer)
+    first.vacations = [AulaVacation(7, child.id, date(2027, 2, 15), date(2027, 2, 16), None, True) for child in (CHILD, SIBLING)]
+    _switch(hass, first_id, CHILD, False)
+    await hass.async_block_till_done()
+    await _listed_unknown(hass, first, client, {"type": "aula_connect/vacation/delete", "entry_id": first_id, "vacation_id": 7}, "delete_vacation")
+    [kept] = unsettled_of(hass).changes
+    assert kept["children"] == sorted([CHILD.id, SIBLING.id])
+
+
 async def _vacation_unanswered(hass: HomeAssistant, aula: FakeAula, client: MockHAClientWebSocket, entry_id: str) -> tuple[dict[str, Any], str]:
     """Delete Alma's vacation 7 through the entry without an answer from Aula; the message, and
     the change's listed id."""

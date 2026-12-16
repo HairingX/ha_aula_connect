@@ -781,8 +781,9 @@ what tells what it does there; a test fails for a change the websocket API or th
 that is not declared. The children of a change of the child's are those its arguments name, or
 those `Prepared.children` read when it was made ready, where its arguments name none: the
 children a vacation deleted is registered for, the child a name deleted is saved for. A vacation
-deleted leaves out of them those whose device is disabled in every entry, and where none is left
-it is refused (`vacation_not_found`), nothing sent: a sure failure. A listing keeps its children
+deleted leaves out of them those whose device is disabled in every entry; where none of them is a
+child the entry shows, it is refused (`vacation_not_found`), nothing sent: a sure failure, as every
+change through an entry is asked for the children it shows. A listing keeps its children
 for good: what is loaded never changes them.
 
 ### Same, and clash

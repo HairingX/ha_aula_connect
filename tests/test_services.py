@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import probatio
 import pytest
 import yaml
 from aula_connect import Anomaly, AnomalyKind
@@ -22,6 +23,8 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 
+from custom_components.aula_connect.services import CHANGING
+from custom_components.aula_connect.websocket_api import change_arguments
 from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN, RIGHTS
 
 from .fake_aula import FakeAula
@@ -300,6 +303,29 @@ def test_the_action_offers_every_method_known_to_exist_that_it_reads() -> None:
     readable = [method.name for method in METHODS.values() if method.readable]
     assert selector["custom_value"] is True
     assert selector["options"] == sorted(readable, key=str.lower)
+
+
+FOR_CHILDREN = {
+    "add_vacation": {"start": "2027-02-15", "end": "2027-02-16"},
+    "add_pickup": {"name": "Mormor"},
+}
+"""The fields but the children of each action that sends a change for children."""
+
+
+def test_every_action_that_sends_a_change_for_children_is_tried_without_one() -> None:
+    assert sorted(service for service, (_, schema, _) in CHANGING.items() if "child_ids" in schema.schema) == sorted(FOR_CHILDREN)
+
+
+@pytest.mark.parametrize("service", sorted(FOR_CHILDREN))
+def test_a_change_for_children_is_refused_without_one_by_the_action_and_the_websocket_alike(service: str) -> None:
+    command, schema, _ = CHANGING[service]
+    fields = FOR_CHILDREN[service]
+    schema({"config_entry_id": "entry", "child_ids": [11], **fields})
+    change_arguments(command, {"entry_id": "entry", "child_ids": [11], **fields})
+    with pytest.raises(probatio.Invalid):
+        schema({"config_entry_id": "entry", "child_ids": [], **fields})
+    with pytest.raises(probatio.Invalid):
+        change_arguments(command, {"entry_id": "entry", "child_ids": [], **fields})
 
 
 def test_the_action_that_checks_a_change_takes_the_id_its_unknown_error_gives() -> None:

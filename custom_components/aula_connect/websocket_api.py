@@ -193,7 +193,7 @@ OPENING_HOURS_SCHEMA = _child_schema("aula_connect/opening_hours", start=cv.date
 ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/vacation/add",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_ids"): [int],
+    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
     probatio.Optional("comment", default=""): str,

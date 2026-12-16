@@ -1682,17 +1682,18 @@ def vacation_added(hass: HomeAssistant, runtime: AulaRuntimeData, children: Sequ
 
 
 async def prepare_delete_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, vacation_id: int) -> Prepared[None]:
-    """Delete a vacation of one of the entry's children, a change of the children it is
-    registered for, as read first, but those whose device is disabled in every entry; the
-    children's plans are read again after, in the background. It is refused (`NotFoundError`)
-    where none of those has it."""
+    """Delete a vacation of one of the entry's children whose device is enabled, a change of the
+    children it is registered for, as read first, but those whose device is disabled in every
+    entry; the children's plans are read again after, in the background. It is refused
+    (`NotFoundError`) where none of the entry's children whose device is enabled has it."""
     children = runtime.data_coordinator.data.children
     found = await _aula(hass, runtime, lambda: runtime.client.get_vacations(children))
+    asked = {child.id for child in enabled_children(hass, runtime)}
     shown = enabled_anywhere(hass)
     registered = [vacation for vacation in found if vacation.id == vacation_id and vacation.child_id in shown]
     check = vacation_deleted(hass, runtime, vacation_id)
     after = _plans_read(runtime, [child.id for child in children])
-    if not registered:
+    if not any(vacation.child_id in asked for vacation in registered):
         missing = NotFoundError("vacation_not_found", "No child shown has a vacation with that id", {"vacation_id": str(vacation_id)})
         return Prepared(check, None, _answering(), refused=missing, after=after)
     days = {"start": min(vacation.start_date for vacation in registered).isoformat(), "end": max(vacation.end_date for vacation in registered).isoformat()}

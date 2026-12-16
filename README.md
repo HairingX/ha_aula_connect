@@ -459,8 +459,8 @@ Every change is declared either a change of the children's in Aula - their prese
 vacations, their time in a meeting - or one of the login's own. Its children are read when it is
 made ready and kept with it for good: a vacation or a name deleted is a change of the children
 Aula registers the vacation or saves the name for, but a child whose device is disabled in every
-login, which is left out; a vacation registered for none of the login's children left in is
-refused, nothing sent (`vacation_not_found`). Two changes are the same where they do the same in Aula, though sent apart: a
+login, which is left out; a vacation registered for none of the children the login itself shows is
+refused, nothing sent (`vacation_not_found`), as every change is asked for those. Two changes are the same where they do the same in Aula, though sent apart: a
 change of the children's through any login, one of the login's own through that login alone; a
 thread's page and who sent it never count, and a text counts trimmed:
 
