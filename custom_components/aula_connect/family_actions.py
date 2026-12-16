@@ -194,12 +194,15 @@ class Baseline[T]:
 @dataclass(frozen=True)
 class Prepared[T]:
     """A change made ready, all it needs read first: what reads it back, what sends it once (None
-    where there is nothing to send), what it answers once sent, what it answers unsent, why it is
-    refused, where it is, and what reads again what it touched once it is done."""
+    where there is nothing to send), what finishes it once it is done, what it answers unsent, why
+    it is refused, where it is, and what reads again what it touched once it is done."""
 
     check: Check[T]
     send: Callable[[], Awaitable[T]] | None
     finish: Callable[[Changed[T]], Awaitable[dict[str, Any]]]
+    """What is remembered of the change and tidied after it in Aula once it is found done, and what
+    it answers: the same whether Aula answered it, its check found it done as it was sent, or a
+    check made later did."""
     unsent: dict[str, Any] = field(default_factory=dict[str, Any])
     refused: FamilyActionError | None = None
     """Why it is not to be sent, found in what was read. It guards sending alone: `check` reads the
@@ -430,8 +433,8 @@ def _after(runtime: AulaRuntimeData, prepared: Prepared[Any], changed: Changed[A
 
 async def _read(runtime: AulaRuntimeData, kept: Mapping[str, Any] | None, prepared: Prepared[Any]) -> Result:
     """What the check `prepared` holds finds, held to what was `kept` of what was read before the
-    change was sent where it holds to that; what the change touched is read again where it is
-    found done."""
+    change was sent where it holds to that; a change found done is finished as one Aula answered,
+    and what it touched is read again."""
     check = prepared.check
     if prepared.baseline is not None:
         if kept is None:
@@ -439,7 +442,11 @@ async def _read(runtime: AulaRuntimeData, kept: Mapping[str, Any] | None, prepar
         check = prepared.baseline.check(kept)
     found, value = await read_back(check)
     if found is Result.DONE:
-        _after(runtime, prepared, Changed(value, after_error=True))
+        changed = Changed(value, after_error=True)
+        try:
+            await prepared.finish(changed)
+        finally:
+            _after(runtime, prepared, changed)
     return found
 
 
@@ -905,6 +912,32 @@ def _can_reply(thread: AulaMessageThread) -> bool:
     return not thread.is_thread_or_subscription_deleted
 
 
+def _not_repliable(thread_id: int) -> NotFoundError:
+    return NotFoundError("thread_not_found", "No thread that can be replied in has that id", {"thread_id": str(thread_id)})
+
+
+def _reply(
+    hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMessageThread, text: str, wrote: Callable[[], None] = lambda: None
+) -> Prepared[str | None]:
+    """Reply to everyone in `thread`, once, and mark it read to the reply, but a sensitive thread,
+    which is left as Aula has it; it answers whether it was marked. Once it is done, `wrote` is
+    called. It is refused (`NotFoundError`) where the thread cannot be replied in."""
+
+    async def finish(changed: Changed[str | None]) -> dict[str, Any]:
+        wrote()
+        return changed.answer(read=await _read_after_reply(runtime, thread, changed.value))
+
+    return Prepared(
+        replied(hass, runtime, thread, text, newest_of(thread)),
+        lambda: runtime.client.reply(thread.id, text),
+        finish,
+        refused=None if _can_reply(thread) else _not_repliable(thread.id),
+        baseline=_replied_since(hass, runtime, thread, text),
+        after=_replied_read(runtime, thread),
+        title=thread.subject,
+    )
+
+
 async def _about(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, wanted: Sequence[int]) -> list[AulaMessageThread]:
     """The threads of the newest page about the child, and those `wanted` about it from further back.
 
@@ -986,34 +1019,19 @@ def _replied_since(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMe
     return Baseline(newest_of(thread), lambda kept: replied(hass, runtime, thread, text, kept))
 
 
-def _not_repliable(thread_id: int) -> NotFoundError:
-    return NotFoundError("thread_not_found", "No thread about the child can be replied in with that id", {"thread_id": str(thread_id)})
-
-
 async def prepare_reply(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, thread_id: int, text: str) -> Prepared[str | None]:
-    """Reply in a thread about the child, remember it as the child's, and mark the thread read to
-    the reply. It is refused (`NotFoundError`) where the thread is not one about the child that
-    can be replied in."""
+    """Reply in a thread about the child as `_reply` does, and remember it as the child's. It is
+    refused (`NotFoundError`) where the thread is not one about the child that can be replied in."""
     found = await _about(hass, runtime, child, [thread_id])
     thread = next((thread for thread in found if thread.id == thread_id), None)
     if thread is None:
         return Prepared(_untold, None, _answering(), refused=_not_repliable(thread_id))
 
-    async def finish(changed: Changed[str | None]) -> dict[str, Any]:
+    def wrote() -> None:
         if (memory := _memory(hass, runtime)) is not None:
             memory.note_wrote(child.id, thread_id, dt_util.now())
-        await _read_after_reply(runtime, thread, changed.value)
-        return changed.answer()
 
-    return Prepared(
-        replied(hass, runtime, thread, text, newest_of(thread)),
-        lambda: runtime.client.reply(thread_id, text),
-        finish,
-        refused=None if _can_reply(thread) else _not_repliable(thread_id),
-        baseline=_replied_since(hass, runtime, thread, text),
-        after=_replied_read(runtime, thread),
-        title=thread.subject,
-    )
+    return _reply(hass, runtime, thread, text, wrote)
 
 
 async def _read_after_reply(runtime: AulaRuntimeData, thread: AulaMessageThread, sent: str | None) -> bool:
@@ -1058,17 +1076,12 @@ def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[s
     return {"name": recipient.full_name or None, "role": recipient.role, "own": own}
 
 
-def _thread(runtime: AulaRuntimeData, thread_id: int) -> AulaMessageThread:
-    """The thread `thread_id` among the newest page of the entry's threads, as last read.
+def _readable(thread: AulaMessageThread) -> AulaMessageThread:
+    """The thread, where it may be read.
 
     Raises:
-        NotFoundError: It is not there.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
-    found = runtime.data_coordinator.data.message_threads
-    thread = next((item for item in found if item.id == thread_id), None)
-    if thread is None:
-        raise NotFoundError("thread_not_found", "No such thread among the newest", {"thread_id": str(thread_id)})
     if thread.sensitive:
         raise NotSupportedError("thread_sensitive", "The thread is marked sensitive; read it in Aula")
     return thread
@@ -1130,26 +1143,38 @@ async def _near(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, p
     return found
 
 
-async def _found_thread(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, page: int | None = None) -> AulaMessageThread:
+async def _read_thread(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, page: int | None) -> AulaMessageThread | None:
+    """The thread `thread_id` read anew from Aula's list of threads: first on the `page`th page it
+    was listed on and the pages beside it, where `page` is given, then from the newest, as far as
+    Aula's list is searched; None where it is not found."""
+    found = None if page is None else await _near(hass, runtime, thread_id, page)
+    if found is None:
+        found = (await _aula(hass, runtime, lambda: runtime.client.find_threads([thread_id]))).get(thread_id)
+    return found
+
+
+async def _find_thread(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, page: int | None = None) -> AulaMessageThread:
     """The thread `thread_id` among the newest page of the entry's threads, as last read, or read
-    from further back in Aula's list of them: first on the `page`th page it was listed on and the
-    pages beside it, where `page` is given, then from the newest, as far as Aula's list is searched.
+    anew from further back, as `_read_thread` reads it, sensitive or not.
+
+    Raises:
+        NotFoundError: Aula's list has no such thread.
+    """
+    newest = runtime.data_coordinator.data.message_threads
+    thread = next((item for item in newest if item.id == thread_id), None) or await _read_thread(hass, runtime, thread_id, page)
+    if thread is None:
+        raise NotFoundError("thread_not_found", "No such thread", {"thread_id": str(thread_id)})
+    return thread
+
+
+async def _found_thread(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, page: int | None = None) -> AulaMessageThread:
+    """The thread `thread_id`, found as `_find_thread` finds it, where it may be read.
 
     Raises:
         NotFoundError: Aula's list has no such thread.
         NotSupportedError: It is marked sensitive, to be read in Aula alone.
     """
-    try:
-        return _thread(runtime, thread_id)
-    except NotFoundError:
-        further = None if page is None else await _near(hass, runtime, thread_id, page)
-    if further is None:
-        further = (await _aula(hass, runtime, lambda: runtime.client.find_threads([thread_id]))).get(thread_id)
-    if further is None:
-        raise NotFoundError("thread_not_found", "No such thread", {"thread_id": str(thread_id)})
-    if further.sensitive:
-        raise NotSupportedError("thread_sensitive", "The thread is marked sensitive; read it in Aula")
-    return further
+    return _readable(await _find_thread(hass, runtime, thread_id, page))
 
 
 async def thread_messages(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, unread: bool, page: int | None = None) -> dict[str, Any]:
@@ -1188,31 +1213,14 @@ async def thread_messages(hass: HomeAssistant, runtime: AulaRuntimeData, thread_
 
 
 async def prepare_reply_all(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, text: str, page: int | None = None) -> Prepared[str | None]:
-    """Reply to everyone in a thread, once, found further back than the newest page of threads
-    too, and mark the thread read to the reply; it answers whether it was marked. `page` is the
-    page of threads it was listed on, where known.
-
-    It is refused where Aula's list has no such thread or it cannot be replied in
-    (`NotFoundError`), or it is marked sensitive, to be read in Aula alone (`NotSupportedError`).
-    """
+    """Reply in a thread as `_reply` does, found further back than the newest page of threads too.
+    `page` is the page of threads it was listed on, where known. It is refused (`NotFoundError`)
+    where Aula's list has no such thread or it cannot be replied in."""
     try:
-        thread = await _found_thread(hass, runtime, thread_id, page)
-    except (NotFoundError, NotSupportedError) as err:
+        thread = await _find_thread(hass, runtime, thread_id, page)
+    except NotFoundError as err:
         return Prepared(_untold, None, _answering(), refused=err)
-    unrepliable = NotFoundError("thread_not_found", "The thread cannot be replied in", {"thread_id": str(thread_id)})
-
-    async def finish(changed: Changed[str | None]) -> dict[str, Any]:
-        return changed.answer(read=await _read_after_reply(runtime, thread, changed.value))
-
-    return Prepared(
-        replied(hass, runtime, thread, text, newest_of(thread)),
-        lambda: runtime.client.reply(thread_id, text),
-        finish,
-        refused=None if _can_reply(thread) else unrepliable,
-        baseline=_replied_since(hass, runtime, thread, text),
-        after=_replied_read(runtime, thread),
-        title=thread.subject,
-    )
+    return _reply(hass, runtime, thread, text)
 
 
 async def prepare_mark_thread_read(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, page: int | None = None) -> Prepared[bool]:
@@ -1247,9 +1255,7 @@ def thread_marked(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int,
     None where it is not found."""
 
     async def check() -> Done[bool] | bool | None:
-        found = None if page is None else await _near(hass, runtime, thread_id, page)
-        if found is None:
-            found = (await _aula(hass, runtime, lambda: runtime.client.find_threads([thread_id]))).get(thread_id)
+        found = await _read_thread(hass, runtime, thread_id, page)
         if found is None:
             return None
         return Done(True) if found.read is read else False
