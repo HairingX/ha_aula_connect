@@ -507,14 +507,18 @@ an older card.
   `invalid_format`; `aula_connect/thread/read`, `thread/unread` and `thread/reply` take it too.
   Reading leaves a thread as Aula has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, with
-  `messages_reply`, sends it to everyone in the thread, once, as Aula's portal does. A thread
-  marked sensitive is `not_supported`; one not among the newest is looked for further back, as
-  `aula_connect/thread` looks for it, and one closed or not there is `not_found`. Once
-  the reply has gone, the thread is marked read to it - by the id Aula answers the reply with,
-  so that no message is read for it - and Aula's notifications of its messages are deleted, as
-  writing in a thread in Aula leaves nothing in it unread; it answers `read`, whether it was
-  marked. Where that fails, the reply is still told sent, so that it is never sent again. A
-  reply about a child's illness does the same, but in a thread marked sensitive.
+  `messages_reply`, sends it to everyone in the thread, once, as Aula's portal does. One not
+  among the newest is looked for further back, as `aula_connect/thread` looks for it, and one
+  closed or not there is `not_found`. Once the reply has gone, the thread is marked read to it -
+  by the id Aula answers the reply with, so that no message is read for it - and Aula's
+  notifications of its messages are deleted, as writing in a thread in Aula leaves nothing in it
+  unread; it answers `read`, whether it was marked. A thread marked sensitive is replied in all
+  the same, as a reply reads nothing of it, but it is neither marked nor are its notifications
+  deleted, which would read it. Where marking fails, the reply is still told sent, so that it is
+  never sent again. `aula_connect/message/reply`, the reply about a child's illness, is the same
+  reply, in a thread about the child alone, and remembers it as the child's; whichever confirms
+  it - Aula's answer, its check as it is sent, or a check made later - the reply is finished
+  alike.
 - Whose a login is, and what may be done through it. An entry's options name the `person` its
   login belongs to, the rights of that person's user, its owner (`owner_rights`), and the shared
   rights (`shared_rights`) of everyone else: the other users and an automation,
@@ -673,7 +677,7 @@ A check only reads, so it never applies a refusal that guards sending. Each `pre
 what identifies the change and what reads it back apart from what decides whether it may be
 sent: a refusal found in what was read - a day that can no longer be planned (passed, a vacation,
 closed, a time outside the hours), the guardian's custody of the child, a vacation request Aula
-no longer lists or lists as another child's, a thread gone, marked sensitive or closed to replies,
+no longer lists or lists as another child's, a thread gone or closed to replies, or marked sensitive where it is to be read,
 an event gone, a name who fetches gone, a time no longer booked - is `Prepared.refused`, which
 `run` raises before a send and a check (`family_actions._part`) passes over. So a series whose first day has
 passed, or a plan whose day was given a vacation since, still reads back done. Where the read-back
@@ -713,6 +717,11 @@ answered; the notifications after a post, pictures or notifications marked. The 
 wait for it, and nothing is sent to Aula for it. Found not done, or where that cannot be read,
 nothing is read again. A listed change found done is listed no more, so a later check of a change
 held to what was read before it was sent answers `unknown`.
+
+A change found done is also finished alike, whichever found it: what is remembered of it and what
+it tidies after it in Aula (`Prepared.finish`) runs once it is found done by Aula's answer, by
+reading it back after an error, or by a check made later. So a sick report taken back is forgotten,
+and a reply marks its thread read to it and is remembered as the child's, however it was confirmed.
 
 ## Unsettled changes
 
@@ -772,8 +781,9 @@ what tells what it does there; a test fails for a change the websocket API or th
 that is not declared. The children of a change of the child's are those its arguments name, or
 those `Prepared.children` read when it was made ready, where its arguments name none: the
 children a vacation deleted is registered for, the child a name deleted is saved for. A vacation
-deleted leaves out of them those whose device is disabled in every entry, and where none is left
-it is refused (`vacation_not_found`), nothing sent: a sure failure. A listing keeps its children
+deleted leaves out of them those whose device is disabled in every entry; where none of them is a
+child the entry shows, it is refused (`vacation_not_found`), nothing sent: a sure failure, as every
+change through an entry is asked for the children it shows. A listing keeps its children
 for good: what is loaded never changes them.
 
 ### Same, and clash

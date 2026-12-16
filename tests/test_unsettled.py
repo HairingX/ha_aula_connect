@@ -4,7 +4,7 @@ shown to every user they can hold back."""
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
@@ -616,6 +616,58 @@ async def test_a_reply_not_known_done_is_read_back_after_its_entry_reloads_and_t
     assert (await _ask(client, reply))["success"]
 
 
+def _taken_without_an_answer(aula: FakeAula, method: str, also: Callable[[], object] | None = None) -> None:
+    """Have Aula do the write `method`, then answer nothing, and nothing after it until
+    `aula.error` is cleared; `also` is called once it is done."""
+    write = getattr(aula, method)
+
+    async def taken(*arguments: Any) -> Any:
+        await write(*arguments)
+        if also is not None:
+            also()
+        aula.error = WriteUnconfirmedError("Aula gave no answer")
+        raise aula.error
+
+    setattr(aula, method, taken)
+
+
+async def test_a_sick_report_taken_back_and_found_done_by_a_check_is_forgotten_as_one_aula_answered(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    memory = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.memory
+    assert (await _ask(client, _sick(hass)))["success"]
+    assert memory.was_sick(CHILD.id, NOW.date())
+    _taken_without_an_answer(aula, "undo_sick")
+    error = (await _ask(client, _sick(hass, "sick/undo")))["error"]
+    assert error["code"] == "unknown"
+    aula.error = None
+    assert (await _check(client, error["translation_placeholders"]["unsettled_id"]))["result"]["result"] == "done"
+    assert not memory.was_sick(CHILD.id, NOW.date())
+
+
+@pytest.mark.parametrize("command", ["message/reply", "thread/reply"])
+async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_remembered_as_one_aula_answered(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, command: str
+) -> None:
+    aula.threads = [message_thread(1, "m1")]
+    await set_up(hass, freezer)
+    memory = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.memory
+    guardian = PARENT_AT_SCHOOL.id
+    sent = AulaMessage("r1", "Message", NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
+    _taken_without_an_answer(aula, "reply", lambda: aula.thread_messages.setdefault(1, []).append(sent))
+    reply = {"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), "thread_id": 1, "text": "Alma er syg"}
+    if command == "message/reply":
+        reply["child_id"] = CHILD.id
+    error = (await _ask(client, reply))["error"]
+    assert error["code"] == "unknown"
+    aula.error = None
+    assert (await _check(client, error["translation_placeholders"]["unsettled_id"]))["result"]["result"] == "done"
+    await hass.async_block_till_done()
+    assert ("mark_read_to", (1, "r1")) in aula.writes
+    assert memory.wrote_on(CHILD.id, NOW.date()) is (command == "message/reply")
+
+
 async def test_a_listed_change_whose_kept_arguments_are_not_a_change_s_cannot_be_told_done_or_not(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
@@ -895,6 +947,34 @@ async def test_a_vacation_deleted_whose_children_are_left_out_everywhere_is_not_
     answer = await _ask(client, {"type": "aula_connect/vacation/delete", "entry_id": _entry_id(hass), "vacation_id": 7})
     assert answer["error"]["translation_key"] == "vacation_not_found"
     assert fake.writes == []
+
+
+async def test_a_vacation_deleted_through_a_login_that_leaves_its_child_out_is_not_sent(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    """Every change through a login is asked for its own children shown, as a vacation added is,
+    though another login shows the child."""
+    first, first_id, _ = await _two_logins_apart(hass, freezer)
+    first.vacations = [AulaVacation(7, CHILD.id, date(2027, 2, 15), date(2027, 2, 16), None, True)]
+    _switch(hass, first_id, CHILD, False)
+    await hass.async_block_till_done()
+    answer = await _ask(client, {"type": "aula_connect/vacation/delete", "entry_id": first_id, "vacation_id": 7})
+    assert answer["error"]["translation_key"] == "vacation_not_found"
+    assert first.writes == []
+    added = await _ask(client, _vacation(first_id, CHILD.id))
+    assert added["error"]["code"] == "not_found"
+
+
+async def test_a_vacation_deleted_for_a_child_shown_is_the_change_of_every_child_it_reaches_shown_anywhere(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    first, first_id, _ = await _two_logins_apart(hass, freezer)
+    first.vacations = [AulaVacation(7, child.id, date(2027, 2, 15), date(2027, 2, 16), None, True) for child in (CHILD, SIBLING)]
+    _switch(hass, first_id, CHILD, False)
+    await hass.async_block_till_done()
+    await _listed_unknown(hass, first, client, {"type": "aula_connect/vacation/delete", "entry_id": first_id, "vacation_id": 7}, "delete_vacation")
+    [kept] = unsettled_of(hass).changes
+    assert kept["children"] == sorted([CHILD.id, SIBLING.id])
 
 
 async def _vacation_unanswered(hass: HomeAssistant, aula: FakeAula, client: MockHAClientWebSocket, entry_id: str) -> tuple[dict[str, Any], str]:

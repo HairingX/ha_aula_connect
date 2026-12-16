@@ -76,7 +76,7 @@ def _schema(fields: VolDictType) -> probatio.Schema:
 CHILD_SCHEMA = _schema({probatio.Required("child_id"): cv.positive_int})
 ADD_VACATION_SCHEMA = _schema(
     {
-        probatio.Required("child_ids"): probatio.All(cv.ensure_list, [cv.positive_int]),
+        probatio.Required("child_ids"): probatio.All(cv.ensure_list, [cv.positive_int], probatio.Length(min=1)),
         probatio.Required("start"): cv.date,
         probatio.Required("end"): cv.date,
         probatio.Optional("comment", default=""): cv.string,

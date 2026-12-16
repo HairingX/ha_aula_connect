@@ -382,7 +382,7 @@ async def test_a_reply_is_sent_in_a_thread_about_the_child_only_and_remembered(
         assert error["code"] == "not_found"
     assert aula.writes == []
 
-    assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {}
+    assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {"read": True}
     assert aula.writes == [("reply", (1, "Mille er syg")), ("mark_read_to", (1, "r1"))]
     answer = await _result(client, _child(hass, "threads"))
     assert (answer["remembered"], answer["remembered_stale"]) == (1, False)
@@ -397,7 +397,7 @@ async def test_a_reply_in_a_sensitive_thread_about_the_child_leaves_it_as_aula_h
 ) -> None:
     aula.threads = [message_thread(1, "m1", sensitive=True)]
     await set_up(hass, freezer)
-    assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {}
+    assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {"read": False}
     assert aula.writes == [("reply", (1, "Mille er syg"))]
 
 
@@ -429,7 +429,7 @@ async def test_a_thread_remembered_or_asked_for_is_found_further_back_where_it_i
         message_thread(8, "m8", regarding_children=[]),
     ]
     await set_up(hass, freezer)
-    assert await _result(client, _child(hass, "message/reply", thread_id=7, text="Hej")) == {}
+    assert await _result(client, _child(hass, "message/reply", thread_id=7, text="Hej")) == {"read": True}
     assert aula.writes == [("reply", (7, "Hej")), ("mark_read_to", (7, "r1"))]
     aula.threads = []
     answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [8, 9, 1, 7]})
@@ -1273,7 +1273,7 @@ async def test_a_thread_is_marked_unread_once_by_its_subscription_and_a_sensitiv
     assert len(aula.writes) == 2
 
 
-async def test_a_reply_goes_to_everyone_in_a_thread_once_and_never_in_a_sensitive_or_closed_one(
+async def test_a_reply_goes_to_everyone_in_a_thread_once_a_sensitive_one_left_as_aula_has_it_and_never_in_a_closed_one(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [
@@ -1285,9 +1285,11 @@ async def test_a_reply_goes_to_everyone_in_a_thread_once_and_never_in_a_sensitiv
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "text": "Tak for info"}
     assert await _result(client, {**reply, "thread_id": 2}) == {"read": True}
     assert aula.writes == [("reply", (2, "Tak for info")), ("mark_read_to", (2, "r1"))]
-    for thread_id, code in ((3, "not_supported"), (4, "not_found"), (9, "not_found")):
-        assert (await _error(client, {**reply, "thread_id": thread_id}))["code"] == code
-    assert len(aula.writes) == 2
+    assert await _result(client, {**reply, "thread_id": 3}) == {"read": False}
+    assert aula.writes[2:] == [("reply", (3, "Tak for info"))]
+    for thread_id in (4, 9):
+        assert (await _error(client, {**reply, "thread_id": thread_id}))["code"] == "not_found"
+    assert len(aula.writes) == 3
 
 
 async def test_a_thread_further_back_than_the_newest_is_marked_read_and_replied_in_once(
@@ -1304,8 +1306,9 @@ async def test_a_thread_further_back_than_the_newest_is_marked_read_and_replied_
     assert aula.writes == [("mark_thread_read", (7,)), ("reply", (7, "Tak")), ("mark_read_to", (7, "r1"))]
     for thread_id, code in ((8, "not_supported"), (9, "not_found")):
         assert (await _error(client, {**read, "thread_id": thread_id}))["code"] == code
-        assert (await _error(client, {**reply, "thread_id": thread_id}))["code"] == code
-    assert len(aula.writes) == 3
+    assert (await _error(client, {**reply, "thread_id": 9}))["code"] == "not_found"
+    assert await _result(client, {**reply, "thread_id": 8}) == {"read": False}
+    assert aula.writes[3:] == [("reply", (8, "Tak"))]
 
 
 async def test_a_thread_further_back_than_aula_is_searched_is_found_by_the_page_it_was_listed_on_and_the_pages_beside_it(

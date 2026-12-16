@@ -167,7 +167,7 @@ NOTIFICATIONS = "notifications.getNotificationsForActiveProfile"
 CHANGES = [
     Change("sick/report", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}),
     Change("sick/undo", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}, also=_sick),
-    Change("message/reply", "messaging.reply", "messaging.getMessagesForThread", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}, {}),
+    Change("message/reply", "messaging.reply", "messaging.getMessagesForThread", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}, {"read": True}),
     Change("thread/reply", "messaging.reply", "messaging.getMessagesForThread", {"thread_id": 7, "text": "Alma er syg"}, {"read": True}),
     Change("thread/read", "messaging.setLastReadMessage", "messaging.getThreads", {"thread_id": 7}, {"marked": True}),
     Change("thread/unread", "messaging.updateSubscriptionStatus", "messaging.getThreads", {"thread_id": 8}, {"marked": True}),
