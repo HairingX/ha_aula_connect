@@ -86,20 +86,6 @@ def _messages(entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
     }
 
 
-def _by_album(found: dict[str, list[AulaNotification]]) -> dict[str, list[AulaNotification]]:
-    """The items of the pictures, those of one album as one, by the key of its first; a picture
-    whose notifications name no album is one alone."""
-    grouped: dict[str, list[AulaNotification]] = {}
-    first: dict[int, str] = {}
-    for key, notes in found.items():
-        album_id = ids_of(notes).album_id
-        if album_id is None:
-            grouped[key] = list(notes)
-        else:
-            grouped.setdefault(first.setdefault(album_id, key), []).extend(notes)
-    return grouped
-
-
 def _named(notes: list[AulaNotification]) -> tuple[int, date | None] | None:
     """The event an item's notifications name, by its id and the day of the occurrence they name."""
     event_id = ids_of(notes).event_id
@@ -143,8 +129,6 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
     if kind is Kind.MESSAGES:
         return _messages(entry, rights)
     unread_items = unread(data.notifications, kind)
-    if kind is Kind.PICTURES:
-        unread_items = _by_album(unread_items)
     held = runtime.albums_coordinator
     albums = {album.id: album for album in held.data} if "gallery_read" in rights and held.read_at is not None else {}
     events = await _events(hass, entry, {key for notes in unread_items.values() if (key := _named(notes)) is not None})

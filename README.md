@@ -210,7 +210,7 @@ counts as a day off. The day moves on within 10 minutes of midnight.
 | `binary_sensor.aula_unread_message` | A message thread is unread, by its own read mark in Aula: `total` of them. | `total`, `subject`, `text`, `timestamp`, `recipients`, `sensitive`, `muted`, `marked` |
 | `binary_sensor.aula_unread_post` | A post is unread: `total` posts. | `total`, `alert`, `title` |
 | `binary_sensor.aula_unread_calendar` | Something in the calendar is unread: `total` items. | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
-| `binary_sensor.aula_unread_gallery` | Something in the gallery or an album is unseen: `total` pictures and videos. | `total` |
+| `binary_sensor.aula_unread_gallery` | Something in the gallery or an album is unseen: `total` albums with something unseen, as Aula counts its gallery, and pictures outside one. | `total` |
 | `binary_sensor.aula_unread_presence` | Something in Aula's presence module is unread, such as a vacation request: `total` items. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
 | `event.aula_calendar` | Fires for each item Aula notifies of in its calendar, such as an invitation. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 | `event.aula_schedule` | The same, for the schedule. | `event_type`, `config_entry_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |

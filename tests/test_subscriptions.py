@@ -25,7 +25,7 @@ from custom_components.aula_connect.const import DOMAIN
 from .fake_aula import CHILD, FakeAula
 from .test_calendars import at, set_up
 from .test_entities import thread
-from .test_family_actions import AT_HOME, TRIP, album_note, post_note
+from .test_family_actions import AT_HOME, TRIP, album_note, post_note, tagged_note
 from .test_family_entities import vacation_request
 from .test_fetching import message_note, request_note
 
@@ -500,6 +500,17 @@ async def test_what_is_unread_is_sent_by_kind_from_the_notifications_and_again_w
     aula.notifications = [post_note(2)]
     [told] = await _round(hass, freezer, 5, client)
     assert (told["id"], told["event"]["unread"]["pictures"], len(told["event"]["unread"]["posts"])) == (watch, [], 1)
+
+
+async def test_the_unseen_pictures_of_one_album_are_one_item_as_aula_counts_its_gallery(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.notifications = [album_note(7, 71), album_note(9, 91), album_note(7, 72), tagged_note(5)]
+    await set_up(hass, freezer)
+    _, sent = await subscribe(client, hass, "unread")
+    assert [(item["album_id"], item["media_ids"]) for item in sent["unread"]["pictures"]] == [(7, [71, 72]), (9, [91]), (None, [5])]
+    state = hass.states.get("binary_sensor.aula_unread_gallery")
+    assert state is not None and state.attributes["total"] == 3
 
 
 async def test_each_subscription_takes_its_right_and_ends_with_the_entry(

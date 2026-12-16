@@ -156,8 +156,10 @@ more, as Aula's own app has push notifications to say so and the integration non
   what is unread, read from the library's model of each event type, never a field by its name:
   the posts, the pictures and videos with their albums (Aula's Gallery and Album areas are one
   kind, so that no picture counts twice), the vacation requests' answers, and the threads Aula
-  notifies of. The entities, the events, the websocket commands and the counts all use
-  them. A thread is the one exception: it is unread by its own read mark, which Aula's "mark as unread"
+  notifies of. The pictures of one album are one item, as Aula's web app counts its gallery by
+  album and shows how many pictures are new only on the album itself; a picture whose
+  notifications name no album is one alone. The entities, the events, the websocket commands and
+  the counts all use them. A thread is the one exception: it is unread by its own read mark, which Aula's "mark as unread"
   sets too; a notification of a message only has the threads read again.
 - **The events** (`notification_events.py`) follow the data coordinator's reads of the
   notifications. Each read, the items not seen at the read before fire once, on the event entity
@@ -567,8 +569,9 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's
   notifications leave unread to its guardian, by kind - Aula's areas, Gallery and Album as one -
   each item by what its badge and alert share of their ids, with its event type and Aula's ids of
-  what it is about, as the events tell them; of the messages, the threads unread by their own
-  read mark, by their ids, as the entity counts them. The cards count from it, with no list read.
+  what it is about, as the events tell them, the pictures of one album one item with every
+  unseen picture's id; of the messages, the threads unread by their own read mark, by their ids,
+  as the entity counts them. The cards count its items, with no list read.
 - The subscriptions of the lists answer `not_found` for an entry not loaded, `not_allowed` without
   their right, and `home_assistant_error` where nothing was read of what they send and it could
   not be read at their start. A subscription is registered with its connection before its first

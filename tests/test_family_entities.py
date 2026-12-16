@@ -571,7 +571,7 @@ async def test_notifications_without_their_ids_fire_with_none_and_those_not_know
     assert "get_notifications" in aula.reads
     assert "get_message_thread_page" not in aula.reads and "get_vacation_requests" not in aula.reads
     gallery = _state(hass, "binary_sensor.aula_unread_gallery")
-    assert (gallery.state, gallery.attributes["total"]) == ("off", 0)
+    assert (gallery.state, gallery.attributes["total"]) == ("on", 2)
     calendar = _state(hass, "binary_sensor.aula_unread_calendar")
     assert (calendar.attributes["start_datetime"], calendar.attributes["end_datetime"], calendar.attributes["title"]) == (None, None, None)
     assert [_told(state, "album_id", "media_ids", "thread_id", "response_id") for state in fired] == [
