@@ -127,10 +127,24 @@ def things(notifications: Iterable[AulaNotification], kind: Kind | None = None) 
 
 def unread(notifications: Iterable[AulaNotification], kind: Kind) -> dict[str, list[AulaNotification]]:
     """The items of `kind` unread: those with a badge, as Aula counts only badges unread; an alert
-    alone is not."""
-    return {
+    alone is not. The pictures of one album are one item, as Aula counts its gallery by album, by
+    the key of the first; a picture whose notifications name no album is one alone."""
+    found = {
         key: notes for key, notes in things(notifications, kind).items() if any(note.notification_type == NotificationType.BADGE for note in notes)
     }
+    return _by_album(found) if kind is Kind.PICTURES else found
+
+
+def _by_album(found: dict[str, list[AulaNotification]]) -> dict[str, list[AulaNotification]]:
+    grouped: dict[str, list[AulaNotification]] = {}
+    first: dict[int, str] = {}
+    for key, notes in found.items():
+        album_id = ids_of(notes).album_id
+        if album_id is None:
+            grouped[key] = list(notes)
+        else:
+            grouped.setdefault(first.setdefault(album_id, key), []).extend(notes)
+    return grouped
 
 
 _INVITATIONS = (

@@ -25,7 +25,6 @@ from .notifications import (
     first_thing,
     post_title,
     unread,
-    unread_pictures,
     unread_post_items,
     unread_posts,
     unread_threads,
@@ -100,7 +99,8 @@ class AulaVacationRequestBinarySensor(AulaEntityBase[AulaChildProfile], BinarySe
 
 
 class AulaUnreadGalleryBinarySensor(AulaEntityBase[None], BinarySensorEntity):
-    """Whether Aula's gallery and albums have anything unseen, with how many pictures and videos."""
+    """Whether Aula's gallery and albums have anything unseen, with how many albums, and pictures
+    outside one, have."""
 
     _reads = NOTIFICATIONS
 
@@ -109,10 +109,10 @@ class AulaUnreadGalleryBinarySensor(AulaEntityBase[None], BinarySensorEntity):
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: None) -> None:
-        unseen = unread_pictures(data.notifications)
-        self._attr_is_on = bool(unseen.media or unseen.albums)
+        total = len(unread(data.notifications, Kind.PICTURES))
+        self._attr_is_on = total > 0
         self._attr_icon = "mdi:image-album"
-        self._attr_extra_state_attributes = {"total": len(unseen.media)}
+        self._attr_extra_state_attributes = {"total": total}
 
 
 class AulaUnreadCalendarEventBinarySensor(AulaEntityBase[None], BinarySensorEntity):

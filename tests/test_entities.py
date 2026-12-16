@@ -375,7 +375,7 @@ async def test_recipients_aula_does_not_name_are_counted(
     assert _attributes(hass, "binary_sensor.aula_unread_message", "recipients") == ("on", {"recipients": "+3"})
 
 
-async def test_photos_and_albums_are_counted_as_unseen(
+async def test_the_unseen_pictures_are_counted_by_album(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.notifications = [
@@ -385,15 +385,15 @@ async def test_photos_and_albums_are_counted_as_unseen(
         notification(AulaPostNotification, title="Not a photo"),
     ]
     await set_up(hass, freezer)
-    assert _attributes(hass, "binary_sensor.aula_unread_gallery", "total") == ("on", {"total": 4})
+    assert _attributes(hass, "binary_sensor.aula_unread_gallery", "total") == ("on", {"total": 2})
 
 
-async def test_an_album_shared_without_pictures_is_unseen_with_none_counted(
+async def test_an_album_shared_without_pictures_is_counted_as_one_unseen(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.notifications = [notification(AulaAlbumSharedNotification, notification_area="Gallery", album_id=1)]
     await set_up(hass, freezer)
-    assert _attributes(hass, "binary_sensor.aula_unread_gallery", "total") == ("on", {"total": 0})
+    assert _attributes(hass, "binary_sensor.aula_unread_gallery", "total") == ("on", {"total": 1})
 
 
 async def test_the_unread_calendar_counts_each_item_with_a_badge_and_describes_the_first_unread(
