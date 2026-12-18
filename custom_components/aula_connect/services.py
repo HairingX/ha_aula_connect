@@ -17,11 +17,10 @@ import probatio
 from aula_connect.api.aula_errors import MethodRefusedError
 from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaChildProfile, AulaRepeatPattern
 from homeassistant.auth.models import User
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.service import async_get_device_and_config_entry
+from homeassistant.helpers.service import async_get_config_entry, async_get_device_and_config_entry
 from homeassistant.helpers.typing import VolDictType
 
 from . import access, family_actions
@@ -29,7 +28,7 @@ from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .devices import device_child
 from .diagnostics import pseudonym_key
-from .family_actions import AulaSideError, FamilyActionError, NotFoundError
+from .family_actions import AulaSideError, FamilyActionError, InvalidError, NotFoundError
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS
 from .redact import error_text
@@ -202,6 +201,14 @@ def _raised(err: FamilyActionError) -> HomeAssistantError:
     return kind(translation_domain=DOMAIN, translation_key=err.translation_key, translation_placeholders=err.placeholders)
 
 
+def _login(hass: HomeAssistant, config_entry_id: str) -> AulaConfigEntry:
+    """The loaded login `config_entry_id` names.
+
+    Raises:
+        ServiceValidationError: It is unknown, another integration's or not loaded, as Home
+            Assistant tells it.
+    """
+    return cast(AulaConfigEntry, async_get_config_entry(hass, DOMAIN, config_entry_id))
 
 
 def _child_of_device(hass: HomeAssistant, device_id: str) -> tuple[AulaConfigEntry, AulaChildProfile]:
@@ -210,13 +217,13 @@ def _child_of_device(hass: HomeAssistant, device_id: str) -> tuple[AulaConfigEnt
     Raises:
         ServiceValidationError: The device is unknown, a login's own, of another integration, or of
             a login not loaded, as Home Assistant tells it.
-        NotFoundError: The device is no child of its login, or is disabled.
+        NotFoundError: The device is no child's device of its login, or is disabled.
     """
     device, config_entry = async_get_device_and_config_entry(hass, DOMAIN, device_id, include_main_devices=False)
     entry = cast(AulaConfigEntry, config_entry)
     child_id = device_child(device, entry.entry_id)
     if child_id is None:
-        raise NotFoundError("child_not_found", "No such child", {"child_id": device_id})
+        raise NotFoundError("device_not_child", "No child's device", {"device_id": device_id})
     return entry, family_actions.entry_child(hass, entry.runtime_data, child_id)
 
 
@@ -224,11 +231,13 @@ def _target(hass: HomeAssistant, data: Mapping[str, Any]) -> tuple[AulaConfigEnt
     """The login an action acts through and the children its devices name, each once, in their order.
 
     Raises:
-        NotFoundError: The config entry is not loaded, or a device names a child of another login.
+        ServiceValidationError: The config entry is unknown, another integration's or not loaded,
+            as Home Assistant tells it.
+        NotFoundError: A device names a child of another login.
     """
     devices = data.get("device_id")
     named = [_child_of_device(hass, device) for device in ([] if devices is None else [devices] if isinstance(devices, str) else devices)]
-    entry = family_actions.loaded_entry(hass, data["config_entry_id"]) if "config_entry_id" in data else named[0][0]
+    entry = _login(hass, data["config_entry_id"]) if "config_entry_id" in data else named[0][0]
     children = dict[int, AulaChildProfile]()
     for login, child in named:
         if login.entry_id != entry.entry_id:
@@ -418,14 +427,20 @@ async def _media(hass: HomeAssistant, called: Called) -> ServiceResponse:
 
 async def _threads(hass: HomeAssistant, called: Called) -> ServiceResponse:
     """The threads about the child named, with the right to reply; else the newest, or a page of
-    them further back, with the right to read the messages."""
+    them further back, with the right to read the messages.
+
+    Raises:
+        InvalidError: A page is asked for a child, or threads by id without one.
+    """
     entry, user, unread = called.entry, called.user, _sees_unread(hass, called)
+    page: int | None = called.data.get("page")
+    if (called.child is not None and page is not None) or (called.child is None and called.data["thread_ids"]):
+        raise InvalidError("threads_child_or_page", "Threads are read for a child or by page")
     if called.child is not None:
         access.require(hass, entry, user, "messages_reply")
         readable = "messages_read" in access.rights(hass, entry, user)
         return await family_actions.threads(hass, entry.runtime_data, called.child, unread, readable, called.data["thread_ids"])
     access.require(hass, entry, user, "messages_read")
-    page: int | None = called.data.get("page")
     if page is not None:
         return await family_actions.thread_page(hass, entry.runtime_data, page, unread)
     return family_actions.message_threads(hass, entry.runtime_data, unread)
@@ -543,7 +558,7 @@ ACTIONS: dict[str, Action] = {
         _of_entry(
             {
                 probatio.Required("thing"): probatio.All(cv.string, probatio.Length(min=1)),
-                probatio.Required("icon"): probatio.Any(None, probatio.All(cv.string, probatio.Match(r"^mdi:"))),
+                probatio.Optional("icon", default=None): probatio.Any(None, probatio.All(cv.string, probatio.Match(r"^mdi:"))),
             }
         ),
     ),
@@ -588,9 +603,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     reading Aula as it answers and probing the services of its widgets for an administrator alone."""
 
     async def read(call: ServiceCall) -> ServiceResponse:
-        entry: AulaConfigEntry | None = hass.config_entries.async_get_entry(call.data["config_entry_id"])
-        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="entry_not_loaded")
+        entry = _login(hass, call.data["config_entry_id"])
         method: str = call.data["method"]
         try:
             answer: dict[str, Any] = await entry.runtime_data.client.read(

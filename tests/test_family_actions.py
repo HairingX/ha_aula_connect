@@ -659,7 +659,7 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     assert (missing.value.translation_domain, missing.value.translation_key) == ("homeassistant", "service_device_not_found")
     with pytest.raises(ServiceValidationError) as unloaded:
         await _call(hass, "delete_vacation", {"config_entry_id": "nope", "vacation_id": 7})
-    assert unloaded.value.translation_key == "entry_not_loaded"
+    assert (unloaded.value.translation_domain, unloaded.value.translation_key) == ("homeassistant", "service_config_entry_not_found")
     with pytest.raises(ServiceValidationError) as thread:
         await _call(hass, "reply_to_thread", {**child, "thread_id": 5, "text": "Hej"})
     assert thread.value.translation_key == "thread_not_found"

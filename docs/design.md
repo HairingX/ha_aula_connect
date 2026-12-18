@@ -1129,13 +1129,17 @@ An action about a child names it as Home Assistant's own actions name a device: 
 the child's device, chosen in the action's form from the integration's devices
 (`helpers.service.async_get_device_and_config_entry`, main devices left out). Home Assistant
 refuses, with its own errors, a device it does not know, a login's own device, a device of
-another integration and one of a login not loaded; the integration refuses as `child_not_found`
-a device that is no child of its login, one disabled, and a child of another login than the
-`config_entry_id` or the other devices named. An action about several children takes a list of
+another integration and one of a login not loaded; the integration refuses as `device_not_child`
+a device of its login that is no child's, and as `child_not_found` a child's device disabled and
+a child of another login than the `config_entry_id` or the other devices named. An action about several children takes a list of
 devices, all of one login. An action about the login, or about what Aula names by an id of its
 own - a vacation, a thread, a post, an album, an event's invitation - takes `config_entry_id`;
 `get_event`, `get_threads` and `reply_to_thread` take a child's `device_id` beside it, where one
-is meant. The ids are those the websocket commands take, as text too, as a template renders them.
+is meant. A `config_entry_id` is resolved as Home Assistant resolves one
+(`helpers.service.async_get_config_entry`), so that a login unknown, another integration's or not
+loaded is refused with Home Assistant's own errors, however it is named; `entry_not_loaded` is
+left to a change whose login is unloaded while it is made ready. The ids are those the websocket
+commands take, as text too, as a template renders them.
 
 `get_event`, `get_opening_hours`, `get_vacations`, `get_vacation_requests`, `get_plans` and
 `get_packing` take no right, as the children's days are no right; `get_posts`, `get_post` take
@@ -1154,8 +1158,10 @@ author of a change the user calling, or null for an automation; they keep no cal
 action has none. `get_packing` takes a child and a `date`, and answers as the week's
 subscription does for that day alone. `get_plans` answers as the plans' subscription sends,
 reading what is a quarter of an hour old; `get_plan_overlap` and `get_go_home_with` take
-`presence_plans`. `get_threads` with a `page` answers as `aula_connect/thread/list` does, and
-`get_thread` with a `page` looks for the thread as `aula_connect/thread/get` does with one;
+`presence_plans`. `get_threads` with a `page` answers as `aula_connect/thread/list` does; it
+takes a `page` without a child alone and `thread_ids` with one alone, and refuses the others as
+`threads_child_or_page`, as each belongs to one of its two commands. `get_thread` with a `page`
+looks for the thread as `aula_connect/thread/get` does with one;
 `get_album` takes a `page` as `aula_connect/album/get` does. What is unread is in an answer only
 for whom may see it.
 
@@ -1183,7 +1189,13 @@ whose items an automation reads with `get_notifications` and the event entities;
 (`aula_connect/task/tick`, `aula_connect/pack/tick`), which the to-do lists of what is important
 tick; `aula_connect/refresh`, as the read actions read where their coordinator's rule says; and
 `aula_connect/album/mark_opened` and `aula_connect/media/mark_seen`, which mark what a person
-opens on a screen, as Aula does, and `mark_album_seen` marks an album seen at once.
+opens on a screen, as Aula does, and `mark_album_seen` marks an album seen at once. Nor do these,
+each for its reason: `aula_connect/info` and `aula_connect/request/get`, a websocket client's own
+protocol, as an action has no call's key; `aula_connect/child/subscribe`, as an action names a
+child by its device, chosen through the device selector; `aula_connect/unsettled/subscribe`, as
+`check_change` reads one listed change by its `unsettled_id`; and `aula_connect/pack/preview`,
+which previews a change before it is kept, as `add_pack_change` and `update_pack_standard`
+respond with what they kept.
 
 ## Tests
 

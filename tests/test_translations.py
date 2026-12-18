@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import yaml
@@ -90,3 +90,20 @@ def test_an_error_without_a_text_or_a_value_its_text_names_is_caught() -> None:
     assert untranslated("no_such_error", {}) == ["en: no_such_error", "da: no_such_error"]
     assert untranslated("not_sent", {}) == ["en: not_sent {error}", "da: not_sent {error}"]
     assert untranslated("not_sent", {"error": "Aula answered HTTP 403"}) == []
+
+
+def _selector_keys(described: object) -> set[str]:
+    if isinstance(described, dict):
+        fields = cast(dict[str, object], described)
+        own = {key} if isinstance(key := fields.get("translation_key"), str) else set[str]()
+        return own.union(*(_selector_keys(value) for value in fields.values()))
+    if isinstance(described, list):
+        return set[str]().union(*(_selector_keys(value) for value in cast(list[object], described)))
+    return set()
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+def test_every_selector_translated_is_one_an_action_or_the_setup_offers(language: str) -> None:
+    flows = "\n".join(path.read_text(encoding="utf-8") for path in TRANSLATIONS.parent.glob("*flow*.py"))
+    offered = _selector_keys(yaml.safe_load(SERVICES.read_text("utf-8"))) | set(re.findall(r'translation_key="([a-z_]+)"', flows))
+    assert set(json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))["selector"]) == offered

@@ -102,10 +102,10 @@ async def test_the_action_refuses_an_entry_not_loaded_and_a_method_that_does_not
     client: Any = entry.runtime_data.client
     other = MockConfigEntry(domain="other", state=ConfigEntryState.LOADED)
     other.add_to_hass(hass)
-    for entry_id in ("no-such-entry", other.entry_id):
+    for entry_id, key in (("no-such-entry", "service_config_entry_not_found"), (other.entry_id, "service_config_entry_wrong_domain")):
         with pytest.raises(ServiceValidationError) as unknown:
             await _read(hass, entry_id)
-        assert unknown.value.translation_key == "entry_not_loaded"
+        assert (unknown.value.translation_domain, unknown.value.translation_key) == ("homeassistant", key)
     client.read.side_effect = MethodRefusedError("not a get")
     with pytest.raises(ServiceValidationError) as refused:
         await _read(hass, entry.entry_id, "messaging.deleteThread")
@@ -114,7 +114,7 @@ async def test_the_action_refuses_an_entry_not_loaded_and_a_method_that_does_not
     assert await hass.config_entries.async_unload(entry.entry_id)
     with pytest.raises(ServiceValidationError) as unloaded:
         await _read(hass, entry.entry_id)
-    assert unloaded.value.translation_key == "entry_not_loaded"
+    assert (unloaded.value.translation_domain, unloaded.value.translation_key) == ("homeassistant", "service_config_entry_not_loaded")
 
 
 @pytest.mark.usefixtures("aula_without_children")

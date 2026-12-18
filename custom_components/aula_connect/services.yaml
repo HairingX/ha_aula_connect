@@ -342,7 +342,7 @@ set_pack_thing_icon:
       selector:
         text:
     icon:
-      required: true
+      required: false
       example: mdi:shoe-sneaker
       selector:
         icon:

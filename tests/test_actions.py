@@ -90,12 +90,15 @@ async def test_a_device_that_is_no_enabled_child_of_aula_connect_is_refused(hass
         ("no-such-device", "homeassistant", "service_device_not_found"),
         (login.id, "homeassistant", "service_device_not_found"),
         (foreign.id, "homeassistant", "service_device_wrong_domain"),
-        (stray.id, DOMAIN, "child_not_found"),
     ]
     for device_id, domain, key in refusals:
         with pytest.raises(ServiceValidationError) as refused:
             await _act(hass, "get_vacations", {"device_id": device_id})
         assert (refused.value.translation_domain, refused.value.translation_key) == (domain, key), device_id
+    with pytest.raises(ServiceValidationError) as no_child:
+        await _act(hass, "get_vacations", {"device_id": stray.id})
+    assert (no_child.value.translation_domain, no_child.value.translation_key) == (DOMAIN, "device_not_child")
+    assert no_child.value.translation_placeholders == {"device_id": stray.id}
     device = device_of(hass, CHILD.id)
     registry.async_update_child_device(device, disabled_by=dr.DeviceEntryDisabler.USER)
     await hass.async_block_till_done()
@@ -133,6 +136,34 @@ async def test_the_threads_about_a_child_are_read_with_the_right_to_reply(
     answer = await _act(hass, "get_threads", {**asked, "thread_ids": [1]})
     assert [thread["id"] for thread in answer["threads"]] == [1]
     assert aula.writes == []
+
+
+async def test_the_threads_are_read_for_a_child_or_by_page_never_both(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
+    await set_up(hass, freezer, options={"shared_rights": ["messages_read", "messages_reply"]})
+    entry = {"config_entry_id": entry_id_of(hass)}
+    for mixed in ({"device_id": device_of(hass, CHILD.id), "page": 0}, {"thread_ids": [1]}):
+        with pytest.raises(ServiceValidationError) as refused:
+            await _act(hass, "get_threads", {**entry, **mixed})
+        assert (refused.value.translation_domain, refused.value.translation_key) == (DOMAIN, "threads_child_or_page"), mixed
+    assert aula.writes == []
+
+
+async def test_a_login_named_by_its_config_entry_is_refused_as_home_assistant_refuses_a_childs_device(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await set_up(hass, freezer)
+    entry_id, device = entry_id_of(hass), device_of(hass, CHILD.id)
+    other = MockConfigEntry(domain="other", state=ConfigEntryState.LOADED)
+    other.add_to_hass(hass)
+    for named, key in (("no-such-entry", "service_config_entry_not_found"), (other.entry_id, "service_config_entry_wrong_domain")):
+        with pytest.raises(ServiceValidationError) as refused:
+            await _act(hass, "get_posts", {"config_entry_id": named})
+        assert (refused.value.translation_domain, refused.value.translation_key) == ("homeassistant", key), named
+    assert await hass.config_entries.async_unload(entry_id)
+    for action, target in (("get_posts", {"config_entry_id": entry_id}), ("get_vacations", {"device_id": device})):
+        with pytest.raises(ServiceValidationError) as unloaded:
+            await _act(hass, action, target)
+        assert (unloaded.value.translation_domain, unloaded.value.translation_key) == ("homeassistant", "service_config_entry_not_loaded"), action
 
 
 async def test_threads_are_marked_read_and_unread_and_an_album_seen_by_action(
@@ -184,29 +215,37 @@ async def test_what_is_brought_is_changed_for_a_while_or_always_and_a_thing_give
     with pytest.raises(ServiceValidationError) as unknown:
         await _act(hass, "set_pack_thing_icon", {"config_entry_id": entry_id_of(hass), "thing": "Ski", "icon": None})
     assert unknown.value.translation_key == "thing_not_found"
+    plain = await _act(hass, "set_pack_thing_icon", {"config_entry_id": entry_id_of(hass), "thing": "madpakke"})
+    assert plain == {"thing": {"name": "Madpakke", "icon": None}}
     assert aula.writes == []
 
 
 @pytest.mark.parametrize(
-    ("service", "data"),
+    ("service", "data", "written"),
     [
-        ("add_vacation", {"start": "2027-07-05", "end": "2027-07-07"}),
-        ("delete_vacation", {"vacation_id": 7}),
-        ("answer_vacation_request", {"vacation_request_id": 1, "days": [{"date": "2027-02-15", "is_coming": False}]}),
-        ("delete_pack_change", {"change_id": "none"}),
+        ("add_vacation", {"start": "2027-07-05", "end": "2027-07-07"}, "add_vacation"),
+        ("delete_vacation", {"vacation_id": 7}, "delete_vacation"),
+        ("answer_vacation_request", {"vacation_request_id": 1, "days": [{"date": "2027-02-15", "is_coming": False}]}, "answer_vacation_request"),
+        ("delete_pack_change", {}, None),
     ],
 )
 async def test_a_change_responds_where_asked_and_is_done_all_the_same_where_not(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, service: str, data: dict[str, Any]
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, service: str, data: dict[str, Any], written: str | None
 ) -> None:
     aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 1, 1), date(2027, 1, 1), None, True)]
     aula.vacation_request_details = {1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 15), date(2027, 2, 19), None, False, True, None, [])}
     await set_up(hass, freezer)
+    packing = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing
+    if service == "delete_pack_change":
+        [kept] = packing.async_add_many([CHILD.id], date(2026, 12, 28), None, [{"kind": "add", "where": {"kind": "day"}, "thing": "Indesko"}], None)
+        data = {"change_id": kept["id"]}
     targets: dict[str, Any] = {
         "add_vacation": {"device_id": [device_of(hass, CHILD.id)]},
         "answer_vacation_request": {"device_id": device_of(hass, CHILD.id)},
     }.get(service, {"config_entry_id": entry_id_of(hass)})
     assert await hass.services.async_call(DOMAIN, service, {**targets, **data}, blocking=True) is None
+    assert [method for method, _ in aula.writes] == ([] if written is None else [written])
+    assert packing.changes == []
     assert await _act(hass, service, {**targets, **data}) is not None
 
 

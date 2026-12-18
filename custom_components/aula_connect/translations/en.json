@@ -746,6 +746,12 @@
     "child_not_found": {
       "message": "The Aula Connect entry has no child with the id {child_id}."
     },
+    "device_not_child": {
+      "message": "The device {device_id} is no child's device of an Aula Connect entry."
+    },
+    "threads_child_or_page": {
+      "message": "The threads are read either for a child, with thread ids, or by page, without a child: not both."
+    },
     "task_not_found": {
       "message": "What is important that day has no task with the id {task_id}."
     },
@@ -955,7 +961,7 @@
     },
     "check_sick_report": {
       "name": "Check sick report",
-      "description": "Tells whether the child can be reported sick from here, and where, and sends nothing: the route, whether the child is found there, at the institution Aula has it at, and whether it is reported sick today already. It works whatever the options allow.",
+      "description": "Tells whether the child can be reported sick from here, and where, and sends nothing: the route, whether the child is found there, at the institution Aula has it at, and whether it is reported sick today already. It takes the right to report sick.",
       "fields": {
         "device_id": {
           "name": "Child",
@@ -1247,11 +1253,11 @@
         },
         "page": {
           "name": "Page",
-          "description": "A page of the threads, counted from 0, the newest, read from Aula now. Without it, the newest as last read."
+          "description": "A page of the threads, counted from 0, the newest, read from Aula now; without a child alone. Without it, the newest as last read."
         },
         "device_id": {
           "name": "Child",
-          "description": "A child's device: responds with the child's threads that can be replied in, with the right to reply. Optional."
+          "description": "A child's device: responds with the child's threads that can be replied in, with the right to reply, and takes no page. Optional."
         },
         "thread_ids": {
           "name": "Threads",
@@ -1399,7 +1405,7 @@
         },
         "icon": {
           "name": "Icon",
-          "description": "An mdi: icon, or none to take it away."
+          "description": "An mdi: icon. Left out, or none, takes the icon away."
         }
       }
     },
@@ -1750,13 +1756,6 @@
         "pictures": "Pictures",
         "documents": "Documents",
         "file_scanning": "File scanning"
-      }
-    },
-    "change_kind": {
-      "options": {
-        "replace": "Put in place of another",
-        "add": "Add",
-        "remove": "Remove"
       }
     },
     "repeat": {

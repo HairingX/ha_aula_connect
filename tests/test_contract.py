@@ -349,13 +349,13 @@ async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_cont
         await client.send_json_auto_id(preview)
         assert (await client.receive_json())["success"] is success
     with pytest.raises(ServiceValidationError):
-        await hass.services.async_call(DOMAIN, "delete_vacation", {"config_entry_id": "nope", "vacation_id": 1}, blocking=True)
+        await hass.services.async_call(DOMAIN, "delete_vacation", {"config_entry_id": entry.entry_id, "vacation_id": 1}, blocking=True)
     found = [*answers_held_to_the_contract.problems, *actions_held_to_the_contract]
     answers_held_to_the_contract.problems.clear()
     actions_held_to_the_contract.clear()
     assert found == [
         "aula_connect/pack/preview answered (not_found, entry_not_loaded), which its errors do not list",
-        "delete_vacation raised entry_not_loaded, which its keys do not list",
+        "delete_vacation raised vacation_not_found, which its keys do not list",
     ]
     assert "aula_connect/pack/preview" not in answers_held_to_the_contract.transcript()
 
@@ -388,7 +388,7 @@ def test_every_action_takes_its_commands_fields_but_for_the_targets() -> None:
         command = COMMANDS[f"{contract.PREFIX}{spec['command']}"]
         taken = set(command["request"]["properties"]) - {"entry_id", "child_id", "child_ids", "request_key"}
         assert taken <= set(spec["fields"]["properties"]) - contract.TARGETS, name
-        assert set(spec["keys"]) <= {key for _, key in command["errors"]} | {"child_not_found"}, name
+        assert set(spec["keys"]) <= {key for _, key in command["errors"]} | {"child_not_found", "device_not_child", "threads_child_or_page"}, name
         assert not {"in_progress", "request_conflict"} & set(spec["keys"]), name
 
 

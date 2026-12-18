@@ -746,6 +746,12 @@
     "child_not_found": {
       "message": "Aula Connect-posten har intet barn med id'et {child_id}."
     },
+    "device_not_child": {
+      "message": "Enheden {device_id} er ikke et barns enhed i en Aula Connect-post."
+    },
+    "threads_child_or_page": {
+      "message": "Trådene læses enten for et barn, med tråd-id'er, eller side for side, uden et barn: ikke begge dele."
+    },
     "task_not_found": {
       "message": "Det vigtige den dag har ingen opgave med id'et {task_id}."
     },
@@ -955,7 +961,7 @@
     },
     "check_sick_report": {
       "name": "Kontrollér sygemelding",
-      "description": "Fortæller, om barnet kan meldes syg herfra, og hvor, og sender intet: vejen, om barnet findes der, hos den institution, Aula har det hos, og om det allerede er meldt syg i dag. Det virker, uanset hvad indstillingerne tillader.",
+      "description": "Fortæller, om barnet kan meldes syg herfra, og hvor, og sender intet: vejen, om barnet findes der, hos den institution, Aula har det hos, og om det allerede er meldt syg i dag. Det kræver retten til at melde syg.",
       "fields": {
         "device_id": {
           "name": "Barn",
@@ -1247,11 +1253,11 @@
         },
         "page": {
           "name": "Side",
-          "description": "En side af trådene, talt fra 0, de nyeste, læst fra Aula nu. Uden den de nyeste, som de sidst blev læst."
+          "description": "En side af trådene, talt fra 0, de nyeste, læst fra Aula nu; kun uden et barn. Uden den de nyeste, som de sidst blev læst."
         },
         "device_id": {
           "name": "Barn",
-          "description": "Et barns enhed: svarer med barnets tråde, der kan svares i, med retten til at svare. Valgfrit."
+          "description": "Et barns enhed: svarer med barnets tråde, der kan svares i, med retten til at svare, og tager ingen side. Valgfrit."
         },
         "thread_ids": {
           "name": "Tråde",
@@ -1399,7 +1405,7 @@
         },
         "icon": {
           "name": "Ikon",
-          "description": "Et mdi:-ikon, eller intet for at tage det væk."
+          "description": "Et mdi:-ikon. Udeladt, eller intet, tager ikonet væk."
         }
       }
     },
@@ -1750,13 +1756,6 @@
         "pictures": "Billeder",
         "documents": "Dokumenter",
         "file_scanning": "Filscanning"
-      }
-    },
-    "change_kind": {
-      "options": {
-        "replace": "Sæt i stedet for en anden",
-        "add": "Tilføj",
-        "remove": "Fjern"
       }
     },
     "repeat": {
