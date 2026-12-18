@@ -371,7 +371,7 @@ async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again
     aula.event_details[5] = _party(id=5)
     aula.notifications = [invitation("5")]
     await set_up(hass, freezer)
-    await _result(client, hass, "notifications/items", kind="calendar")
+    await _result(client, hass, "notification/list", kind="calendar")
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert set(entry.runtime_data.unread_events) == {(5, None)}
     calendar_reads = aula.calendar_reads
@@ -381,7 +381,7 @@ async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.calendar_reads > calendar_reads
     assert "get_notifications" in aula.reads and "get_event" not in aula.reads
-    await _result(client, hass, "notifications/items", kind="calendar")
+    await _result(client, hass, "notification/list", kind="calendar")
     assert aula.reads.count("get_event") == 1
 
 
@@ -393,7 +393,7 @@ async def test_the_unread_items_read_and_tell_the_occurrence_an_invitation_s_not
     named.occurrence_datetime = at(29, 23, 30)
     aula.notifications = [named]
     await set_up(hass, freezer)
-    [item] = (await _result(client, hass, "notifications/items", kind="calendar"))["items"]
+    [item] = (await _result(client, hass, "notification/list", kind="calendar"))["notifications"]
     assert (item["event"]["can_answer"], item["occurrence"]) == (True, "2026-12-29")
     assert aula.occurrences == [date(2026, 12, 29)]
 
@@ -406,7 +406,7 @@ async def test_the_unread_items_read_each_occurrence_of_a_series_its_invitations
     first.occurrence_datetime, second.occurrence_datetime = at(29, 10), at(30, 10)
     aula.notifications = [first, second]
     await set_up(hass, freezer)
-    items = (await _result(client, hass, "notifications/items", kind="calendar"))["items"]
+    items = (await _result(client, hass, "notification/list", kind="calendar"))["notifications"]
     assert [item["event"]["series"]["occurrence"] for item in items] == ["2026-12-29", "2026-12-30"]
     assert set(aula.occurrences) == {date(2026, 12, 29), date(2026, 12, 30)}
     await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-30", adult_count=1, child_count=0)

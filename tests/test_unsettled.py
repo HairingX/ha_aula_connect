@@ -591,7 +591,7 @@ async def test_a_change_settled_before_a_restart_stays_for_what_is_left_of_its_m
     settled = [
         _kept("a", "sick/report", {"child_id": CHILD.id}, "done", children=[CHILD.id], settled=SENT),
         _kept("b", "sick/undo", {"child_id": CHILD.id}, "not_done", children=[CHILD.id], settled=(NOW - timedelta(minutes=2)).isoformat()),
-        _kept("c", "thread/read", {"thread_id": 1}, "done", settled="never"),
+        _kept("c", "thread/mark_read", {"thread_id": 1}, "done", settled="never"),
     ]
     await started_with(hass, freezer, hass_storage, settled)
     assert [(change["id"], change["status"]) for change in await _subscribe(watcher)] == [("a", "done"), ("c", "done")]
@@ -665,9 +665,9 @@ async def test_a_sick_report_taken_back_and_found_done_by_a_check_is_forgotten_a
     assert not memory.was_sick(CHILD.id, NOW.date())
 
 
-@pytest.mark.parametrize("command", ["message/reply", "thread/reply"])
+@pytest.mark.parametrize("for_child", [True, False])
 async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_remembered_as_one_aula_answered(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, command: str
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, for_child: bool
 ) -> None:
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
@@ -675,8 +675,8 @@ async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_rememb
     guardian = PARENT_AT_SCHOOL.id
     sent = AulaMessage("r1", "Message", NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
     _taken_without_an_answer(aula, "reply", lambda: aula.thread_messages.setdefault(1, []).append(sent))
-    reply = {"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), "thread_id": 1, "text": "Alma er syg"}
-    if command == "message/reply":
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 1, "text": "Alma er syg"}
+    if for_child:
         reply["child_id"] = CHILD.id
     error = (await _ask(client, reply))["error"]
     assert error["code"] == "outcome_unknown"
@@ -684,13 +684,13 @@ async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_rememb
     assert (await _check(client, error["translation_placeholders"]["unsettled_id"]))["result"]["result"] == "done"
     await hass.async_block_till_done()
     assert ("mark_read_to", (1, "r1")) in aula.writes
-    assert memory.wrote_on(CHILD.id, NOW.date()) is (command == "message/reply")
+    assert memory.wrote_on(CHILD.id, NOW.date()) is for_child
 
 
 async def test_a_listed_change_whose_kept_arguments_are_not_a_change_s_cannot_be_told_done_or_not(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
-    await started_with(hass, freezer, hass_storage, [_kept("a", "post/seen", {"post_id": "many"}, "unknown")])
+    await started_with(hass, freezer, hass_storage, [_kept("a", "post/mark_seen", {"post_id": "many"}, "unknown")])
     assert (await _check(client, "a"))["result"] == {"result": "unknown", "found": []}
     assert aula.writes == []
 
@@ -770,7 +770,7 @@ async def test_a_change_whose_entry_is_unloaded_while_it_is_made_ready_is_not_fo
     await set_up(hass, freezer)
     entry_id = _entry_id(hass)
     gate = _held(aula, "threads_about")
-    reply = {"type": "aula_connect/message/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Alma er syg"}
+    reply = {"type": "aula_connect/thread/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Alma er syg"}
     await watcher.send_json_auto_id(reply)
     await _spin()
     assert await hass.config_entries.async_unload(entry_id)
@@ -787,7 +787,7 @@ async def test_a_check_whose_entry_is_unloaded_while_it_is_made_ready_cannot_tel
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
     entry_id = _entry_id(hass)
-    reply = {"type": "aula_connect/message/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
+    reply = {"type": "aula_connect/thread/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
     listed = await _listed_unknown(hass, aula, client, reply, "reply")
     gate = _held(aula, "threads_about")
     await watcher.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
@@ -803,7 +803,7 @@ async def test_a_check_whose_entry_is_unloaded_while_it_is_made_ready_cannot_tel
     [
         ("report_sick", {"type": "aula_connect/sick/report", "child_id": CHILD.id}),
         ("delete_vacation", {"type": "aula_connect/vacation/delete", "vacation_id": 7}),
-        ("clear_notifications", {"type": "aula_connect/notifications/clear", "kind": "calendar"}),
+        ("clear_notifications", {"type": "aula_connect/notification/clear", "kind": "calendar"}),
     ],
     ids=["sick", "vacation-delete", "notifications-clear"],
 )
@@ -842,7 +842,7 @@ async def test_a_reply_aula_answers_after_its_entry_is_unloaded_is_told_sent(
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
     gate = _held(aula, "reply")
-    await client.send_json_auto_id({"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Alma er syg"})
+    await client.send_json_auto_id({"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Alma er syg"})
     await _spin()
     assert await hass.config_entries.async_unload(_entry_id(hass))
     gate.set()
@@ -933,10 +933,10 @@ async def test_a_reply_sent_again_on_another_page_with_its_text_trimmed_is_not_s
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 1, "text": "Alma er syg"}
     await _listed_unknown(hass, aula, client, reply, "reply")
     writes = len(aula.writes)
-    again = {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": " Alma er syg "}
+    again = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": " Alma er syg "}
     assert (await _ask(client, again))["error"]["code"] == "unsettled"
     assert (await _ask(client, {**reply, "page": 2}))["error"]["code"] == "unsettled"
-    marked = (await _ask(client, {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 1}))["error"]
+    marked = (await _ask(client, {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass), "thread_id": 1}))["error"]
     assert (marked["code"], marked["translation_placeholders"]["same"]) == ("unsettled", "false")
     assert len(aula.writes) == writes
 
@@ -1468,7 +1468,7 @@ async def test_a_request_being_made_ready_is_told_so_and_refused_a_second_send(
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
     gate = _held(aula, "threads_about")
-    reply = {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej", "request": "key-1"}
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej", "request": "key-1"}
     await watcher.send_json_auto_id(reply)
     await _spin()
     assert (await _ask(watcher, {"type": "aula_connect/request/get", "request": "key-1", "age": 1}))["result"] == _status("preparing")
@@ -1510,8 +1510,8 @@ async def test_a_request_is_kept_a_day_across_a_restart_and_one_whose_answer_was
 
 
 SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
-    ("message/reply", {"child_id": 11, "thread_id": 1, "text": "Hej "}, "thread/reply", {"thread_id": 1, "text": " Hej", "page": 2}),
-    ("thread/read", {"thread_id": 1}, "thread/read", {"thread_id": 1, "page": 3}),
+    ("thread/reply", {"child_id": 11, "thread_id": 1, "text": "Hej "}, "thread/reply", {"thread_id": 1, "text": " Hej", "page": 2}),
+    ("thread/mark_read", {"thread_id": 1}, "thread/mark_read", {"thread_id": 1, "page": 3}),
     ("sick/report", {"entry_id": "a", "child_id": 11}, "sick/report", {"entry_id": "b", "child_id": 11}),
     ("vacation/create", {"child_ids": [11, 12], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, "vacation/create", {"child_ids": [12, 11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri "}),
     ("vacation/delete", {"vacation_id": 4}, "vacation/delete", {"vacation_id": 4}),
@@ -1519,9 +1519,9 @@ SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("event/answer", {"event_id": 5, "answer": "declined", "adult_count": None}, "event/answer", {"event_id": 5, "answer": "declined"}),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}),
     ("meeting/decline", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, "meeting/decline", {"event_id": 3, "child_id": 11}),
-    ("notifications/clear", {"kind": "posts"}, "notifications/clear", {"kind": "posts"}),
-    ("post/seen", {"post_id": 7}, "post/seen", {"post_id": 7}),
-    ("album/seen", {"album_id": 7}, "album/seen", {"album_id": 7}),
+    ("notification/clear", {"kind": "posts"}, "notification/clear", {"kind": "posts"}),
+    ("post/mark_seen", {"post_id": 7}, "post/mark_seen", {"post_id": 7}),
+    ("album/mark_seen", {"album_id": 7}, "album/mark_seen", {"album_id": 7}),
     ("plan/save", {"child_id": 11, **SAVE, "comment": "Mor henter"}, "plan/save", {"child_id": 11, **SAVE, "comment": " Mor henter "}),
     ("plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}),
     ("pickup/create", {"child_ids": [11, 12], "name": "Liv  Sample"}, "pickup/create", {"child_ids": [12, 11], "name": " Liv Sample"}),
@@ -1531,7 +1531,7 @@ SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
 NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("thread/reply", {"thread_id": 1, "text": "Hej"}, "thread/reply", {"thread_id": 2, "text": "Hej"}),
     ("thread/reply", {"thread_id": 1, "text": "Hej"}, "thread/reply", {"thread_id": 1, "text": "Hej igen"}),
-    ("thread/read", {"thread_id": 1}, "thread/unread", {"thread_id": 1}),
+    ("thread/mark_read", {"thread_id": 1}, "thread/mark_unread", {"thread_id": 1}),
     ("sick/report", {"child_id": 11}, "sick/undo", {"child_id": 11}),
     ("vacation/create", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16"}, "vacation/create", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-17"}),
     ("vacation_request/answer", {"vacation_request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, "vacation_request/answer", {"vacation_request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": True}]}),
@@ -1541,8 +1541,8 @@ NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4}, "meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4}),
     ("meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 2}),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 5, "index": 1}),
-    ("notifications/clear", {"kind": "posts"}, "notifications/clear", {}),
-    ("post/seen", {"post_id": 7}, "album/seen", {"album_id": 7}),
+    ("notification/clear", {"kind": "posts"}, "notification/clear", {}),
+    ("post/mark_seen", {"post_id": 7}, "album/mark_seen", {"album_id": 7}),
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "exit": "16:00"}),
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "repeat": "weekly"}),
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 12, **SAVE}),
@@ -1584,13 +1584,13 @@ THROUGH_TWO_LOGINS: list[tuple[str, dict[str, Any], bool]] = [
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
     ("meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
     ("meeting/decline", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
-    ("message/reply", {"child_id": 11, "thread_id": 1, "text": "Hej"}, False),
+    ("thread/reply", {"child_id": 11, "thread_id": 1, "text": "Hej"}, False),
     ("thread/reply", {"thread_id": 1, "text": "Hej"}, False),
-    ("thread/read", {"thread_id": 1}, False),
-    ("thread/unread", {"thread_id": 1}, False),
-    ("notifications/clear", {"kind": "posts"}, False),
-    ("post/seen", {"post_id": 7}, False),
-    ("album/seen", {"album_id": 7}, False),
+    ("thread/mark_read", {"thread_id": 1}, False),
+    ("thread/mark_unread", {"thread_id": 1}, False),
+    ("notification/clear", {"kind": "posts"}, False),
+    ("post/mark_seen", {"post_id": 7}, False),
+    ("album/mark_seen", {"album_id": 7}, False),
     ("event/answer", {"event_id": 5, "answer": "accepted"}, False),
 ]
 """Each change sent through two logins, and whether it is then the same: a change of the child's
@@ -1644,7 +1644,7 @@ async def test_a_change_staying_its_minute_goes_with_the_login_it_went_through_o
     first = _entry_id(hass)
     other = await _second_login(hass)
     aula.failing = {"mark_thread_read": False, "report_sick": True}
-    marked = await _ask(client, {"type": "aula_connect/thread/read", "entry_id": first, "thread_id": 1})
+    marked = await _ask(client, {"type": "aula_connect/thread/mark_read", "entry_id": first, "thread_id": 1})
     assert marked["error"]["code"] == "not_done", marked
     assert (await _ask(client, _sick(hass)))["result"]["after_error"]
     assert _statuses(unsettled_of(hass).changes) == ["not_done", "done"]
@@ -1711,7 +1711,17 @@ def test_a_store_kept_by_version_1_is_told_by_the_names_and_ranges_of_now() -> N
         "pickup": "pickup/create",
         "answer": "event/answer",
         "request": "vacation_request/answer",
+        "message": "thread/reply",
+        "read": "thread/mark_read",
+        "unread": "thread/mark_unread",
+        "post": "post/mark_seen",
+        "album": "album/mark_seen",
+        "opened": "album/mark_opened",
+        "shown": "media/mark_seen",
+        "clear": "notification/clear",
     }
+    assert renamed["message"]["arguments"] == {"entry_id": ENTRY_ID, "child_id": CHILD.id, "thread_id": 1, "text": "Tak"}
+    assert renamed["message"]["about"] == _about(thread_id=1)
     assert renamed["vacation"]["arguments"]["end"] == "2027-02-20"
     assert renamed["vacation"]["about"] == _about("2027-02-15", "2027-02-20")
     assert (renamed["series"]["arguments"]["repeat_end"], "repeat_to" in renamed["series"]["arguments"]) == ("2027-03-02", False)
@@ -1732,7 +1742,9 @@ def test_a_store_kept_by_version_1_is_told_by_the_names_and_ranges_of_now() -> N
     assert told["requests"] == {} and told["settled"] == {}
 
 
-V1_RENAMED = frozenset({"vacation", "series", "day", "repeat", "pickup", "answer", "request"})
+V1_RENAMED = frozenset(
+    {"vacation", "series", "day", "repeat", "pickup", "answer", "request", "message", "read", "unread", "post", "album", "opened", "shown", "clear"}
+)
 """The changes of V1_CHANGES whose command, arguments or ranges version 2 tells otherwise."""
 
 
@@ -1773,14 +1785,47 @@ async def test_a_change_kept_by_version_1_is_the_same_as_it_sent_now_and_read_ba
     assert (await _check(client, "short"))["result"]["result"] == "not_done"
 
 
-async def test_a_store_of_another_minor_version_of_version_2_is_kept_as_it_is(
+async def test_a_store_of_a_later_minor_version_of_version_2_is_kept_as_it_is(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
     kept = migrated({"changes": V1_CHANGES})["changes"]
-    await started_with(hass, freezer, hass_storage, kept, version=(2, 2))
+    await started_with(hass, freezer, hass_storage, kept, version=(2, 3))
     told = {change["id"]: change for change in unsettled_of(hass).changes}
     assert told["vacation"]["arguments"]["end"] == "2027-02-20"
     assert told["series"]["arguments"]["repeat_end"] == "2027-03-02"
+
+
+async def test_a_store_of_version_2_1_keeps_its_changes_and_answers_by_the_commands_and_fields_named_now(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_storage: dict[str, Any],
+    hass_admin_user: MockUser,
+) -> None:
+    aula.threads = [message_thread(1, "m1", read=True)]
+    [marked, cleared, seen] = migrated(
+        {
+            "changes": [
+                _kept("a", "thread/mark_read", {"thread_id": 1}, "unknown"),
+                _kept("b", "notification/clear", {"kind": "posts"}, "unknown"),
+                _kept("c", "post/mark_seen", {"post_id": 3}, "unknown"),
+            ]
+        }
+    )["changes"]
+    kept = [{**marked, "command": "thread/read", "same": "old"}, {**cleared, "command": "notifications/clear", "same": "old"}, seen]
+    key = family_actions.request_key(hass_admin_user.id, "tap")
+    outcome = {"at": SENT, "result": {"after_error": False, "cleared": {"posts": 2}}, "error": None, "unsettled_id": None, "same": False}
+    await started_with(hass, freezer, hass_storage, kept, version=(2, 1), requests={key: outcome})
+    told = {change["id"]: change for change in unsettled_of(hass).changes}
+    assert (told["a"]["command"], told["b"]["command"]) == ("thread/mark_read", "notification/clear")
+    assert told["a"]["same"] == same_change("thread/mark_read", told["a"]["arguments"], NOW.date())
+    assert (told["c"]["command"], told["c"]["same"], told["c"]["touches"]) == ("post/mark_seen", seen["same"], seen["touches"])
+    assert (await _check(client, "a"))["result"]["result"] == "done"
+    answer = await _ask(client, {"type": "aula_connect/request/get", "request": "tap", "age": 1})
+    assert answer["result"]["result"] == {"after_error": False, "cleared": [{"kind": "posts", "count": 2}], "threads_unread": None}
+    await hass.async_block_till_done()
+    assert (hass_storage[STORE]["version"], hass_storage[STORE]["minor_version"]) == (2, 2)
 
 
 def test_the_outcomes_kept_by_version_1_answer_as_the_api_answers_now() -> None:
@@ -1789,6 +1834,9 @@ def test_the_outcomes_kept_by_version_1_answer_as_the_api_answers_now() -> None:
     kept: dict[str, dict[str, Any]] = {
         "done": {"at": at, "result": {"saved": True}, "error": None, "unsettled_id": None, "same": False, "digest": "old"},
         "marked": {"at": at, "result": {"marked": 2}, "error": None, "unsettled_id": None},
+        "thread": {"at": at, "result": {"after_error": False, "marked": True}, "error": None, "unsettled_id": None},
+        "cleared": {"at": at, "result": {"cleared": {"posts": 2, "messages": 1}, "threads_unread": 3}, "error": None, "unsettled_id": None},
+        "cleared_no_messages": {"at": at, "result": {"cleared": {"calendar": 1}}, "error": None, "unsettled_id": None},
         "unknown": {"at": at, "result": None, "error": {**error, "code": "unknown", "translation_key": "unknown", "placeholders": {"unsettled_id": "a"}}, "unsettled_id": None},
         "right": {"at": at, "result": None, "error": {"code": "not_allowed", "translation_key": "not_allowed", "message": "The options do not allow sick reports for this user", "placeholders": {}}, "unsettled_id": None},
         "unnamed": {"at": at, "result": None, "error": {"code": "not_allowed", "translation_key": "not_allowed", "message": "No"}, "unsettled_id": None},
@@ -1799,7 +1847,10 @@ def test_the_outcomes_kept_by_version_1_answer_as_the_api_answers_now() -> None:
     }
     told = migrated({"requests": kept, "settled": {"a": {"at": at, "result": "done"}}})["requests"]
     assert told["done"] == {"at": at, "result": {"after_error": False}, "error": None, "unsettled_id": None, "same": False}
-    assert told["marked"]["result"] == {"after_error": False, "marked": 2}
+    assert told["marked"]["result"] == {"after_error": False, "notifications_deleted": 2}
+    assert told["thread"]["result"] == {"after_error": False, "changed": True}
+    assert told["cleared"]["result"] == {"after_error": False, "cleared": [{"kind": "posts", "count": 2}, {"kind": "messages", "count": 1}], "threads_unread": 3}
+    assert told["cleared_no_messages"]["result"] == {"after_error": False, "cleared": [{"kind": "calendar", "count": 1}], "threads_unread": None}
     assert {name: told[name]["error"]["code"] for name in ("unknown", "right", "named", "day", "request")} == {
         "unknown": "outcome_unknown",
         "right": "not_allowed",

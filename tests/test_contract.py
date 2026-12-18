@@ -33,7 +33,8 @@ from homeassistant.loader import async_get_integration
 from jsonschema import Draft202012Validator
 from pytest_homeassistant.typing import WebSocketGenerator
 
-from custom_components.aula_connect import const, enums, websocket_api
+from custom_components.aula_connect import const, enums, family_actions, websocket_api
+from custom_components.aula_connect.aula_data import AulaRuntimeData
 from custom_components.aula_connect.clash import KINDS
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
@@ -235,6 +236,7 @@ def test_what_the_integration_sends_is_held_to_the_contract_as_a_client_reads_it
     album = {"id": 1, "title": "Trip", "description": None, "time": datetime(2026, 12, 18, 9, tzinfo=UTC), "creator": None, "thumbnails": ("a",), "unseen_count": 0}
     exchanges = contract.Exchanges()
     connection = object()
+    monkeypatch.setitem(PENDING, "aula_connect/album/subscribe", "aula_connect/albums/subscribe")
     exchanges.ask(connection, {"id": 1, "type": "aula_connect/album/subscribe", "entry_id": "entry"})
     assert exchanges.asked == {}
     monkeypatch.delitem(PENDING, "aula_connect/album/subscribe")
@@ -285,10 +287,15 @@ async def test_an_action_held_to_the_contract_is_caught_answering_otherwise(
     monkeypatch: pytest.MonkeyPatch,
     actions_held_to_the_contract: list[str],
 ) -> None:
-    """The news is answered with each post's `children`, which the contract names `child_ids`."""
     aula.posts = AulaPosts([JULEKLIP], None, False)
     await set_up(hass, freezer)
-    monkeypatch.delitem(contract.PENDING_ACTIONS, "get_posts")
+    told = family_actions.posts
+
+    def renamed(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
+        answer = told(runtime, unread)
+        return {"posts": [{"children" if name == "child_ids" else name: value for name, value in post.items()} for post in answer["posts"]]}
+
+    monkeypatch.setattr(family_actions, "posts", renamed)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     await hass.services.async_call(DOMAIN, "get_posts", {"config_entry_id": entry.entry_id}, blocking=True, return_response=True)
     found = list(actions_held_to_the_contract)
@@ -446,6 +453,8 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
         "lesson_status": enums.LESSON_STATUS,
         "calendar_event_type": enums.CALENDAR_EVENT_TYPE,
         "event_answer_read": enums.EVENT_ANSWER,
+        "message_kind": enums.MESSAGE_KIND,
+        "attachment_kind": enums.ATTACHMENT_KIND,
     }
     for name, table in tables.items():
         assert {*table.values(), enums.OTHER} == set(defs[name]["enum"]), name

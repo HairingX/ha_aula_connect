@@ -77,7 +77,7 @@ def _address(text: str | None) -> re.Match[str]:
 
 
 async def _album(hass: HomeAssistant, client: MockHAClientWebSocket) -> dict[str, Any]:
-    return await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 0})
+    return await _result(client, {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 7, "page": 0})
 
 
 async def test_the_gallerys_pictures_are_at_home_assistants_own_addresses_the_same_each_time(
@@ -86,10 +86,10 @@ async def test_the_gallerys_pictures_are_at_home_assistants_own_addresses_the_sa
     aula.albums = [TRIP]
     aula.album_media = {7: AulaAlbumMedia(TRIP, [PICTURE, VIDEO], 2)}
     await set_up(hass, freezer)
-    listed = await _shown(client, {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)})
+    listed = await _shown(client, {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)})
     [cover] = listed["albums"][0]["thumbnails"]
     assert _address(cover)["entry"] == _entry_id(hass)
-    assert (await _shown(client, {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)}))["albums"][0]["thumbnails"] == [cover]
+    assert (await _shown(client, {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)}))["albums"][0]["thumbnails"] == [cover]
     answer = await _album(hass, client)
     assert answer["album"]["thumbnails"] == [cover]
     picture, video = answer["media"]
@@ -189,7 +189,7 @@ async def test_an_albums_cover_is_read_again_with_the_albums_once_old(
     _serve(aioclient_mock, "https://media.example/7.jpg?Signature=b", content=JPEG, headers={"Content-Type": "image/jpeg"})
     _serve(aioclient_mock, "https://media.example/7.jpg?Signature=a", content=b"<html>", headers={"Content-Type": "text/html"})
     await set_up(hass, freezer)
-    [cover] = (await _shown(client, {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)}))["albums"][0]["thumbnails"]
+    [cover] = (await _shown(client, {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)}))["albums"][0]["thumbnails"]
     http = await hass_client_no_auth()
     assert (await http.get(cover)).status == 502
     reads = aula.reads.count("get_albums")
@@ -273,7 +273,7 @@ async def test_a_picture_is_not_answered_where_aula_cannot_be_read_or_answers_no
     _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", exc=aiohttp.ClientConnectionError("https://media.example/71/l.jpg?Signature=a"))
     _serve(aioclient_mock, "https://media.example/7.jpg", status=403)
     await set_up(hass, freezer)
-    [cover] = (await _shown(client, {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)}))["albums"][0]["thumbnails"]
+    [cover] = (await _shown(client, {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)}))["albums"][0]["thumbnails"]
     large = (await _album(hass, client))["media"][0]["large"]
     http = await hass_client_no_auth()
     assert (await http.get(large)).status == 502

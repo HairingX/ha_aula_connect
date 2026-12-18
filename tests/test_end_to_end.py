@@ -345,7 +345,7 @@ async def test_the_threads_further_back_are_read_from_aula_a_page_at_a_time(hass
         ]
         assert [([thread["id"] for thread in page["threads"]], page["more"]) for page in pages] == [([3, 4], True), ([5], False)]
         assert api.requests.count("messaging.getThreads") == reads + 2
-        assert pages[0]["threads"][0]["children"] == [11]
+        assert pages[0]["threads"][0]["child_ids"] == [11]
 
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")

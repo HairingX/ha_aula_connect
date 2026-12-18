@@ -90,7 +90,7 @@ async def _round(hass: HomeAssistant, freezer: FrozenDateTimeFactory, minutes: i
 
 
 def _ids(sent: dict[str, Any], kind: str) -> list[tuple[int, Any]]:
-    flag = {"posts": "unread", "albums": "unread", "threads": "read"}[kind]
+    flag = {"posts": "unread", "albums": "unseen_count", "threads": "read"}[kind]
     return [(item["id"], item[flag]) for item in sent[kind]]
 
 
@@ -101,9 +101,9 @@ async def test_the_posts_are_read_when_first_subscribed_to_and_sent_to_every_sub
     other = await hass_ws_client(hass)
     await set_up(hass, freezer)
     assert "get_posts" not in aula.reads
-    _, sent = await subscribe(client, hass, "posts")
+    _, sent = await subscribe(client, hass, "post")
     assert _ids(sent, "posts") == [(2, False), (1, False)]
-    _, again = await subscribe(other, hass, "posts")
+    _, again = await subscribe(other, hass, "post")
     assert again == sent
     assert aula.reads.count("get_posts") == 1
 
@@ -113,7 +113,7 @@ async def test_the_posts_are_never_read_at_an_interval_while_subscribed_to(
 ) -> None:
     aula.posts = ALL_POSTS
     await set_up(hass, freezer)
-    await subscribe(client, hass, "posts")
+    await subscribe(client, hass, "post")
     await _tick(hass, freezer, 180)
     assert aula.reads.count("get_posts") == 1
 
@@ -123,9 +123,9 @@ async def test_the_posts_are_read_again_when_subscribed_to_anew(
 ) -> None:
     aula.posts = ALL_POSTS
     await set_up(hass, freezer)
-    watch, _ = await subscribe(client, hass, "posts")
+    watch, _ = await subscribe(client, hass, "post")
     assert (await _ask(client, {"type": "unsubscribe_events", "subscription": watch}))["success"]
-    await subscribe(client, hass, "posts")
+    await subscribe(client, hass, "post")
     assert aula.reads.count("get_posts") == 2
 
 
@@ -134,7 +134,7 @@ async def test_a_notification_of_a_post_that_comes_while_subscribed_to_reads_the
 ) -> None:
     aula.posts = OLDER_POSTS
     await set_up(hass, freezer)
-    watch, sent = await subscribe(client, hass, "posts")
+    watch, sent = await subscribe(client, hass, "post")
     assert _ids(sent, "posts") == [(1, False)]
     aula.posts = ALL_POSTS
     aula.notifications = [post_note(2)]
@@ -152,7 +152,7 @@ async def test_a_notification_of_a_post_while_no_one_shows_them_reads_nothing(
 ) -> None:
     aula.posts = ALL_POSTS
     await set_up(hass, freezer)
-    watch, _ = await subscribe(client, hass, "posts")
+    watch, _ = await subscribe(client, hass, "post")
     await _ask(client, {"type": "unsubscribe_events", "subscription": watch})
     aula.notifications = [post_note(2)]
     await _round(hass, freezer, 5, client)
@@ -164,12 +164,12 @@ async def test_a_post_that_appears_reads_the_notifications_first_where_they_are_
 ) -> None:
     aula.posts = OLDER_POSTS
     await set_up(hass, freezer)
-    await subscribe(client, hass, "posts")
+    await subscribe(client, hass, "post")
     aula.posts = ALL_POSTS
     aula.notifications = [post_note(2)]
     freezer.tick(timedelta(minutes=2))
     aula.reads.clear()
-    await client.send_json_auto_id({"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "posts"})
+    await client.send_json_auto_id({"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "post"})
     sent, answered = await client.receive_json(), await client.receive_json()
     assert answered["success"]
     assert aula.reads == ["get_posts", "get_notifications"]
@@ -181,10 +181,10 @@ async def test_a_post_that_appears_within_a_minute_of_the_notifications_reads_no
 ) -> None:
     aula.posts = OLDER_POSTS
     await set_up(hass, freezer)
-    await subscribe(client, hass, "posts")
+    await subscribe(client, hass, "post")
     aula.posts = ALL_POSTS
     aula.reads.clear()
-    await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "posts"})
+    await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "post"})
     assert aula.reads == ["get_posts"]
 
 
@@ -193,7 +193,7 @@ async def test_the_albums_are_read_again_at_45_minutes_while_subscribed_to(
 ) -> None:
     aula.albums = [TRIP]
     await set_up(hass, freezer)
-    _, sent = await subscribe(client, hass, "albums")
+    _, sent = await subscribe(client, hass, "album")
     assert _ids(sent, "albums") == [(7, 0)]
     await _tick(hass, freezer, 44)
     assert aula.reads.count("get_albums") == 1
@@ -225,7 +225,7 @@ async def test_a_new_picture_in_an_album_already_subscribed_to_reads_the_albums_
     aula.albums = [TRIP]
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer)
-    _, sent = await subscribe(client, hass, "albums")
+    _, sent = await subscribe(client, hass, "album")
     assert _ids(sent, "albums") == [(7, 1)]
     aula.notifications = [album_note(7, 71), album_note(7, 72)]
     [told] = await _round(hass, freezer, 5, client)
@@ -242,13 +242,13 @@ async def test_a_subscription_to_what_cannot_be_read_is_refused_without_its_toke
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, "get_albums", side_effect=ConnectionError("url: /api?access_token=secret")):
-        answer = await _ask(client, {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)})
+        answer = await _ask(client, {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)})
     assert answer["error"]["code"] == "home_assistant_error"
     assert "secret" not in str(answer) and "secret" not in caplog.text
 
 
 @pytest.mark.parametrize(
-    ("kind", "method"), [("messages", "get_message_thread_page"), ("unread", "get_notifications"), ("unread", "get_message_thread_page")]
+    ("kind", "method"), [("thread", "get_message_thread_page"), ("unread", "get_notifications"), ("unread", "get_message_thread_page")]
 )
 async def test_the_messages_and_what_is_unread_never_read_are_read_at_the_start_or_refused(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, kind: str, method: str
@@ -260,8 +260,8 @@ async def test_the_messages_and_what_is_unread_never_read_are_read_at_the_start_
     aula.notifications = [message_note(3)]
     aula.message_threads = [thread("Trip", id=3, read=False)]
     _, sent = await subscribe(client, hass, kind)
-    threads = sent["threads"] if kind == "messages" else sent["unread"]["messages"]
-    assert [found["id"] for found in threads] == [3]
+    found = [thread["id"] for thread in sent["threads"]] if kind == "thread" else [item["thread_id"] for item in sent["unread"]["messages"]]
+    assert found == [3]
 
 
 async def test_the_threads_unread_are_sent_in_aula_s_order(
@@ -278,7 +278,7 @@ async def test_a_subscription_whose_login_aula_no_longer_accepts_asks_to_log_in_
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, "get_posts", side_effect=AulaCredentialError("expired")):
-        answer = await _ask(client, {"type": "aula_connect/posts/subscribe", "entry_id": _entry_id(hass)})
+        answer = await _ask(client, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert answer["error"]["code"] == "home_assistant_error"
     await hass.async_block_till_done()
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
@@ -290,13 +290,13 @@ async def test_what_is_subscribed_to_and_read_again_but_cannot_be_keeps_what_was
 ) -> None:
     aula.albums = [TRIP]
     await set_up(hass, freezer)
-    watch, _ = await subscribe(client, hass, "albums")
+    watch, _ = await subscribe(client, hass, "album")
     with patch.object(aula, "get_albums", side_effect=ConnectionError("down")):
-        assert (await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "albums"}))["success"]
+        assert (await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "album"}))["success"]
     aula.notifications = [album_note(7, 71)]
     with patch.object(aula, "get_albums", side_effect=ConnectionError("down")):
         sent = await _round(hass, freezer, 5, client)
-    assert sent == [{"id": watch, "type": "event", "event": {"albums": [{**_album_sent(), "unread": 1}]}}]
+    assert sent == [{"id": watch, "type": "event", "event": {"albums": [{**_album_sent(), "unseen_count": 1}]}}]
 
 
 def _album_sent() -> dict[str, Any]:
@@ -307,7 +307,7 @@ def _album_sent() -> dict[str, Any]:
         "time": at(24, 9).isoformat(),
         "creator": "Karen Lund",
         "thumbnails": [AT_HOME],
-        "unread": 0,
+        "unseen_count": 0,
     }
 
 
@@ -317,7 +317,7 @@ async def test_the_threads_subscribed_to_are_read_when_a_quarter_old_and_hourly_
     aula.message_threads = [thread("Trip", id=2, read=False)]
     await set_up(hass, freezer)
     reads = aula.reads.count("get_message_thread_page")
-    watch, sent = await subscribe(client, hass, "messages")
+    watch, sent = await subscribe(client, hass, "thread")
     assert _ids(sent, "threads") == [(2, False)]
     assert aula.reads.count("get_message_thread_page") == reads
     await _round(hass, freezer, 15, client)
@@ -325,7 +325,7 @@ async def test_the_threads_subscribed_to_are_read_when_a_quarter_old_and_hourly_
     await _ask(client, {"type": "unsubscribe_events", "subscription": watch})
     await _round(hass, freezer, 30, client)
     assert aula.reads.count("get_message_thread_page") == reads + 1
-    await subscribe(client, hass, "messages")
+    await subscribe(client, hass, "thread")
     assert aula.reads.count("get_message_thread_page") == reads + 2
 
 
@@ -334,10 +334,10 @@ async def test_a_thread_marked_read_is_read_again_and_sent_without_waiting_for_i
 ) -> None:
     aula.message_threads = [thread("Trip", id=2, read=False)]
     await set_up(hass, freezer)
-    watch, _ = await subscribe(client, hass, "messages")
+    watch, _ = await subscribe(client, hass, "thread")
     aula.message_threads = [thread("Trip", id=2, read=True)]
-    marked = await _ask(client, {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2})
-    assert marked["result"] == {"after_error": False, "marked": False}
+    marked = await _ask(client, {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass), "thread_id": 2})
+    assert marked["result"] == {"after_error": False, "changed": False}
     await hass.async_block_till_done(wait_background_tasks=True)
     sent = await client.receive_json()
     assert (sent["id"], _ids(sent["event"], "threads")) == (watch, [(2, True)])
@@ -348,7 +348,7 @@ async def test_the_threads_are_read_again_now_on_a_refresh(
 ) -> None:
     await set_up(hass, freezer)
     aula.reads.clear()
-    for kind in ("threads", "notifications"):
+    for kind in ("thread", "notification"):
         assert (await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": kind}))["success"]
         freezer.tick(timedelta(seconds=11))
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -427,13 +427,13 @@ async def test_the_contact_lists_are_kept_in_memory_a_week_and_read_again_on_ref
     aula.groups = {CHILD.id: [AulaGroup(61, "3A", "S1", True)]}
     aula.contacts = {61: [AulaContact(5, "Bo Sample", "Bo", "child", None, None, None, None, None, [])]}
     await set_up(hass, freezer)
-    _, sent = await subscribe(client, hass, "contact_groups")
-    assert sent == {"groups": [{"id": 61, "name": "3A", "default": True, "children": [CHILD.id]}]}
-    contacts = {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61}
+    _, sent = await subscribe(client, hass, "contact_group")
+    assert sent == {"contact_groups": [{"id": 61, "name": "3A", "default": True, "child_ids": [CHILD.id]}]}
+    contacts = {"type": "aula_connect/contact_group/get", "entry_id": _entry_id(hass), "contact_group_id": 61}
     for _ in range(2):
         assert [child["id"] for child in (await _ask(client, contacts))["result"]["children"]] == [5]
     assert (aula.reads.count("get_groups"), aula.reads.count("get_contacts")) == (1, 1)
-    assert (await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "contacts"}))["success"]
+    assert (await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "contact_group"}))["success"]
     await _ask(client, contacts)
     assert (aula.reads.count("get_groups"), aula.reads.count("get_contacts")) == (2, 2)
 
@@ -462,7 +462,7 @@ async def test_the_contact_lists_are_forgotten_when_the_entry_is_reloaded(
 ) -> None:
     aula.groups = {CHILD.id: [AulaGroup(61, "3A", "S1", True)]}
     await set_up(hass, freezer)
-    contacts = {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61}
+    contacts = {"type": "aula_connect/contact_group/get", "entry_id": _entry_id(hass), "contact_group_id": 61}
     await _ask(client, contacts)
     assert await hass.config_entries.async_reload(_entry_id(hass))
     await hass.async_block_till_done()
@@ -475,7 +475,7 @@ async def test_a_contact_list_whose_groups_cannot_be_read_is_refused(
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, "get_groups", side_effect=ConnectionError("down")):
-        answer = await _ask(client, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61})
+        answer = await _ask(client, {"type": "aula_connect/contact_group/get", "entry_id": _entry_id(hass), "contact_group_id": 61})
     assert answer["error"]["code"] == "home_assistant_error"
 
 
@@ -488,10 +488,10 @@ async def test_what_is_unread_is_sent_by_kind_from_the_notifications_and_again_w
     watch, sent = await subscribe(client, hass, "unread")
     unread = sent["unread"]
     assert sorted(unread) == ["administration", "calendar", "documents", "file_scanning", "messages", "pictures", "posts", "presence", "schedule"]
-    assert [(item["id"], item["event_type"], item["post_id"]) for item in unread["posts"]] == [("PostSharedWithMe:2", "post_shared_with_me", 2)]
+    assert [(item["key"], item["event_type"], item["post_id"]) for item in unread["posts"]] == [("PostSharedWithMe:2", "post_shared_with_me", 2)]
     assert [(item["album_id"], item["media_ids"]) for item in unread["pictures"]] == [(7, [71])]
     # A thread is unread by its own read mark, as the entity counts it.
-    assert [(item["id"], item["event_type"], item["thread_id"]) for item in unread["messages"]] == [(4, None, 4)]
+    assert [(item["key"], item["event_type"], item["thread_id"]) for item in unread["messages"]] == [("4", None, 4)]
     state = hass.states.get("binary_sensor.aula_unread_message")
     assert state is not None and state.attributes["total"] == 1
     assert [item["response_id"] for item in unread["presence"]] == [5]
@@ -517,14 +517,14 @@ async def test_each_subscription_takes_its_right_and_ends_with_the_entry(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer, options={"shared_rights": ["news_read"]})
-    for kind in ("albums", "messages", "contact_groups", "unread"):
+    for kind in ("album", "thread", "contact_group", "unread"):
         refused = await _ask(client, {"type": f"aula_connect/{kind}/subscribe", "entry_id": _entry_id(hass)})
         assert refused["error"]["code"] == "not_allowed", kind
-    refused = await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "notifications"})
+    refused = await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "notification"})
     assert refused["error"]["code"] == "not_allowed"
-    missing = await _ask(client, {"type": "aula_connect/posts/subscribe", "entry_id": "gone"})
+    missing = await _ask(client, {"type": "aula_connect/post/subscribe", "entry_id": "gone"})
     assert missing["error"]["code"] == "not_found"
-    watch, _ = await subscribe(client, hass, "posts")
+    watch, _ = await subscribe(client, hass, "post")
     assert await hass.config_entries.async_unload(_entry_id(hass))
     assert await client.receive_json() == {"id": watch, "type": "event", "event": {"ended": True}}
     assert (await _ask(client, {"type": "unsubscribe_events", "subscription": watch}))["success"]
@@ -537,9 +537,9 @@ async def test_the_unread_is_sent_only_to_a_user_who_may_see_it(
     aula.albums = [TRIP]
     aula.notifications = [post_note(2), album_note(7, 71)]
     await set_up(hass, freezer, options={"shared_rights": ["news_read", "gallery_read"]})
-    _, posts = await subscribe(client, hass, "posts")
+    _, posts = await subscribe(client, hass, "post")
     assert _ids(posts, "posts") == [(2, False), (1, False)]
-    _, albums = await subscribe(client, hass, "albums")
+    _, albums = await subscribe(client, hass, "album")
     assert _ids(albums, "albums") == [(7, 0)]
 
 
@@ -557,7 +557,7 @@ async def test_a_subscription_whose_entry_is_unloaded_while_it_is_read_is_refuse
         return await read(*args)
 
     with patch.object(aula, "get_posts", unloading):
-        answer = await _ask(client, {"type": "aula_connect/posts/subscribe", "entry_id": entry_id})
+        answer = await _ask(client, {"type": "aula_connect/post/subscribe", "entry_id": entry_id})
     assert answer["error"]["code"] == "not_found"
     assert not posts.subscribed
 
@@ -584,7 +584,7 @@ async def test_a_subscription_whose_connection_closes_while_it_is_read_leaves_no
         return await read(*args)
 
     with patch.object(aula, "get_posts", waiting):
-        await client.send_json_auto_id({"type": "aula_connect/posts/subscribe", "entry_id": entry.entry_id})
+        await client.send_json_auto_id({"type": "aula_connect/post/subscribe", "entry_id": entry.entry_id})
         await reading.wait()
         await client.close()
         await closed.wait()
@@ -634,12 +634,12 @@ async def test_a_new_album_reads_the_notifications_first(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    await subscribe(client, hass, "albums")
+    await subscribe(client, hass, "album")
     aula.albums = [AulaAlbum(8, "Juleklip", "", None, None, [])]
     aula.notifications = [album_note(8, 81)]
     freezer.tick(timedelta(minutes=2))
     aula.reads.clear()
-    await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "albums"})
+    await _ask(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "album"})
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.reads == ["get_albums", "get_notifications"]
 
@@ -721,8 +721,8 @@ async def test_a_refresh_within_ten_seconds_of_one_answers_at_once_and_reads_at_
 ) -> None:
     aula.posts = ALL_POSTS
     await set_up(hass, freezer)
-    await subscribe(client, hass, "posts")
-    refresh = {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "posts"}
+    await subscribe(client, hass, "post")
+    refresh = {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "post"}
     assert (await _ask(client, refresh))["success"]
     assert aula.reads.count("get_posts") == 2
     assert (await _ask(client, refresh))["success"]

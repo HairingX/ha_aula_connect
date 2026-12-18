@@ -249,7 +249,7 @@ get_album:
         number:
           min: 1
           mode: box
-    index:
+    page:
       required: false
       default: 0
       selector:
@@ -272,7 +272,7 @@ get_threads:
       required: false
       selector:
         number:
-          min: 1
+          min: 0
           mode: box
 get_thread:
   fields:
@@ -287,12 +287,12 @@ get_thread:
       required: false
       selector:
         number:
-          min: 1
+          min: 0
           mode: box
 get_contacts:
   fields:
     config_entry_id: *entry
-    group_id:
+    contact_group_id:
       required: false
       selector:
         number:

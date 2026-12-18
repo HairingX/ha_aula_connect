@@ -167,15 +167,15 @@ NOTIFICATIONS = "notifications.getNotificationsForActiveProfile"
 CHANGES = [
     Change("sick/report", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}),
     Change("sick/undo", "presence.updateStatusByInstitutionProfileIds", "presence.getDailyOverview", {"child_id": 11}, {"route": "aula"}, also=_sick),
-    Change("message/reply", "messaging.reply", "messaging.getMessagesForThread", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}, {"read": True}),
+    Change("thread/reply", "messaging.reply", "messaging.getMessagesForThread", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}, {"read": True}),
     Change("thread/reply", "messaging.reply", "messaging.getMessagesForThread", {"thread_id": 7, "text": "Alma er syg"}, {"read": True}),
-    Change("thread/read", "messaging.setLastReadMessage", "messaging.getThreads", {"thread_id": 7}, {"marked": True}),
-    Change("thread/unread", "messaging.updateSubscriptionStatus", "messaging.getThreads", {"thread_id": 8}, {"marked": True}),
-    Change("post/seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"post_id": 501}, {"marked": 1}),
-    Change("album/opened", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"marked": 1}),
-    Change("album/seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"marked": 1}),
-    Change("media/shown", "Notifications.deleteNotifications", NOTIFICATIONS, {"media_id": 802}, {"marked": 1}),
-    Change("notifications/clear", "notifications.deleteBadgeNotificationByModule", NOTIFICATIONS, {"kind": "posts"}, {"cleared": {"posts": 1}}),
+    Change("thread/mark_read", "messaging.setLastReadMessage", "messaging.getThreads", {"thread_id": 7}, {"changed": True}),
+    Change("thread/mark_unread", "messaging.updateSubscriptionStatus", "messaging.getThreads", {"thread_id": 8}, {"changed": True}),
+    Change("post/mark_seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"post_id": 501}, {"notifications_deleted": 1}),
+    Change("album/mark_opened", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"notifications_deleted": 1}),
+    Change("album/mark_seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"notifications_deleted": 1}),
+    Change("media/mark_seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"media_id": 802}, {"notifications_deleted": 1}),
+    Change("notification/clear", "notifications.deleteBadgeNotificationByModule", NOTIFICATIONS, {"kind": "posts"}, {"cleared": [{"kind": "posts", "count": 1}], "threads_unread": None}),
     Change(
         "vacation/create",
         "calendar.addVacation",
@@ -220,7 +220,7 @@ CHANGES = [
 ]
 """Every change sent to Aula."""
 
-BASELINE = {"message/reply", "thread/reply", "album/seen", "notifications/clear"}
+BASELINE = {"thread/reply", "thread/reply", "album/mark_seen", "notification/clear"}
 """The changes whose check holds to what was read before they were sent."""
 
 
@@ -307,7 +307,7 @@ async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_agai
 
 
 def test_every_change_sent_to_aula_is_read_back() -> None:
-    assert sorted(change.command for change in CHANGES) == sorted(REGISTERED)
+    assert {change.command for change in CHANGES} == set(REGISTERED)
 
 
 def test_every_action_that_changes_aula_sends_a_change_of_the_websocket_api() -> None:
@@ -396,7 +396,7 @@ def _request_gone(api: SimulatedAulaApi) -> None:
 @pytest.mark.parametrize(
     ("command", "method", "fields", "remove"),
     [
-        ("thread/read", "messaging.setLastReadMessage", {"thread_id": 7}, _thread_gone),
+        ("thread/mark_read", "messaging.setLastReadMessage", {"thread_id": 7}, _thread_gone),
         ("vacation_request/answer", "calendar.respondToVacationRegistrationRequest", REQUEST_ANSWER, _request_gone),
     ],
     ids=["thread", "vacation_request"],
@@ -421,7 +421,7 @@ def _guardian(api: SimulatedAulaApi) -> dict[str, object]:
 
 @pytest.mark.parametrize(
     "fields",
-    [{"type": "aula_connect/message/reply", "child_id": 11}, {"type": "aula_connect/thread/reply"}],
+    [{"type": "aula_connect/thread/reply", "child_id": 11}, {"type": "aula_connect/thread/reply"}],
     ids=["message_reply", "thread_reply"],
 )
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
@@ -448,10 +448,10 @@ async def test_a_reply_never_delivered_into_a_thread_whose_newest_message_of_the
 @pytest.mark.parametrize(
     ("command", "fields"),
     [
-        ("message/reply", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}),
+        ("thread/reply", {"child_id": 11, "thread_id": 7, "text": "Alma er syg"}),
         ("thread/reply", {"thread_id": 7, "text": "Alma er syg"}),
-        ("album/seen", {"album_id": 701}),
-        ("notifications/clear", {"kind": "posts"}),
+        ("album/mark_seen", {"album_id": 701}),
+        ("notification/clear", {"kind": "posts"}),
     ],
     ids=["message_reply", "thread_reply", "album_seen", "clear"],
 )
@@ -512,7 +512,7 @@ async def test_a_change_not_told_done_or_not_is_checked_with_what_was_read_when_
 
         api.answers["notifications.deleteBadgeNotificationByModule"] = cleared_then_failed
         fields = {"entry_id": entry.entry_id, "kind": "posts"}
-        answer = await _ask(client, {"type": "aula_connect/notifications/clear", **fields})
+        answer = await _ask(client, {"type": "aula_connect/notification/clear", **fields})
         assert answer["error"]["code"] == "outcome_unknown"
         del api.answers[NOTIFICATIONS]
         assert await hass.config_entries.async_reload(entry.entry_id)
@@ -541,8 +541,8 @@ async def test_an_album_marked_seen_is_found_done_by_the_pictures_it_sent_though
             return await _failed(request)
 
         api.answers["Notifications.deleteNotifications"] = seen_then_failed
-        answer = await _ask(client, {"type": "aula_connect/album/seen", "entry_id": entry.entry_id, "album_id": 701})
-        assert answer["result"] == {"marked": 1, "after_error": True}
+        answer = await _ask(client, {"type": "aula_connect/album/mark_seen", "entry_id": entry.entry_id, "album_id": 701})
+        assert answer["result"] == {"notifications_deleted": 1, "after_error": True}
         await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -627,11 +627,11 @@ LOCKED = [
     Locked("pickup/delete", _no_custody, "not_done", "service_validation_error", sent=False, custody=False),
     Locked("vacation_request/answer", _request_gone, "unknown", "not_found"),
     Locked("vacation_request/answer", _another_child_s_request, "unknown", "not_found"),
-    Locked("message/reply", _thread_gone, "unknown", "not_found"),
     Locked("thread/reply", _thread_gone, "unknown", "not_found"),
-    Locked("thread/read", _thread_gone, "unknown", "not_found"),
-    Locked("thread/read", _sensitive, "done", "not_supported"),
-    Locked("thread/unread", _thread_8_gone, "unknown", "not_found"),
+    Locked("thread/reply", _thread_gone, "unknown", "not_found"),
+    Locked("thread/mark_read", _thread_gone, "unknown", "not_found"),
+    Locked("thread/mark_read", _sensitive, "done", "not_supported"),
+    Locked("thread/mark_unread", _thread_8_gone, "unknown", "not_found"),
     Locked("meeting/decline", _meeting_gone, "unknown", "not_found"),
 ]
 """Every change whose send Aula Connect refuses for what it reads in Aula, by each refusal, once

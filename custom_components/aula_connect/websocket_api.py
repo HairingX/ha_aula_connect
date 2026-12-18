@@ -228,10 +228,9 @@ REPORT_SICK_SCHEMA = _child_schema("aula_connect/sick/report")
 UNDO_SICK_SCHEMA = _child_schema("aula_connect/sick/undo")
 CHECK_SICK_SCHEMA = _child_schema("aula_connect/sick/check")
 THREADS_SCHEMA: VolDictType = {
-    **_child_schema("aula_connect/threads"),
+    **_child_schema("aula_connect/child/thread/list"),
     probatio.Optional("thread_ids", default=[]): probatio.All([AULA_ID], probatio.Length(max=MAX_THREADS)),
 }
-REPLY_SCHEMA = _child_schema("aula_connect/message/reply", thread_id=AULA_ID, text=REPLY_TEXT)
 VACATIONS_SCHEMA = _child_schema("aula_connect/vacation/list")
 OPENING_HOURS_SCHEMA = _child_schema("aula_connect/opening_hours/get", start=cv.date, end=cv.date)
 ADD_VACATION_SCHEMA: VolDictType = {
@@ -288,50 +287,52 @@ DELETE_VACATION_SCHEMA: VolDictType = {
     probatio.Required("vacation_id"): AULA_ID,
 }
 POST_SEEN_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/post/seen",
+    probatio.Required("type"): "aula_connect/post/mark_seen",
     probatio.Required("entry_id"): str,
     probatio.Required("post_id"): AULA_ID,
 }
+PAGE = probatio.All(int, not_boolean, probatio.Range(min=0))
+"""A page of a list, 0 the first: of an album's pictures and videos, or of the threads, the newest."""
 ALBUM_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/album",
+    probatio.Required("type"): "aula_connect/album/get",
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): AULA_ID,
-    probatio.Optional("index", default=0): INDEX,
+    probatio.Optional("page", default=0): PAGE,
 }
 ALBUM_SEEN_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/album/seen",
+    probatio.Required("type"): "aula_connect/album/mark_seen",
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): AULA_ID,
 }
-PAGE = probatio.All(int, not_boolean, probatio.Range(min=1))
-"""A page of the threads further back than the newest, 1 the first."""
+LISTED_ON = probatio.Any(None, PAGE)
+"""The page of the threads a thread was read on, None where not known."""
 THREAD_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/thread",
+    probatio.Required("type"): "aula_connect/thread/get",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): AULA_ID,
-    probatio.Optional("page"): PAGE,
+    probatio.Optional("page"): LISTED_ON,
 }
 MEDIA_SHOWN_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/media/shown",
+    probatio.Required("type"): "aula_connect/media/mark_seen",
     probatio.Required("entry_id"): str,
     probatio.Required("media_id"): AULA_ID,
 }
 ALBUM_OPENED_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/album/opened",
+    probatio.Required("type"): "aula_connect/album/mark_opened",
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): AULA_ID,
 }
 KINDS = [kind.value for kind in Kind]
 """The kinds of what Aula notifies of, by their names."""
 NOTIFICATION_ITEMS_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/notifications/items",
+    probatio.Required("type"): "aula_connect/notification/list",
     probatio.Required("entry_id"): str,
     probatio.Required("kind"): probatio.In(KINDS),
 }
 CLEAR_NOTIFICATIONS_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/notifications/clear",
+    probatio.Required("type"): "aula_connect/notification/clear",
     probatio.Required("entry_id"): str,
-    probatio.Optional("kind"): probatio.In(KINDS),
+    probatio.Optional("kind"): probatio.Any(None, probatio.In(KINDS)),
 }
 REFRESH_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/refresh",
@@ -345,40 +346,41 @@ def _entry_schema(command: str) -> VolDictType:
     return {probatio.Required("type"): command, probatio.Required("entry_id"): str}
 
 
-POSTS_SCHEMA = _entry_schema("aula_connect/posts/subscribe")
-ALBUMS_SCHEMA = _entry_schema("aula_connect/albums/subscribe")
-MESSAGES_SCHEMA = _entry_schema("aula_connect/messages/subscribe")
-CONTACT_GROUPS_SCHEMA = _entry_schema("aula_connect/contact_groups/subscribe")
+POSTS_SCHEMA = _entry_schema("aula_connect/post/subscribe")
+ALBUMS_SCHEMA = _entry_schema("aula_connect/album/subscribe")
+MESSAGES_SCHEMA = _entry_schema("aula_connect/thread/subscribe")
+CONTACT_GROUPS_SCHEMA = _entry_schema("aula_connect/contact_group/subscribe")
 UNREAD_SCHEMA = _entry_schema("aula_connect/unread/subscribe")
 UNSETTLED_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsettled/subscribe"}
 CONTACTS_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/contacts",
+    probatio.Required("type"): "aula_connect/contact_group/get",
     probatio.Required("entry_id"): str,
-    probatio.Required("group_id"): AULA_ID,
+    probatio.Required("contact_group_id"): AULA_ID,
 }
 THREAD_PAGE_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/threads/page",
+    probatio.Required("type"): "aula_connect/thread/list",
     probatio.Required("entry_id"): str,
     probatio.Required("page"): PAGE,
 }
 THREAD_READ_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/thread/read",
+    probatio.Required("type"): "aula_connect/thread/mark_read",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): AULA_ID,
-    probatio.Optional("page"): PAGE,
+    probatio.Optional("page"): LISTED_ON,
 }
 THREAD_UNREAD_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/thread/unread",
+    probatio.Required("type"): "aula_connect/thread/mark_unread",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): AULA_ID,
-    probatio.Optional("page"): PAGE,
+    probatio.Optional("page"): LISTED_ON,
 }
 THREAD_REPLY_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/reply",
     probatio.Required("entry_id"): str,
     probatio.Required("thread_id"): AULA_ID,
     probatio.Required("text"): REPLY_TEXT,
-    probatio.Optional("page"): PAGE,
+    probatio.Optional("child_id"): probatio.Any(None, AULA_ID),
+    probatio.Optional("page"): LISTED_ON,
 }
 VACATION_REQUESTS_SCHEMA = _child_schema("aula_connect/vacation_request/list")
 DAY_SCHEMA: VolDictType = {
@@ -505,10 +507,8 @@ async def _undo_sick(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mappin
 
 
 async def _reply(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_reply(hass, runtime, _child(hass, runtime, data), data["thread_id"], data["text"])
-
-
-async def _reply_all(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
+    if data.get("child_id") is not None:
+        return await family_actions.prepare_reply(hass, runtime, _child(hass, runtime, data), data["thread_id"], data["text"], data.get("page"))
     return await family_actions.prepare_reply_all(hass, runtime, data["thread_id"], data["text"], data.get("page"))
 
 
@@ -602,8 +602,7 @@ async def _clear(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[st
 CHANGES: dict[str, Change] = {
     "sick/report": Change(REPORT_SICK_SCHEMA, _report_sick),
     "sick/undo": Change(UNDO_SICK_SCHEMA, _undo_sick),
-    "message/reply": Change(REPLY_SCHEMA, _reply),
-    "thread/reply": Change(THREAD_REPLY_SCHEMA, _reply_all),
+    "thread/reply": Change(THREAD_REPLY_SCHEMA, _reply),
     "vacation/create": Change(ADD_VACATION_SCHEMA, _add_vacation),
     "vacation/delete": Change(DELETE_VACATION_SCHEMA, _delete_vacation),
     "vacation_request/answer": Change(ANSWER_VACATION_REQUEST_SCHEMA, _answer_request),
@@ -615,13 +614,13 @@ CHANGES: dict[str, Change] = {
     "meeting/book": Change(MEETING_BOOK_SCHEMA, _book),
     "meeting/move": Change(MEETING_MOVE_SCHEMA, _move),
     "meeting/decline": Change(MEETING_DECLINE_SCHEMA, _decline),
-    "thread/read": Change(THREAD_READ_SCHEMA, _thread_read),
-    "thread/unread": Change(THREAD_UNREAD_SCHEMA, _thread_unread),
-    "post/seen": Change(POST_SEEN_SCHEMA, _post_seen),
-    "album/opened": Change(ALBUM_OPENED_SCHEMA, _album_opened),
-    "album/seen": Change(ALBUM_SEEN_SCHEMA, _album_seen),
-    "media/shown": Change(MEDIA_SHOWN_SCHEMA, _media_shown),
-    "notifications/clear": Change(CLEAR_NOTIFICATIONS_SCHEMA, _clear),
+    "thread/mark_read": Change(THREAD_READ_SCHEMA, _thread_read),
+    "thread/mark_unread": Change(THREAD_UNREAD_SCHEMA, _thread_unread),
+    "post/mark_seen": Change(POST_SEEN_SCHEMA, _post_seen),
+    "album/mark_opened": Change(ALBUM_OPENED_SCHEMA, _album_opened),
+    "album/mark_seen": Change(ALBUM_SEEN_SCHEMA, _album_seen),
+    "media/mark_seen": Change(MEDIA_SHOWN_SCHEMA, _media_shown),
+    "notification/clear": Change(CLEAR_NOTIFICATIONS_SCHEMA, _clear),
 }
 """Each change sent to Aula, by its command without "aula_connect/"."""
 
@@ -857,8 +856,11 @@ async def ws_threads(hass: HomeAssistant, connection: ActiveConnection, msg: dic
 
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
-        access.require(hass, entry, connection.user, "messages_reply")
-        return await family_actions.threads(hass, entry.runtime_data, child, msg["thread_ids"])
+        user = connection.user
+        access.require(hass, entry, user, "messages_reply")
+        unread = access.sees_unread(hass, entry, user)
+        readable = "messages_read" in access.rights(hass, entry, user)
+        return await family_actions.threads(hass, entry.runtime_data, child, unread, readable, msg["thread_ids"])
 
     await _respond(connection, msg, work)
 
@@ -1031,13 +1033,14 @@ async def ws_go_home_with(hass: HomeAssistant, connection: ActiveConnection, msg
 @_websocket_command(ALBUM_SCHEMA)
 @_async_response
 async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with an album of the entry's gallery and its pictures and videos from `index` on."""
+    """Answer with an album of the entry's gallery, how many pictures and videos it has, the `page`th
+    page of them, 0 the first, and whether more follow."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "gallery_read")
         unread = access.sees_unread(hass, entry, connection.user)
-        answer = await family_actions.album(hass, entry.runtime_data, msg["album_id"], msg["index"], unread)
+        answer = await family_actions.album(hass, entry.runtime_data, msg["album_id"], msg["page"], unread)
         return pictures.album_shown(hass, entry.runtime_data, answer, connection.refresh_token_id)
 
     await _respond(connection, msg, work)
@@ -1074,7 +1077,7 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
 @_websocket_command(THREAD_PAGE_SCHEMA)
 @_async_response
 async def ws_thread_page(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with a page of the entry's threads further back than the newest, and whether more follow."""
+    """Answer with the `page`th page of the entry's threads, 0 the newest, and whether more follow."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
@@ -1255,7 +1258,7 @@ async def ws_subscribe_contact_groups(hass: HomeAssistant, connection: ActiveCon
 @_async_response
 async def ws_subscribe_messages(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the newest threads of the entry's messages, and again when they change."""
-    await _async_subscribe(hass, connection, msg, "messages_read", lambda entry, unread: family_actions.message_threads(entry.runtime_data, unread), part=MESSAGE_THREADS, reads=(MESSAGE_THREADS,))
+    await _async_subscribe(hass, connection, msg, "messages_read", lambda entry, unread: family_actions.message_threads(hass, entry.runtime_data, unread), part=MESSAGE_THREADS, reads=(MESSAGE_THREADS,))
 
 
 @_websocket_command(UNREAD_SCHEMA)
@@ -1374,7 +1377,7 @@ async def ws_contacts(hass: HomeAssistant, connection: ActiveConnection, msg: di
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "contacts")
-        return await family_actions.contacts(hass, entry.runtime_data, msg["group_id"])
+        return await family_actions.contacts(hass, entry.runtime_data, msg["contact_group_id"])
 
     await _respond(connection, msg, work)
 

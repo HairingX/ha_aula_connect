@@ -153,8 +153,8 @@ async def test_a_missing_right_is_not_allowed_naming_the_right_on_a_command_a_su
     wall = await hass_ws_client(hass, hass_read_only_access_token)
     await set_up(hass, freezer, options=NOTHING_SHARED)
     assert _told(await _error(wall, _child(hass, "sick/report"))) == ("not_allowed", "right_missing", {"right": "sick_reports"})
-    assert _told(await _error(wall, _command(hass, "posts/subscribe"))) == ("not_allowed", "right_missing", {"right": "news_read"})
-    assert _told(await _error(wall, _command(hass, "album", album_id=1))) == ("not_allowed", "right_missing", {"right": "gallery_read"})
+    assert _told(await _error(wall, _command(hass, "post/subscribe"))) == ("not_allowed", "right_missing", {"right": "news_read"})
+    assert _told(await _error(wall, _command(hass, "album/get", album_id=1))) == ("not_allowed", "right_missing", {"right": "gallery_read"})
 
 
 async def test_an_action_refused_for_a_missing_right_names_the_right(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
@@ -167,7 +167,7 @@ async def test_an_action_refused_for_a_missing_right_names_the_right(hass: HomeA
 NOTHING: dict[str, str] = {}
 
 SUBSCRIPTIONS_REFUSED: list[tuple[str, dict[str, Any], tuple[str, str, dict[str, str]]]] = [
-    ("posts/subscribe", {"entry_id": "nope"}, ("not_found", "entry_not_loaded", NOTHING)),
+    ("post/subscribe", {"entry_id": "nope"}, ("not_found", "entry_not_loaded", NOTHING)),
     ("today/subscribe", {"entry_id": "nope", "child_id": CHILD.id}, ("not_found", "entry_not_loaded", NOTHING)),
     ("today/subscribe", {"child_id": 99}, ("not_found", "child_not_found", {"child_id": "99"})),
     ("week/subscribe", {"entry_id": "nope", "child_id": CHILD.id, "start": "2026-12-28", "end": "2027-01-04"}, ("not_found", "entry_not_loaded", NOTHING)),
@@ -231,7 +231,7 @@ def test_the_id_validator_takes_an_integer_and_refuses_a_boolean() -> None:
         ("pickup/create", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
         ("thread/reply", {"thread_id": 1, "text": " \n "}),
         ("thread/reply", {"thread_id": 1, "text": "x" * (MESSAGE_MAX_LENGTH + 1)}),
-        ("threads", {"child_id": CHILD.id, "thread_ids": list(range(1, MAX_THREADS + 2))}),
+        ("child/thread/list", {"child_id": CHILD.id, "thread_ids": list(range(1, MAX_THREADS + 2))}),
         ("vacation_request/answer", {"child_id": CHILD.id, "request_id": 1, "days": []}),
         (
             "vacation_request/answer",
@@ -239,8 +239,8 @@ def test_the_id_validator_takes_an_integer_and_refuses_a_boolean() -> None:
         ),
         ("meeting/book", {"child_id": CHILD.id, "event_id": 3, "slot_id": 4, "index": -1}),
         ("meeting/book", {"child_id": CHILD.id, "event_id": 3, "slot_id": 4, "index": True}),
-        ("album", {"album_id": 7, "index": True}),
-        ("thread", {"thread_id": 1, "page": True}),
+        ("album/get", {"album_id": 7, "page": True}),
+        ("thread/get", {"thread_id": 1, "page": True}),
         ("event/answer", {"event_id": 5, "answer": "accepted", "adults": True}),
     ],
 )
@@ -390,8 +390,8 @@ async def test_a_subscription_whose_parts_cannot_be_read_says_why_with_its_trans
 ) -> None:
     with patch.object(aula, "get_message_thread_page", side_effect=ConnectionError("down")):
         await set_up(hass, freezer)
-        unread = await _error(client, _command(hass, "messages/subscribe"))
+        unread = await _error(client, _command(hass, "thread/subscribe"))
     assert _told(unread) == ("home_assistant_error", "cannot_connect", {"error": "down"})
     with patch.object(aula, "get_message_thread_page", side_effect=AulaCredentialError("expired")):
-        expired = await _error(client, _command(hass, "messages/subscribe"))
+        expired = await _error(client, _command(hass, "thread/subscribe"))
     assert _told(expired) == ("home_assistant_error", "login_expired", {})

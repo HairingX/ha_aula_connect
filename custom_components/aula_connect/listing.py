@@ -23,7 +23,7 @@ from .devices import entry_children
 from .family_actions import counted
 from .unsettled import Unsettled, declared, unsettled_of
 
-THREADS = frozenset({"message/reply", "thread/reply", "thread/read", "thread/unread"})
+THREADS = frozenset({"thread/reply", "thread/mark_read", "thread/mark_unread"})
 """The changes of a thread, whose subject and text are told only to a user who reads the messages."""
 
 

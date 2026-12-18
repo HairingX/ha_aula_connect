@@ -74,26 +74,32 @@ async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: Ho
 
     assert [(post["id"], post["unread"]) for post in (await _get(hass, "get_posts"))["posts"]] == [(2, True)]
     assert (await _get(hass, "get_post", post_id=2))["post"]["title"] == "Juleklip"
-    assert [(album["id"], album["unread"]) for album in (await _get(hass, "get_albums"))["albums"]] == [(7, 1)]
+    assert [(album["id"], album["unseen_count"]) for album in (await _get(hass, "get_albums"))["albums"]] == [(7, 1)]
     album = await _get(hass, "get_album", album_id=7)
-    assert (album["total"], [(media["id"], media["unread"], media["children"]) for media in album["media"]]) == (1, [(71, True, [CHILD.id])])
+    assert (album["media_count"], album["more"], [(media["id"], media["unseen"], media["child_ids"]) for media in album["media"]]) == (
+        1,
+        False,
+        [(71, True, [CHILD.id])],
+    )
+    assert (await _get(hass, "get_album", album_id=7, page=1))["media"] == []
     assert (await _get(hass, "get_media", media_id=71))["media"] == album["media"][0]
     newest = await _get(hass, "get_threads")
     assert ([thread["id"] for thread in newest["threads"]], newest["more"]) == ([2], True)
     older = await _get(hass, "get_threads", page=1)
     assert ([thread["id"] for thread in older["threads"]], older["more"]) == ([5], False)
+    assert [thread["id"] for thread in (await _get(hass, "get_threads", page=0))["threads"]] == [2]
     with pytest.raises(probatio.Invalid):
-        await _get(hass, "get_threads", page=0)
+        await _get(hass, "get_threads", page=-1)
     assert (await _get(hass, "get_thread", thread_id=2))["thread"]["id"] == 2
     aula.thread_messages[5] = []
     aula.pages.clear()
     assert (await _get(hass, "get_thread", thread_id=5, page=1))["thread"]["id"] == 5
     assert aula.pages == [1]
     with pytest.raises(probatio.Invalid):
-        await _get(hass, "get_thread", thread_id=5, page=0)
-    assert await _get(hass, "get_contacts") == {"groups": [{"id": 61, "name": "3.B", "default": True, "children": [CHILD.id]}]}
-    contacts = await _get(hass, "get_contacts", group_id=61)
-    assert contacts["group"] == {"id": 61, "name": "3.B"}
+        await _get(hass, "get_thread", thread_id=5, page=-1)
+    assert await _get(hass, "get_contacts") == {"contact_groups": [{"id": 61, "name": "3.B", "default": True, "child_ids": [CHILD.id]}]}
+    contacts = await _get(hass, "get_contacts", contact_group_id=61)
+    assert contacts["contact_group"] == {"id": 61, "name": "3.B"}
     assert [(child["name"], child["own"]) for child in contacts["children"]] == [("Sam Sample", False)]
     hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-29", **child)
     assert hours["days"] == [{"date": "2026-12-28", "closed": False, "open": "06:30", "close": "17:00"}]
@@ -117,7 +123,7 @@ async def test_reading_the_news_or_albums_by_action_reads_them_as_a_subscription
     await _get(hass, "get_posts")
     await _get(hass, "get_posts")
     assert aula.reads.count("get_posts") == 2
-    await client.send_json_auto_id({"type": "aula_connect/posts/subscribe", "entry_id": _entry_id(hass)})
+    await client.send_json_auto_id({"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert (await client.receive_json())["success"]
     await _get(hass, "get_posts")
     assert aula.reads.count("get_posts") == 3
@@ -219,7 +225,7 @@ async def test_a_thread_s_read_mark_is_told_only_to_who_may_see_what_is_unread(
     client = await hass_ws_client(hass)
     await set_up(hass, freezer, options={"shared_rights": ["messages_read"]})
     assert (await _get(hass, "get_thread", context=Context(), thread_id=1))["thread"]["read"] is True
-    await client.send_json_auto_id({"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 1})
+    await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 1})
     assert (await client.receive_json())["result"]["thread"]["read"] is True
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     hass.config_entries.async_update_entry(entry, options={"shared_rights": ["messages_read", "unread"]})

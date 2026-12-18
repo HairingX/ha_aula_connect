@@ -143,6 +143,8 @@ class _Store(Store[_Saved]):
     async def _async_migrate_func(self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]) -> _Saved:
         if old_major_version == 1:
             return cast(_Saved, migrated(old_data))
+        if old_major_version == STORE_VERSION and old_minor_version < STORE_MINOR_VERSION:
+            return cast(_Saved, renamed(old_data))
         # Home Assistant then keeps what another minor version of this major version kept, as it is.
         raise NotImplementedError
 
@@ -293,16 +295,15 @@ DECLARED: dict[str, Declared] = {
     "meeting/book": Declared(True, _meeting, "event_answers"),
     "meeting/move": Declared(True, _meeting, "event_answers"),
     "meeting/decline": Declared(True, _decline, "event_answers"),
-    "message/reply": Declared(False, _reply, "messages_reply"),
     "thread/reply": Declared(False, _reply, "messages_reply"),
-    "thread/read": Declared(False, _thread, "messages_mark_read"),
-    "thread/unread": Declared(False, _thread, "messages_mark_read"),
+    "thread/mark_read": Declared(False, _thread, "messages_mark_read"),
+    "thread/mark_unread": Declared(False, _thread, "messages_mark_read"),
     "event/answer": Declared(False, _event_answer, "event_answers"),
-    "post/seen": Declared(False, _seen, "news_seen"),
-    "album/seen": Declared(False, _seen, "gallery_seen"),
-    "album/opened": Declared(False, _arguments, "gallery_seen"),
-    "media/shown": Declared(False, _arguments, "gallery_seen"),
-    "notifications/clear": Declared(False, _clear, "clear_notifications"),
+    "post/mark_seen": Declared(False, _seen, "news_seen"),
+    "album/mark_seen": Declared(False, _seen, "gallery_seen"),
+    "album/mark_opened": Declared(False, _arguments, "gallery_seen"),
+    "media/mark_seen": Declared(False, _arguments, "gallery_seen"),
+    "notification/clear": Declared(False, _clear, "clear_notifications"),
 }
 """Each change sent to Aula, by its command without "aula_connect/"."""
 
@@ -323,7 +324,7 @@ def _named_children(arguments: Mapping[str, Any]) -> list[int]:
     """The children a change's `arguments` name, none where they name none."""
     if "child_ids" in arguments:
         return sorted(arguments["child_ids"])
-    if "child_id" in arguments:
+    if arguments.get("child_id") is not None:
         return [arguments["child_id"]]
     return []
 
@@ -371,6 +372,9 @@ REFUSED = "service_validation_error"
 STORE_VERSION = 2
 """The version of the store's layout, which follows the API's names and ranges."""
 
+STORE_MINOR_VERSION = 2
+"""The minor version of the store's layout, which follows the API's names of every command and answer."""
+
 KEPT_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
     ("unknown", "unknown"): ("outcome_unknown", "outcome_unknown"),
     ("not_allowed", "not_allowed"): ("not_allowed", "right_missing"),
@@ -393,6 +397,14 @@ RENAMED: dict[str, str] = {
     "vacation/add": "vacation/create",
     "plan/delete_repeat": "plan/repeat/delete",
     "pickup/add": "pickup/create",
+    "message/reply": "thread/reply",
+    "thread/read": "thread/mark_read",
+    "thread/unread": "thread/mark_unread",
+    "post/seen": "post/mark_seen",
+    "album/seen": "album/mark_seen",
+    "album/opened": "album/mark_opened",
+    "media/shown": "media/mark_seen",
+    "notifications/clear": "notification/clear",
 }
 """Each command kept by version 1 under another name, with its name now."""
 
@@ -425,12 +437,25 @@ def _v2_error(error: dict[str, Any]) -> dict[str, Any]:
     return {**error, "code": code, "translation_key": key, "placeholders": placeholders}
 
 
+def _v2_result(result: Mapping[str, Any]) -> dict[str, Any]:
+    """A change's answer, as version 1 kept it, by the names it has now: a mark's `marked`, whether
+    it was sent or how many notifications went, and the kinds cleared one by one."""
+    told = {"after_error": False, **{name: value for name, value in result.items() if not (name in FLAGS and value is True)}}
+    if "marked" in told:
+        marked = told.pop("marked")
+        told["changed" if isinstance(marked, bool) else "notifications_deleted"] = marked
+    if isinstance(kept := told.get("cleared"), dict):
+        cleared = cast(dict[str, int], kept)
+        told["cleared"] = [{"kind": kind, "count": count} for kind, count in cleared.items()]
+        told.setdefault("threads_unread", None)
+    return told
+
+
 def _v2_outcome(outcome: Mapping[str, Any]) -> Outcome:
     """What became of a request, as version 1 kept it, as it is told now. What it was sent with is
     dropped, as it was told by the names the command had then."""
-    result: dict[str, Any] | None = outcome.get("result")
-    if result is not None:
-        result = {"after_error": False, **{name: value for name, value in result.items() if not (name in FLAGS and value is True)}}
+    kept: dict[str, Any] | None = outcome.get("result")
+    result = None if kept is None else _v2_result(kept)
     error: dict[str, Any] | None = outcome.get("error")
     return Outcome(
         at=outcome["at"],
@@ -509,6 +534,36 @@ def migrated(saved: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _v22_change(kept: Mapping[str, Any]) -> dict[str, Any]:
+    """A change as version 2.1 kept it, by the name its command has now, with what it touches and
+    does made anew where that name is another."""
+    old: str = kept["command"]
+    command = RENAMED.get(old, old)
+    if command == old:
+        return dict(kept)
+    arguments, day = kept["arguments"], _local_day(kept.get("sent"))
+    return {
+        **kept,
+        "command": command,
+        "touches": touches(command, arguments, {}, kept["children"], day),
+        "same": same_change(command, arguments, day),
+    }
+
+
+def renamed(saved: Mapping[str, Any]) -> dict[str, Any]:
+    """What version 2.1 of the store kept, as version 2.2 keeps it: the changes by their commands'
+    names now, and the outcomes by the names their answers' fields have now."""
+    requests: dict[str, Outcome] = dict(saved.get("requests", {}))
+    return {
+        "changes": [_v22_change(change) for change in saved.get("changes", [])],
+        "requests": {
+            key: cast(Outcome, {**outcome, "result": None if outcome["result"] is None else _v2_result(outcome["result"])})
+            for key, outcome in requests.items()
+        },
+        "settled": dict(saved.get("settled", {})),
+    }
+
+
 def _normalised(kept: Mapping[str, Any]) -> Unsettled:
     """A change as read from the store."""
     return Unsettled(
@@ -556,7 +611,7 @@ class UnsettledChanges:
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
-        self._store = _Store(hass, STORE_VERSION, f"{DOMAIN}.unsettled", private=True, atomic_writes=True)
+        self._store = _Store(hass, STORE_VERSION, f"{DOMAIN}.unsettled", private=True, atomic_writes=True, minor_version=STORE_MINOR_VERSION)
         self._changes: list[Unsettled] = []
         self._requests: dict[str, Outcome] = {}
         self._settled: dict[str, Settled] = {}

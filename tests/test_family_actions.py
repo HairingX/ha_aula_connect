@@ -317,7 +317,7 @@ async def test_a_write_aula_fails_that_cannot_be_read_back_is_unknown_and_logged
     assert len(aula.writes) == 1
     assert "s3cr3t" not in caplog.text and "access_token=REDACTED" in caplog.text
     aula.error = ConnectionError("url: /api?access_token=s3cr3t")
-    error = await _error(client, _child(hass, "threads"))
+    error = await _error(client, _child(hass, "child/thread/list"))
     assert error["message"] == "Aula could not be read: url: /api?access_token=REDACTED"
     aula.error = ValueError("The vacation starts before today, 2026-12-28")
     error = await _error(client, {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2026-12-01", "end": "2026-12-02"})
@@ -338,10 +338,10 @@ async def test_nothing_is_done_for_a_child_or_entry_not_there(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    for command in ("sick/report", "sick/undo", "threads", "vacation/list", "vacation_request/list"):
+    for command in ("sick/report", "sick/undo", "child/thread/list", "vacation/list", "vacation_request/list"):
         assert (await _error(client, _child(hass, command, child_id=99)))["code"] == "not_found"
     assert (await _error(client, {**_child(hass, "sick/report"), "entry_id": "nope"}))["code"] == "not_found"
-    assert (await _error(client, _child(hass, "message/reply", thread_id=1, text="Hej", child_id=99)))["code"] == "not_found"
+    assert (await _error(client, _child(hass, "thread/reply", thread_id=1, text="Hej", child_id=99)))["code"] == "not_found"
     assert (await _error(client, {"type": "aula_connect/vacation/delete", "entry_id": "nope", "vacation_id": 1}))["code"] == "not_found"
     assert aula.writes == []
 
@@ -360,16 +360,62 @@ async def test_the_threads_about_a_child_come_in_aula_s_order_with_the_teachers_
         message_thread(4, "m4", regarding_children=[]),
     ]
     await set_up(hass, freezer)
-    answer = await _result(client, _child(hass, "threads"))
+    answer = await _result(client, _child(hass, "child/thread/list"))
+
+    def about(thread_id: int, time: datetime, participants: list[str], can_reply: bool = True) -> dict[str, Any]:
+        return {
+            "id": thread_id,
+            "subject": f"Thread {thread_id}",
+            "time": time.isoformat(),
+            "text": None,
+            "read": False,
+            "sensitive": False,
+            "child_ids": [CHILD.id],
+            "started_by": None,
+            "can_reply": can_reply,
+            "participants": participants,
+        }
+
     assert answer == {
-        "threads": [
-            {"thread_id": 1, "subject": "Thread 1", "last_activity": at(28, 9).isoformat(), "employees": ["Jane Doe"], "can_reply": True},
-            {"thread_id": 2, "subject": "Thread 2", "last_activity": at(28, 9, 30).isoformat(), "employees": [], "can_reply": True},
-            {"thread_id": 3, "subject": "Thread 3", "last_activity": at(28, 9).isoformat(), "employees": [], "can_reply": False},
-        ],
+        "threads": [about(1, at(28, 9), ["Jane Doe"]), about(2, at(28, 9, 30), []), about(3, at(28, 9), [], can_reply=False)],
         "remembered": None,
-        "remembered_stale": False,
     }
+
+
+async def test_the_participants_of_a_thread_are_its_staff_by_their_role_and_others_by_their_name(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    recipients = [
+        AulaThreadRecipient("Jane", "Jane Doe", "", "employee"),
+        AulaThreadRecipient("Pat", "Pat Other", "", "guardian"),
+        AulaThreadRecipient("Kim", "Kim Other", "", "child"),
+        AulaThreadRecipient("Lee", "Lee Roe", "", ""),
+        AulaThreadRecipient(PARENT.name, PARENT.name, "", ""),
+    ]
+    aula.threads = [message_thread(1, "m1", recipients=recipients)]
+    await set_up(hass, freezer)
+    [thread] = (await _result(client, _child(hass, "child/thread/list")))["threads"]
+    assert thread["participants"] == ["Jane Doe", "Lee Roe"]
+
+
+async def test_the_threads_about_a_child_tell_no_text_to_who_may_not_read_the_messages_and_are_read_to_who_may_not_see_what_is_unread(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1", latest_message=AulaMessagePreview("m1", at(28, 9), AulaMessageText("<p>Hej</p>")))]
+    await set_up(hass, freezer, options=without("messages_read", "unread"))
+    [thread] = (await _result(client, _child(hass, "child/thread/list")))["threads"]
+    assert (thread["text"], thread["read"]) == (None, True)
+
+
+async def test_a_reply_without_a_child_is_sent_in_any_thread_and_remembered_for_none(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [message_thread(4, "m4", regarding_children=[])]
+    await set_up(hass, freezer)
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 4, "text": "Hej", "child_id": None}
+    assert await _result(client, reply) == {"after_error": False, "read": True}
+    assert aula.writes[0] == ("reply", (4, "Hej"))
+    assert (await _result(client, _child(hass, "child/thread/list")))["remembered"] is None
 
 
 async def test_a_reply_is_sent_in_a_thread_about_the_child_only_and_remembered(
@@ -378,14 +424,14 @@ async def test_a_reply_is_sent_in_a_thread_about_the_child_only_and_remembered(
     aula.threads = [message_thread(1, "m1"), message_thread(3, "m3", is_thread_or_subscription_deleted=True), message_thread(4, "m4", regarding_children=[])]
     await set_up(hass, freezer)
     for thread_id in (3, 4, 5):
-        error = await _error(client, _child(hass, "message/reply", thread_id=thread_id, text="Hej"))
+        error = await _error(client, _child(hass, "thread/reply", thread_id=thread_id, text="Hej"))
         assert error["code"] == "not_found"
     assert aula.writes == []
 
-    assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {"after_error": False, "read": True}
+    assert await _result(client, _child(hass, "thread/reply", thread_id=1, text="Mille er syg")) == {"after_error": False, "read": True}
     assert aula.writes == [("reply", (1, "Mille er syg")), ("mark_read_to", (1, "r1"))]
-    answer = await _result(client, _child(hass, "threads"))
-    assert (answer["remembered"], answer["remembered_stale"]) == (1, False)
+    answer = await _result(client, _child(hass, "child/thread/list"))
+    assert answer["remembered"] == {"thread_id": 1, "stale": False}
 
     freezer.move_to(at(29, 8))
     _, today = await _today(client, hass)
@@ -397,7 +443,7 @@ async def test_a_reply_in_a_sensitive_thread_about_the_child_leaves_it_as_aula_h
 ) -> None:
     aula.threads = [message_thread(1, "m1", sensitive=True)]
     await set_up(hass, freezer)
-    assert await _result(client, _child(hass, "message/reply", thread_id=1, text="Mille er syg")) == {"after_error": False, "read": False}
+    assert await _result(client, _child(hass, "thread/reply", thread_id=1, text="Mille er syg")) == {"after_error": False, "read": False}
     assert aula.writes == [("reply", (1, "Mille er syg"))]
 
 
@@ -414,10 +460,10 @@ async def test_a_remembered_thread_gone_from_before_the_school_year_or_closed_is
 ) -> None:
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
-    await _result(client, _child(hass, "message/reply", thread_id=1, text="Hej"))
+    await _result(client, _child(hass, "thread/reply", thread_id=1, text="Hej"))
     aula.threads = [message_thread(1, "m1", **changed)]
-    answer = await _result(client, _child(hass, "threads"))
-    assert (answer["remembered"], answer["remembered_stale"]) == (1, True)
+    answer = await _result(client, _child(hass, "child/thread/list"))
+    assert answer["remembered"] == {"thread_id": 1, "stale": True}
 
 
 async def test_a_thread_remembered_or_asked_for_is_found_further_back_where_it_is_about_the_child(
@@ -429,13 +475,13 @@ async def test_a_thread_remembered_or_asked_for_is_found_further_back_where_it_i
         message_thread(8, "m8", regarding_children=[]),
     ]
     await set_up(hass, freezer)
-    assert await _result(client, _child(hass, "message/reply", thread_id=7, text="Hej")) == {"after_error": False, "read": True}
+    assert await _result(client, _child(hass, "thread/reply", thread_id=7, text="Hej")) == {"after_error": False, "read": True}
     assert aula.writes == [("reply", (7, "Hej")), ("mark_read_to", (7, "r1"))]
     aula.threads = []
-    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [8, 9, 1, 7]})
-    assert [thread["thread_id"] for thread in answer["threads"]] == [7]
-    assert (answer["remembered"], answer["remembered_stale"]) == (7, False)
-    assert (await _error(client, _child(hass, "message/reply", thread_id=8, text="Hej")))["code"] == "not_found"
+    answer = await _result(client, {**_child(hass, "child/thread/list"), "thread_ids": [8, 9, 1, 7]})
+    assert [thread["id"] for thread in answer["threads"]] == [7]
+    assert answer["remembered"] == {"thread_id": 7, "stale": False}
+    assert (await _error(client, _child(hass, "thread/reply", thread_id=8, text="Hej")))["code"] == "not_found"
     assert len(aula.writes) == 2
 
 
@@ -446,12 +492,12 @@ async def test_the_threads_wanted_further_back_are_looked_for_in_one_pass_over_t
     aula.older_threads = [message_thread(100 + index, f"m{100 + index}") for index in range(12)]
     await set_up(hass, freezer)
     aula.pages.clear()
-    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [8, 9]})
+    answer = await _result(client, {**_child(hass, "child/thread/list"), "thread_ids": [8, 9]})
     assert answer["threads"] == []
     assert aula.pages == list(range(10))
     aula.pages.clear()
-    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [101, 102]})
-    assert {thread["thread_id"] for thread in answer["threads"]} == {101, 102}
+    answer = await _result(client, {**_child(hass, "child/thread/list"), "thread_ids": [101, 102]})
+    assert {thread["id"] for thread in answer["threads"]} == {101, 102}
     assert aula.pages == [0, 1, 2, 3]
 
 
@@ -463,8 +509,8 @@ async def test_a_thread_asked_for_on_the_newest_page_about_another_child_reads_n
     aula.older_threads = [message_thread(100 + index, f"m{100 + index}") for index in range(12)]
     await set_up(hass, freezer)
     aula.pages.clear()
-    answer = await _result(client, {**_child(hass, "threads"), "thread_ids": [5]})
-    assert [thread["thread_id"] for thread in answer["threads"]] == [1]
+    answer = await _result(client, {**_child(hass, "child/thread/list"), "thread_ids": [5]})
+    assert [thread["id"] for thread in answer["threads"]] == [1]
     assert aula.pages == [0]
 
 
@@ -761,8 +807,8 @@ async def test_a_second_entry_of_the_same_family_counts_its_guardian_as_family(
     second.add_to_hass(hass)
     assert await hass.config_entries.async_setup(second.entry_id)
     await hass.async_block_till_done()
-    answer = await _result(client, _child(hass, "threads"))
-    assert answer["threads"][0]["employees"] == ["Jane Doe"]
+    answer = await _result(client, _child(hass, "child/thread/list"))
+    assert answer["threads"][0]["participants"] == ["Jane Doe"]
     assert await hass.config_entries.async_unload(second.entry_id)
 
 
@@ -771,7 +817,7 @@ async def test_a_second_entry_of_the_same_family_counts_its_guardian_as_family(
     [
         ("sick_reports", "report_sick", {"type": "aula_connect/sick/report"}, "right_missing"),
         ("sick_reports", "undo_sick", {"type": "aula_connect/sick/undo"}, "right_missing"),
-        ("messages_reply", "send_message", {"type": "aula_connect/message/reply", "thread_id": 1, "text": "Hej"}, "right_missing"),
+        ("messages_reply", "send_message", {"type": "aula_connect/thread/reply", "thread_id": 1, "text": "Hej"}, "right_missing"),
     ],
 )
 async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_the_websocket_command_alike(
@@ -864,7 +910,7 @@ async def test_the_news_feed_s_newest_posts_say_which_are_unread_to_the_guardian
     file = AulaPostAttachment("seddel.pdf", "https://files.example.org/seddel.pdf", None, False)
     aula.posts = AulaPosts(
         [
-            AulaPost(2, "Juleklip", "<p>Fredag</p>", at(27, 8), None, None, None, True, date(2026, 12, 27), None, "Kontoret", "School", ["3A"], [file], 1),
+            AulaPost(2, "Juleklip", "<p>Fredag</p>", at(27, 8), None, None, None, True, date(2026, 12, 27), date(2026, 12, 28), "Kontoret", "School", ["3A"], [file], 1),
             AulaPost(1, "Kor", "<p>Kom og syng</p>", at(20, 8), None, None, None, False, None, None, None, None, [], [], 0, [CHILD.id, 13]),
         ],
         at(25, 8),
@@ -872,18 +918,18 @@ async def test_the_news_feed_s_newest_posts_say_which_are_unread_to_the_guardian
     )
     aula.notifications = [post_note(2)]
     await set_up(hass, freezer)
-    answer = await _shown(client, {"type": "aula_connect/posts/subscribe", "entry_id": _entry_id(hass)})
+    answer = await _shown(client, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert "last_seen" not in answer
-    assert [(post["id"], post["unread"], post["important"], post["important_from"]) for post in answer["posts"]] == [
-        (2, True, True, "2026-12-27"),
-        (1, False, False, None),
+    assert [(post["id"], post["unread"], post["important"], post["important_start"], post["important_end"]) for post in answer["posts"]] == [
+        (2, True, True, "2026-12-27", "2026-12-29"),
+        (1, False, False, None, None),
     ]
     assert answer["posts"][0]["attachments"] == [{"name": "seddel.pdf", "url": "https://files.example.org/seddel.pdf", "thumbnail": None, "media": False}]
-    assert (answer["posts"][0]["author"], answer["posts"][0]["groups"], answer["posts"][0]["comments"]) == ("Kontoret", ["3A"], 1)
+    assert (answer["posts"][0]["author"], answer["posts"][0]["groups"], answer["posts"][0]["comment_count"]) == ("Kontoret", ["3A"], 1)
     aula.posts = AulaPosts(aula.posts.posts[1:], None, False)
-    answer = await _shown(client, {"type": "aula_connect/posts/subscribe", "entry_id": _entry_id(hass)})
+    answer = await _shown(client, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert [post["unread"] for post in answer["posts"]] == [False]
-    assert [post["children"] for post in answer["posts"]] == [[CHILD.id, 13]]
+    assert [post["child_ids"] for post in answer["posts"]] == [[CHILD.id, 13]]
     assert aula.writes == []
 
 
@@ -908,16 +954,16 @@ async def test_a_post_marked_seen_has_its_notifications_deleted_in_aula_once_and
     aula.posts = AulaPosts([AulaPost(2, "Juleklip", "", at(27, 8), None, None, None, False, None, None, None, None, [], [], 0)], None, False)
     aula.notifications = [post_note(2), post_note(2, "PostSharedWithMe:2:again"), post_note(3)]
     await set_up(hass, freezer)
-    seen = await _result(client, {"type": "aula_connect/post/seen", "entry_id": _entry_id(hass), "post_id": 2})
-    assert seen == {"after_error": False, "marked": 2}
+    seen = await _result(client, {"type": "aula_connect/post/mark_seen", "entry_id": _entry_id(hass), "post_id": 2})
+    assert seen == {"after_error": False, "notifications_deleted": 2}
     assert aula.writes == [("delete_notifications", (["PostSharedWithMe:2", "PostSharedWithMe:2:again"],))]
     await hass.async_block_till_done()
-    answer = await _shown(client, {"type": "aula_connect/posts/subscribe", "entry_id": _entry_id(hass)})
+    answer = await _shown(client, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert [post["unread"] for post in answer["posts"]] == [False]
     again = await hass.services.async_call(
         DOMAIN, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2}, blocking=True, return_response=True
     )
-    assert again == {"after_error": False, "marked": 0}
+    assert again == {"after_error": False, "notifications_deleted": 0}
     assert len(aula.writes) == 1
 
 
@@ -929,7 +975,7 @@ async def test_marking_a_post_seen_is_refused_where_the_options_do_not_allow_it(
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2})
     assert refused.value.translation_key == "right_missing"
-    await client.send_json_auto_id({"type": "aula_connect/post/seen", "entry_id": _entry_id(hass), "post_id": 2})
+    await client.send_json_auto_id({"type": "aula_connect/post/mark_seen", "entry_id": _entry_id(hass), "post_id": 2})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
     assert aula.writes == []
@@ -968,7 +1014,7 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_un
     aula.albums = [TRIP, AulaAlbum(8, "Juleklip", "", None, None, [])]
     aula.notifications = [album_note(7, 71), album_note(7, 72), album_note(9, 91), post_note(2)]
     await set_up(hass, freezer)
-    answer = await _shown(client, {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)})
+    answer = await _shown(client, {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)})
     assert answer["albums"] == [
         {
             "id": 7,
@@ -977,9 +1023,9 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_un
             "time": at(24, 9).isoformat(),
             "creator": "Karen Lund",
             "thumbnails": [AT_HOME],
-            "unread": 2,
+            "unseen_count": 2,
         },
-        {"id": 8, "title": "Juleklip", "description": "", "time": None, "creator": None, "thumbnails": [], "unread": 0},
+        {"id": 8, "title": "Juleklip", "description": "", "time": None, "creator": None, "thumbnails": [], "unseen_count": 0},
     ]
     assert aula.writes == []
 
@@ -991,10 +1037,14 @@ async def test_an_album_s_pictures_are_read_twelve_at_a_time_as_aula_s_web_app_s
     media = [AulaMedia(media_id, False, None, None, None, None, None, None, []) for media_id in range(1, 31)]
     aula.album_media = {7: AulaAlbumMedia(TRIP, media, 30)}
     await set_up(hass, freezer)
-    first = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 0})
-    after = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 12})
-    assert [len(first["media"]), first["total"], len(after["media"])] == [12, 30, 12]
+    first = await _result(client, {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 7})
+    after = await _result(client, {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 7, "page": 1})
+    last = await _result(client, {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 7, "page": 2})
+    assert [len(first["media"]), first["media_count"], first["more"], len(after["media"]), after["more"]] == [12, 30, True, 12, True]
     assert [each["id"] for each in after["media"]] == list(range(13, 25))
+    assert ([each["id"] for each in last["media"]], last["more"]) == (list(range(25, 31)), False)
+    for wrong in (-1, "1", True, None):
+        assert (await _error(client, {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 7, "page": wrong}))["code"] == "invalid_format"
 
 
 async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s_children_are_tagged(
@@ -1007,8 +1057,8 @@ async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s
     aula.album_media = {7: AulaAlbumMedia(TRIP, [*earlier, picture, video, own], 140)}
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer)
-    answer = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 7, "index": 60})
-    assert (answer["album"]["title"], answer["album"]["unread"], answer["total"], answer["index"]) == ("Udflugt", 1, 140, 60)
+    answer = await _result(client, {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 7, "page": 5})
+    assert (answer["album"]["title"], answer["album"]["unseen_count"], answer["media_count"], answer["more"]) == ("Udflugt", 1, 140, True)
     assert answer["media"][2]["by"] == PARENT.name
     assert answer["media"][:2] == [
         {
@@ -1020,8 +1070,8 @@ async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s
             "thumbnail": AT_HOME,
             "large": AT_HOME,
             "url": AT_HOME,
-            "children": [CHILD.id],
-            "unread": True,
+            "child_ids": [CHILD.id],
+            "unseen": True,
             "by": "Karen Lund",
             "tagged": ["Alma Example", "Bo Sample"],
         },
@@ -1034,14 +1084,14 @@ async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s
             "thumbnail": None,
             "large": None,
             "url": None,
-            "children": [],
-            "unread": False,
+            "child_ids": [],
+            "unseen": False,
             "by": "Mor til Bo",
             "tagged": [],
         },
     ]
-    gone = await _result(client, {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 9})
-    assert gone == {"album": None, "total": 0, "index": 0, "media": []}
+    gone = await _result(client, {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 9})
+    assert gone == {"album": None, "media_count": 0, "more": False, "media": []}
 
 
 async def test_an_album_marked_seen_has_the_badges_of_its_unseen_pictures_deleted_in_aula_once(
@@ -1050,15 +1100,15 @@ async def test_an_album_marked_seen_has_the_badges_of_its_unseen_pictures_delete
     aula.albums = [TRIP]
     aula.notifications = [album_note(7, 71), album_note(7, 72), album_note(7, 72, "Alert"), album_note(8, 81)]
     await set_up(hass, freezer)
-    seen = await _result(client, {"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
-    assert seen == {"after_error": False, "marked": 2}
+    seen = await _result(client, {"type": "aula_connect/album/mark_seen", "entry_id": _entry_id(hass), "album_id": 7})
+    assert seen == {"after_error": False, "notifications_deleted": 2}
     assert aula.writes == [("mark_media_shown", ([71, 72],))]
     assert "get_album_media" not in aula.reads
     await hass.async_block_till_done()
-    answer = await _shown(client, {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)})
-    assert [album["unread"] for album in answer["albums"]] == [0]
-    again = await _result(client, {"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
-    assert again == {"after_error": False, "marked": 0}
+    answer = await _shown(client, {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)})
+    assert [album["unseen_count"] for album in answer["albums"]] == [0]
+    again = await _result(client, {"type": "aula_connect/album/mark_seen", "entry_id": _entry_id(hass), "album_id": 7})
+    assert again == {"after_error": False, "notifications_deleted": 0}
     assert len(aula.writes) == 1
 
 
@@ -1081,8 +1131,8 @@ async def test_an_album_marked_seen_reads_its_pictures_to_find_those_the_guardia
     aula.album_media = {7: AulaAlbumMedia(TRIP, pictures, 61)}
     aula.notifications = [tagged_note(61), tagged_note(99)]
     await set_up(hass, freezer)
-    seen = await _result(client, {"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
-    assert seen == {"after_error": False, "marked": 1}
+    seen = await _result(client, {"type": "aula_connect/album/mark_seen", "entry_id": _entry_id(hass), "album_id": 7})
+    assert seen == {"after_error": False, "notifications_deleted": 1}
     assert aula.writes == [("mark_media_shown", ([61],))]
     assert aula.reads.count("get_album_media") == 2
 
@@ -1092,7 +1142,7 @@ async def test_marking_an_album_seen_is_refused_where_the_options_do_not_allow_i
 ) -> None:
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer, options=NONE_ALLOWED)
-    await client.send_json_auto_id({"type": "aula_connect/album/seen", "entry_id": _entry_id(hass), "album_id": 7})
+    await client.send_json_auto_id({"type": "aula_connect/album/mark_seen", "entry_id": _entry_id(hass), "album_id": 7})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
     assert aula.writes == []
@@ -1100,6 +1150,22 @@ async def test_marking_an_album_seen_is_refused_where_the_options_do_not_allow_i
 
 def _person(name: str, role: str, profile: int) -> AulaThreadRecipient:
     return AulaThreadRecipient(name, name, "", role, profile)
+
+
+def _listed(thread_id: int, time: datetime, text: str | None, read: bool, **fields: Any) -> dict[str, Any]:
+    return {
+        "id": thread_id,
+        "subject": f"Tråd {thread_id}",
+        "time": time.isoformat(),
+        "text": text,
+        "read": read,
+        "sensitive": False,
+        "child_ids": [CHILD.id],
+        "started_by": "Karen Lund",
+        "can_reply": True,
+        "participants": [],
+        **fields,
+    }
 
 
 def thread_of(thread_id: int, **fields: Any) -> AulaMessageThread:
@@ -1133,11 +1199,11 @@ async def test_the_threads_are_listed_in_aula_s_order_a_sensitive_one_without_it
         thread_of(2, creator=_person("Mor til Bo", "guardian", 77)),
     ]
     await set_up(hass, freezer)
-    answer = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": _entry_id(hass)})
+    answer = await _shown(client, {"type": "aula_connect/thread/subscribe", "entry_id": _entry_id(hass)})
     assert answer["threads"] == [
-        {"id": 3, "subject": "Tråd 3", "time": at(28, 8).isoformat(), "text": None, "read": False, "sensitive": True, "children": [CHILD.id], "from": "Karen Lund"},
-        {"id": 1, "subject": "Tråd 1", "time": at(20, 8).isoformat(), "text": None, "read": True, "sensitive": False, "children": [], "from": "Karen Lund"},
-        {"id": 2, "subject": "Tråd 2", "time": at(27, 8).isoformat(), "text": "<p>Hej</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": "Mor til Bo"},
+        {**_listed(3, at(28, 8), None, False, sensitive=True)},
+        {**_listed(1, at(20, 8), None, True, child_ids=[])},
+        {**_listed(2, at(27, 8), "<p>Hej</p>", False, started_by="Mor til Bo")},
     ]
     assert aula.writes == []
 
@@ -1155,8 +1221,8 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
         ]
     }
     await set_up(hass, freezer)
-    answer = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2})
-    assert answer["thread"] == {"id": 2, "subject": "Tråd 2", "read": False, "last_read": "m1", "children": [CHILD.id]}
+    answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
+    assert answer["thread"] == {"id": 2, "subject": "Tråd 2", "read": False, "last_read": "m1", "child_ids": [CHILD.id]}
     assert [(message["id"], message["html"], message["from"]) for message in answer["messages"]] == [
         ("m3", "<p>Tak</p>", {"name": "Pat Example", "role": "guardian", "own": True}),
         ("m2", "<p>Også os</p>", {"name": "Mor til Bo", "role": "guardian", "own": False}),
@@ -1164,7 +1230,8 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
         ("m0", "", {"name": None, "role": "", "own": False}),
     ]
     assert [message["attachments"] for message in answer["messages"]] == [[], [], [], []]
-    read = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 3})
+    assert [message["kind"] for message in answer["messages"]] == ["message", "message", "message", "recipients_added"]
+    read = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 3})
     assert (read["thread"]["read"], read["thread"]["last_read"]) == (True, None)
     assert aula.writes == []
 
@@ -1180,12 +1247,24 @@ async def test_a_message_tells_what_is_attached_and_where_it_opens(
     aula.message_threads = [thread_of(2)]
     aula.thread_messages = {2: [AulaMessage("m1", "Message", at(26, 8), sender=_person("Karen Lund", "employee", 31), attachments=attached)]}
     await set_up(hass, freezer)
-    answer = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2})
+    answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
     assert answer["messages"][0]["attachments"] == [
         {"name": "Brev.pdf", "kind": "file", "url": "https://files.example/brev", "thumbnail": None},
         {"name": "Tur.jpg", "kind": "media", "url": "https://files.example/tur", "thumbnail": "https://files.example/small"},
         {"name": "Referat", "kind": "document", "url": None, "thumbnail": None},
     ]
+    assert answer["messages"][0]["kind"] == "message"
+
+
+async def test_a_message_or_attachment_of_a_kind_aula_adds_later_is_told_as_other(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    unknown: dict[str, Any] = {"name": "Scan", "kind": "scan", "url": "https://files.example/scan"}
+    aula.message_threads = [thread_of(2)]
+    aula.thread_messages = {2: [AulaMessage("m1", "Forwarded", at(26, 8), attachments=[AulaMessageAttachment(**unknown)])]}
+    await set_up(hass, freezer)
+    [message] = (await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2}))["messages"]
+    assert (message["kind"], [attachment["kind"] for attachment in message["attachments"]]) == ("other", ["other"])
 
 
 async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
@@ -1195,11 +1274,11 @@ async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
     aula.older_threads = [thread_of(7), thread_of(8, sensitive=True)]
     aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8), text=AulaMessageText("<p>Før</p>"))]}
     await set_up(hass, freezer)
-    answer = await _result(client, {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 7})
+    answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 7})
     assert answer["thread"]["id"] == 7
     assert [message["html"] for message in answer["messages"]] == ["<p>Før</p>"]
     for thread_id, code in ((8, "not_supported"), (9, "not_found")):
-        await client.send_json_auto_id({"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
         assert (await client.receive_json())["error"]["code"] == code
     assert aula.reads.count("get_messages") == 1
     assert aula.writes == []
@@ -1216,22 +1295,20 @@ async def test_an_older_page_of_threads_is_read_from_aula_when_asked_in_the_shap
         thread_of(7, latest_message=None, regarding_children=[]),
     ]
     await set_up(hass, freezer)
-    newest = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": _entry_id(hass)})
+    newest = await _shown(client, {"type": "aula_connect/thread/subscribe", "entry_id": _entry_id(hass)})
     reads = aula.reads.count("get_message_thread_page")
-    page = {"type": "aula_connect/threads/page", "entry_id": _entry_id(hass)}
+    page = {"type": "aula_connect/thread/list", "entry_id": _entry_id(hass)}
+    assert await _result(client, {**page, "page": 0}) == newest
     first = await _result(client, {**page, "page": 1})
     assert first == {
-        "threads": [
-            {"id": 6, "subject": "Tråd 6", "time": at(12, 8).isoformat(), "text": None, "read": True, "sensitive": True, "children": [CHILD.id], "from": "Karen Lund"},
-            {"id": 5, "subject": "Tråd 5", "time": at(10, 8).isoformat(), "text": "<p>Før</p>", "read": False, "sensitive": False, "children": [CHILD.id], "from": "Karen Lund"},
-        ],
+        "threads": [_listed(6, at(12, 8), None, True, sensitive=True), _listed(5, at(10, 8), "<p>Før</p>", False)],
         "more": True,
     }
     assert newest["more"] is True and set(first["threads"][0]) == set(newest["threads"][0])
     last = await _result(client, {**page, "page": 2})
     assert ([thread["id"] for thread in last["threads"]], last["more"]) == ([7], False)
     assert await _result(client, {**page, "page": 1}) == first
-    assert aula.reads.count("get_message_thread_page") == reads + 3
+    assert aula.reads.count("get_message_thread_page") == reads + 4
     assert [thread.id for thread in hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.data.message_threads] == [2]
     assert aula.writes == []
 
@@ -1241,7 +1318,7 @@ async def test_the_newest_threads_say_when_aula_has_none_further_back(
 ) -> None:
     aula.message_threads = [thread_of(2)]
     await set_up(hass, freezer)
-    newest = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": _entry_id(hass)})
+    newest = await _shown(client, {"type": "aula_connect/thread/subscribe", "entry_id": _entry_id(hass)})
     assert ([thread["id"] for thread in newest["threads"]], newest["more"]) == ([2], False)
 
 
@@ -1250,9 +1327,9 @@ async def test_an_older_page_of_threads_is_read_only_for_who_may_read_the_messag
 ) -> None:
     aula.older_threads = [thread_of(5)]
     await set_up(hass, freezer, options={"shared_rights": ["messages_read"]})
-    page = {"type": "aula_connect/threads/page", "entry_id": _entry_id(hass), "page": 1}
+    page = {"type": "aula_connect/thread/list", "entry_id": _entry_id(hass), "page": 1}
     assert [thread["read"] for thread in (await _result(client, page))["threads"]] == [True]
-    for wrong in (0, -1, "1"):
+    for wrong in (-1, "1", True):
         assert (await _error(client, {**page, "page": wrong}))["code"] == "invalid_format"
     assert (await _error(client, {**page, "entry_id": "gone"}))["code"] == "not_found"
     reads = aula.reads.count("get_message_thread_page")
@@ -1273,13 +1350,13 @@ async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_re
     aula.message_threads = [thread_of(2), thread_of(4), thread_of(3, sensitive=True)]
     aula.thread_messages = {2: [AulaMessage("m2", "Message", at(27, 8))]}
     await set_up(hass, freezer)
-    marked = await _result(client, {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2})
-    assert marked == {"after_error": False, "marked": True}
-    nothing = await _result(client, {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 4})
-    assert nothing == {"after_error": False, "marked": False}
+    marked = await _result(client, {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass), "thread_id": 2})
+    assert marked == {"after_error": False, "changed": True}
+    nothing = await _result(client, {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass), "thread_id": 4})
+    assert nothing == {"after_error": False, "changed": False}
     assert aula.writes == [("mark_thread_read", (2,)), ("mark_thread_read", (4,))]
     for thread_id, code in ((3, "not_supported"), (9, "not_found")):
-        await client.send_json_auto_id({"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
         answer = await client.receive_json()
         assert (answer["success"], answer["error"]["code"]) == (False, code)
     assert aula.reads.count("get_messages") == 0
@@ -1290,10 +1367,10 @@ async def test_a_thread_is_marked_unread_once_by_its_subscription_and_a_sensitiv
 ) -> None:
     aula.message_threads = [thread_of(2, read=True, subscription_id=20), thread_of(4, read=True), thread_of(3, sensitive=True)]
     await set_up(hass, freezer)
-    unread = {"type": "aula_connect/thread/unread", "entry_id": _entry_id(hass)}
+    unread = {"type": "aula_connect/thread/mark_unread", "entry_id": _entry_id(hass)}
     reads = len(aula.reads)
-    assert await _result(client, {**unread, "thread_id": 2}) == {"after_error": False, "marked": True}
-    assert await _result(client, {**unread, "thread_id": 4}) == {"after_error": False, "marked": False}
+    assert await _result(client, {**unread, "thread_id": 2}) == {"after_error": False, "changed": True}
+    assert await _result(client, {**unread, "thread_id": 4}) == {"after_error": False, "changed": False}
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.writes == [("mark_thread_unread", (2,)), ("mark_thread_unread", (4,))]
     assert {"get_message_thread_page", "get_notifications"} <= set(aula.reads[reads:])
@@ -1328,9 +1405,9 @@ async def test_a_thread_further_back_than_the_newest_is_marked_read_and_replied_
     aula.older_threads = [thread_of(7), thread_of(8, sensitive=True)]
     aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8))]}
     await set_up(hass, freezer)
-    read = {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass)}
+    read = {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass)}
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "text": "Tak"}
-    assert await _result(client, {**read, "thread_id": 7}) == {"after_error": False, "marked": True}
+    assert await _result(client, {**read, "thread_id": 7}) == {"after_error": False, "changed": True}
     assert await _result(client, {**reply, "thread_id": 7}) == {"after_error": False, "read": True}
     assert aula.writes == [("mark_thread_read", (7,)), ("reply", (7, "Tak")), ("mark_read_to", (7, "r1"))]
     for thread_id, code in ((8, "not_supported"), (9, "not_found")):
@@ -1348,7 +1425,7 @@ async def test_a_thread_further_back_than_aula_is_searched_is_found_by_the_page_
     aula.older_threads = [*(thread_of(100 + index) for index in range(12)), thread_of(7, subscription_id=70), thread_of(8, sensitive=True)]
     aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8))]}
     await set_up(hass, freezer)
-    opened = {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 7}
+    opened = {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 7}
     assert (await _error(client, opened))["code"] == "not_found"
     for listed_on, pages in ((13, [13]), (12, [12, 11, 13]), (14, [14, 13])):
         aula.pages.clear()
@@ -1362,14 +1439,31 @@ async def test_a_thread_further_back_than_aula_is_searched_is_found_by_the_page_
     assert (await _result(client, {**opened, "thread_id": 2, "page": 13}))["thread"]["id"] == 2
     assert aula.pages == []
     page = {"entry_id": _entry_id(hass), "thread_id": 7, "page": 13}
-    assert await _result(client, {**page, "type": "aula_connect/thread/read"}) == {"after_error": False, "marked": True}
-    assert await _result(client, {**page, "type": "aula_connect/thread/unread"}) == {"after_error": False, "marked": True}
+    assert await _result(client, {**page, "type": "aula_connect/thread/mark_read"}) == {"after_error": False, "changed": True}
+    assert await _result(client, {**page, "type": "aula_connect/thread/mark_unread"}) == {"after_error": False, "changed": True}
     assert await _result(client, {**page, "type": "aula_connect/thread/reply", "text": "Tak"}) == {"after_error": False, "read": True}
     assert aula.writes == [("mark_thread_read", (7,)), ("mark_thread_unread", (7,)), ("reply", (7, "Tak")), ("mark_read_to", (7, "r1"))]
-    for command in ({"type": "aula_connect/thread"}, {"type": "aula_connect/thread/read"}, {"type": "aula_connect/thread/unread"}, {"type": "aula_connect/thread/reply", "text": "Tak"}):
-        for wrong in (0, -1, "13"):
+    for command in ({"type": "aula_connect/thread/get"}, {"type": "aula_connect/thread/mark_read"}, {"type": "aula_connect/thread/mark_unread"}, {"type": "aula_connect/thread/reply", "text": "Tak"}):
+        for wrong in (-1, "13", True):
             assert (await _error(client, {**page, **command, "page": wrong}))["code"] == "invalid_format"
     assert len(aula.writes) == 4
+
+
+async def test_a_reply_about_a_child_in_a_thread_further_back_than_aula_is_searched_is_found_by_its_page(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2)]
+    aula.older_per_page = 1
+    other = [AulaThreadRegardingChild("Bo", 999, "BO")]
+    aula.older_threads = [*(thread_of(100 + index) for index in range(12)), thread_of(7), thread_of(8, regarding_children=other)]
+    await set_up(hass, freezer)
+    reply = _child(hass, "thread/reply", thread_id=8, text="Tak", page=14)
+    assert (await _error(client, reply))["code"] == "not_found"
+    assert (await _error(client, {**reply, "thread_id": 99}))["code"] == "not_found"
+    assert aula.writes == []
+    assert await _result(client, {**reply, "thread_id": 7, "page": 13}) == {"after_error": False, "read": True}
+    assert aula.writes == [("reply", (7, "Tak")), ("mark_read_to", (7, "r1"))]
+    assert (await _result(client, _child(hass, "child/thread/list")))["remembered"]["thread_id"] == 7
 
 
 def _message_note(thread_id: int, notification_id: str) -> AulaMessageNotification:
@@ -1434,10 +1528,10 @@ async def test_messages_are_neither_read_nor_marked_where_the_options_do_not_all
     aula.message_threads = [thread_of(2)]
     await set_up(hass, freezer, options=NONE_ALLOWED)
     for message in (
-        {"type": "aula_connect/messages/subscribe"},
-        {"type": "aula_connect/thread", "thread_id": 2},
-        {"type": "aula_connect/thread/read", "thread_id": 2},
-        {"type": "aula_connect/thread/unread", "thread_id": 2},
+        {"type": "aula_connect/thread/subscribe"},
+        {"type": "aula_connect/thread/get", "thread_id": 2},
+        {"type": "aula_connect/thread/mark_read", "thread_id": 2},
+        {"type": "aula_connect/thread/mark_unread", "thread_id": 2},
     ):
         await client.send_json_auto_id({**message, "entry_id": _entry_id(hass)})
         answer = await client.receive_json()
@@ -1491,7 +1585,7 @@ async def test_the_contact_lists_are_neither_listed_nor_read_where_the_options_d
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer, options=without("contacts"))
-    for message in ({"type": "aula_connect/contact_groups/subscribe"}, {"type": "aula_connect/contacts", "group_id": 61}):
+    for message in ({"type": "aula_connect/contact_group/subscribe"}, {"type": "aula_connect/contact_group/get", "contact_group_id": 61}):
         assert (await _error(client, {**message, "entry_id": _entry_id(hass)}))["code"] == "not_allowed"
     assert "get_groups" not in aula.reads and "get_contacts" not in aula.reads
 
@@ -1502,15 +1596,15 @@ async def test_a_group_s_children_are_read_on_asking_with_their_guardians_the_ho
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True), AulaGroup(62, "SFO", "S1", False)]}
     aula.contacts = {61: [contact_of(52, "Ida Sample"), contact_of(CHILD.id, CHILD.name)]}
     await set_up(hass, freezer)
-    groups = await _shown(client, {"type": "aula_connect/contact_groups/subscribe", "entry_id": _entry_id(hass)})
+    groups = await _shown(client, {"type": "aula_connect/contact_group/subscribe", "entry_id": _entry_id(hass)})
     assert groups == {
-        "groups": [
-            {"id": 61, "name": "3.B", "default": True, "children": [CHILD.id]},
-            {"id": 62, "name": "SFO", "default": False, "children": [CHILD.id]},
+        "contact_groups": [
+            {"id": 61, "name": "3.B", "default": True, "child_ids": [CHILD.id]},
+            {"id": 62, "name": "SFO", "default": False, "child_ids": [CHILD.id]},
         ]
     }
-    found = await _result(client, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61})
-    assert found["group"] == {"id": 61, "name": "3.B"}
+    found = await _result(client, {"type": "aula_connect/contact_group/get", "entry_id": _entry_id(hass), "contact_group_id": 61})
+    assert found["contact_group"] == {"id": 61, "name": "3.B"}
     assert [(child["id"], child["own"]) for child in found["children"]] == [(52, False), (CHILD.id, True)]
     assert found["children"][:1] == [
             {
@@ -1543,7 +1637,7 @@ async def test_the_contact_list_of_a_group_none_of_the_children_is_in_is_not_rea
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True)], 99: [AulaGroup(63, "Other", "S1", True)]}
     aula.contacts = {63: [contact_of(41, "Sam Sample")]}
     await set_up(hass, freezer)
-    error = await _error(client, {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 63})
+    error = await _error(client, {"type": "aula_connect/contact_group/get", "entry_id": _entry_id(hass), "contact_group_id": 63})
     assert error["code"] == "not_found"
     assert "get_contacts" not in aula.reads
 
@@ -1555,11 +1649,11 @@ async def test_a_group_two_children_are_in_is_listed_once_with_both(
     aula.parent = replace(PARENT, children=[CHILD, sibling])
     aula.groups = {CHILD.id: [AulaGroup(62, "SFO", "S1", False)], 12: [AulaGroup(62, "SFO", "S1", True), AulaGroup(64, "1.A", "S1", True)]}
     await set_up(hass, freezer)
-    groups = await _shown(client, {"type": "aula_connect/contact_groups/subscribe", "entry_id": _entry_id(hass)})
+    groups = await _shown(client, {"type": "aula_connect/contact_group/subscribe", "entry_id": _entry_id(hass)})
     assert groups == {
-        "groups": [
-            {"id": 62, "name": "SFO", "default": True, "children": [CHILD.id, 12]},
-            {"id": 64, "name": "1.A", "default": True, "children": [12]},
+        "contact_groups": [
+            {"id": 62, "name": "SFO", "default": True, "child_ids": [CHILD.id, 12]},
+            {"id": 64, "name": "1.A", "default": True, "child_ids": [12]},
         ]
     }
 
@@ -1614,22 +1708,22 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
     [shared] = (await _shown(wall, {"type": "aula_connect/child/subscribe"}))["children"]
     assert (shared["own"], shared["reads"], shared["allowed"]) == (False, ["day", "news"], [])
 
-    posts = await _shown(wall, {"type": "aula_connect/posts/subscribe", "entry_id": _entry_id(hass)})
+    posts = await _shown(wall, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert [(post["id"], post["unread"]) for post in posts["posts"]] == [(2, False)]
-    assert [post["unread"] for post in (await _shown(own, {"type": "aula_connect/posts/subscribe", "entry_id": _entry_id(hass)}))["posts"]] == [True]
+    assert [post["unread"] for post in (await _shown(own, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)}))["posts"]] == [True]
     for message in (
-        {"type": "aula_connect/messages/subscribe", "entry_id": _entry_id(hass)},
-        {"type": "aula_connect/thread", "entry_id": _entry_id(hass), "thread_id": 2},
-        {"type": "aula_connect/albums/subscribe", "entry_id": _entry_id(hass)},
-        {"type": "aula_connect/album", "entry_id": _entry_id(hass), "album_id": 1},
-        {"type": "aula_connect/contact_groups/subscribe", "entry_id": _entry_id(hass)},
-        {"type": "aula_connect/contacts", "entry_id": _entry_id(hass), "group_id": 61},
+        {"type": "aula_connect/thread/subscribe", "entry_id": _entry_id(hass)},
+        {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2},
+        {"type": "aula_connect/album/subscribe", "entry_id": _entry_id(hass)},
+        {"type": "aula_connect/album/get", "entry_id": _entry_id(hass), "album_id": 1},
+        {"type": "aula_connect/contact_group/subscribe", "entry_id": _entry_id(hass)},
+        {"type": "aula_connect/contact_group/get", "entry_id": _entry_id(hass), "contact_group_id": 61},
         _child(hass, "sick/report"),
         _child(hass, "sick/check"),
-        {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2},
-        {"type": "aula_connect/thread/unread", "entry_id": _entry_id(hass), "thread_id": 2},
+        {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass), "thread_id": 2},
+        {"type": "aula_connect/thread/mark_unread", "entry_id": _entry_id(hass), "thread_id": 2},
         {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 2, "text": "Hej"},
-        {"type": "aula_connect/post/seen", "entry_id": _entry_id(hass), "post_id": 2},
+        {"type": "aula_connect/post/mark_seen", "entry_id": _entry_id(hass), "post_id": 2},
     ):
         assert (await _error(wall, message))["code"] == "not_allowed", message
     assert aula.writes == []
@@ -1706,14 +1800,14 @@ async def test_what_is_unread_is_shown_only_to_whom_may_see_it(
     await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": ["gallery_read", "messages_read"], "shared_rights": shared})
     entry_id = _entry_id(hass)
     for client, unread in ((wall, True), (own, False)):
-        albums = await _shown(client, {"type": "aula_connect/albums/subscribe", "entry_id": entry_id})
-        assert [(album["id"], album["unread"]) for album in albums["albums"]] == [(7, 1 if unread else 0)]
-        album = await _result(client, {"type": "aula_connect/album", "entry_id": entry_id, "album_id": 7})
-        assert [(media["id"], media["unread"]) for media in album["media"]] == [(71, unread)]
-        assert album["album"]["unread"] == (1 if unread else 0)
-        threads = await _shown(client, {"type": "aula_connect/messages/subscribe", "entry_id": entry_id})
+        albums = await _shown(client, {"type": "aula_connect/album/subscribe", "entry_id": entry_id})
+        assert [(album["id"], album["unseen_count"]) for album in albums["albums"]] == [(7, 1 if unread else 0)]
+        album = await _result(client, {"type": "aula_connect/album/get", "entry_id": entry_id, "album_id": 7})
+        assert [(media["id"], media["unseen"]) for media in album["media"]] == [(71, unread)]
+        assert album["album"]["unseen_count"] == (1 if unread else 0)
+        threads = await _shown(client, {"type": "aula_connect/thread/subscribe", "entry_id": entry_id})
         assert [(thread["id"], thread["read"]) for thread in threads["threads"]] == [(2, not unread)]
-        opened = await _result(client, {"type": "aula_connect/thread", "entry_id": entry_id, "thread_id": 2})
+        opened = await _result(client, {"type": "aula_connect/thread/get", "entry_id": entry_id, "thread_id": 2})
         assert opened["thread"]["last_read"] == ("m1" if unread else None)
 
 
@@ -1861,7 +1955,7 @@ async def test_checking_a_change_takes_its_id_and_sends_nothing(
     assert (await _error(client, check))["code"] == "invalid_format"
     assert (await _error(client, {**check, "unsettled_id": "nope", "entry_id": _entry_id(hass)}))["code"] == "invalid_format"
     assert (await _error(client, {**check, "unsettled_id": "nope"}))["code"] == "not_found"
-    reply = await _error(client, {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
+    reply = await _error(client, {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
     assert await _result(client, {**check, **reply["translation_placeholders"]}) == {"result": "unknown", "found": []}
     aula.error = ConnectionError("down")
     assert await _result(client, {**check, **reply["translation_placeholders"]}) == {"result": "unknown", "found": []}
@@ -1874,7 +1968,7 @@ async def test_a_reply_into_a_thread_that_tells_no_newest_message_cannot_be_told
     aula.threads = [message_thread(1, "m1", latest_message=None)]
     aula.failing = {"reply": False}
     await set_up(hass, freezer)
-    answer = await _error(client, {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
+    answer = await _error(client, {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
     assert answer["code"] == "outcome_unknown"
     assert "get_messages" not in aula.reads
 

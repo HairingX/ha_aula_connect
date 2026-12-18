@@ -1183,9 +1183,9 @@
           "name": "Album",
           "description": "Albummets id, som billedernes hændelse fortæller det."
         },
-        "index": {
-          "name": "Fra",
-          "description": "Det første billede, der svares med, talt fra 0."
+        "page": {
+          "name": "Side",
+          "description": "Siden af 12 billeder og videoer, der svares med, talt fra 0, de nyeste først."
         }
       }
     },
@@ -1213,7 +1213,7 @@
         },
         "page": {
           "name": "Side",
-          "description": "En side af trådene før de nyeste, talt fra 1, læst fra Aula nu. Uden den de nyeste, som de sidst blev læst."
+          "description": "En side af trådene, talt fra 0, de nyeste, læst fra Aula nu. Uden den de nyeste, som de sidst blev læst."
         }
       }
     },
@@ -1231,7 +1231,7 @@
         },
         "page": {
           "name": "Side",
-          "description": "Siden af ældre tråde, tråden blev vist på, som Hent tråde svarer med; den søges først der."
+          "description": "Siden af tråde, tråden blev vist på, som Hent tråde svarer med; den søges først der."
         }
       }
     },
@@ -1243,7 +1243,7 @@
           "name": "Aula-konto",
           "description": "Aula Connect-posten for den forælder, hvis Aula læses."
         },
-        "group_id": {
+        "contact_group_id": {
           "name": "Gruppe",
           "description": "Id'et på en gruppe, som et kald uden gruppe har listet."
         }

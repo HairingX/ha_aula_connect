@@ -99,18 +99,18 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
         _change("meeting/move", {"event_id": 3, "child_id": 2, "slot_id": 4, "index": 0}),
         "apart",
     ),
-    ("reply on one line", REPLY, _change("message/reply", {"child_id": 1, "thread_id": 5, "text": "Hej med dig"}), "clash"),
+    ("reply on one line", REPLY, _change("thread/reply", {"child_id": 1, "thread_id": 5, "text": "Hej med dig"}), "clash"),
     ("reply of another text", REPLY, _change("thread/reply", {"thread_id": 5, "text": "Farvel"}), "apart"),
-    ("reply and the thread marked read", REPLY, _change("thread/read", {"thread_id": 5}), "clash"),
-    ("thread marked read and unread", _change("thread/read", {"thread_id": 5}), _change("thread/unread", {"thread_id": 5}), "clash"),
-    ("threads apart", _change("thread/read", {"thread_id": 5}), _change("thread/read", {"thread_id": 6}), "apart"),
-    ("post seen twice", _change("post/seen", {"post_id": 2}), _change("post/seen", {"post_id": 2}), "same"),
-    ("posts apart", _change("post/seen", {"post_id": 2}), _change("post/seen", {"post_id": 3}), "apart"),
-    ("album seen twice", _change("album/seen", {"album_id": 2}), _change("album/seen", {"album_id": 2}), "same"),
-    ("albums apart", _change("album/seen", {"album_id": 2}), _change("album/seen", {"album_id": 3}), "apart"),
-    ("overview cleared both ways", _change("notifications/clear", {"kind": "posts"}), _change("notifications/clear", {"kind": "file_scanning"}), "clash"),
-    ("all cleared and one", _change("notifications/clear", {"kind": None}), _change("notifications/clear", {"kind": "pictures"}), "clash"),
-    ("two parts cleared", _change("notifications/clear", {"kind": "calendar"}), _change("notifications/clear", {"kind": "pictures"}), "apart"),
+    ("reply and the thread marked read", REPLY, _change("thread/mark_read", {"thread_id": 5}), "clash"),
+    ("thread marked read and unread", _change("thread/mark_read", {"thread_id": 5}), _change("thread/mark_unread", {"thread_id": 5}), "clash"),
+    ("threads apart", _change("thread/mark_read", {"thread_id": 5}), _change("thread/mark_read", {"thread_id": 6}), "apart"),
+    ("post seen twice", _change("post/mark_seen", {"post_id": 2}), _change("post/mark_seen", {"post_id": 2}), "same"),
+    ("posts apart", _change("post/mark_seen", {"post_id": 2}), _change("post/mark_seen", {"post_id": 3}), "apart"),
+    ("album seen twice", _change("album/mark_seen", {"album_id": 2}), _change("album/mark_seen", {"album_id": 2}), "same"),
+    ("albums apart", _change("album/mark_seen", {"album_id": 2}), _change("album/mark_seen", {"album_id": 3}), "apart"),
+    ("overview cleared both ways", _change("notification/clear", {"kind": "posts"}), _change("notification/clear", {"kind": "file_scanning"}), "clash"),
+    ("all cleared and one", _change("notification/clear", {"kind": None}), _change("notification/clear", {"kind": "pictures"}), "clash"),
+    ("two parts cleared", _change("notification/clear", {"kind": "calendar"}), _change("notification/clear", {"kind": "pictures"}), "apart"),
     ("a day saved twice otherwise", SAVE, _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "comment": "x"}), "clash"),
     ("two days", SAVE, _change("plan/save", {"child_id": 1, "date": "2027-02-16", "repeat": "never"}), "apart"),
     ("a series and a day it covers", SERIES, _change("plan/save", {"child_id": 1, "date": "2027-03-01", "repeat": "never"}), "clash"),
@@ -225,8 +225,8 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
         _change("pickup/create", {"child_ids": [1], "name": "Farmor"}),
         "apart",
     ),
-    ("an album opened clashes with nothing", _change("album/opened", {"album_id": 2}), _change("album/seen", {"album_id": 2}), "apart"),
-    ("a picture shown clashes with nothing", _change("media/shown", {"media_id": 2}), _change("media/shown", {"media_id": 3}), "apart"),
+    ("an album opened clashes with nothing", _change("album/mark_opened", {"album_id": 2}), _change("album/mark_seen", {"album_id": 2}), "apart"),
+    ("a picture shown clashes with nothing", _change("media/mark_seen", {"media_id": 2}), _change("media/mark_seen", {"media_id": 3}), "apart"),
 ]
 
 
@@ -240,9 +240,9 @@ def test_every_change_declared_has_a_row_of_what_it_touches() -> None:
 
 
 def test_the_commands_that_can_clash_share_a_kind_of_thing_touched() -> None:
-    assert clashing("thread/read") == {"message/reply", "thread/reply", "thread/read", "thread/unread"}
+    assert clashing("thread/mark_read") == {"thread/reply", "thread/reply", "thread/mark_read", "thread/mark_unread"}
     assert clashing("pickup/create") == {"pickup/create", "pickup/delete", "plan/save"}
-    assert clashing("album/opened") == set()
+    assert clashing("album/mark_opened") == set()
     assert clashing("not/a/change") == set()
 
 
@@ -282,7 +282,7 @@ def test_a_change_is_about_its_days_and_what_else_it_concerns() -> None:
     assert about("vacation_request/answer", {"vacation_request_id": 9}, {"start": "2027-02-15", "end": "2027-02-15"}, DAY) == _about(
         start="2027-02-15", end="2027-02-16", vacation_request_id=9
     )
-    assert about("notifications/clear", {"kind": "posts"}, {}, DAY) == _about(kind="posts")
+    assert about("notification/clear", {"kind": "posts"}, {}, DAY) == _about(kind="posts")
     assert about("not/a/change", {}, {}, DAY) == _about()
     assert touches("not/a/change", {}, {}, [], DAY) == []
 
