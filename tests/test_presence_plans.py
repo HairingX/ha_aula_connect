@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -34,6 +35,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
+from custom_components.aula_connect import presence_plans
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.devices import child_identifier
 from custom_components.aula_connect.family import FamilyMemory, PlannedDay
@@ -68,7 +70,7 @@ PLAN = AulaPresencePlan(
 
 PLAN_ANSWER: dict[str, Any] = {
     "id": 5,
-    "type": "picked_up_by",
+    "exit_type": "picked_up_by",
     "entry": "08:00",
     "exit": "15:30",
     "exit_with": "Mor",
@@ -77,10 +79,10 @@ PLAN_ANSWER: dict[str, Any] = {
     "comment": "Husk madpakke",
     "spare_time": {"start": "14:00", "end": "15:00", "comment": None},
     "repeat": "weekly",
-    "repeat_from": "2026-12-29",
-    "repeat_to": None,
-    "default_entry": False,
-    "default_exit": True,
+    "repeat_start": "2026-12-29",
+    "repeat_end": None,
+    "entry_is_default": False,
+    "exit_is_default": True,
     "outside_opening_hours": False,
 }
 
@@ -121,7 +123,7 @@ async def _error(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict
 
 async def _subscribe(client: MockHAClientWebSocket, hass: HomeAssistant, **days: str) -> tuple[int, dict[str, Any]]:
     """Subscribe to the child's plans of `days`, this week without them, and what is sent at once."""
-    answer = await _ask(client, _child(hass, "plans/subscribe", **(days or WEEK)))
+    answer = await _ask(client, _child(hass, "plan/subscribe", **(days or WEEK)))
     assert answer["success"], answer
     sent = await client.receive_json()
     assert (sent["id"], sent["type"]) == (answer["id"], "event")
@@ -159,6 +161,11 @@ def _read(aula: FakeAula, method: str) -> int:
     return aula.reads.count(method)
 
 
+def _values(often: Mapping[str, Sequence[Mapping[str, object]]]) -> dict[str, list[object]]:
+    """The times and names used, in the order they are told, without how often or when."""
+    return {kind: [used["value"] for used in told] for kind, told in often.items()}
+
+
 async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context: Context | None = None) -> Any:
     return await hass.services.async_call(
         DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True, context=context, return_response=True
@@ -185,7 +192,7 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
                 "plan": {
                     **PLAN_ANSWER,
                     "id": None,
-                    "type": None,
+                    "exit_type": None,
                     "spare_time": None,
                     "repeat": "never",
                 },
@@ -194,13 +201,45 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
             },
             {"date": "2026-12-31", "plan": None, "presence": None, "locked": "closed"},
             {"date": "2027-01-01", "plan": None, "presence": None, "locked": "vacation"},
+            {"date": "2027-01-02", "plan": None, "presence": None, "locked": "weekend"},
+            {"date": "2027-01-03", "plan": None, "presence": None, "locked": "weekend"},
         ],
         "types": ["picked_up_by", "self_decider", "send_home", "go_home_with"],
         "fields": {"entry": True, "exit": True, "spare_time": False},
         "custody": True,
         "pickup": {"parents": [{"name": "Pat Example", "relation": "Mor"}], "others": [{"id": 31, "name": "Kim Sample"}]},
-        "often": {"entry": ["08:00"], "exit": ["15:30"], "picked_up_by": ["Mor"]},
+        "often": {
+            "entry": [{"value": "08:00", "count": 1, "last_used": "2026-12-29"}],
+            "exit": [{"value": "15:30", "count": 1, "last_used": "2026-12-29"}],
+            "picked_up_by": [{"value": "Mor", "count": 1, "last_used": "2026-12-29"}],
+        },
     }
+
+
+async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_locked_and_tells_none(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So that no client saves over a plan it cannot show."""
+    named = {kind: name for kind, name in presence_plans.EXIT_TYPE_OF.items() if name != "picked_up_by"}
+    monkeypatch.setattr(presence_plans, "EXIT_TYPE_OF", named)
+    aula.presence_plans = [PLAN]
+    await set_up(hass, freezer)
+    _, sent = await _subscribe(client, hass)
+    [day] = [day for day in sent["days"] if day["date"] == "2026-12-29"]
+    assert (day["plan"]["exit_type"], day["locked"]) == (None, "unsupported")
+    assert "picked_up_by" not in sent["types"]
+
+
+async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_not_saved_over(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named = {kind: name for kind, name in presence_plans.EXIT_TYPE_OF.items() if name != "picked_up_by"}
+    monkeypatch.setattr(presence_plans, "EXIT_TYPE_OF", named)
+    aula.presence_plans = [replace(PLAN, day=date(2026, 12, 30))]
+    await set_up(hass, freezer)
+    error = await _error(client, _child(hass, "plan/save", **{**SAVE, "exit_type": "send_home", "exit_with": None}))
+    assert (error["code"], error["translation_key"]) == ("service_validation_error", "plan_day_unsupported")
+    assert aula.writes == []
 
 
 async def test_the_times_and_names_used_most_are_sent_most_used_first_then_last_used_first(
@@ -222,7 +261,11 @@ async def test_the_times_and_names_used_most_are_sent_most_used_first_then_last_
     aula.presence_plans = [PLAN, wednesday, thursday, friday, away]
     await set_up(hass, freezer)
     _, sent = await _subscribe(client, hass, start="2026-12-28", end="2027-01-11")
-    assert sent["often"] == {"entry": ["08:00", "07:30"], "exit": ["15:30", "16:00"], "picked_up_by": ["Kim Sample", "Mor"]}
+    assert sent["often"] == {
+        "entry": [{"value": "08:00", "count": 3, "last_used": "2027-01-01"}, {"value": "07:30", "count": 1, "last_used": "2026-12-30"}],
+        "exit": [{"value": "15:30", "count": 2, "last_used": "2026-12-31"}, {"value": "16:00", "count": 1, "last_used": "2026-12-30"}],
+        "picked_up_by": [{"value": "Kim Sample", "count": 1, "last_used": "2026-12-30"}, {"value": "Mor", "count": 1, "last_used": "2026-12-29"}],
+    }
 
 
 async def test_what_was_planned_is_kept_sixty_days_across_a_restart_as_each_week_read_last_said_it(
@@ -237,19 +280,19 @@ async def test_what_was_planned_is_kept_sixty_days_across_a_restart_as_each_week
     monday = date(2026, 12, 28)
     week = {monday + timedelta(days=day): PlannedDay(entry="08:00", exit=f"{12 + day}:00", by="Mor") for day in range(6)}
     memory.note_planned(CHILD.id, monday, monday + timedelta(days=6), week)
-    assert memory.often(CHILD.id)["exit"] == ["17:00", "16:00", "15:00", "14:00", "13:00"]
+    assert _values(memory.often(CHILD.id))["exit"] == ["17:00", "16:00", "15:00", "14:00", "13:00", "12:00"]
     memory.note_planned(CHILD.id, monday, monday + timedelta(days=6), {monday: week[monday]})
-    assert memory.often(CHILD.id) == {"entry": ["08:00", "07:00"], "exit": ["12:00"], "picked_up_by": ["Mor"]}
+    assert _values(memory.often(CHILD.id)) == {"entry": ["08:00", "07:00"], "exit": ["12:00"], "picked_up_by": ["Mor"]}
     await memory.async_save()
 
     freezer.move_to(datetime(2027, 1, 1, 10, tzinfo=dt_util.get_default_time_zone()))
     kept = FamilyMemory(hass, "entry")
     await kept.async_load()
-    assert kept.often(CHILD.id)["entry"] == ["08:00", "07:00"]
+    assert _values(kept.often(CHILD.id))["entry"] == ["08:00", "07:00"]
     freezer.move_to(datetime(2027, 1, 2, 10, tzinfo=dt_util.get_default_time_zone()))
     later = FamilyMemory(hass, "entry")
     await later.async_load()
-    assert later.often(CHILD.id) == {"entry": ["08:00"], "exit": ["12:00"], "picked_up_by": ["Mor"]}
+    assert _values(later.often(CHILD.id)) == {"entry": ["08:00"], "exit": ["12:00"], "picked_up_by": ["Mor"]}
     assert later.often(99) == {"entry": [], "exit": [], "picked_up_by": []}
 
 
@@ -263,7 +306,7 @@ async def test_when_a_child_came_and_went_is_sent_with_its_day_as_each_read_of_t
     ]
     await set_up(hass, freezer)
     shown, sent = await _subscribe(client, hass)
-    assert [day["presence"] for day in sent["days"]] == [{"check_in": "07:32", "check_out": None}, None, None, None, None]
+    assert [day["presence"] for day in sent["days"]] == [{"check_in": "07:32", "check_out": None}, None, None, None, None, None, None]
     memory = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.memory
     assert memory.presence(other.id, date(2026, 12, 28)) is None and not memory.was_sick(other.id, date(2026, 12, 28))
 
@@ -308,7 +351,9 @@ async def test_a_day_passed_a_closed_day_and_a_day_more_than_a_year_ahead_cannot
     aula.closed_days = [AulaClosedDay("S1", "Juleferie", date(2027, 12, 27), date(2027, 12, 27)), AulaClosedDay("OTHER", "Andet", date(2027, 12, 28), date(2027, 12, 28))]
     await set_up(hass, freezer)
     _, passed = await _subscribe(client, hass, start="2026-12-24", end="2026-12-29")
-    assert [(day["date"], day["locked"]) for day in passed["days"]] == [("2026-12-24", "past"), ("2026-12-25", "past"), ("2026-12-28", None)]
+    assert [(day["date"], day["locked"]) for day in passed["days"]] == [
+        ("2026-12-24", "past"), ("2026-12-25", "past"), ("2026-12-26", "weekend"), ("2026-12-27", "weekend"), ("2026-12-28", None)
+    ]
     _, ahead = await _subscribe(client, hass, start="2027-12-27", end="2027-12-30")
     assert [day["locked"] for day in ahead["days"]] == ["closed", None, "too_far"]
 
@@ -336,8 +381,8 @@ async def test_a_guardian_without_custody_is_told_so_and_may_not_plan(
     assert sent["custody"] is False
     for message in (
         _child(hass, "plan/save", **SAVE),
-        _child(hass, "plan/delete_repeat", plan_id=5, date="2026-12-29"),
-        {"type": "aula_connect/pickup/add", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": "Farmor"},
+        _child(hass, "plan/repeat/delete", plan_id=5, date="2026-12-29"),
+        {"type": "aula_connect/pickup/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": "Farmor"},
         {"type": "aula_connect/pickup/delete", "entry_id": _entry_id(hass), "pickup_id": 31},
     ):
         assert (await _error(client, message))["code"] == "service_validation_error"
@@ -389,7 +434,7 @@ async def test_plans_that_cannot_be_read_at_the_start_are_an_error(
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, "get_presence_configurations", failing_once(aula.get_presence_configurations)):
-        assert (await _error(client, _child(hass, "plans/subscribe", **WEEK)))["code"] == "home_assistant_error"
+        assert (await _error(client, _child(hass, "plan/subscribe", **WEEK)))["code"] == "home_assistant_error"
         await _subscribe(client, hass)
 
 
@@ -413,7 +458,7 @@ async def test_an_expired_login_asks_for_a_login_and_ends_no_subscription(
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, "get_presence_configurations", side_effect=AulaCredentialError("expired")):
-        error = await _error(client, _child(hass, "plans/subscribe", **WEEK))
+        error = await _error(client, _child(hass, "plan/subscribe", **WEEK))
     assert error["code"] == "home_assistant_error"
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
@@ -423,9 +468,9 @@ async def test_a_subscription_to_plans_asks_for_a_child_of_a_loaded_entry_and_at
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    assert (await _error(client, _child(hass, "plans/subscribe", start="2026-12-28", end="2027-01-19")))["code"] == "invalid_format"
-    assert (await _error(client, _child(hass, "plans/subscribe", start="2026-12-28", end="2026-12-28")))["code"] == "invalid_format"
-    assert (await _error(client, {**_child(hass, "plans/subscribe", **WEEK), "child_id": 99}))["code"] == "not_found"
+    assert (await _error(client, _child(hass, "plan/subscribe", start="2026-12-28", end="2027-01-19")))["code"] == "invalid_format"
+    assert (await _error(client, _child(hass, "plan/subscribe", start="2026-12-28", end="2026-12-28")))["code"] == "invalid_format"
+    assert (await _error(client, {**_child(hass, "plan/subscribe", **WEEK), "child_id": 99}))["code"] == "not_found"
     assert aula.reads.count("get_presence_plans") == 0
 
 
@@ -452,7 +497,7 @@ async def test_an_entry_unloaded_while_the_plans_are_read_answers_that_the_child
         return await read(*args)
 
     with patch.object(aula, "get_presence_configurations", unloading):
-        error = await _error(client, _child(hass, "plans/subscribe", **WEEK))
+        error = await _error(client, _child(hass, "plan/subscribe", **WEEK))
     assert error["code"] == "not_found"
     assert hass.config_entries.async_entries(DOMAIN)[0].state is ConfigEntryState.NOT_LOADED
 
@@ -493,9 +538,9 @@ async def test_a_plan_is_saved_once_and_the_plans_are_read_again_after(
     shown, _ = await _subscribe(client, hass)
     saved = await _result(
         client,
-        _child(hass, "plan/save", **SAVE, comment="Bedstemor henter", spare_time={"start": "14:00", "end": "15:00"}, repeat="every_2_weeks", repeat_to="2027-06-30"),
+        _child(hass, "plan/save", **SAVE, comment="Bedstemor henter", spare_time={"start": "14:00", "end": "15:00"}, repeat="every_2_weeks", repeat_end="2027-07-01"),
     )
-    assert saved == {"saved": True}
+    assert saved == {"after_error": False}
     assert aula.writes == [
         (
             "save_presence_plan",
@@ -626,7 +671,7 @@ async def test_a_plan_the_library_refuses_is_not_sent_and_one_aula_answers_with_
     aula.failing = {"save_presence_plan": False}
     assert (await _error(client, _child(hass, "plan/save", **SAVE)))["code"] == "not_done"
     aula.failing = {"save_presence_plan": True}
-    assert await _result(client, _child(hass, "plan/save", **SAVE)) == {"saved": True, "after_error": True}
+    assert await _result(client, _child(hass, "plan/save", **SAVE)) == {"after_error": True}
     assert [method for method, _ in aula.writes] == ["save_presence_plan", "save_presence_plan"]
 
 
@@ -637,10 +682,10 @@ async def test_planning_takes_the_right_to_plan_coming_and_going(
     await _subscribe(client, hass)
     for message in (
         _child(hass, "plan/save", **SAVE),
-        _child(hass, "plan/overlap", date="2026-12-30", repeat="weekly"),
-        _child(hass, "plan/delete_repeat", plan_id=5, date="2026-12-29"),
-        _child(hass, "go_home_with"),
-        {"type": "aula_connect/pickup/add", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": "Farmor"},
+        _child(hass, "plan/overlap/get", date="2026-12-30", repeat="weekly"),
+        _child(hass, "plan/repeat/delete", plan_id=5, date="2026-12-29"),
+        _child(hass, "go_home_with/list"),
+        {"type": "aula_connect/pickup/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": "Farmor"},
         {"type": "aula_connect/pickup/delete", "entry_id": _entry_id(hass), "pickup_id": 31},
     ):
         assert (await _error(client, message))["code"] == "not_allowed"
@@ -651,15 +696,15 @@ async def test_the_overlap_of_a_repeat_is_asked_and_a_plan_that_does_not_repeat_
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    assert await _result(client, _child(hass, "plan/overlap", date="2026-12-30")) == {"overlap": None}
+    assert await _result(client, _child(hass, "plan/overlap/get", date="2026-12-30")) == {"overlap": None}
     assert _read(aula, "get_presence_plan_overlap") == 0
-    assert await _result(client, _child(hass, "plan/overlap", date="2026-12-30", repeat="weekly")) == {"overlap": None}
+    assert await _result(client, _child(hass, "plan/overlap/get", date="2026-12-30", repeat="weekly")) == {"overlap": None}
     aula.overlap = AulaPresencePlanOverlap(date(2027, 1, 6), None)
-    answer = await _result(client, _child(hass, "plan/overlap", date="2026-12-30", repeat="weekly", repeat_to=None))
+    answer = await _result(client, _child(hass, "plan/overlap/get", date="2026-12-30", repeat="weekly", repeat_end=None))
     assert answer == {"overlap": {"start": "2027-01-06", "end": None}}
     aula.overlap = AulaPresencePlanOverlap(date(2027, 1, 6), date(2027, 3, 31))
-    answer = await _result(client, _child(hass, "plan/overlap", date="2026-12-30", repeat="every_2_weeks", repeat_to="2027-03-31"))
-    assert answer == {"overlap": {"start": "2027-01-06", "end": "2027-03-31"}}
+    answer = await _result(client, _child(hass, "plan/overlap/get", date="2026-12-30", repeat="every_2_weeks", repeat_end="2027-04-01"))
+    assert answer == {"overlap": {"start": "2027-01-06", "end": "2027-04-01"}}
     assert aula.writes == []
 
 
@@ -669,7 +714,7 @@ async def test_a_repeat_is_deleted_from_a_day_once_and_the_plans_are_read_again_
     aula.presence_plans = [PLAN, replace(PLAN, day=date(2026, 12, 30))]
     await set_up(hass, freezer)
     shown, _ = await _subscribe(client, hass)
-    assert await _result(client, _child(hass, "plan/delete_repeat", plan_id=5, date="2026-12-30")) == {"deleted": True}
+    assert await _result(client, _child(hass, "plan/repeat/delete", plan_id=5, date="2026-12-30")) == {"after_error": False}
     assert aula.writes == [("delete_presence_plan_repeat", (CHILD.id, 5, date(2026, 12, 30)))]
     await hass.async_block_till_done(wait_background_tasks=True)
     changed = await client.receive_json()
@@ -682,14 +727,14 @@ async def test_a_name_to_fetch_the_children_is_added_and_deleted_once_each(
     await set_up(hass, freezer)
     shown, _ = await _subscribe(client, hass)
     entry_id = _entry_id(hass)
-    added = await _result(client, {"type": "aula_connect/pickup/add", "entry_id": entry_id, "child_ids": [CHILD.id], "name": "Farmor"})
-    assert added == {"added": True}
+    added = await _result(client, {"type": "aula_connect/pickup/create", "entry_id": entry_id, "child_ids": [CHILD.id], "name": "Farmor"})
+    assert added == {"after_error": False}
     await hass.async_block_till_done(wait_background_tasks=True)
     changed = await client.receive_json()
     assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [{"id": 31, "name": "Kim Sample"}, {"id": 32, "name": "Farmor"}])
     reads = _read(aula, "get_pickup_responsibles")
     deleted = await _result(client, {"type": "aula_connect/pickup/delete", "entry_id": entry_id, "pickup_id": 32})
-    assert deleted == {"deleted": True}
+    assert deleted == {"after_error": False}
     await hass.async_block_till_done(wait_background_tasks=True)
     # Read again after, but not to find the child, which is kept.
     assert _read(aula, "get_pickup_responsibles") == reads + 1
@@ -707,8 +752,8 @@ async def test_a_name_found_saved_after_an_error_is_held_to_its_words_not_its_sp
         raise WriteUnconfirmedError("Aula answered HTTP 500")
 
     with patch.object(aula, "add_pickup_name", trimmed):
-        added = await _result(client, {"type": "aula_connect/pickup/add", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": " Farmor  Hansen "})
-    assert added == {"added": True, "after_error": True}
+        added = await _result(client, {"type": "aula_connect/pickup/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": " Farmor  Hansen "})
+    assert added == {"after_error": True}
 
 
 async def _sent_meanwhile(hass: HomeAssistant, client: MockHAClientWebSocket) -> list[dict[str, Any]]:
@@ -731,7 +776,7 @@ async def test_a_name_found_deleted_after_an_error_is_gone_from_the_plans_shown(
     await set_up(hass, freezer)
     shown, _ = await _subscribe(client, hass)
     aula.failing = {"delete_pickup_suggestion": True}
-    assert await _result(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)}) == {"deleted": True, "after_error": True}
+    assert await _result(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)}) == {"after_error": True}
     [changed] = await _sent_meanwhile(hass, client)
     assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [])
 
@@ -746,7 +791,7 @@ async def test_a_name_whose_delete_a_check_finds_done_is_gone_from_the_plans_sho
         error = await _error(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)})
     assert error["code"] == "outcome_unknown"
     assert await _sent_meanwhile(hass, client) == []
-    checked = await _result(client, {"type": "aula_connect/check", "unsettled_id": error["translation_placeholders"]["unsettled_id"]})
+    checked = await _result(client, {"type": "aula_connect/unsettled/check", "unsettled_id": error["translation_placeholders"]["unsettled_id"]})
     assert checked["result"] == "done"
     [changed] = await _sent_meanwhile(hass, client)
     assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [])
@@ -766,7 +811,7 @@ async def test_a_check_that_does_not_find_a_change_done_reads_nothing_again(
     reads = _read(aula, "get_presence_plans")
     unreadable = AsyncMock(side_effect=ConnectionError("down"))
     with patch.object(aula, "get_pickup_responsibles", aula.get_pickup_responsibles if readable else unreadable):
-        checked = await _result(client, {"type": "aula_connect/check", "unsettled_id": error["translation_placeholders"]["unsettled_id"]})
+        checked = await _result(client, {"type": "aula_connect/unsettled/check", "unsettled_id": error["translation_placeholders"]["unsettled_id"]})
         assert checked["result"] == ("not_done" if readable else "unknown")
         assert await _sent_meanwhile(hass, client) == []
     assert (_read(aula, "get_presence_plans"), aula.writes) == (reads, [("delete_pickup_suggestion", (31,))])
@@ -777,7 +822,7 @@ async def test_a_name_to_fetch_a_child_not_shown_is_found_in_aula_before_it_is_d
 ) -> None:
     await set_up(hass, freezer)
     entry_id = _entry_id(hass)
-    assert await _result(client, {"type": "aula_connect/pickup/delete", "entry_id": entry_id, "pickup_id": 31}) == {"deleted": True}
+    assert await _result(client, {"type": "aula_connect/pickup/delete", "entry_id": entry_id, "pickup_id": 31}) == {"after_error": False}
     assert _read(aula, "get_pickup_responsibles") == 1
     missing = await _error(client, {"type": "aula_connect/pickup/delete", "entry_id": entry_id, "pickup_id": 77})
     assert missing["code"] == "not_found"
@@ -788,7 +833,7 @@ async def test_the_children_to_go_home_with_are_read_when_asked(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    answer = await _result(client, _child(hass, "go_home_with"))
+    answer = await _result(client, _child(hass, "go_home_with/list"))
     assert answer == {"children": [{"name": "Bo Sample", "group": "3A"}, {"name": "Cy Sample", "group": None}]}
     assert _read(aula, "get_go_home_with") == 1
 
@@ -800,7 +845,7 @@ async def test_a_vacation_registered_or_deleted_reads_the_plans_shown_again(
     shown, _ = await _subscribe(client, hass)
     aula.vacations = [AulaVacation(7, CHILD.id, date(2026, 12, 28), date(2026, 12, 28), None, True)]
     entry_id = _entry_id(hass)
-    await _result(client, {"type": "aula_connect/vacation/add", "entry_id": entry_id, "child_ids": [CHILD.id], "start": "2026-12-28", "end": "2026-12-28"})
+    await _result(client, {"type": "aula_connect/vacation/create", "entry_id": entry_id, "child_ids": [CHILD.id], "start": "2026-12-28", "end": "2026-12-29"})
     await hass.async_block_till_done(wait_background_tasks=True)
     changed = await client.receive_json()
     assert (changed["id"], changed["event"]["days"][0]["locked"]) == (shown, "vacation")
@@ -843,7 +888,7 @@ async def test_a_child_gone_from_aula_keeps_no_other_shown_child_from_being_read
     aula.parent = replace(PARENT, children=[CHILD, other])
     await set_up(hass, freezer)
     await _subscribe(client, hass)
-    assert (await _ask(client, {**_child(hass, "plans/subscribe", **WEEK), "child_id": other.id}))["success"]
+    assert (await _ask(client, {**_child(hass, "plan/subscribe", **WEEK), "child_id": other.id}))["success"]
     await client.receive_json()
     aula.parent = replace(PARENT, children=[CHILD])
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_refresh()
@@ -861,7 +906,7 @@ async def test_a_child_back_in_aula_has_what_is_shown_of_it_read_again(
     aula.parent = replace(PARENT, children=[CHILD, other])
     await set_up(hass, freezer)
     coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
-    assert (await _ask(client, {**_child(hass, "plans/subscribe", **WEEK), "child_id": other.id}))["success"]
+    assert (await _ask(client, {**_child(hass, "plan/subscribe", **WEEK), "child_id": other.id}))["success"]
     await client.receive_json()
     aula.parent = replace(PARENT, children=[CHILD])
     await coordinator.async_refresh()
@@ -923,11 +968,11 @@ async def test_the_actions_do_what_the_websocket_commands_do(
     assert (plans["days"][1]["plan"], plans["custody"]) == (PLAN_ANSWER, True)
     overlap = await _call(hass, "get_plan_overlap", {"child_id": CHILD.id, "date": "2026-12-30", "repeat": "weekly"}, user)
     assert overlap == {"overlap": {"start": "2027-01-06", "end": None}}
-    assert await _call(hass, "save_plan", {"child_id": CHILD.id, **SAVE}, user) == {"saved": True}
+    assert await _call(hass, "save_plan", {"child_id": CHILD.id, **SAVE}, user) == {"after_error": False}
     deleted = await _call(hass, "delete_plan_repeat", {"child_id": CHILD.id, "plan_id": 5, "date": "2027-01-05"}, user)
-    assert deleted == {"deleted": True}
-    assert await _call(hass, "add_pickup", {"child_ids": [CHILD.id], "name": "Farmor"}, user) == {"added": True}
-    assert await _call(hass, "delete_pickup", {"pickup_id": 31}, user) == {"deleted": True}
+    assert deleted == {"after_error": False}
+    assert await _call(hass, "add_pickup", {"child_ids": [CHILD.id], "name": "Farmor"}, user) == {"after_error": False}
+    assert await _call(hass, "delete_pickup", {"pickup_id": 31}, user) == {"after_error": False}
     go_home_with = await _call(hass, "get_go_home_with", {"child_id": CHILD.id}, user)
     assert go_home_with["children"][0] == {"name": "Bo Sample", "group": "3A"}
     assert [method for method, _ in aula.writes] == ["save_presence_plan", "delete_presence_plan_repeat", "add_pickup_name", "delete_pickup_suggestion"]
@@ -951,7 +996,7 @@ async def test_the_changing_actions_take_the_right_to_plan_coming_and_going(
 ) -> None:
     await set_up(hass, freezer, options=without("presence_plans"), minor_version=7)
     plans = await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
-    assert len(plans["days"]) == 5
+    assert len(plans["days"]) == 7
     for service, data in (
         ("save_plan", {"child_id": CHILD.id, **SAVE}),
         ("delete_plan_repeat", {"child_id": CHILD.id, "plan_id": 5, "date": "2027-01-05"}),

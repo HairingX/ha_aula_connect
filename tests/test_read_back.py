@@ -35,9 +35,9 @@ VACATION = (next_monday(6), next_monday(6) + timedelta(days=2))
 REQUEST_START = next_monday(2)
 REQUEST_ANSWER = {
     "child_id": 11,
-    "request_id": 501,
+    "vacation_request_id": 501,
     "days": [
-        {"date": REQUEST_START.isoformat(), "is_coming": True, "entry_time": "08:00", "exit_time": "15:30"},
+        {"date": REQUEST_START.isoformat(), "is_coming": True, "entry": "08:00", "exit": "15:30"},
         {"date": (REQUEST_START + timedelta(days=1)).isoformat(), "is_coming": False},
     ],
 }
@@ -177,7 +177,7 @@ CHANGES = [
     Change("media/shown", "Notifications.deleteNotifications", NOTIFICATIONS, {"media_id": 802}, {"marked": 1}),
     Change("notifications/clear", "notifications.deleteBadgeNotificationByModule", NOTIFICATIONS, {"kind": "posts"}, {"cleared": {"posts": 1}}),
     Change(
-        "vacation/add",
+        "vacation/create",
         "calendar.addVacation",
         "presence.getVacationAnnouncementsByChildren",
         {"child_ids": [11], "start": VACATION[0].isoformat(), "end": VACATION[1].isoformat(), "comment": "Fri"},
@@ -191,31 +191,31 @@ CHANGES = [
         REQUEST_ANSWER,
         {},
     ),
-    Change("plan/save", "presence.updatePresenceTemplate", "presence.getPresenceTemplates", PLAN, {"saved": True}),
+    Change("plan/save", "presence.updatePresenceTemplate", "presence.getPresenceTemplates", PLAN, {}),
     Change(
-        "plan/delete_repeat",
+        "plan/repeat/delete",
         "presence.deleteRepeatingPresenceTemplate",
         "presence.getPresenceTemplates",
         {"child_id": 11, "date": (WEDNESDAY + timedelta(days=7)).isoformat()},
-        {"deleted": True},
+        {},
         before=(("plan/save", {**PLAN, "repeat": "weekly"}),),
         later=lambda api: {"plan_id": api.presence_plans[0]["id"]},
     ),
-    Change("pickup/add", "presence.savePickupNames", "presence.getPickupResponsibles", {"child_ids": [11], "name": "Liv Sample"}, {"added": True}),
-    Change("pickup/delete", "presence.deletePickupResponsible", "presence.getPickupResponsibles", {"pickup_id": 31}, {"deleted": True}),
+    Change("pickup/create", "presence.savePickupNames", "presence.getPickupResponsibles", {"child_ids": [11], "name": "Liv Sample"}, {}),
+    Change("pickup/delete", "presence.deletePickupResponsible", "presence.getPickupResponsibles", {"pickup_id": 31}, {}),
     Change(
-        "event/answer", "calendar.respondToSimpleEvent", "calendar.getEventById", {"event_id": 51, "answer": "accepted", "adults": 2, "children": 1}, {"answered": True}
+        "event/answer", "calendar.respondToSimpleEvent", "calendar.getEventById", {"event_id": 51, "answer": "accepted", "adult_count": 2, "child_count": 1}, {}
     ),
-    Change("meeting/book", "calendar.respondToTimeSlotEvent", "calendar.getEventById", {"child_id": 11, "event_id": 53, "slot_id": 61, "index": 1}, {"booked": True}),
+    Change("meeting/book", "calendar.respondToTimeSlotEvent", "calendar.getEventById", {"child_id": 11, "event_id": 53, "slot_id": 61, "index": 1}, {}),
     Change(
-        "meeting/move", "calendar.updateResponseToTimeSlotEvent", "calendar.getEventById", {"child_id": 11, "event_id": 54, "slot_id": 63, "index": 1}, {"moved": True}
+        "meeting/move", "calendar.updateResponseToTimeSlotEvent", "calendar.getEventById", {"child_id": 11, "event_id": 54, "slot_id": 63, "index": 1}, {}
     ),
     Change(
         "meeting/decline",
         "calendar.removeBlockingOrResponseToTimeSlot",
         "calendar.getEventById",
         {"child_id": 11, "event_id": 54, "slot_id": 63, "index": 0},
-        {"declined": True},
+        {},
     ),
 ]
 """Every change sent to Aula."""
@@ -300,7 +300,7 @@ async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_agai
         if mode is None:
             assert answer["error"]["translation_placeholders"] == {"unsettled_id": listed["id"]}
             assert (listed["baseline"] is not None) is (change.command in BASELINE)
-        checked = await _ask(client, {"type": "aula_connect/check", "unsettled_id": listed["id"]})
+        checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed["id"]})
         assert checked["result"]["result"] == found
         assert api.requests.count(change.method) == sent + 1
         await hass.async_block_till_done(wait_background_tasks=True)
@@ -335,7 +335,7 @@ async def test_a_plan_found_saved_after_an_error_is_held_to_what_was_sent_not_to
         client = await hass_ws_client(hass)
         api.failing_writes["presence.updatePresenceTemplate"] = True
         answer = await _ask(client, {"type": "aula_connect/plan/save", "entry_id": entry.entry_id, **plan})
-        assert answer["result"] == {"saved": True, "after_error": True}
+        assert answer["result"] == {"after_error": True}
         await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -476,8 +476,8 @@ async def test_a_change_whose_check_holds_to_what_was_read_before_it_was_sent_ca
         [kept] = hass_storage[f"{DOMAIN}.unsettled"]["data"]["changes"]
         del kept["baseline"]
         await unsettled_of(hass).async_load()
-        checked = await _ask(client, {"type": "aula_connect/check", "unsettled_id": listed})
-        assert checked["result"] == {"result": "unknown", "found": {}}
+        checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
+        assert checked["result"] == {"result": "unknown", "found": []}
         assert api.requests.count(method) == 1
         await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -487,7 +487,7 @@ async def test_a_check_of_a_change_not_listed_is_not_found_and_reads_nothing(has
     async with set_up(hass, arrange) as (_, api):
         client = await hass_ws_client(hass)
         reads = len(api.requests)
-        checked = await _ask(client, {"type": "aula_connect/check", "unsettled_id": "01J00000000000000000000000"})
+        checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": "01J00000000000000000000000"})
         assert checked["error"]["code"] == "not_found"
         assert len(api.requests) == reads
 
@@ -519,9 +519,9 @@ async def test_a_change_not_told_done_or_not_is_checked_with_what_was_read_when_
         await hass.async_block_till_done()
         listed = answer["error"]["translation_placeholders"]["unsettled_id"]
         response: Any = await hass.services.async_call(DOMAIN, "check_change", {"unsettled_id": listed}, blocking=True, return_response=True)
-        assert response == {"result": "done", "found": {}}
-        checked = await _ask(client, {"type": "aula_connect/check", "unsettled_id": listed})
-        assert checked["result"] == {"result": "done", "found": {}}
+        assert response == {"result": "done", "found": []}
+        checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
+        assert checked["result"] == {"result": "done", "found": []}
         assert api.requests.count("notifications.deleteBadgeNotificationByModule") == 1
         await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -622,8 +622,8 @@ LOCKED = [
     Locked("plan/save", _no_custody, "done", "service_validation_error", custody=False),
     Locked("plan/save", _later_opening, "done", "service_validation_error"),
     Locked("plan/save", _no_configuration, "unknown", "service_validation_error"),
-    Locked("plan/delete_repeat", _no_custody, "done", "service_validation_error", custody=False),
-    Locked("pickup/add", _no_custody, "done", "service_validation_error", custody=False),
+    Locked("plan/repeat/delete", _no_custody, "done", "service_validation_error", custody=False),
+    Locked("pickup/create", _no_custody, "done", "service_validation_error", custody=False),
     Locked("pickup/delete", _no_custody, "not_done", "service_validation_error", sent=False, custody=False),
     Locked("vacation_request/answer", _request_gone, "unknown", "not_found"),
     Locked("vacation_request/answer", _another_child_s_request, "unknown", "not_found"),
@@ -662,7 +662,7 @@ async def test_a_change_is_read_back_though_it_could_not_be_sent_now_and_is_stil
             data.children = [replace(child, has_custody_or_extended_access=False) for child in data.children]
         sent = api.requests.count(change.method)
 
-        checked = await _ask(client, {"type": "aula_connect/check", "unsettled_id": listed})
+        checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
         assert checked["result"]["result"] == locked.found, checked
         answer = await _ask(client, {"type": f"aula_connect/{change.command}", **fields})
         assert answer["error"]["code"] == (locked.refused if locked.found != "unknown" else "unsettled")
@@ -687,7 +687,7 @@ async def test_a_series_saved_is_still_read_back_once_its_first_day_has_passed(
         monkeypatch.setattr(family_actions, "dt_util", SimpleNamespace(now=lambda: later))
         sent = api.requests.count("presence.updatePresenceTemplate")
 
-        checked = await _ask(client, {"type": "aula_connect/check", "unsettled_id": listed})
+        checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
         assert checked["result"]["result"] == "done", checked
         answer = await _ask(client, {"type": "aula_connect/plan/save", **fields})
         assert answer["error"]["code"] == "service_validation_error"

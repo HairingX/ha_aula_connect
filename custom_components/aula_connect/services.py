@@ -40,8 +40,9 @@ from .websocket_api import (
     PLAN_COMMENT,
     REPLY_TEXT,
     VACATION_COMMENT,
-    async_child_lessons,
+    async_lessons_read,
     check_unsettled,
+    last_day,
     not_boolean,
     packed_days,
     send_change,
@@ -108,14 +109,14 @@ MARK_POST_SEEN_SCHEMA = _schema({probatio.Required("post_id"): AULA_ID})
 ANSWER_VACATION_REQUEST_SCHEMA = _schema(
     {
         probatio.Required("child_id"): AULA_ID,
-        probatio.Required("request_id"): AULA_ID,
+        probatio.Required("vacation_request_id"): AULA_ID,
         probatio.Required("days"): probatio.All(
             [
                 {
                     probatio.Required("date"): cv.date,
                     probatio.Required("is_coming"): cv.boolean,
-                    probatio.Optional("entry_time"): cv.time,
-                    probatio.Optional("exit_time"): cv.time,
+                    probatio.Optional("entry"): probatio.Any(None, cv.time),
+                    probatio.Optional("exit"): probatio.Any(None, cv.time),
                 }
             ],
             probatio.Length(min=1, max=MAX_ANSWERED_DAYS),
@@ -142,8 +143,8 @@ ANSWER_EVENT_SCHEMA = _schema(
         probatio.Required("event_id"): AULA_ID,
         probatio.Required("answer"): probatio.In(list(EVENT_ANSWERS)),
         probatio.Optional("occurrence"): cv.date,
-        probatio.Optional("adults"): PARTICIPANTS,
-        probatio.Optional("children"): PARTICIPANTS,
+        probatio.Optional("adult_count"): probatio.Any(None, PARTICIPANTS),
+        probatio.Optional("child_count"): probatio.Any(None, PARTICIPANTS),
     }
 )
 MEETING_TIME_SCHEMA = _schema(
@@ -201,7 +202,7 @@ PLAN_TEXT = probatio.Any(None, probatio.All(cv.string, PLAN_COMMENT))
 """A comment of a day's plan, or of its spare time activity, or none."""
 REPEAT: VolDictType = {
     probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
-    probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
+    probatio.Optional("repeat_end"): probatio.Any(None, cv.date),
 }
 SAVE_PLAN_SCHEMA = _schema(
     {
@@ -236,15 +237,15 @@ DELETE_PICKUP_SCHEMA = _schema({probatio.Required("pickup_id"): AULA_ID})
 CHANGING: dict[str, tuple[str, probatio.Schema, SupportsResponse]] = {
     SERVICE_REPORT_SICK: ("sick/report", CHILD_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_UNDO_SICK: ("sick/undo", CHILD_SCHEMA, SupportsResponse.OPTIONAL),
-    SERVICE_ADD_VACATION: ("vacation/add", ADD_VACATION_SCHEMA, SupportsResponse.NONE),
+    SERVICE_ADD_VACATION: ("vacation/create", ADD_VACATION_SCHEMA, SupportsResponse.NONE),
     SERVICE_DELETE_VACATION: ("vacation/delete", DELETE_VACATION_SCHEMA, SupportsResponse.NONE),
     SERVICE_ANSWER_VACATION_REQUEST: ("vacation_request/answer", ANSWER_VACATION_REQUEST_SCHEMA, SupportsResponse.NONE),
     SERVICE_SEND_MESSAGE: ("message/reply", SEND_MESSAGE_SCHEMA, SupportsResponse.NONE),
     SERVICE_MARK_POST_SEEN: ("post/seen", MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_CLEAR_NOTIFICATIONS: ("notifications/clear", CLEAR_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_SAVE_PLAN: ("plan/save", SAVE_PLAN_SCHEMA, SupportsResponse.OPTIONAL),
-    SERVICE_DELETE_PLAN_REPEAT: ("plan/delete_repeat", DELETE_PLAN_REPEAT_SCHEMA, SupportsResponse.OPTIONAL),
-    SERVICE_ADD_PICKUP: ("pickup/add", ADD_PICKUP_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_DELETE_PLAN_REPEAT: ("plan/repeat/delete", DELETE_PLAN_REPEAT_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_ADD_PICKUP: ("pickup/create", ADD_PICKUP_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_DELETE_PICKUP: ("pickup/delete", DELETE_PICKUP_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_ANSWER_EVENT: ("event/answer", ANSWER_EVENT_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_BOOK_MEETING_TIME: ("meeting/book", MEETING_TIME_SCHEMA, SupportsResponse.OPTIONAL),
@@ -354,8 +355,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         return access.sees_unread(hass, entry, user)
 
     async def get_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"]) if "child_id" in call.data else None
-        return await family_actions.event(hass, entry.runtime_data, call.data["event_id"], child, call.data.get("occurrence"))
+        child_id = call.data.get("child_id")
+        child = family_actions.entry_child(hass, entry.runtime_data, child_id) if child_id is not None else None
+        return {"event": await family_actions.event(hass, entry.runtime_data, call.data["event_id"], child, call.data.get("occurrence"))}
 
     async def get_posts(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
         return await family_actions.fresh_posts(entry.runtime_data, unread(entry, user))
@@ -423,7 +425,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
         day: date = call.data["date"]
         after = day + timedelta(days=1)
-        found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)))
+        found = entry.runtime_data.packing.days(child.id, day, after, await async_lessons_read(entry, child, (day, after)))
         answer: dict[str, Any] = {
             "date": day.isoformat(),
             "pack": packed_days(entry.runtime_data.memory, child.id, found["pack"])[day.isoformat()],
@@ -438,7 +440,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def get_plan_overlap(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
         repeat = AulaRepeatPattern(call.data["repeat"])
-        return await family_actions.plan_overlap(hass, entry.runtime_data, child, call.data["date"], repeat, call.data.get("repeat_to"))
+        return await family_actions.plan_overlap(hass, entry.runtime_data, child, call.data["date"], repeat, last_day(call.data.get("repeat_end")))
 
     async def get_go_home_with(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
         return await family_actions.go_home_with(hass, entry.runtime_data, family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"]))

@@ -164,7 +164,7 @@ class AulaBirthdayCalendar(AulaCalendarEntityBase, CalendarEntity):
 
     async def async_get_events(self, hass: HomeAssistant, start_date: datetime, end_date: datetime) -> List[CalendarEvent]:
         """The birthdays in the range, each in every year of the range it falls in."""
-        birthdays = await self.coordinator.get_birthdays_for_interval([self._profile], start_date, end_date)
+        birthdays = await self.coordinator.get_birthdays_for_interval([self._profile], start_date, end_date) or []
         events = list[CalendarEvent]()
         for birthday in birthdays:
             for year in range(start_date.year, end_date.year + 1):
@@ -248,7 +248,7 @@ class AulaEventCalendar(AulaCalendarEntityBase, CalendarEntity):
 
     async def async_get_events(self, hass: HomeAssistant, start_date: datetime, end_date: datetime) -> List[CalendarEvent]:
         """The events in the range, read from Aula now."""
-        result_items = await self.coordinator.get_events_for_interval([self._institution], start_date, end_date)
+        result_items = await self.coordinator.get_events_for_interval([self._institution], start_date, end_date) or []
         events = list_without_none(self._create_calendar_event(event) for event in filter(self._event_filter, result_items))
         return [e for e in events if _is_event_in_range(e, start_date, end_date)]
 
@@ -365,7 +365,7 @@ class AulaWeeklyPlanCalendar(AulaCalendarEntityBase, CalendarEntity):
 
     async def async_get_events(self, hass: HomeAssistant, start_date: datetime, end_date: datetime) -> List[CalendarEvent]:
         """The tasks in the range, read from Aula now."""
-        weekplans = await self.coordinator.get_weekly_plans_for_interval([self._profile], start_date, end_date)
+        weekplans = await self.coordinator.get_weekly_plans_for_interval([self._profile], start_date, end_date) or []
         events = list[CalendarEvent]()
         for weekplan, dayplan, task in self._weekplans_iterable(weekplans):
             event = self._create_calendar_event(weekplan, dayplan, task)
@@ -471,7 +471,7 @@ class AulaEasyiqWeekplanCalendar(AulaCalendarEntityBase, CalendarEntity):
 
     async def async_get_events(self, hass: HomeAssistant, start_date: datetime, end_date: datetime) -> List[CalendarEvent]:
         """The events in the range, read from Aula now."""
-        plans = await self.coordinator.get_easyiq_weekly_plans_for_interval([self._profile], start_date, end_date)
+        plans = await self.coordinator.get_easyiq_weekly_plans_for_interval([self._profile], start_date, end_date) or []
         events = list[CalendarEvent]()
         for _plan, dayplan, event in self._plans_iterable(plans):
             calendar_event = self._create_calendar_event(dayplan, event)
@@ -548,8 +548,7 @@ class AulaNewsletterCalendar(AulaCalendarEntityBase, CalendarEntity):
 
     async def async_get_events(self, hass: HomeAssistant, start_date: datetime, end_date: datetime) -> List[CalendarEvent]:
         """The newsletters in the range, read from Aula now."""
-        newsletters = await self.coordinator.get_newsletters_for_interval(
-[self._profile], start_date, end_date)
+        newsletters = await self.coordinator.get_newsletters_for_interval([self._profile], start_date, end_date) or []
         events = list[CalendarEvent]()
         for weekly in newsletters:
             for newsletter in weekly.newsletters:

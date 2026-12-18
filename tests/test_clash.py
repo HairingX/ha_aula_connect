@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.aula_connect.clash import KINDS, TOUCHES, PlanTouch, Touch, about, clash, clashing, first_day, one_line, past, touches
+from custom_components.aula_connect.clash import ABOUT, ABOUT_IDS, KINDS, TOUCHES, PlanTouch, Touch, about, clash, clashing, first_day, one_line, past, touches
 from custom_components.aula_connect.unsettled import DECLARED, children_of, same_change
 
 DAY = date(2027, 2, 15)
@@ -36,37 +36,37 @@ def _verdict(one: Sent, other: Sent) -> str:
 
 
 SICK = _change("sick/report", {"child_id": 1})
-VACATION = _change("vacation/add", {"child_ids": [1, 2], "start": "2027-02-15", "end": "2027-02-19", "comment": ""})
-SAVE = _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "repeat_to": None, "comment": None}, {"plan_id": None})
-SERIES = _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "weekly", "repeat_to": None, "comment": None}, {"plan_id": None})
+VACATION = _change("vacation/create", {"child_ids": [1, 2], "start": "2027-02-15", "end": "2027-02-19", "comment": ""})
+SAVE = _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "repeat_end": None, "comment": None}, {"plan_id": None})
+SERIES = _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "weekly", "repeat_end": None, "comment": None}, {"plan_id": None})
 REPLY = _change("thread/reply", {"thread_id": 5, "text": "Hej\n  med dig"})
 
 ROWS: list[tuple[str, Sent, Sent, str]] = [
     ("sick same", SICK, _change("sick/report", {"child_id": 1}), "same"),
     ("sick and its undo clash", SICK, _change("sick/undo", {"child_id": 1}), "clash"),
     ("sick of another child", SICK, _change("sick/report", {"child_id": 2}), "apart"),
-    ("vacation same", VACATION, _change("vacation/add", {"child_ids": [2, 1], "start": "2027-02-15", "end": "2027-02-19", "comment": " "}), "same"),
-    ("vacation overlapping", VACATION, _change("vacation/add", {"child_ids": [2], "start": "2027-02-19", "end": "2027-02-22"}), "clash"),
-    ("vacation other days", VACATION, _change("vacation/add", {"child_ids": [1], "start": "2027-02-20", "end": "2027-02-22"}), "apart"),
+    ("vacation same", VACATION, _change("vacation/create", {"child_ids": [2, 1], "start": "2027-02-15", "end": "2027-02-19", "comment": " "}), "same"),
+    ("vacation overlapping", VACATION, _change("vacation/create", {"child_ids": [2], "start": "2027-02-18", "end": "2027-02-22"}), "clash"),
+    ("vacation other days", VACATION, _change("vacation/create", {"child_ids": [1], "start": "2027-02-20", "end": "2027-02-22"}), "apart"),
     ("vacation deleted on its days", VACATION, _change("vacation/delete", {"vacation_id": 7}, {"start": "2027-02-10", "end": "2027-02-15"}, [1]), "clash"),
     ("vacation deleted not read", VACATION, _change("vacation/delete", {"vacation_id": 7}, {}, [2]), "clash"),
     ("vacation deleted of another child", VACATION, _change("vacation/delete", {"vacation_id": 7}, {"start": "2027-02-15", "end": "2027-02-15"}, [3]), "apart"),
     (
         "request answered alike",
-        _change("vacation_request/answer", {"child_id": 1, "request_id": 9, "days": [], "comment": ""}),
-        _change("vacation_request/answer", {"child_id": 1, "request_id": 9, "days": [], "comment": ""}),
+        _change("vacation_request/answer", {"child_id": 1, "vacation_request_id": 9, "days": [], "comment": ""}),
+        _change("vacation_request/answer", {"child_id": 1, "vacation_request_id": 9, "days": [], "comment": ""}),
         "same",
     ),
     (
         "request answered otherwise",
-        _change("vacation_request/answer", {"child_id": 1, "request_id": 9, "days": [], "comment": ""}),
-        _change("vacation_request/answer", {"child_id": 1, "request_id": 9, "days": [], "comment": "Fri"}),
+        _change("vacation_request/answer", {"child_id": 1, "vacation_request_id": 9, "days": [], "comment": ""}),
+        _change("vacation_request/answer", {"child_id": 1, "vacation_request_id": 9, "days": [], "comment": "Fri"}),
         "clash",
     ),
     (
         "request of another child",
-        _change("vacation_request/answer", {"child_id": 1, "request_id": 9, "days": []}),
-        _change("vacation_request/answer", {"child_id": 2, "request_id": 9, "days": []}),
+        _change("vacation_request/answer", {"child_id": 1, "vacation_request_id": 9, "days": []}),
+        _change("vacation_request/answer", {"child_id": 2, "vacation_request_id": 9, "days": []}),
         "apart",
     ),
     (
@@ -118,7 +118,7 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
     ("a series and a day before it", SERIES, _change("plan/save", {"child_id": 1, "date": "2027-02-08", "repeat": "never"}), "apart"),
     (
         "a series and a day past its end",
-        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "weekly", "repeat_to": "2027-02-22"}),
+        _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "weekly", "repeat_end": "2027-02-23"}),
         _change("plan/save", {"child_id": 1, "date": "2027-03-01", "repeat": "never"}),
         "apart",
     ),
@@ -143,56 +143,56 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
     (
         "a day of the same plan elsewhere",
         _change("plan/save", {"child_id": 1, "date": "2027-02-16", "repeat": "never"}, {"plan_id": 8}),
-        _change("plan/delete_repeat", {"child_id": 1, "plan_id": 8, "date": "2027-03-02"}, {"repeat": "weekly", "repeat_to": None}),
+        _change("plan/repeat/delete", {"child_id": 1, "plan_id": 8, "date": "2027-03-02"}, {"repeat": "weekly", "repeat_to": None}),
         "clash",
     ),
     (
         "a series deleted and a day before it",
         _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never"}, {"plan_id": 9}),
-        _change("plan/delete_repeat", {"child_id": 1, "plan_id": 8, "date": "2027-02-22"}, {"repeat": "weekly", "repeat_to": None}),
+        _change("plan/repeat/delete", {"child_id": 1, "plan_id": 8, "date": "2027-02-22"}, {"repeat": "weekly", "repeat_to": None}),
         "apart",
     ),
     (
         "a series deleted not read is weekly and open",
         _change("plan/save", {"child_id": 1, "date": "2027-06-07", "repeat": "never"}, {"plan_id": 9}),
-        _change("plan/delete_repeat", {"child_id": 1, "plan_id": 8, "date": "2027-02-15"}),
+        _change("plan/repeat/delete", {"child_id": 1, "plan_id": 8, "date": "2027-02-15"}),
         "clash",
     ),
     ("plans of two children", SAVE, _change("plan/save", {"child_id": 2, "date": "2027-02-15", "repeat": "never"}), "apart"),
     (
         "a name added twice its spacing aside",
-        _change("pickup/add", {"child_ids": [1], "name": "Far mor"}),
-        _change("pickup/add", {"child_ids": [1], "name": " Far  mor "}),
+        _change("pickup/create", {"child_ids": [1], "name": "Far mor"}),
+        _change("pickup/create", {"child_ids": [1], "name": " Far  mor "}),
         "same",
     ),
     (
         "a name added and deleted",
-        _change("pickup/add", {"child_ids": [1, 2], "name": "Farmor"}),
+        _change("pickup/create", {"child_ids": [1, 2], "name": "Farmor"}),
         _change("pickup/delete", {"pickup_id": 4}, {"name": "farmor "}, [2]),
         "clash",
     ),
     (
         "a name deleted not read",
-        _change("pickup/add", {"child_ids": [1], "name": "Farmor"}),
+        _change("pickup/create", {"child_ids": [1], "name": "Farmor"}),
         _change("pickup/delete", {"pickup_id": 4}, {}, [1]),
         "clash",
     ),
     (
         "two names",
-        _change("pickup/add", {"child_ids": [1], "name": "Farmor"}),
-        _change("pickup/add", {"child_ids": [1], "name": "Morfar"}),
+        _change("pickup/create", {"child_ids": [1], "name": "Farmor"}),
+        _change("pickup/create", {"child_ids": [1], "name": "Morfar"}),
         "apart",
     ),
     (
         "names through two logins",
-        _change("pickup/add", {"child_ids": [1], "name": "Farmor"}),
+        _change("pickup/create", {"child_ids": [1], "name": "Farmor"}),
         ("pickup/delete", {"entry_id": "b", "pickup_id": 4}, {"name": "Farmor"}, [1]),
         "apart",
     ),
     (
         "a day naming who fetches and that name added",
         _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
-        _change("pickup/add", {"child_ids": [1, 2], "name": " farmor"}),
+        _change("pickup/create", {"child_ids": [1, 2], "name": " farmor"}),
         "clash",
     ),
     (
@@ -204,13 +204,13 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
     (
         "a day naming who fetches and another name added",
         _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
-        _change("pickup/add", {"child_ids": [1], "name": "Morfar"}),
+        _change("pickup/create", {"child_ids": [1], "name": "Morfar"}),
         "apart",
     ),
     (
         "a day naming who fetches and that name added for another child",
         _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "picked_up_by", "exit_with": "Farmor"}),
-        _change("pickup/add", {"child_ids": [2], "name": "Farmor"}),
+        _change("pickup/create", {"child_ids": [2], "name": "Farmor"}),
         "apart",
     ),
     (
@@ -222,7 +222,7 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
     (
         "a day going home alone and a name added",
         _change("plan/save", {"child_id": 1, "date": "2027-02-15", "repeat": "never", "exit_type": "send_home", "exit_with": None}),
-        _change("pickup/add", {"child_ids": [1], "name": "Farmor"}),
+        _change("pickup/create", {"child_ids": [1], "name": "Farmor"}),
         "apart",
     ),
     ("an album opened clashes with nothing", _change("album/opened", {"album_id": 2}), _change("album/seen", {"album_id": 2}), "apart"),
@@ -241,7 +241,7 @@ def test_every_change_declared_has_a_row_of_what_it_touches() -> None:
 
 def test_the_commands_that_can_clash_share_a_kind_of_thing_touched() -> None:
     assert clashing("thread/read") == {"message/reply", "thread/reply", "thread/read", "thread/unread"}
-    assert clashing("pickup/add") == {"pickup/add", "pickup/delete", "plan/save"}
+    assert clashing("pickup/create") == {"pickup/create", "pickup/delete", "plan/save"}
     assert clashing("album/opened") == set()
     assert clashing("not/a/change") == set()
 
@@ -261,14 +261,31 @@ def test_a_series_touches_its_next_day_from_today_until_its_end() -> None:
     assert not past([], DAY)
 
 
+def _about(**told: Any) -> dict[str, Any]:
+    """What a change is about, every key told, null where `told` names none."""
+    return {"start": None, "end": None, "repeat": None, **dict.fromkeys(ABOUT_IDS), **told}
+
+
 def test_a_change_is_about_its_days_and_what_else_it_concerns() -> None:
-    assert about("sick/report", {"child_id": 1}, {}, DAY) == {"from": "2027-02-15", "to": "2027-02-15"}
-    assert about("vacation/delete", {"vacation_id": 7}, {"start": "2027-02-01", "end": "2027-02-02"}, DAY) == {"from": "2027-02-01", "to": "2027-02-02"}
-    assert about("plan/save", {"date": "2027-02-15", "repeat": "weekly", "repeat_to": "2027-03-01"}, {}, DAY) == {"from": "2027-02-15", "to": "2027-03-01", "repeat": "weekly"}
-    assert about("plan/delete_repeat", {"date": "2027-02-15"}, {"repeat_to": None}, DAY) == {"from": "2027-02-15", "to": None, "repeat": "weekly"}
-    assert about("plan/save", {"date": "2027-02-15"}, {}, DAY) == {"from": "2027-02-15", "to": "2027-02-15", "repeat": "never"}
-    assert about("plan/delete_repeat", {"date": "2027-02-15"}, {"repeat": "every_2_weeks", "repeat_to": None}, DAY)["repeat"] == "every_2_weeks"
-    assert about("event/answer", {"event_id": 3, "occurrence": None}, {}, DAY) == {"from": None, "to": None, "event_id": 3, "occurrence": None}
-    assert about("notifications/clear", {}, {}, DAY) == {"from": None, "to": None, "kind": None}
-    assert about("not/a/change", {}, {}, DAY) == {"from": None, "to": None}
+    assert about("sick/report", {"child_id": 1}, {}, DAY) == _about(start="2027-02-15", end="2027-02-16")
+    assert about("vacation/create", {"start": "2027-02-15", "end": "2027-02-17"}, {}, DAY) == _about(start="2027-02-15", end="2027-02-17")
+    assert about("vacation/delete", {"vacation_id": 7}, {"start": "2027-02-01", "end": "2027-02-02"}, DAY) == _about(start="2027-02-01", end="2027-02-03")
+    assert about("vacation/delete", {"vacation_id": 7}, {}, DAY) == _about()
+    assert about("plan/save", {"date": "2027-02-15", "repeat": "weekly", "repeat_end": "2027-03-02"}, {}, DAY) == _about(
+        start="2027-02-15", end="2027-03-02", repeat="weekly"
+    )
+    assert about("plan/repeat/delete", {"date": "2027-02-15"}, {"repeat_to": None}, DAY) == _about(start="2027-02-15", repeat="weekly")
+    assert about("plan/repeat/delete", {"date": "2027-02-15"}, {"repeat_to": "2027-03-01"}, DAY)["end"] == "2027-03-02"
+    assert about("plan/save", {"date": "2027-02-15"}, {}, DAY) == _about(start="2027-02-15", end="2027-02-16", repeat="never")
+    assert about("plan/repeat/delete", {"date": "2027-02-15"}, {"repeat": "every_2_weeks", "repeat_to": None}, DAY)["repeat"] == "every_2_weeks"
+    assert about("event/answer", {"event_id": 3, "occurrence": None}, {}, DAY) == _about(event_id=3)
+    assert about("vacation_request/answer", {"vacation_request_id": 9}, {"start": "2027-02-15", "end": "2027-02-15"}, DAY) == _about(
+        start="2027-02-15", end="2027-02-16", vacation_request_id=9
+    )
+    assert about("notifications/clear", {"kind": "posts"}, {}, DAY) == _about(kind="posts")
+    assert about("not/a/change", {}, {}, DAY) == _about()
     assert touches("not/a/change", {}, {}, [], DAY) == []
+
+
+def test_a_change_is_about_no_key_but_those_every_change_is_told_by() -> None:
+    assert {name for names in ABOUT.values() for name in names} <= set(ABOUT_IDS)

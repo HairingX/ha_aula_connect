@@ -69,8 +69,18 @@ def _sick(arguments: Mapping[str, Any], _: Mapping[str, Any], __: list[int], day
     return [_touch(f"sick:{arguments.get('child_id')}", arguments.get("child_id"), day)]
 
 
+def _last_day(end: Any) -> str | None:
+    """The last day of a range whose `end`, as ISO text, is the day after it; None for none."""
+    return None if end is None else (date.fromisoformat(str(end)) - timedelta(days=1)).isoformat()
+
+
+def _day_after(last: Any) -> str | None:
+    """The day after the day `last`, as ISO text, which ends a range it is the last day of; None for none."""
+    return None if last is None else (date.fromisoformat(str(last)) + timedelta(days=1)).isoformat()
+
+
 def _vacation_add(arguments: Mapping[str, Any], _: Mapping[str, Any], children: list[int], __: str) -> list[Touch]:
-    return [_touch(f"vacation:{child}", child, None, arguments.get("start"), arguments.get("end")) for child in children]
+    return [_touch(f"vacation:{child}", child, None, arguments.get("start"), _last_day(arguments.get("end"))) for child in children]
 
 
 def _vacation_delete(_: Mapping[str, Any], read: Mapping[str, Any], children: list[int], __: str) -> list[Touch]:
@@ -79,7 +89,7 @@ def _vacation_delete(_: Mapping[str, Any], read: Mapping[str, Any], children: li
 
 def _request(arguments: Mapping[str, Any], _: Mapping[str, Any], __: list[int], ___: str) -> list[Touch]:
     child = arguments.get("child_id")
-    return [_touch(f"request:{arguments.get('request_id')}", child, str(child))]
+    return [_touch(f"request:{arguments.get('vacation_request_id')}", child, str(child))]
 
 
 def _answer(arguments: Mapping[str, Any], _: Mapping[str, Any], __: list[int], ___: str) -> list[Touch]:
@@ -123,7 +133,7 @@ def _plan(child: Any, plan: PlanTouch) -> list[Touch]:
 
 def _plan_save(arguments: Mapping[str, Any], read: Mapping[str, Any], _: list[int], __: str) -> list[Touch]:
     repeat = arguments.get("repeat") or "never"
-    plan = PlanTouch(day=arguments["date"], series=repeat != "never", repeat=repeat, to=arguments.get("repeat_to"), plan_id=read.get("plan_id"))
+    plan = PlanTouch(day=arguments["date"], series=repeat != "never", repeat=repeat, to=_last_day(arguments.get("repeat_end")), plan_id=read.get("plan_id"))
     child = arguments.get("child_id")
     named = arguments.get("exit_with") if arguments.get("exit_type") == "picked_up_by" else None
     if not named:
@@ -159,7 +169,7 @@ def _nothing(_: Mapping[str, Any], __: Mapping[str, Any], ___: list[int], ____: 
 TOUCHES: dict[str, _Touches] = {
     "sick/report": _sick,
     "sick/undo": _sick,
-    "vacation/add": _vacation_add,
+    "vacation/create": _vacation_add,
     "vacation/delete": _vacation_delete,
     "vacation_request/answer": _request,
     "event/answer": _answer,
@@ -174,8 +184,8 @@ TOUCHES: dict[str, _Touches] = {
     "album/seen": _album,
     "notifications/clear": _clear,
     "plan/save": _plan_save,
-    "plan/delete_repeat": _plan_delete_repeat,
-    "pickup/add": _pickup_add,
+    "plan/repeat/delete": _plan_delete_repeat,
+    "pickup/create": _pickup_add,
     "pickup/delete": _pickup_delete,
     "album/opened": _nothing,
     "media/shown": _nothing,
@@ -185,7 +195,7 @@ TOUCHES: dict[str, _Touches] = {
 KINDS: dict[str, frozenset[str]] = {
     "sick/report": frozenset({"sick"}),
     "sick/undo": frozenset({"sick"}),
-    "vacation/add": frozenset({"vacation"}),
+    "vacation/create": frozenset({"vacation"}),
     "vacation/delete": frozenset({"vacation"}),
     "vacation_request/answer": frozenset({"request"}),
     "event/answer": frozenset({"answer"}),
@@ -200,8 +210,8 @@ KINDS: dict[str, frozenset[str]] = {
     "album/seen": frozenset({"album"}),
     "notifications/clear": frozenset({"notifications"}),
     "plan/save": frozenset({"plan", "pickup"}),
-    "plan/delete_repeat": frozenset({"plan"}),
-    "pickup/add": frozenset({"pickup"}),
+    "plan/repeat/delete": frozenset({"plan"}),
+    "pickup/create": frozenset({"pickup"}),
     "pickup/delete": frozenset({"pickup"}),
     "album/opened": frozenset(),
     "media/shown": frozenset(),
@@ -285,8 +295,11 @@ def past(listed: list[Touch], today: date) -> bool:
     return bool(plans) and all(first_day(plan, today) < today for plan in plans)
 
 
+ABOUT_IDS = ("event_id", "occurrence", "thread_id", "post_id", "album_id", "vacation_request_id", "kind")
+"""What else than its days a change can be about, each told for every change, null where it is not."""
+
 ABOUT: dict[str, tuple[str, ...]] = {
-    "vacation_request/answer": ("request_id",),
+    "vacation_request/answer": ("vacation_request_id",),
     "event/answer": ("event_id", "occurrence"),
     "meeting/book": ("event_id",),
     "meeting/move": ("event_id",),
@@ -298,40 +311,42 @@ ABOUT: dict[str, tuple[str, ...]] = {
     "post/seen": ("post_id",),
     "album/seen": ("album_id",),
     "album/opened": ("album_id",),
-    "media/shown": ("media_id",),
     "notifications/clear": ("kind",),
 }
 """What else than its days each change is about, by the names of its arguments."""
 
 
 def _days(command: str, arguments: Mapping[str, Any], read: Mapping[str, Any], day: date) -> tuple[str | None, str | None]:
-    """The first and last days a change concerns, None where it concerns none, or has no end."""
+    """The first day a change concerns and the day after its last, None where it concerns none, or
+    has no end."""
     match command:
         case "sick/report" | "sick/undo":
-            return day.isoformat(), day.isoformat()
-        case "vacation/add":
+            return day.isoformat(), _day_after(day.isoformat())
+        case "vacation/create":
             return arguments.get("start"), arguments.get("end")
         case "vacation/delete" | "vacation_request/answer":
-            return read.get("start"), read.get("end")
+            return read.get("start"), _day_after(read.get("end"))
         case "plan/save":
             repeat = arguments.get("repeat") or "never"
-            return arguments.get("date"), arguments.get("date") if repeat == "never" else arguments.get("repeat_to")
-        case "plan/delete_repeat":
-            return arguments.get("date"), read.get("repeat_to")
+            return arguments.get("date"), _day_after(arguments.get("date")) if repeat == "never" else arguments.get("repeat_end")
+        case "plan/repeat/delete":
+            return arguments.get("date"), _day_after(read.get("repeat_to"))
         case _:
             return None, None
 
 
 def about(command: str, arguments: Mapping[str, Any], read: Mapping[str, Any], day: date) -> dict[str, Any]:
     """What the change `command`, with `arguments` as kept, is about, from what making it ready
-    `read` and the `day` it is sent: `from` and `to`, its days, `repeat` for a change of a child's
-    plans, how its days repeat from `from`, and what else it concerns."""
+    `read` and the `day` it is sent: `start` and `end`, its first day and the day after its last,
+    `repeat` for a change of a child's plans, how its days repeat from `start`, and what else it
+    concerns, every key told, null where it does not apply."""
     start, end = _days(command, arguments, read, day)
-    told = {"from": start, "to": end, **{name: arguments.get(name) for name in ABOUT.get(command, ())}}
+    told: dict[str, Any] = {"start": start, "end": end, "repeat": None, **dict.fromkeys(ABOUT_IDS)}
+    told.update({name: arguments.get(name) for name in ABOUT.get(command, ())})
     match command:
         case "plan/save":
             told["repeat"] = arguments.get("repeat") or "never"
-        case "plan/delete_repeat":
+        case "plan/repeat/delete":
             told["repeat"] = read.get("repeat") or "weekly"
         case _:
             pass

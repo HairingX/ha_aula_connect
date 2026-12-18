@@ -257,9 +257,13 @@ async def test_a_new_installation_names_the_entity_ids_after_the_login_the_child
 
 
 async def _children_listed(hass: HomeAssistant, client: Any) -> list[int]:
-    await client.send_json_auto_id({"type": "aula_connect/children"})
+    await client.send_json_auto_id({"type": "aula_connect/child/subscribe"})
     result = await client.receive_json()
-    return [child["child_id"] for child in result["result"]["children"]]
+    assert result["success"], result
+    sent = await client.receive_json()
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": result["id"]})
+    assert (await client.receive_json())["success"]
+    return [child["child_id"] for child in sent["event"]["children"]]
 
 
 @pytest.mark.fresh_install

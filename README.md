@@ -429,7 +429,7 @@ read at once; found done, it answers as done, with `after_error` true in the web
 and in the action's response where it has one; found not done, the error says so (`not_done`),
 and it can be sent again; where that cannot be read, the error says Aula is not answering, so it
 cannot be seen whether it went through (`outcome_unknown`, with the change's id as the placeholder
-`unsettled_id`). Then `aula_connect/check`, and the action `aula_connect.check_change`, read it
+`unsettled_id`). Then `aula_connect/unsettled/check`, and the action `aula_connect.check_change`, read it
 again later by that id, sending nothing, and what a change found done
 touched is read again in the background, as after a change Aula answered well; a reply,
 notifications cleared and an album's pictures marked seen are held to what was read before they
@@ -477,12 +477,12 @@ thread's page and who sent it never count, and a text counts trimmed:
 | Change | The same where it has the same | Its children | Through |
 |--------|--------------------------------|--------------|---------|
 | `sick/report`, `sick/undo` | command, child and day | the child | any login |
-| `vacation/add` | children, first and last day, and comment | the children | any login |
+| `vacation/create` | children, first day, the day after the last, and comment | the children | any login |
 | `vacation/delete` | vacation | those the vacation is registered for, as read when it was made ready | any login |
 | `vacation_request/answer` | request, child and answer: the days and the comment | the child | any login |
-| `plan/save` | child, day and every field of the plan: the way home (`exit_type`), `entry`, `exit`, `exit_with`, `self_decider_start` and `self_decider_end`, the comment, the spare time, `repeat` and `repeat_to` | the child | any login |
-| `plan/delete_repeat` | child, plan and day | the child | any login |
-| `pickup/add` | children and name, its spacing aside | the children | any login |
+| `plan/save` | child, day and every field of the plan: the way home (`exit_type`), `entry`, `exit`, `exit_with`, `self_decider_start` and `self_decider_end`, the comment, the spare time, `repeat` and `repeat_end` | the child | any login |
+| `plan/repeat/delete` | child, plan and day | the child | any login |
+| `pickup/create` | children and name, its spacing aside | the children | any login |
 | `pickup/delete` | name | the child the name is saved for, as read when it was made ready | any login |
 | `meeting/book`, `meeting/move` | command, event, child, slot and the time's index | the child | any login |
 | `meeting/decline` | event and child, with or without the time booked | the child | any login |
@@ -491,7 +491,7 @@ thread's page and who sent it never count, and a text counts trimmed:
 | `notifications/clear` | kind, or none for every part | none | the same login |
 | `post/seen`, `album/seen` | command, and the post or the album | none | the same login |
 | `album/opened`, `media/shown` | command, and the album or the picture | none | the same login |
-| `event/answer` | event, occurrence, answer (`accepted` or `declined`), and the adults and children coming: the guardian's own | none | the same login |
+| `event/answer` | event, occurrence, answer (`accepted` or `declined`), and how many adults and children come (`adult_count`, `child_count`): the guardian's own | none | the same login |
 
 While a change is listed and not settled, a change that is the same, or that clashes with it, is
 refused, nothing sent (`unsettled`, with the listed change's id as the placeholder `unsettled_id`,
@@ -503,7 +503,7 @@ touches is worked out when it is made ready:
 | Change | Touches |
 |--------|---------|
 | `sick/report`, `sick/undo` | the child's sickness, on the day |
-| `vacation/add`, `vacation/delete` | each child's vacations, from the first day to the last |
+| `vacation/create`, `vacation/delete` | each child's vacations, from the first day to the last |
 | `vacation_request/answer` | the request, for the child |
 | `event/answer` | the guardian's answer to the event through the login, for the occurrence, or every occurrence |
 | `meeting/book`, `meeting/move`, `meeting/decline` | the child's time in the meeting |
@@ -511,8 +511,8 @@ touches is worked out when it is made ready:
 | `thread/read`, `thread/unread` | the thread's read mark through the login |
 | `post/seen`, `album/seen` | the post or the album through the login |
 | `notifications/clear` | the login's notifications of that part of Aula, or every part; Aula's overview is both `posts` and `file_scanning` |
-| `plan/save`, `plan/delete_repeat` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan. A plan saved as fetched by a name (`picked_up_by`) also relies on that name among those who fetch the child, so it clashes with that name added or deleted, though not with another plan naming it |
-| `pickup/add`, `pickup/delete` | the names who fetch the child through the login, by the name, its spacing and case aside |
+| `plan/save`, `plan/repeat/delete` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan. A plan saved as fetched by a name (`picked_up_by`) also relies on that name among those who fetch the child, so it clashes with that name added or deleted, though not with another plan naming it |
+| `pickup/create`, `pickup/delete` | the names who fetch the child through the login, by the name, its spacing and case aside |
 | `album/opened`, `media/shown` | nothing: they clash with nothing |
 
 The lock is held per child: a child a read back found done or not done no longer holds back a
@@ -531,19 +531,20 @@ through the login it went through, for a change of the login's own, or through a
 enabled device of one of its children, where the user has the right of that change or of a change
 that clashes with it. Each change has `id`, Aula Connect's own, `command`, without
 `aula_connect/`, `entry_id`, the login it went through, `status` (`sending`, `unknown`,
-`checking`, `done` or `not_done`), `sent`, when (ISO, UTC), `about`, what it is about - `from` and
-`to`, its first and last day or null, for a change of a child's plans `repeat` (`never`,
-`weekly`, `every_2_weeks`), how its days repeat from `from`, and the one of `event_id`, `occurrence`, `thread_id`,
-`post_id`, `album_id`, `media_id`, `request_id` and `kind` it concerns - `same`, equal for two
-changes that do the same, `children`, those of its children the user is shown it for, none for a
-change of the login's own, `found`, what a read back found for each of those, `done` or
-`not_done` by the child's id, `title` (a thread's subject, a vacation request's title, where
+`checking`, `done` or `not_done`), `sent`, when (ISO, UTC), `about`, what it is about, every
+key sent and null where it does not apply - `start` and `end`, its first day and the day after its
+last, `end` null for no end, for a change of a child's plans `repeat` (`never`, `weekly`,
+`every_2_weeks`), how its days repeat from `start`, and `event_id`, `occurrence`, `thread_id`,
+`post_id`, `album_id`, `vacation_request_id` and `kind` - `same`, equal for two
+changes that do the same, `child_ids`, those of its children the user is shown it for, none for a
+change of the login's own, `found`, what a read back found for each of those so far, each
+`child_id` with its `status`, `done` or `not_done`, `title` (a thread's subject, a vacation request's title, where
 making it ready read one), `comment` and `text`. A thread's subject and a reply's text are told
 only to a user who reads the messages through the login it went through, and a comment only where
 every child of the change is one the user is shown it for; otherwise they are null and named in
 `untold`. Who sent it is not told.
 
-`aula_connect/check` with `unsettled_id`, and the action `aula_connect.check_change` with the same,
+`aula_connect/unsettled/check` with `unsettled_id`, and the action `aula_connect.check_change` with the same,
 read back that listed change where it is shown to the user (`not_found` otherwise), and send
 nothing. Aula Connect reads each child's part through a loaded login that has the child, the one
 the change went through first, whatever rights the user has through it - the child is the same
@@ -561,9 +562,10 @@ Every change sent from the websocket API may carry `request`, a key of the user'
 it, up to 64 characters; the actions send none. Aula Connect notes it the moment the change arrives, and
 keeps what became of it 24 hours, in its storage. A change sent again with a `request` already
 answered is answered as before, never sent again, one sent again with other arguments is refused
-(`request_conflict`), and one sent again while the first is made ready is refused (`in_progress`). `aula_connect/request` with `request` and `age` answers,
-reading nothing and only for the user who sent it: `{"status": "preparing"}` while it is made
-ready; `{"status": "unknown"}` where nothing is kept of it, so nothing was sent; `{"status":
+(`request_conflict`), and one sent again while the first is made ready is refused (`in_progress`). `aula_connect/request/get` with `request` and `age` answers,
+reading nothing and only for the user who sent it, every field sent and null where the status has
+none: `{"status": "preparing"}` while it is made
+ready; `{"status": "not_sent"}` where nothing is kept of it, so nothing was sent; `{"status":
 "forgotten"}` where nothing is kept of it and `age`, the seconds since the call as its client
 counts them, is more than the 24 hours an outcome is kept, so that what became of it cannot be
 told; `{"status":
@@ -584,21 +586,21 @@ shared ones.
 |--------|----------------------|
 | `aula_connect.report_sick` | Reports the child sick today at the institution Aula has it at, the way that institution lets guardians: in Aula's presence module, or through IST's Tabulex where its Aula widget is how the institution takes sick reports. Responds with the way it was reported. |
 | `aula_connect.undo_sick` | Takes back today's sick report. |
-| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), whether it is reported sick there today already, and the request it would send. It takes the right to report sick. |
-| `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to `end`: the start today or later, the end at most a year after it, a comment of at most 250 characters. |
+| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), at the same institution, and whether it is reported sick there today already. It takes the right to report sick. |
+| `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to the day before `end`: the start today or later, the end after it and at most a year and a day after it, a comment of at most 250 characters. |
 | `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
-| `aula_connect.answer_vacation_request` | Answers an institution's vacation request: for each weekday from today, whether the child comes, with entry and exit times where the request asks for them. |
+| `aula_connect.answer_vacation_request` | Answers the institution's vacation request `vacation_request_id`: for each weekday from today, whether the child comes, with `entry` and `exit` times where the request asks for them. |
 | `aula_connect.send_message` | Replies in one of the child's threads, to everyone in it, as plain text. Nothing is sent without a thread. |
 | `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer unread. Where Aula has none, nothing is sent. Responds with how many were marked. |
-| `aula_connect.save_plan` | Plans in Aula's presence module when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until `repeat_to` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. Responds with `saved`. |
-| `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "delete the repetition" does. A plan that does not repeat is never deleted, only changed. Responds with `deleted`. |
-| `aula_connect.add_pickup` | Saves `name`, 2 to 100 characters, as one who may fetch the children `child_ids`. Responds with `added`. |
-| `aula_connect.delete_pickup` | Deletes the name `pickup_id` saved as one who may fetch a child; the people Aula relates to the child, such as its parents, are never deleted. Responds with `deleted`. |
-| `aula_connect.answer_event` | Answers the guardian's invitation to the event `event_id`: `answer` `accepted` or `declined`, with how many `adults` and `children` come (0 to 20 each) where the invitation asks, and at least one when accepting. For a repeating event, `occurrence` answers the occurrence on that day alone, the day `get_event` tells as `series.occurrence`; without it, the whole series, where Aula lets it be answered at once. A meeting is booked, not answered; an event past its deadline, or one the guardian is not invited to, is refused before anything is sent. Responds with `answered`. |
-| `aula_connect.book_meeting_time` | Books the time `index` of the slot `slot_id` of the meeting `event_id` for the child, as `get_event` with `child_id` lists them in `meeting.times`. A time with no room left is refused before anything is sent; one taken meanwhile is refused by Aula, and the error says to choose another. Responds with `booked`. |
-| `aula_connect.move_meeting_time` | Moves the child's time booked in the meeting `event_id` to the time `index` of the slot `slot_id`, as `book_meeting_time` books it. Responds with `moved`. |
-| `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "decline the meeting for my child" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. Responds with `declined`. |
-| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `outcome_unknown`, as `aula_connect/check` does. `unsettled_id` is the change's id, which the `outcome_unknown` error gives as its placeholder `unsettled_id`; the change must be one shown to the user. Responds with `result` - `done`, `not_done`, `sending` for a change still out, or `unknown` where that cannot be read - and `found`, what was found for each of the user's children of the change. |
+| `aula_connect.save_plan` | Plans in Aula's presence module when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until the day before `repeat_end` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. |
+| `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "delete the repetition" does. A plan that does not repeat is never deleted, only changed. |
+| `aula_connect.add_pickup` | Saves `name`, 2 to 100 characters, as one who may fetch the children `child_ids`. |
+| `aula_connect.delete_pickup` | Deletes the name `pickup_id` saved as one who may fetch a child; the people Aula relates to the child, such as its parents, are never deleted. |
+| `aula_connect.answer_event` | Answers the guardian's invitation to the event `event_id`: `answer` `accepted` or `declined`, with how many adults and children come, `adult_count` and `child_count` (0 to 20 each), where the invitation asks, and at least one when accepting. For a repeating event, `occurrence` answers the occurrence on that day alone, the day `get_event` tells as `series.occurrence`; without it, the whole series, where Aula lets it be answered at once. A meeting is booked, not answered; an event past its deadline, or one the guardian is not invited to, is refused before anything is sent. |
+| `aula_connect.book_meeting_time` | Books the time `index` of the slot `slot_id` of the meeting `event_id` for the child, as `get_event` with `child_id` lists them in `meeting.times`. A time with no room left is refused before anything is sent; one taken meanwhile is refused by Aula, and the error says to choose another. |
+| `aula_connect.move_meeting_time` | Moves the child's time booked in the meeting `event_id` to the time `index` of the slot `slot_id`, as `book_meeting_time` books it. |
+| `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "decline the meeting for my child" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. |
+| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `outcome_unknown`, as `aula_connect/unsettled/check` does. `unsettled_id` is the change's id, which the `outcome_unknown` error gives as its placeholder `unsettled_id`; the change must be one shown to the user. Responds with `result` - `done`, `not_done`, `sending` for a change still out, or `unknown` where that cannot be read - and `found`, what was found for each of the user's children of the change, each `child_id` with its `status`. |
 | `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as Aula's "clear notifications from" does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's overview), or `pictures` (Aula's gallery, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,
@@ -621,7 +623,7 @@ data:
   config_entry_id: <the Aula Connect entry>
   child_ids: ["{{ state_attr('image.aula_alma_school_picture', 'child_id') }}"]
   start: "2027-07-05"
-  end: "2027-07-23"
+  end: "2027-07-24"
   comment: Sommerferie
 ```
 
@@ -642,7 +644,7 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 
 | Action | Responds with |
 |--------|---------------|
-| `aula_connect.get_event` | What Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered, the guardian's answer and the deadline, and `children`, those of the login's children Aula lists as invited, each with the time booked for it - empty where Aula lists none. With `child_id`, `booked` is that child's time. It tells too whether the guardian may answer it (`can_answer`) and with what (`answer_options`), how many may come and have said they come where it asks (`participants`), the occurrence read of a repeating event and whether the series may be answered at once (`series`), and a meeting's times, each as it concerns the child `child_id` (`meeting`). With `occurrence`, a day, it reads that occurrence of a repeating event. Any user. |
+| `aula_connect.get_event` | `event`, what Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered (`invited_count`, `answered_count`), the guardian's answer and the `deadline`, the attachments counted (`attachment_count`), and `children`, those of the login's children Aula lists as invited, each `child_id` with the time booked for it - empty where Aula lists none. With `child_id`, `booked` is that child's time. It tells too whether the guardian may answer it (`can_answer`) and with what (`answer_options`), how many may come and have said they come where it asks (`participants`), the occurrence read of a repeating event and whether the series may be answered at once (`series`), and a meeting's times, each as it concerns the child `child_id` (`meeting`). With `occurrence`, a day, it reads that occurrence of a repeating event. Any user. |
 | `aula_connect.get_posts` | The newest 20 posts of the news, as `aula_connect/posts/subscribe` sends them. They are read when no subscription listens to the news, as a subscription would read them. Takes the right to read the news. |
 | `aula_connect.get_post` | One post by `post_id`, read alone from Aula. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
 | `aula_connect.get_albums` | The newest 20 albums, as `aula_connect/albums/subscribe` sends them; read again once 45 minutes old. Takes the right to see the pictures. |
@@ -651,12 +653,12 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | `aula_connect.get_threads` | The newest threads as last read, as `aula_connect/messages/subscribe` sends them, and `more`, whether Aula has more further back; with `page` (from 1), that page of the threads further back, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. |
 | `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
 | `aula_connect.get_contacts` | Without `group_id`, the groups the children are in, each with its `id` and `name`; with `group_id`, that `group` and every child of its contact list (`own` for the household's own) with their guardians. Takes the right to the contact lists. |
-| `aula_connect.get_opening_hours` | The child's institution's closed days and its hours from `start` to `end`, at most 62 days. Any user. |
+| `aula_connect.get_opening_hours` | The child's institution's closed days, each from `start` to the day before `end`, and its hours from `start` to the day before `end`, at most 62 days. Any user. |
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
-| `aula_connect.get_vacation_requests` | The child's vacation requests, every weekday with the answer Aula has. Any user. |
+| `aula_connect.get_vacation_requests` | `vacation_requests`, the child's vacation requests, each from `start` to the day before `end`, every weekday with the answer Aula has. Any user. |
 | `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
-| `aula_connect.get_plans` | The child's weekdays from `start` to the day before `end`, at most 21 days, each with its plan in Aula's presence module, when the child came and went (`presence`), and why it cannot be planned (`past`, `weekend`, `too_far`, `closed` or `vacation`), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`). Read where older than a quarter of an hour. Any user. |
-| `aula_connect.get_plan_overlap` | The period of the child's plans saved before that a plan from `date`, repeating by `repeat` until `repeat_to`, would overwrite, as Aula tells it; none for a plan that does not repeat. Takes the right to plan coming and going. |
+| `aula_connect.get_plans` | The child's days from `start` to the day before `end`, at most 21 days, each with its plan in Aula's presence module, when the child came and went (`presence`), and why it cannot be planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, or `unsupported` for a plan whose way home Aula Connect does not know), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`), each `value` with how often (`count`) and when it was last used (`last_used`). Read where older than a quarter of an hour. Any user. |
+| `aula_connect.get_plan_overlap` | The period of the child's plans saved before that a plan from `date`, repeating by `repeat` until the day before `repeat_end`, would overwrite, from its `start` to the day before its `end`, as Aula tells it; none for a plan that does not repeat. Takes the right to plan coming and going. |
 | `aula_connect.get_go_home_with` | The children the child may go home with, as Aula lists them to choose from, each with its group; read now and kept nowhere. Takes the right to plan coming and going. |
 | `aula_connect.get_packing` | What the child brings on `date` - [the things to bring](#things-to-bring) for the subjects on its timetable that day, with the changes applied - and the changes that can apply that day. Any user. |
 
@@ -669,7 +671,7 @@ actions:
     response_variable: invitation
   - action: notify.notify
     data:
-      message: "{{ invitation.title }}, answer by {{ invitation.response_deadline }}"
+      message: "{{ invitation.event.title }}, answer by {{ invitation.event.deadline }}"
 ```
 
 What an action responds with is the user's: Home Assistant keeps it in an automation's or a

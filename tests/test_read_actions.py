@@ -95,11 +95,11 @@ async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: Ho
     contacts = await _get(hass, "get_contacts", group_id=61)
     assert contacts["group"] == {"id": 61, "name": "3.B"}
     assert [(child["name"], child["own"]) for child in contacts["children"]] == [("Sam Sample", False)]
-    hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-28", **child)
+    hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-29", **child)
     assert hours["days"] == [{"date": "2026-12-28", "closed": False, "open": "06:30", "close": "17:00"}]
     assert [vacation["id"] for vacation in (await _get(hass, "get_vacations", **child))["vacations"]] == [4]
-    assert [request["id"] for request in (await _get(hass, "get_vacation_requests", **child))["requests"]] == [1]
-    assert (await _get(hass, "get_event", event_id=3, **child))["booked"] is not None
+    assert [request["id"] for request in (await _get(hass, "get_vacation_requests", **child))["vacation_requests"]] == [1]
+    assert (await _get(hass, "get_event", event_id=3, **child))["event"]["booked"] is not None
     unread = (await _get(hass, "get_notifications"))["unread"]
     assert ([item["post_id"] for item in unread["posts"]], [item["media_ids"] for item in unread["pictures"]]) == ([2], [[71]])
     assert [item["thread_id"] for item in unread["messages"]] == [2]
@@ -167,8 +167,8 @@ async def test_an_event_tells_the_entry_s_children_aula_lists_as_invited(
     detail = event_detail()
     aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
     await set_up(hass, freezer)
-    answer = await _get(hass, "get_event", event_id=3)
-    assert (answer["booked"], [child["id"] for child in answer["children"]]) == (None, [CHILD.id])
+    answer = (await _get(hass, "get_event", event_id=3))["event"]
+    assert (answer["booked"], [child["child_id"] for child in answer["children"]]) == (None, [CHILD.id])
 
 
 async def test_an_event_leaves_out_a_child_whose_device_is_disabled_before_aula_is_read_again(
@@ -189,7 +189,7 @@ async def test_an_event_leaves_out_a_child_whose_device_is_disabled_before_aula_
     registry.async_update_child_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
     await hass.async_block_till_done()
     assert [child.id for child in entry.runtime_data.data_coordinator.data.children] == [CHILD.id]
-    assert (await _get(hass, "get_event", event_id=3))["children"] == []
+    assert (await _get(hass, "get_event", event_id=3))["event"]["children"] == []
 
 
 async def test_the_actions_take_the_rights_of_the_user_calling_and_an_automation_the_shared_ones(

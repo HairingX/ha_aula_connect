@@ -1,0 +1,76 @@
+"""The values of the API's enums, each mapped from the library's or Aula's by a table of its own,
+so that a name changed in the library, or a value Aula adds, changes nothing a client reads.
+
+A value a table lacks is `other` where only the integration sends it; a way home a table lacks is
+none, and the plan naming it is sent locked, so that no client saves over it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyPlanTaskType
+from aula_connect.api.models.module import AulaPresenceActivityType, AulaPresenceStatus, AulaSickReportRoute
+
+OTHER = "other"
+"""What a value an open enum's table lacks is sent as."""
+
+PRESENCE_STATUS: Mapping[int, str] = {
+    AulaPresenceStatus.NOT_PRESENT: "not_present",
+    AulaPresenceStatus.SICK: "sick",
+    AulaPresenceStatus.REPORTED_ABSENT: "reported_absent",
+    AulaPresenceStatus.PRESENT: "present",
+    AulaPresenceStatus.FIELDTRIP: "field_trip",
+    AulaPresenceStatus.SLEEPING: "sleeping",
+    AulaPresenceStatus.SPARE_TIME_ACTIVITY: "spare_time_activity",
+    AulaPresenceStatus.PHYSICAL_PLACEMENT: "physical_placement",
+    AulaPresenceStatus.CHECKED_OUT: "checked_out",
+}
+"""A child's presence status, by Aula's number."""
+
+SICK_ROUTE: Mapping[str, str] = {
+    AulaSickReportRoute.AULA: "aula",
+    AulaSickReportRoute.TABULEX: "tabulex",
+    AulaSickReportRoute.NONE: "none",
+}
+"""Where a child is reported sick, by the library's value."""
+
+TASK_TYPE: Mapping[str, str] = {AulaWeeklyPlanTaskType.TASK: "task", AulaWeeklyPlanTaskType.COMMENT: "comment"}
+"""A weekly plan task's kind, by Aula's value."""
+
+LESSON_STATUS: Mapping[str | None, str] = {None: "normal", "normal": "normal", "substitute": "substitute"}
+"""A lesson's status, by Aula's value; one Aula tells none of is held as normal."""
+
+CALENDAR_EVENT_TYPE: Mapping[str, str] = {
+    AulaCalendarEventType.EVENT: "event",
+    AulaCalendarEventType.HOLIDAY: "holiday",
+    AulaCalendarEventType.PRESENCE_HOLIDAY: "presence_holiday",
+    AulaCalendarEventType.BIRTHDAY: "birthday",
+    AulaCalendarEventType.OTHER: "other",
+    AulaCalendarEventType.EXCURSION: "excursion",
+    AulaCalendarEventType.SCHOOL_HOME_MEETING: "school_home_meeting",
+    AulaCalendarEventType.PARENTAL_MEETING: "parental_meeting",
+    AulaCalendarEventType.PERFORMANCE_MEETING: "performance_meeting",
+    AulaCalendarEventType.VACATION_REGISTRATION: "vacation_registration",
+}
+"""A calendar event's kind, by Aula's value; a lesson is no event."""
+
+EVENT_ANSWER: Mapping[str, str] = {"waiting": "waiting", "accepted": "accepted", "declined": "declined", "tentative": "tentative"}
+"""A guardian's answer to an invitation as read, by Aula's value."""
+
+EXIT_TYPE: Mapping[str, AulaPresenceActivityType] = {
+    "picked_up_by": AulaPresenceActivityType.PICKED_UP_BY,
+    "self_decider": AulaPresenceActivityType.SELF_DECIDER,
+    "send_home": AulaPresenceActivityType.SEND_HOME,
+    "go_home_with": AulaPresenceActivityType.GO_HOME_WITH,
+}
+"""Each way home a plan can name, a value a client sends, with the library's."""
+
+EXIT_TYPE_OF: Mapping[AulaPresenceActivityType, str] = {kind: name for name, kind in EXIT_TYPE.items()}
+"""Each way home the library tells, by the name the API gives it."""
+
+
+def mapped(table: Mapping[Any, str], value: object) -> str:
+    """`value` as the API names it in `table`; `other` where the table lacks it."""
+    return table.get(value, OTHER)

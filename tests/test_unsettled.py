@@ -29,18 +29,31 @@ from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.devices import child_identifier
 from custom_components.aula_connect.services import CHANGING
-from custom_components.aula_connect.unsettled import DECLARED, SETTLED_STAY, async_set_up as async_set_up_unsettled, same_change, unsettled_of
-from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED, send_change
+from custom_components.aula_connect.unsettled import DECLARED, SETTLED_STAY, async_set_up as async_set_up_unsettled, migrated, same_change, unsettled_of
+from custom_components.aula_connect.clash import KINDS
+from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED, change_arguments, send_change
 
 from .fake_aula import CHILD, PARENT, PARENT_AT_SCHOOL, FakeAula
 from .test_calendars import ALL_ALLOWED, NOW, at, set_up
 from .test_family_entities import message_thread
 from .test_init import DATA
-from .test_presence_plans import SAVE
+from .test_presence_plans import PLAN, SAVE
 
 SENT = dt_util.as_utc(NOW).isoformat()
 TODAY = NOW.date().isoformat()
-SHOWN = {"id", "command", "entry_id", "status", "sent", "about", "same", "children", "found", "title", "comment", "text", "untold"}
+TOMORROW = (NOW.date() + timedelta(days=1)).isoformat()
+
+
+def _status(status: str, **told: Any) -> dict[str, Any]:
+    """What `request/get` answers: every field, null but those given."""
+    return {"status": status, "result": None, "error": None, "unsettled_id": None, "same": None, "change": None, **told}
+
+
+def _about(start: str | None = None, end: str | None = None, **told: Any) -> dict[str, Any]:
+    """What a listed change is about, as it is told: every key, null but those given."""
+    ids = ("event_id", "occurrence", "thread_id", "post_id", "album_id", "vacation_request_id", "kind")
+    return {"start": start, "end": end, "repeat": None, **dict.fromkeys(ids), **told}
+SHOWN = {"id", "command", "entry_id", "status", "sent", "about", "same", "child_ids", "found", "title", "comment", "text", "untold"}
 """What a user is told of each listed change."""
 
 
@@ -95,7 +108,7 @@ async def _after_checking(client: MockHAClientWebSocket) -> list[dict[str, Any]]
 
 
 async def _check(client: MockHAClientWebSocket, listed_id: str) -> dict[str, Any]:
-    return await _ask(client, {"type": "aula_connect/check", "unsettled_id": listed_id})
+    return await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed_id})
 
 
 def _sick(hass: HomeAssistant, command: str = "sick/report", **fields: Any) -> dict[str, Any]:
@@ -228,7 +241,7 @@ def _switch(hass: HomeAssistant, entry_id: str, child: Any, enabled: bool) -> No
 
 
 def _vacation(entry_id: str, *children: int, comment: str = "") -> dict[str, Any]:
-    return {"type": "aula_connect/vacation/add", "entry_id": entry_id, "child_ids": list(children), "start": "2027-02-15", "end": "2027-02-16", "comment": comment}
+    return {"type": "aula_connect/vacation/create", "entry_id": entry_id, "child_ids": list(children), "start": "2027-02-15", "end": "2027-02-16", "comment": comment}
 
 
 STORE = f"{DOMAIN}.unsettled"
@@ -253,10 +266,16 @@ def _kept(listed_id: str, change: str, arguments: dict[str, Any], status: str, *
 
 
 async def started_with(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any], kept: list[dict[str, Any]], **saved: Any
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+    kept: list[dict[str, Any]],
+    version: tuple[int, int] = (1, 1),
+    **saved: Any,
 ) -> None:
-    """Start Aula Connect with `kept` and `saved` on disk, and set up the entry ENTRY_ID."""
-    hass_storage[STORE] = {"version": 1, "minor_version": 1, "key": STORE, "data": {"changes": kept, **saved}}
+    """Start Aula Connect with `kept` and `saved` on disk, by the store's `version`, and set up the entry ENTRY_ID."""
+    major, minor = version
+    hass_storage[STORE] = {"version": major, "minor_version": minor, "key": STORE, "data": {"changes": kept, **saved}}
     await hass.config.async_set_time_zone("Europe/Copenhagen")
     freezer.move_to(NOW)
     entry = MockConfigEntry(
@@ -276,20 +295,20 @@ async def test_a_change_is_listed_while_it_is_out_and_gone_once_aula_answers(
     await watcher.send_json_auto_id(_sick(hass))
     [sending] = await _next(client)
     assert set(sending) == SHOWN
-    assert {name: sending[name] for name in ("command", "entry_id", "status", "sent", "children", "found", "untold")} == {
+    assert {name: sending[name] for name in ("command", "entry_id", "status", "sent", "child_ids", "found", "untold")} == {
         "command": "sick/report",
         "entry_id": _entry_id(hass),
         "status": "sending",
         "sent": SENT,
-        "children": [CHILD.id],
-        "found": {},
+        "child_ids": [CHILD.id],
+        "found": [],
         "untold": [],
     }
-    assert sending["about"] == {"from": TODAY, "to": TODAY}
+    assert sending["about"] == _about(TODAY, TOMORROW)
     assert (sending["title"], sending["comment"], sending["text"]) == (None, None, None)
     assert isinstance(sending["id"], str) and sending["id"]
     checked = await _check(client, sending["id"])
-    assert checked["result"] == {"result": "sending", "found": {}}
+    assert checked["result"] == {"result": "sending", "found": []}
     gate.set()
     assert (await watcher.receive_json())["success"]
     assert await _next(client) == []
@@ -306,16 +325,16 @@ async def test_a_change_not_known_done_stays_listed_until_a_check_tells_and_then
     assert _statuses(await _next(watcher)) == ["sending"]
     [unknown] = await _next(watcher)
     assert (unknown["id"], unknown["status"]) == (error["translation_placeholders"]["unsettled_id"], "unknown")
-    assert (await _check(client, unknown["id"]))["result"] == {"result": "unknown", "found": {}}
+    assert (await _check(client, unknown["id"]))["result"] == {"result": "unknown", "found": []}
     assert _statuses(await _next(watcher)) == ["checking"]
     assert await _next(watcher) == [unknown]
     aula.error = None
     writes = list(aula.writes)
-    assert (await _check(client, unknown["id"]))["result"] == {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
+    assert (await _check(client, unknown["id"]))["result"] == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     [settled] = await _after_checking(watcher)
-    assert (settled["status"], settled["found"]) == ("not_done", {str(CHILD.id): "not_done"})
+    assert (settled["status"], settled["found"]) == ("not_done", [{"child_id": CHILD.id, "status": "not_done"}])
     reads = list(aula.reads)
-    assert (await _check(client, unknown["id"]))["result"] == {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
+    assert (await _check(client, unknown["id"]))["result"] == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     assert aula.reads == reads
     await _a_minute_later(hass, freezer)
     assert await _next(watcher) == []
@@ -419,7 +438,7 @@ async def test_an_action_s_change_is_kept_with_its_user_and_checked_by_the_id_it
     assert (again.value.translation_domain, again.value.translation_key) == (DOMAIN, "unsettled")
     aula.error = None
     checked = await hass.services.async_call(DOMAIN, "check_change", placeholders, blocking=True, return_response=True)
-    assert checked == {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
+    assert checked == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     assert _statuses(await _after_checking(client)) == ["not_done"]
 
 
@@ -428,7 +447,7 @@ async def test_the_list_is_subscribed_to_and_checked_by_its_own_fields_alone(
 ) -> None:
     await set_up(hass, freezer)
     assert (await _ask(client, {"type": "aula_connect/unsettled/subscribe", "entry_id": _entry_id(hass)}))["error"]["code"] == "invalid_format"
-    assert (await _ask(client, {"type": "aula_connect/check", "entry_id": _entry_id(hass)}))["error"]["code"] == "invalid_format"
+    assert (await _ask(client, {"type": "aula_connect/unsettled/check", "entry_id": _entry_id(hass)}))["error"]["code"] == "invalid_format"
     assert (await _check(client, "nope"))["error"]["code"] == "not_found"
 
 
@@ -516,11 +535,11 @@ async def test_two_checks_of_one_listed_change_read_it_once_and_both_answer_what
     listed = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     gate = _held(aula, "check_sick_report")
     reads = aula.reads.count("check_sick_report")
-    await watcher.send_json_auto_id({"type": "aula_connect/check", "unsettled_id": listed})
-    await client.send_json_auto_id({"type": "aula_connect/check", "unsettled_id": listed})
+    await watcher.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
+    await client.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
     await _spin()
     gate.set()
-    told = {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
+    told = {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     assert (await watcher.receive_json())["result"] == told
     assert (await client.receive_json())["result"] == told
     assert aula.reads.count("check_sick_report") == reads + 1
@@ -549,7 +568,7 @@ async def test_the_unsettled_changes_are_kept_across_a_restart_one_out_becomes_u
     await started_with(hass, freezer, hass_storage, kept)
     shown = await _subscribe(client)
     assert [(change["id"], change["command"], change["status"]) for change in shown] == [("a", "sick/report", "unknown"), ("b", "sick/undo", "unknown")]
-    assert shown[0]["about"] == {"from": TODAY, "to": TODAY}
+    assert shown[0]["about"] == _about(TODAY, TOMORROW)
     assert "thread/reply" in caplog.text and "Hemmelig" not in caplog.text
     writes = len(aula.writes)
     refused = (await _ask(client, _sick(hass)))["error"]
@@ -596,8 +615,8 @@ async def test_a_reply_not_known_done_before_a_restart_is_read_back_by_what_was_
     newest = {"message_id": "m1", "sent": at(28, 9).isoformat()}
     await started_with(hass, freezer, hass_storage, [_kept("a", "thread/reply", {"thread_id": 1, "text": "Alma er syg"}, "unknown", baseline=newest)])
     [listed] = await _subscribe(watcher)
-    assert (listed["command"], listed["text"], listed["children"]) == ("thread/reply", "Alma er syg", [])
-    assert (await _check(client, "a"))["result"] == {"result": "done", "found": {}}
+    assert (listed["command"], listed["text"], listed["child_ids"]) == ("thread/reply", "Alma er syg", [])
+    assert (await _check(client, "a"))["result"] == {"result": "done", "found": []}
     assert "reply" not in [write for write, _ in aula.writes]
 
 
@@ -611,7 +630,7 @@ async def test_a_reply_not_known_done_is_read_back_after_its_entry_reloads_and_t
     listed = await _listed_unknown(hass, aula, client, reply, "reply")
     assert await hass.config_entries.async_reload(entry_id)
     await hass.async_block_till_done()
-    assert (await _check(client, listed))["result"] == {"result": "not_done", "found": {}}
+    assert (await _check(client, listed))["result"] == {"result": "not_done", "found": []}
     assert _statuses(unsettled_of(hass).changes) == ["not_done"]
     assert (await _ask(client, reply))["success"]
 
@@ -672,7 +691,7 @@ async def test_a_listed_change_whose_kept_arguments_are_not_a_change_s_cannot_be
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
     await started_with(hass, freezer, hass_storage, [_kept("a", "post/seen", {"post_id": "many"}, "unknown")])
-    assert (await _check(client, "a"))["result"] == {"result": "unknown", "found": {}}
+    assert (await _check(client, "a"))["result"] == {"result": "unknown", "found": []}
     assert aula.writes == []
 
 
@@ -771,11 +790,11 @@ async def test_a_check_whose_entry_is_unloaded_while_it_is_made_ready_cannot_tel
     reply = {"type": "aula_connect/message/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
     listed = await _listed_unknown(hass, aula, client, reply, "reply")
     gate = _held(aula, "threads_about")
-    await watcher.send_json_auto_id({"type": "aula_connect/check", "unsettled_id": listed})
+    await watcher.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
     await _spin()
     assert await hass.config_entries.async_unload(entry_id)
     gate.set()
-    assert (await watcher.receive_json())["result"] == {"result": "unknown", "found": {}}
+    assert (await watcher.receive_json())["result"] == {"result": "unknown", "found": []}
     assert _statuses(unsettled_of(hass).changes) == ["unknown"]
 
 
@@ -889,7 +908,7 @@ async def test_a_change_of_the_child_s_listed_through_a_login_not_loaded_is_not_
     ("message", "method"),
     [
         (_vacation("", CHILD.id, comment="Fri"), "add_vacation"),
-        ({"type": "aula_connect/pickup/add", "child_ids": [CHILD.id], "name": "Farmor"}, "add_pickup_name"),
+        ({"type": "aula_connect/pickup/create", "child_ids": [CHILD.id], "name": "Farmor"}, "add_pickup_name"),
         ({"type": "aula_connect/plan/save", "child_id": CHILD.id, **SAVE}, "save_presence_plan"),
     ],
     ids=["vacation-add", "pickup-add", "plan-save"],
@@ -929,9 +948,9 @@ async def test_a_vacation_deleted_through_one_login_is_the_change_of_its_own_chi
     first.vacations = [AulaVacation(7, SIBLING.id, date(2027, 2, 15), date(2027, 2, 16), None, True)]
     listed = await _listed_unknown(hass, first, client, {"type": "aula_connect/vacation/delete", "entry_id": first_id, "vacation_id": 7}, "delete_vacation")
     [kept] = unsettled_of(hass).changes
-    assert (kept["children"], kept["about"]) == ([SIBLING.id], {"from": "2027-02-15", "to": "2027-02-16"})
+    assert (kept["children"], kept["about"]) == ([SIBLING.id], _about("2027-02-15", "2027-02-17"))
     [shown] = await _subscribe(watcher)
-    assert (shown["id"], shown["children"]) == (listed, [SIBLING.id])
+    assert (shown["id"], shown["child_ids"]) == (listed, [SIBLING.id])
     missing = await _ask(client, {"type": "aula_connect/vacation/delete", "entry_id": other_id, "vacation_id": 8})
     assert (missing["error"]["code"], missing["error"]["translation_placeholders"]) == ("not_found", {"vacation_id": "8"})
     assert [change["id"] for change in unsettled_of(hass).changes] == [listed]
@@ -993,7 +1012,7 @@ async def test_a_vacation_deleted_without_an_answer_and_gone_since_is_settled_by
     aula.vacations = []
     writes = len(aula.writes)
     assert (await _ask(client, delete))["error"]["code"] == "unsettled"
-    assert (await _check(client, listed))["result"] == {"result": "done", "found": {str(CHILD.id): "done"}}
+    assert (await _check(client, listed))["result"] == {"result": "done", "found": [{"child_id": CHILD.id, "status": "done"}]}
     assert _statuses(unsettled_of(hass).changes) == ["done"]
     assert len(aula.writes) == writes
 
@@ -1016,9 +1035,9 @@ async def test_a_name_deleted_without_an_answer_is_settled_by_a_check_once_it_is
     [listed] = unsettled_of(hass).changes
     assert listed["children"] == [CHILD.id]
     [shown] = await _subscribe(watcher)
-    assert (shown["title"], shown["about"]) == (listed["title"], {"from": None, "to": None})
+    assert (shown["title"], shown["about"]) == (listed["title"], _about())
     assert listed["title"]
-    assert (await _check(client, listed["id"]))["result"] == {"result": "done", "found": {str(CHILD.id): "done"}}
+    assert (await _check(client, listed["id"]))["result"] == {"result": "done", "found": [{"child_id": CHILD.id, "status": "done"}]}
 
 
 async def test_a_name_deleted_whose_entry_is_unloaded_while_it_is_made_ready_is_not_found(
@@ -1042,12 +1061,12 @@ async def test_a_check_reads_each_child_through_the_sending_login_first_and_else
     other = await _second_login(hass)
     _, listed = await _vacation_unanswered(hass, aula, client, first)
     gate = _held(aula, "get_vacations")
-    await client.send_json_auto_id({"type": "aula_connect/check", "unsettled_id": listed})
+    await client.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
     await _spin()
     assert await hass.config_entries.async_unload(first)
     gate.set()
-    assert (await client.receive_json())["result"] == {"result": "unknown", "found": {}}
-    assert (await _check(client, listed))["result"] == {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
+    assert (await client.receive_json())["result"] == {"result": "unknown", "found": []}
+    assert (await _check(client, listed))["result"] == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     assert hass.config_entries.async_get_entry(other) is not None
 
 
@@ -1059,8 +1078,8 @@ async def test_a_change_of_a_child_left_out_everywhere_is_read_back_and_settled_
     _switch(hass, _entry_id(hass), SIBLING, False)
     await hass.async_block_till_done()
     [shown] = await _subscribe(watcher)
-    assert (shown["children"], shown["comment"], shown["untold"]) == ([CHILD.id], "Fri", [])
-    assert (await _check(client, listed))["result"] == {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
+    assert (shown["child_ids"], shown["comment"], shown["untold"]) == ([CHILD.id], "Fri", [])
+    assert (await _check(client, listed))["result"] == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     assert _statuses(unsettled_of(hass).changes) == ["not_done"]
 
 
@@ -1081,7 +1100,7 @@ async def test_a_check_with_a_child_no_loaded_login_reads_says_so_and_keeps_the_
     _, listed, first_id, _ = await _vacation_of_both_through_the_first(hass, freezer, client)
     assert await hass.config_entries.async_unload(first_id)
     await hass.async_block_till_done()
-    assert (await _check(client, listed))["result"] == {"result": "unknown", "found": {str(CHILD.id): "not_done"}}
+    assert (await _check(client, listed))["result"] == {"result": "unknown", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     assert [(change["id"], change["parts"]) for change in unsettled_of(hass).changes] == [(listed, {str(CHILD.id): "not_done"})]
     freezer.tick(timedelta(seconds=5))
     async_fire_time_changed(hass)
@@ -1118,7 +1137,7 @@ async def test_one_check_reads_each_child_through_a_login_with_it_and_settles_th
     listed = await _listed_unknown(hass, first, client, _vacation(first_id, CHILD.id, SIBLING.id), "add_vacation")
     assert await hass.config_entries.async_unload(first_id)
     await hass.async_block_till_done()
-    told = {"result": "not_done", "found": {str(CHILD.id): "not_done", str(SIBLING.id): "not_done"}}
+    told = {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}, {"child_id": SIBLING.id, "status": "not_done"}]}
     assert (await _check(client, listed))["result"] == told
     assert (third.reads.count("get_vacations"), _statuses(unsettled_of(hass).changes)) == (1, ["not_done"])
 
@@ -1234,12 +1253,12 @@ async def test_a_user_is_shown_a_child_s_change_through_any_login_with_its_right
     sick = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     assert [change["id"] for change in await _subscribe(client)] == [own, sick]
     [shown] = await _subscribe(reader)
-    assert (shown["id"], shown["entry_id"], shown["children"]) == (sick, first, [CHILD.id])
+    assert (shown["id"], shown["entry_id"], shown["child_ids"]) == (sick, first, [CHILD.id])
     assert (await _check(reader, own))["error"]["code"] == "not_found"
-    await reader.send_json_auto_id({"type": "aula_connect/check", "unsettled_id": sick})
+    await reader.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": sick})
     while (checked := await reader.receive_json())["type"] == "event":
         pass
-    assert checked["result"] == {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
+    assert checked["result"] == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
 
 
 async def test_a_thread_s_change_is_shown_with_either_right_of_the_thread_and_its_subject_and_text_with_the_messages_read(
@@ -1277,9 +1296,9 @@ async def test_a_user_is_told_a_comment_only_where_every_child_of_the_change_is_
     first, both, first_id, _ = await _vacation_of_both_through_the_first(hass, freezer, client, PRIVATE)
     later = {**_vacation(first_id, CHILD.id, comment="Fri"), "start": "2027-03-01", "end": "2027-03-02"}
     alma = await _listed_unknown(hass, first, client, later, "add_vacation")
-    told = [(change["id"], change["children"], change["comment"], change["untold"]) for change in await _subscribe(reader)]
+    told = [(change["id"], change["child_ids"], change["comment"], change["untold"]) for change in await _subscribe(reader)]
     assert told == [(both, [CHILD.id], None, ["comment"]), (alma, [CHILD.id], "Fri", [])]
-    told = [(change["id"], change["children"], change["comment"], change["untold"]) for change in await _subscribe(client)]
+    told = [(change["id"], change["child_ids"], change["comment"], change["untold"]) for change in await _subscribe(client)]
     assert told == [(both, [CHILD.id, SIBLING.id], "Bo til tandlæge", []), (alma, [CHILD.id], "Fri", [])]
 
 
@@ -1301,7 +1320,7 @@ async def test_a_user_is_shown_a_child_s_change_once_its_device_is_enabled_and_n
     _switch(hass, other, CHILD, True)
     await hass.async_block_till_done()
     [shown] = await _next(reader)
-    assert (shown["id"], shown["children"]) == (listed, [CHILD.id])
+    assert (shown["id"], shown["child_ids"]) == (listed, [CHILD.id])
     _switch(hass, other, CHILD, False)
     await hass.async_block_till_done()
     assert await _next(reader) == []
@@ -1339,7 +1358,7 @@ async def test_the_list_is_not_ended_by_an_entry_unloaded_and_still_shows_its_ch
     [shown] = await _subscribe(watcher)
     assert await hass.config_entries.async_unload(_entry_id(hass))
     await hass.async_block_till_done()
-    assert (await _check(client, listed))["result"] == {"result": "unknown", "found": {}}
+    assert (await _check(client, listed))["result"] == {"result": "unknown", "found": []}
     assert _statuses(await _next(watcher)) == ["checking"]
     assert await _next(watcher) == [shown]
 
@@ -1349,26 +1368,26 @@ async def test_a_request_answered_is_told_to_its_user_alone_and_answered_again_w
 ) -> None:
     await set_up(hass, freezer)
     sick = _sick(hass, request="key-1")
-    assert (await _ask(client, sick))["result"] == {"route": "aula"}
+    assert (await _ask(client, sick))["result"] == {"after_error": False, "route": "aula"}
     writes = len(aula.writes)
-    assert (await _ask(client, sick))["result"] == {"route": "aula"}
+    assert (await _ask(client, sick))["result"] == {"after_error": False, "route": "aula"}
     assert len(aula.writes) == writes
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-1", "age": 1}))["result"] == {"status": "done", "result": {"route": "aula"}}
-    assert (await _ask(reader, {"type": "aula_connect/request", "request": "key-1", "age": 1}))["result"] == {"status": "unknown"}
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": 1}))["result"] == {"status": "unknown"}
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "", "age": 1}))["error"]["code"] == "invalid_format"
+    assert (await _ask(client, {"type": "aula_connect/request/get", "request": "key-1", "age": 1}))["result"] == _status("done", result={"after_error": False, "route": "aula"})
+    assert (await _ask(reader, {"type": "aula_connect/request/get", "request": "key-1", "age": 1}))["result"] == _status("not_sent")
+    assert (await _ask(client, {"type": "aula_connect/request/get", "request": "key-2", "age": 1}))["result"] == _status("not_sent")
+    assert (await _ask(client, {"type": "aula_connect/request/get", "request": "", "age": 1}))["error"]["code"] == "invalid_format"
 
 
 async def test_a_request_older_than_what_is_kept_is_told_forgotten_where_nothing_is_kept_of_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    assert (await _ask(client, _sick(hass, request="key-1")))["result"] == {"route": "aula"}
+    assert (await _ask(client, _sick(hass, request="key-1")))["result"] == {"after_error": False, "route": "aula"}
     day = 24 * 60 * 60
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-1", "age": day + 1}))["result"]["status"] == "done"
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": day}))["result"] == {"status": "unknown"}
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": day + 0.5}))["result"] == {"status": "forgotten"}
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": -1}))["error"]["code"] == "invalid_format"
+    assert (await _ask(client, {"type": "aula_connect/request/get", "request": "key-1", "age": day + 1}))["result"]["status"] == "done"
+    assert (await _ask(client, {"type": "aula_connect/request/get", "request": "key-2", "age": day}))["result"] == _status("not_sent")
+    assert (await _ask(client, {"type": "aula_connect/request/get", "request": "key-2", "age": day + 0.5}))["result"] == _status("forgotten")
+    assert (await _ask(client, {"type": "aula_connect/request/get", "request": "key-2", "age": -1}))["error"]["code"] == "invalid_format"
 
 
 async def test_a_request_that_failed_surely_is_told_so_and_not_sent_again(
@@ -1382,9 +1401,9 @@ async def test_a_request_that_failed_surely_is_told_so_and_not_sent_again(
     writes = len(aula.writes)
     assert (await _ask(client, sick))["error"] == failed
     assert len(aula.writes) == writes
-    told = await _ask(client, {"type": "aula_connect/request", "request": "key-1", "age": 1})
+    told = await _ask(client, {"type": "aula_connect/request/get", "request": "key-1", "age": 1})
     assert told["result"] == {
-        "status": "failed",
+        **_status("failed"),
         "error": {
             "code": "not_sent",
             "message": failed["message"],
@@ -1403,17 +1422,17 @@ async def test_a_request_whose_change_is_listed_or_held_back_is_told_by_that_cha
     assert held["translation_placeholders"] == {"unsettled_id": listed, "same": "false"}
 
     async def told(request: str) -> dict[str, Any]:
-        return (await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1}))["result"]
+        return (await _ask(client, {"type": "aula_connect/request/get", "request": request, "age": 1}))["result"]
 
-    assert await told("key-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "unknown"}
-    assert await told("key-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "unknown"}
+    assert await told("key-1") == _status("unsettled", unsettled_id=listed, same=True, change="unknown")
+    assert await told("key-2") == _status("unsettled", unsettled_id=listed, same=False, change="unknown")
     writes = len(aula.writes)
     assert (await _ask(client, _sick(hass, request="key-1")))["error"]["code"] == "outcome_unknown"
     assert len(aula.writes) == writes
     assert (await _check(client, listed))["result"]["result"] == "not_done"
-    assert await told("key-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "not_done"}
+    assert await told("key-1") == _status("unsettled", unsettled_id=listed, same=True, change="not_done")
     await _a_minute_later(hass, freezer)
-    assert await told("key-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "not_done"}
+    assert await told("key-2") == _status("unsettled", unsettled_id=listed, same=False, change="not_done")
 
 
 async def test_a_request_held_back_by_a_change_sent_meanwhile_is_told_what_aula_answered_it(
@@ -1422,7 +1441,7 @@ async def test_a_request_held_back_by_a_change_sent_meanwhile_is_told_what_aula_
     await set_up(hass, freezer)
 
     async def told(request: str) -> dict[str, Any]:
-        return (await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1}))["result"]
+        return (await _ask(client, {"type": "aula_connect/request/get", "request": request, "age": 1}))["result"]
 
     gate = _held(aula, "report_sick")
     await _out(hass, watcher, _sick(hass, request="key-1"))
@@ -1431,7 +1450,7 @@ async def test_a_request_held_back_by_a_change_sent_meanwhile_is_told_what_aula_
     gate.set()
     assert (await watcher.receive_json())["success"]
     assert unsettled_of(hass).changes == []
-    assert await told("key-2") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "done"}
+    assert await told("key-2") == _status("unsettled", unsettled_id=listed, same=True, change="done")
 
     gate = _held(aula, "undo_sick")
     await _out(hass, watcher, _sick(hass, "sick/undo", request="key-3"))
@@ -1452,7 +1471,7 @@ async def test_a_request_being_made_ready_is_told_so_and_refused_a_second_send(
     reply = {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej", "request": "key-1"}
     await watcher.send_json_auto_id(reply)
     await _spin()
-    assert (await _ask(watcher, {"type": "aula_connect/request", "request": "key-1", "age": 1}))["result"] == {"status": "preparing"}
+    assert (await _ask(watcher, {"type": "aula_connect/request/get", "request": "key-1", "age": 1}))["result"] == _status("preparing")
     again = (await _ask(client, reply))["error"]
     assert (again["code"], again["translation_key"]) == ("in_progress", "in_progress")
     gate.set()
@@ -1478,12 +1497,12 @@ async def test_a_request_is_kept_a_day_across_a_restart_and_one_whose_answer_was
     await started_with(hass, freezer, hass_storage, kept, requests=requests, settled=settled)
 
     async def told(request: str) -> dict[str, Any]:
-        return (await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1}))["result"]
+        return (await _ask(client, {"type": "aula_connect/request/get", "request": request, "age": 1}))["result"]
 
-    assert await told("lost") == {"status": "unsettled", "unsettled_id": "a", "same": True, "change": "unknown"}
-    assert await told("done") == {"status": "done", "result": {"route": "aula"}}
-    assert await told("old") == {"status": "unknown"}
-    assert await told("settled") == {"status": "unsettled", "unsettled_id": "b", "same": True, "change": "done"}
+    assert await told("lost") == _status("unsettled", unsettled_id="a", same=True, change="unknown")
+    assert await told("done") == _status("done", result={"after_error": False, "route": "aula"})
+    assert await told("old") == _status("not_sent")
+    assert await told("settled") == _status("unsettled", unsettled_id="b", same=True, change="done")
     again = (await _ask(client, _sick(hass, request="lost")))["error"]
     assert (again["code"], again["translation_placeholders"]) == ("unsettled", {"unsettled_id": "a", "same": "true"})
     await unsettled_of(hass).async_save()
@@ -1494,18 +1513,18 @@ SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("message/reply", {"child_id": 11, "thread_id": 1, "text": "Hej "}, "thread/reply", {"thread_id": 1, "text": " Hej", "page": 2}),
     ("thread/read", {"thread_id": 1}, "thread/read", {"thread_id": 1, "page": 3}),
     ("sick/report", {"entry_id": "a", "child_id": 11}, "sick/report", {"entry_id": "b", "child_id": 11}),
-    ("vacation/add", {"child_ids": [11, 12], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, "vacation/add", {"child_ids": [12, 11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri "}),
+    ("vacation/create", {"child_ids": [11, 12], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, "vacation/create", {"child_ids": [12, 11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri "}),
     ("vacation/delete", {"vacation_id": 4}, "vacation/delete", {"vacation_id": 4}),
-    ("vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}], "comment": ""}, "vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}),
-    ("event/answer", {"event_id": 5, "answer": "declined", "adults": None}, "event/answer", {"event_id": 5, "answer": "declined"}),
+    ("vacation_request/answer", {"vacation_request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}], "comment": ""}, "vacation_request/answer", {"vacation_request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}),
+    ("event/answer", {"event_id": 5, "answer": "declined", "adult_count": None}, "event/answer", {"event_id": 5, "answer": "declined"}),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}),
     ("meeting/decline", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, "meeting/decline", {"event_id": 3, "child_id": 11}),
     ("notifications/clear", {"kind": "posts"}, "notifications/clear", {"kind": "posts"}),
     ("post/seen", {"post_id": 7}, "post/seen", {"post_id": 7}),
     ("album/seen", {"album_id": 7}, "album/seen", {"album_id": 7}),
     ("plan/save", {"child_id": 11, **SAVE, "comment": "Mor henter"}, "plan/save", {"child_id": 11, **SAVE, "comment": " Mor henter "}),
-    ("plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}),
-    ("pickup/add", {"child_ids": [11, 12], "name": "Liv  Sample"}, "pickup/add", {"child_ids": [12, 11], "name": " Liv Sample"}),
+    ("plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}),
+    ("pickup/create", {"child_ids": [11, 12], "name": "Liv  Sample"}, "pickup/create", {"child_ids": [12, 11], "name": " Liv Sample"}),
 ]
 """Changes that do the same in Aula, though sent apart."""
 
@@ -1514,11 +1533,11 @@ NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("thread/reply", {"thread_id": 1, "text": "Hej"}, "thread/reply", {"thread_id": 1, "text": "Hej igen"}),
     ("thread/read", {"thread_id": 1}, "thread/unread", {"thread_id": 1}),
     ("sick/report", {"child_id": 11}, "sick/undo", {"child_id": 11}),
-    ("vacation/add", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16"}, "vacation/add", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-17"}),
-    ("vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, "vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": True}]}),
+    ("vacation/create", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16"}, "vacation/create", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-17"}),
+    ("vacation_request/answer", {"vacation_request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, "vacation_request/answer", {"vacation_request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": True}]}),
     ("event/answer", {"event_id": 5, "answer": "accepted"}, "event/answer", {"event_id": 5, "answer": "accepted", "occurrence": "2027-01-04"}),
-    ("event/answer", {"event_id": 5, "answer": "accepted", "adults": 1, "children": 0}, "event/answer", {"event_id": 5, "answer": "accepted", "adults": 2, "children": 0}),
-    ("event/answer", {"event_id": 5, "answer": "accepted", "adults": 1, "children": 0}, "event/answer", {"event_id": 5, "answer": "accepted", "adults": 1, "children": 1}),
+    ("event/answer", {"event_id": 5, "answer": "accepted", "adult_count": 1, "child_count": 0}, "event/answer", {"event_id": 5, "answer": "accepted", "adult_count": 2, "child_count": 0}),
+    ("event/answer", {"event_id": 5, "answer": "accepted", "adult_count": 1, "child_count": 0}, "event/answer", {"event_id": 5, "answer": "accepted", "adult_count": 1, "child_count": 1}),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4}, "meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4}),
     ("meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 2}),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 1}, "meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 5, "index": 1}),
@@ -1527,8 +1546,8 @@ NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "exit": "16:00"}),
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "repeat": "weekly"}),
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 12, **SAVE}),
-    ("plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-13"}),
-    ("pickup/add", {"child_ids": [11], "name": "Liv Sample"}, "pickup/add", {"child_ids": [11, 12], "name": "Liv Sample"}),
+    ("plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-13"}),
+    ("pickup/create", {"child_ids": [11], "name": "Liv Sample"}, "pickup/create", {"child_ids": [11, 12], "name": "Liv Sample"}),
 ]
 """Changes that do different things in Aula."""
 
@@ -1555,13 +1574,13 @@ def test_a_sick_report_of_another_day_is_not_the_same_change() -> None:
 THROUGH_TWO_LOGINS: list[tuple[str, dict[str, Any], bool]] = [
     ("sick/report", {"child_id": 11}, True),
     ("sick/undo", {"child_id": 11}, True),
-    ("vacation/add", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, True),
+    ("vacation/create", {"child_ids": [11], "start": "2027-02-15", "end": "2027-02-16", "comment": "Fri"}, True),
     ("vacation/delete", {"vacation_id": 4}, True),
     ("plan/save", {"child_id": 11, **SAVE}, True),
-    ("plan/delete_repeat", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, True),
-    ("pickup/add", {"child_ids": [11], "name": "Liv Sample"}, True),
+    ("plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, True),
+    ("pickup/create", {"child_ids": [11], "name": "Liv Sample"}, True),
     ("pickup/delete", {"pickup_id": 31}, True),
-    ("vacation_request/answer", {"request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, True),
+    ("vacation_request/answer", {"vacation_request_id": 5, "child_id": 11, "days": [{"date": "2027-02-15", "is_coming": False}]}, True),
     ("meeting/book", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
     ("meeting/move", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
     ("meeting/decline", {"event_id": 3, "child_id": 11, "slot_id": 4, "index": 0}, True),
@@ -1602,7 +1621,7 @@ async def test_a_send_cancelled_once_out_is_listed_unknown_and_one_cancelled_bef
     assert _statuses(unsettled_of(hass).changes) == ["unknown"]
     gate.set()
     with patch.object(unsettled_of(hass), "async_write", side_effect=asyncio.CancelledError), pytest.raises(asyncio.CancelledError):
-        await send_change(hass, entry, "vacation/add", {"entry_id": entry.entry_id, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16"}, None)
+        await send_change(hass, entry, "vacation/create", {"entry_id": entry.entry_id, "child_ids": [CHILD.id], "start": date(2027, 2, 15), "end": date(2027, 2, 16)}, None)
     assert [change["command"] for change in unsettled_of(hass).changes] == ["sick/report"]
 
 
@@ -1614,7 +1633,7 @@ async def test_a_request_cancelled_before_it_answers_is_told_by_what_it_listed_o
 
     with pytest.raises(asyncio.CancelledError):
         await family_actions.requested(hass, "user", "key-1", family_actions.digest({}), cancelled)
-    assert family_actions.request_answer(hass, "user", "key-1", 1) == {"status": "unknown"}
+    assert family_actions.request_answer(hass, "user", "key-1", 1) == _status("not_sent")
 
 
 async def test_a_change_staying_its_minute_goes_with_the_login_it_went_through_or_with_the_last_login(
@@ -1637,3 +1656,174 @@ async def test_a_change_staying_its_minute_goes_with_the_login_it_went_through_o
     assert unsettled_of(hass).changes == []
     await _a_minute_later(hass, freezer)
     assert unsettled_of(hass).changes == []
+
+
+def _v1(listed_id: str, command: str, arguments: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    """A change as version 1 of the store kept it, by the names and ranges its command had then."""
+    return _kept(listed_id, command, arguments, "unknown", children=[CHILD.id], **fields)
+
+
+V1_CHANGES = [
+    _v1("vacation", "vacation/add", {"child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-19", "comment": ""}, about={"from": "2027-02-15", "to": "2027-02-19"}),
+    _v1("series", "plan/save", {"child_id": CHILD.id, "date": "2027-02-15", "repeat": "weekly", "repeat_to": "2027-03-01", "exit_type": "picked_up_by", "exit_with": "Mor"}),
+    _v1("day", "plan/save", {"child_id": CHILD.id, "date": "2027-02-15", "repeat": "never", "repeat_to": None}),
+    _v1("repeat", "plan/delete_repeat", {"child_id": CHILD.id, "plan_id": 8, "date": "2027-02-22"}, about={"from": "2027-02-22", "to": None, "repeat": "weekly"}),
+    _v1("pickup", "pickup/add", {"child_ids": [CHILD.id], "name": "Farmor"}),
+    _v1("answer", "event/answer", {"event_id": 3, "answer": "accepted", "occurrence": None, "adults": 2, "children": 1}, about={"from": None, "to": None, "event_id": 3, "occurrence": None}),
+    _v1(
+        "request",
+        "vacation_request/answer",
+        {"child_id": CHILD.id, "request_id": 9, "comment": "", "days": [{"date": "2027-02-15", "is_coming": True, "entry_time": "08:00", "exit_time": None}]},
+        about={"from": "2027-02-15", "to": "2027-02-15", "request_id": 9},
+    ),
+    _v1("short", "vacation/add", {"child_ids": [CHILD.id], "start": "2027-03-01", "end": "2027-03-05", "comment": ""}, about={"from": "2027-03-01", "to": "2027-03-05"}),
+    _v1("sick", "sick/report", {"child_id": CHILD.id}),
+    _v1("well", "sick/undo", {"child_id": CHILD.id}),
+    _v1("away", "vacation/delete", {"vacation_id": 7}),
+    _v1("gone", "pickup/delete", {"pickup_id": 4}),
+    _v1("book", "meeting/book", {"child_id": CHILD.id, "event_id": 5, "slot_id": 6, "index": 0}),
+    _v1("move", "meeting/move", {"child_id": CHILD.id, "event_id": 5, "slot_id": 6, "index": 1}),
+    _v1("decline", "meeting/decline", {"child_id": CHILD.id, "event_id": 5, "slot_id": 6, "index": 1}),
+    _v1("message", "message/reply", {"child_id": CHILD.id, "thread_id": 1, "text": "Tak"}),
+    _v1("reply", "thread/reply", {"thread_id": 1, "text": "Tak"}),
+    _v1("read", "thread/read", {"thread_id": 1}),
+    _v1("unread", "thread/unread", {"thread_id": 2}),
+    _v1("post", "post/seen", {"post_id": 3}),
+    _v1("album", "album/seen", {"album_id": 4}),
+    _v1("opened", "album/opened", {"album_id": 4}),
+    _v1("shown", "media/shown", {"media_id": 5}),
+    _v1("clear", "notifications/clear", {"kind": "calendar"}),
+]
+"""A change of every command, as version 1 of the store kept it."""
+
+
+def test_a_store_kept_by_version_1_is_told_by_the_names_and_ranges_of_now() -> None:
+    """Each command, argument, range and outcome is renamed as the API names it, and what a change
+    is the same as is made anew from that."""
+    told = migrated({"changes": V1_CHANGES})
+    renamed = {change["id"]: change for change in told["changes"]}
+    assert {command for command, _ in (_v1_command(change) for change in V1_CHANGES)} == set(DECLARED)
+    assert {listed: change["command"] for listed, change in renamed.items() if listed in V1_RENAMED} == {
+        "vacation": "vacation/create",
+        "series": "plan/save",
+        "day": "plan/save",
+        "repeat": "plan/repeat/delete",
+        "pickup": "pickup/create",
+        "answer": "event/answer",
+        "request": "vacation_request/answer",
+    }
+    assert renamed["vacation"]["arguments"]["end"] == "2027-02-20"
+    assert renamed["vacation"]["about"] == _about("2027-02-15", "2027-02-20")
+    assert (renamed["series"]["arguments"]["repeat_end"], "repeat_to" in renamed["series"]["arguments"]) == ("2027-03-02", False)
+    assert renamed["series"]["about"] == _about("2027-02-15", "2027-03-02", repeat="weekly")
+    assert renamed["day"]["arguments"]["repeat_end"] is None
+    assert renamed["day"]["about"] == _about("2027-02-15", "2027-02-16", repeat="never")
+    assert renamed["repeat"]["about"] == _about("2027-02-22", None, repeat="weekly")
+    assert {name: renamed["answer"]["arguments"][name] for name in ("adult_count", "child_count")} == {"adult_count": 2, "child_count": 1}
+    assert renamed["answer"]["about"] == _about(event_id=3)
+    request = renamed["request"]
+    assert (request["arguments"]["vacation_request_id"], "request_id" in request["arguments"]) == (9, False)
+    assert request["arguments"]["days"] == [{"date": "2027-02-15", "is_coming": True, "entry": "08:00", "exit": None}]
+    assert request["about"] == _about("2027-02-15", "2027-02-16", vacation_request_id=9)
+    for change in told["changes"]:
+        assert change["same"] == same_change(change["command"], change["arguments"], NOW.date()), change["id"]
+        assert bool(change["touches"]) == bool(KINDS[change["command"]]), change["id"]
+        assert change_arguments(change["command"], change["arguments"]), change["id"]
+    assert told["requests"] == {} and told["settled"] == {}
+
+
+V1_RENAMED = frozenset({"vacation", "series", "day", "repeat", "pickup", "answer", "request"})
+"""The changes of V1_CHANGES whose command, arguments or ranges version 2 tells otherwise."""
+
+
+def _v1_command(change: Mapping[str, Any]) -> tuple[str, str]:
+    """The command a change of V1_CHANGES has now, and its id."""
+    told = migrated({"changes": [change]})["changes"][0]
+    return told["command"], told["id"]
+
+
+async def test_a_change_kept_by_version_1_is_the_same_as_it_sent_now_and_read_back_by_its_days(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    """A vacation's and a series' last day was kept, where the day after it is sent now."""
+    aula.vacations = [
+        AulaVacation(7, CHILD.id, date(2027, 2, 15), date(2027, 2, 19), None, True),
+        AulaVacation(8, CHILD.id, date(2027, 3, 1), date(2027, 3, 4), None, True),
+    ]
+    aula.presence_plans = [replace(PLAN, day=date(2027, 2, 15), comment=None, spare_time_activity=None, repeat_from=date(2027, 2, 15), repeat_to=date(2027, 3, 1))]
+    await started_with(hass, freezer, hass_storage, V1_CHANGES)
+    writes = len(aula.writes)
+    vacation = {"type": "aula_connect/vacation/create", "entry_id": ENTRY_ID, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-20", "comment": ""}
+    series = {
+        "type": "aula_connect/plan/save",
+        "entry_id": ENTRY_ID,
+        "child_id": CHILD.id,
+        "date": "2027-02-15",
+        "repeat": "weekly",
+        "repeat_end": "2027-03-02",
+        "exit_type": "picked_up_by",
+        "exit_with": "Mor",
+    }
+    for again, listed in ((vacation, "vacation"), (series, "series")):
+        refused = (await _ask(client, again))["error"]
+        assert (refused["code"], refused["translation_placeholders"]) == ("unsettled", {"unsettled_id": listed, "same": "true"}), refused
+    assert len(aula.writes) == writes
+    assert (await _check(client, "vacation"))["result"]["result"] == "done"
+    assert (await _check(client, "series"))["result"]["result"] == "done"
+    assert (await _check(client, "short"))["result"]["result"] == "not_done"
+
+
+async def test_a_store_of_another_minor_version_of_version_2_is_kept_as_it_is(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    kept = migrated({"changes": V1_CHANGES})["changes"]
+    await started_with(hass, freezer, hass_storage, kept, version=(2, 2))
+    told = {change["id"]: change for change in unsettled_of(hass).changes}
+    assert told["vacation"]["arguments"]["end"] == "2027-02-20"
+    assert told["series"]["arguments"]["repeat_end"] == "2027-03-02"
+
+
+def test_the_outcomes_kept_by_version_1_answer_as_the_api_answers_now() -> None:
+    at = SENT
+    error = {"message": "Failed"}
+    kept: dict[str, dict[str, Any]] = {
+        "done": {"at": at, "result": {"saved": True}, "error": None, "unsettled_id": None, "same": False, "digest": "old"},
+        "marked": {"at": at, "result": {"marked": 2}, "error": None, "unsettled_id": None},
+        "unknown": {"at": at, "result": None, "error": {**error, "code": "unknown", "translation_key": "unknown", "placeholders": {"unsettled_id": "a"}}, "unsettled_id": None},
+        "right": {"at": at, "result": None, "error": {"code": "not_allowed", "translation_key": "not_allowed", "message": "The options do not allow sick reports for this user", "placeholders": {}}, "unsettled_id": None},
+        "unnamed": {"at": at, "result": None, "error": {"code": "not_allowed", "translation_key": "not_allowed", "message": "No"}, "unsettled_id": None},
+        "named": {"at": at, "result": None, "error": {**error, "code": "not_allowed", "translation_key": "right_missing", "placeholders": {"right": "vacations"}}, "unsettled_id": None},
+        "day": {"at": at, "result": None, "error": {**error, "code": "invalid_format", "translation_key": "plan_day_closed", "placeholders": {}}, "unsettled_id": None},
+        "request": {"at": at, "result": None, "error": {**error, "code": "not_found", "translation_key": "request_not_found", "placeholders": {"request_id": "9"}}, "unsettled_id": None},
+        "listed": {"at": at, "result": None, "error": None, "unsettled_id": "a", "same": True},
+    }
+    told = migrated({"requests": kept, "settled": {"a": {"at": at, "result": "done"}}})["requests"]
+    assert told["done"] == {"at": at, "result": {"after_error": False}, "error": None, "unsettled_id": None, "same": False}
+    assert told["marked"]["result"] == {"after_error": False, "marked": 2}
+    assert {name: told[name]["error"]["code"] for name in ("unknown", "right", "named", "day", "request")} == {
+        "unknown": "outcome_unknown",
+        "right": "not_allowed",
+        "named": "not_allowed",
+        "day": "service_validation_error",
+        "request": "not_found",
+    }
+    assert told["unknown"]["error"]["translation_key"] == "outcome_unknown"
+    assert (told["right"]["error"]["translation_key"], told["right"]["error"]["placeholders"]) == ("right_missing", {"right": "sick_reports"})
+    assert told["unnamed"]["error"]["placeholders"] == {"right": ""}
+    assert told["named"]["error"]["placeholders"] == {"right": "vacations"}
+    assert told["day"]["error"]["translation_key"] == "plan_day_closed"
+    assert (told["request"]["error"]["translation_key"], told["request"]["error"]["placeholders"]) == ("vacation_request_not_found", {"vacation_request_id": "9"})
+    assert (told["listed"]["unsettled_id"], told["listed"]["same"]) == ("a", True)
+
+
+async def test_a_request_kept_by_version_1_is_answered_as_the_api_answers_now(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any], hass_admin_user: MockUser
+) -> None:
+    key = family_actions.request_key(hass_admin_user.id, "tap")
+    outcome = {"at": SENT, "result": {"deleted": True}, "error": None, "unsettled_id": None, "same": False, "digest": "old"}
+    await started_with(hass, freezer, hass_storage, V1_CHANGES, requests={key: outcome})
+    assert [change["command"] for change in unsettled_of(hass).changes] == [_v1_command(change)[0] for change in V1_CHANGES]
+    answer = await _ask(client, {"type": "aula_connect/request/get", "request": "tap", "age": 1})
+    assert answer["result"] == {"status": "done", "result": {"after_error": False}, "error": None, "unsettled_id": None, "same": None, "change": None}
+    await hass.async_block_till_done()
+    assert hass_storage[STORE]["version"] == 2

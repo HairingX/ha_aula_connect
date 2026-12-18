@@ -39,6 +39,7 @@ from homeassistant.util import dt as dt_util
 
 from .aula_data_coordinator import AulaDataCoordinator
 from .const import DOMAIN
+from .enums import EXIT_TYPE, EXIT_TYPE_OF
 from .family import FamilyMemory, PlannedDay
 from .read_failures import ReadFailures
 
@@ -50,7 +51,7 @@ PLAN_DAYS = 21
 PLANS_INTERVAL = timedelta(minutes=15)
 """How old what is kept of a child's coming and going may be while it is subscribed to."""
 
-PLAN_TYPES = {kind.name.lower(): kind for kind in AulaPresenceActivityType}
+PLAN_TYPES = EXIT_TYPE
 """Each way home a plan can name, by its name in the websocket API."""
 
 REPEATS = [pattern.value for pattern in AulaRepeatPattern]
@@ -90,10 +91,10 @@ def day_locked(
 
     `opening`, `closed` and `vacations` are the child's institution's and the child's own.
     """
-    if day < today:
-        return "past"
     if day.weekday() >= 5:
         return "weekend"
+    if day < today:
+        return "past"
     if day > one_year_after(today):
         return "too_far"
     if any(found.day == day and found.closed for found in opening) or any(found.start_date <= day <= found.end_date for found in closed):
@@ -115,12 +116,21 @@ def _clock(value: time | None) -> str | None:
     return None if value is None else value.strftime("%H:%M")
 
 
+def _day_after(day: date | None) -> str | None:
+    return None if day is None else (day + timedelta(days=1)).isoformat()
+
+
+def supported(plan: AulaPresencePlan) -> bool:
+    """Whether the API names the plan's way home, or the plan names none."""
+    return plan.activity_type is None or plan.activity_type in EXIT_TYPE_OF
+
+
 def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
-    """A day's plan as the websocket API sends it."""
+    """A day's plan as the websocket API sends it: a series' end is the day after its last day."""
     spare = plan.spare_time_activity
     return {
         "id": plan.id,
-        "type": None if plan.activity_type is None else plan.activity_type.name.lower(),
+        "exit_type": None if plan.activity_type is None else EXIT_TYPE_OF.get(plan.activity_type),
         "entry": _clock(plan.entry_time),
         "exit": _clock(plan.exit_time),
         "exit_with": plan.exit_with,
@@ -130,10 +140,10 @@ def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
         "spare_time": None if spare is None else {"start": _clock(spare.start_time), "end": _clock(spare.end_time), "comment": spare.comment},
         # A repeat this library does not know is sent as none, so that no series is offered to change.
         "repeat": (plan.repeat_pattern or AulaRepeatPattern.NEVER).value,
-        "repeat_from": None if plan.repeat_from is None else plan.repeat_from.isoformat(),
-        "repeat_to": None if plan.repeat_to is None else plan.repeat_to.isoformat(),
-        "default_entry": plan.default_entry_time,
-        "default_exit": plan.default_exit_time,
+        "repeat_start": None if plan.repeat_from is None else plan.repeat_from.isoformat(),
+        "repeat_end": _day_after(plan.repeat_to),
+        "entry_is_default": plan.default_entry_time,
+        "exit_is_default": plan.default_exit_time,
         "outside_opening_hours": plan.outside_opening_hours,
     }
 
@@ -212,20 +222,24 @@ class PresencePlans:
         """The latest failure of each child's read, the child never named."""
 
     def answer(self, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
-        """The child's weekdays from `start` to the day before `end`, each with its plan, why it
-        cannot be planned and when the child came and went, the ways it may go home, the times the guardian may set, whether they
-        have custody of it, who may fetch it, as last read, and the times and names used most."""
+        """The child's days from `start` to the day before `end`, weekends too, each with its plan,
+        why it cannot be planned and when the child came and went, the ways it may go home, the
+        times the guardian may set, whether they have custody of it, who may fetch it, as last
+        read, and the times and names used of the days remembered, each with how often and when last.
+
+        A plan whose way home the API does not name is sent without it, and locked as
+        `unsupported`, so that it is not saved over."""
         kept = self._children.get(child.id) or _Child()
         today = dt_util.now().date()
         days = list[dict[str, Any]]()
         for offset in range((end - start).days):
             day = start + timedelta(days=offset)
-            if day.weekday() >= 5:
-                continue
             week = kept.weeks.get(monday_of(day))
             plan = None if week is None else next((found for found in week.plans if found.day == day), None)
             opening = [] if week is None else week.opening
             locked = day_locked(day, today, opening, kept.closed, kept.vacations, plan is not None and plan.on_vacation)
+            if plan is not None and not supported(plan):
+                locked = "unsupported"
             days.append(
                 {
                     "date": day.isoformat(),
@@ -240,7 +254,7 @@ class PresencePlans:
             "start": start.isoformat(),
             "end": end.isoformat(),
             "days": days,
-            "types": [] if configuration is None else [kind.name.lower() for kind in configuration.activity_types()],
+            "types": [] if configuration is None else [EXIT_TYPE_OF[kind] for kind in configuration.activity_types() if kind in EXIT_TYPE_OF],
             "fields": fields_of(configuration),
             "custody": child.has_custody_or_extended_access is not False,
             "pickup": {

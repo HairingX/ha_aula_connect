@@ -337,7 +337,7 @@ async def test_a_thread_marked_read_is_read_again_and_sent_without_waiting_for_i
     watch, _ = await subscribe(client, hass, "messages")
     aula.message_threads = [thread("Trip", id=2, read=True)]
     marked = await _ask(client, {"type": "aula_connect/thread/read", "entry_id": _entry_id(hass), "thread_id": 2})
-    assert marked["result"] == {"marked": False}
+    assert marked["result"] == {"after_error": False, "marked": False}
     await hass.async_block_till_done(wait_background_tasks=True)
     sent = await client.receive_json()
     assert (sent["id"], _ids(sent["event"], "threads")) == (watch, [(2, True)])

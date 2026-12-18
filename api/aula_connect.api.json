@@ -1277,7 +1277,9 @@
                         ]
                       },
                       "free": {
-                        "type": "boolean"
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How many more can book the time: the room for each time, less those booked and blocked."
                       },
                       "blocked": {
                         "type": "boolean"
@@ -5135,6 +5137,10 @@
         [
           "invalid_format",
           "pack_change_icon"
+        ],
+        [
+          "home_assistant_error",
+          "cannot_connect"
         ]
       ],
       "action": null,
@@ -5476,6 +5482,10 @@
         [
           "not_found",
           "thing_not_brought"
+        ],
+        [
+          "home_assistant_error",
+          "cannot_connect"
         ]
       ],
       "action": null,
@@ -6326,6 +6336,10 @@
         ],
         [
           "service_validation_error",
+          "plan_day_unsupported"
+        ],
+        [
+          "service_validation_error",
           "plan_outside_hours"
         ],
         [
@@ -6472,7 +6486,15 @@
                       "type": "object",
                       "properties": {
                         "id": {
-                          "$ref": "#/$defs/aula_id"
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "$ref": "#/$defs/aula_id"
+                            }
+                          ],
+                          "description": "The plan's id, which a series is deleted by; null where Aula tells none."
                         },
                         "exit_type": {
                           "anyOf": [
@@ -7806,6 +7828,10 @@
         [
           "not_found",
           "task_not_found"
+        ],
+        [
+          "home_assistant_error",
+          "cannot_connect"
         ]
       ],
       "action": null,
@@ -10314,17 +10340,24 @@
             "description": "Null where they could not be read."
           },
           "pack": {
-            "type": "object",
-            "propertyNames": {
-              "$ref": "#/$defs/day"
-            },
-            "additionalProperties": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/pack_item"
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "$ref": "#/$defs/day"
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/pack_item"
+                  }
+                }
               }
-            },
-            "description": "What the child brings, by day."
+            ],
+            "description": "What the child brings, by day; null where the lessons could not be read."
           },
           "changes": {
             "type": "array",
@@ -12473,6 +12506,7 @@
         "plan_day_closed",
         "plan_day_past",
         "plan_day_too_far",
+        "plan_day_unsupported",
         "plan_day_vacation",
         "plan_day_weekend",
         "plan_outside_hours",

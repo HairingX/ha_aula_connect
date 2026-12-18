@@ -234,8 +234,8 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         )
 
 
-    async def _read_period[R](self, what: str, read: Awaitable[List[R]]) -> List[R]:
-        """What `read` reads from Aula; nothing, and a warning, when Aula cannot be read.
+    async def _read_period[R](self, what: str, read: Awaitable[List[R]]) -> List[R] | None:
+        """What `read` reads from Aula; None, and a warning, when Aula cannot be read.
 
         Raises:
             ConfigEntryAuthFailed: Aula no longer accepts the login; logging in again is asked for.
@@ -250,7 +250,7 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_expired") from err
         except Exception as ex:
             _LOGGER.warning("Aula could not read the %s for the period: %s", what, error_text(ex))
-            return []
+            return None
 
     @staticmethod
     def _day_read(meta: AulaCalendarCoordinatorMeta[AulaInstitutionProfile] | AulaCalendarCoordinatorMeta[AulaChildProfile] | None) -> datetime.date | None:
@@ -282,8 +282,8 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         # Meebook answers whole weeks, from the Monday of the first day asked for.
         return (day - timedelta(days=day.weekday()), day + SYNC_EVENT_MAX_TIME)
 
-    async def get_birthdays_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaBirthdayEvent]:
-        """Aula's birthdays of the period, read now; none when Aula cannot be read."""
+    async def get_birthdays_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaBirthdayEvent] | None:
+        """Aula's birthdays of the period, read now; None when Aula cannot be read."""
         return await self._read_period("birthdays", self._client.get_birthday_events(profiles, start_datetime, end_datetime))
 
     def get_birthdays(self, profile: AulaChildProfile) -> List[AulaBirthdayEvent]:
@@ -327,8 +327,8 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
 
         return (new_birthdaymap, [inst.id for inst in request_data_profiles])
 
-    async def get_events_for_interval(self, profiles: List[AulaInstitutionProfile], start_date: datetime.datetime, end_date: datetime.datetime) -> List[AulaCalendarEvent]:
-        """Aula's events of the period, read now; none when Aula cannot be read."""
+    async def get_events_for_interval(self, profiles: List[AulaInstitutionProfile], start_date: datetime.datetime, end_date: datetime.datetime) -> List[AulaCalendarEvent] | None:
+        """Aula's events of the period, read now; None when Aula cannot be read."""
         return await self._read_period("events", self._client.get_calendar_events(profiles, start_date, end_date))
 
     def get_events(self, profile: AulaInstitutionProfile) -> List[AulaCalendarEvent]:
@@ -381,8 +381,8 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
             new_eventmap[institution.id] = events
         return (new_eventmap, [inst.id for inst in request_data_institutions])
 
-    async def get_weekly_plans_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaWeeklyPlan]:
-        """Aula's weekly plans of the period, read now; none when Aula cannot be read."""
+    async def get_weekly_plans_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaWeeklyPlan] | None:
+        """Aula's weekly plans of the period, read now; None when Aula cannot be read."""
         return await self._read_period("weekly plans", self._client.get_weekly_plans(profiles, start_datetime, end_datetime))
 
     def get_weekly_plans(self, profile: AulaChildProfile) -> List[AulaWeeklyPlan]:
@@ -428,8 +428,8 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
 
         return (new_weeklyplanmap, [inst.id for inst in request_data_institutions])
 
-    async def get_easyiq_weekly_plans_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaEasyiqWeeklyPlan]:
-        """Aula's EasyIQ weekly plans of the period, read now; none when Aula cannot be read."""
+    async def get_easyiq_weekly_plans_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaEasyiqWeeklyPlan] | None:
+        """Aula's EasyIQ weekly plans of the period, read now; None when Aula cannot be read."""
         return await self._read_period("EasyIQ weekly plans", self._client.get_easyiq_weekly_plans(profiles, start_datetime, end_datetime))
 
     def get_easyiq_weekly_plans(self, profile: AulaChildProfile) -> List[AulaEasyiqWeeklyPlan]:
@@ -472,8 +472,8 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
 
         return (new_easyiqmap, [p.id for p in request_data_profiles])
 
-    async def get_newsletters_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaWeeklyNewsletter]:
-        """Aula's newsletters of the period, read now; none when Aula cannot be read."""
+    async def get_newsletters_for_interval(self, profiles: List[AulaChildProfile], start_datetime: datetime.datetime, end_datetime: datetime.datetime) -> List[AulaWeeklyNewsletter] | None:
+        """Aula's newsletters of the period, read now; None when Aula cannot be read."""
         return await self._read_period("newsletters", self._client.get_newsletters(profiles, start_datetime, end_datetime))
 
     def get_newsletters(self, profile: AulaChildProfile) -> List[AulaWeeklyNewsletter]:

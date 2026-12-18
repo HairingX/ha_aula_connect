@@ -70,8 +70,9 @@ from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, pending_vacation_requests
 from .const import DOMAIN
 from .devices import disabled_children, entry_children
+from .enums import CALENDAR_EVENT_TYPE, EVENT_ANSWER, PRESENCE_STATUS, SICK_ROUTE, mapped
 from .family import FamilyMemory, previous_school_day, school_year_start
-from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, weeks_of
+from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, supported, weeks_of
 from .redact import error_text
 from .schedule import planned_in, planned_out
 from .clash import about, touches
@@ -204,8 +205,8 @@ class Changed[T]:
     after_error: bool = False
 
     def answer(self, **fields: Any) -> dict[str, Any]:
-        """`fields`, with `after_error` where Aula's answer failed and the change was found done."""
-        return {**fields, "after_error": True} if self.after_error else fields
+        """`after_error`, whether Aula's answer failed and the change was found done, with `fields`."""
+        return {"after_error": self.after_error, **fields}
 
 
 @dataclass(frozen=True)
@@ -656,7 +657,7 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
     if prepared.refused is not None:
         raise prepared.refused
     if prepared.send is None:
-        return prepared.unsent
+        return {"after_error": False, **prepared.unsent}
     baseline = None if prepared.baseline is None else prepared.baseline.kept
     request = None if sending.request is None or sending.user_id is None else request_key(sending.user_id, sending.request)
     # Listed in the same step as the lock above, so that the same change sent meanwhile finds it.
@@ -811,28 +812,30 @@ async def requested(hass: HomeAssistant, user_id: str, request: str | None, sent
 
 def request_answer(hass: HomeAssistant, user_id: str, request: str, age: float) -> dict[str, Any]:
     """What became of the request `request` the user `user_id` sent `age` seconds ago, reading
-    nothing: `preparing` while it is made ready; `unknown` where nothing is kept of it, as nothing
+    nothing: `preparing` while it is made ready; `not_sent` where nothing is kept of it, as nothing
     was sent; `forgotten` where nothing is kept of it and it is older than what is kept, so it
     cannot be told; `done` with
     what it answered; `failed` with the error it was answered with, its code, message,
     translation key and placeholders; or `unsettled`, with the listed change it is or that refused
     it, whether that is the same, and that change's status, or what it was settled as, None where
-    neither is kept."""
+    neither is kept. Every field is sent, None where the status has none."""
     unsettled = unsettled_of(hass)
     key = request_key(user_id, request)
+    none: dict[str, Any] = {"result": None, "error": None, "unsettled_id": None, "same": None, "change": None}
     if unsettled.preparing(key):
-        return {"status": "preparing"}
+        return {"status": "preparing", **none}
     kept = unsettled.outcome(key)
     if kept is None:
-        return {"status": "forgotten" if age > OUTCOMES_KEPT.total_seconds() else "unknown"}
+        return {"status": "forgotten" if age > OUTCOMES_KEPT.total_seconds() else "not_sent", **none}
     if (listed_id := kept["unsettled_id"]) is not None:
         listed = unsettled.get(listed_id)
         status = unsettled.settled_as(listed_id) if listed is None else listed["status"]
-        return {"status": "unsettled", "unsettled_id": listed_id, "same": kept["same"], "change": status}
+        return {**none, "status": "unsettled", "unsettled_id": listed_id, "same": kept["same"], "change": status}
     if kept["result"] is not None:
-        return {"status": "done", "result": kept["result"]}
+        return {**none, "status": "done", "result": kept["result"]}
     error = kept["error"] or {}
     return {
+        **none,
         "status": "failed",
         "error": {
             "code": error.get("code"),
@@ -854,6 +857,11 @@ def _clock(value: time | None) -> str | None:
     return None if value is None else value.strftime("%H:%M")
 
 
+def _day_after(day: date | None) -> str | None:
+    """The day after `day`, which ends a range it is the last day of, as ISO text; None for none."""
+    return None if day is None else (day + timedelta(days=1)).isoformat()
+
+
 def today(runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
     """The child's presence today, with the times the family planned it to come and go, never
     Aula's defaults, whether it is sick and since when, and its vacation requests to answer."""
@@ -864,15 +872,15 @@ def today(runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
     since = runtime.memory.sick_since(child.id, day, sick_today)
     return {
         "presence": None if overview is None else {
-            "status": overview.status,
+            "status": mapped(PRESENCE_STATUS, overview.status),
             "check_in": _clock(overview.check_in_time),
             "check_out": _clock(overview.check_out_time),
-            "planned_in": _clock(planned_in(overview)),
-            "planned_out": _clock(planned_out(overview)),
+            "planned_entry": _clock(planned_in(overview)),
+            "planned_exit": _clock(planned_out(overview)),
             "exit_with": overview.exit_with or None,
         },
         "sick": {
-            "route": data.sick_routes.get(child.id, AulaSickReportRoute.NONE).value,
+            "route": mapped(SICK_ROUTE, data.sick_routes.get(child.id, AulaSickReportRoute.NONE)),
             "today": sick_today,
             "since": None if since is None else since.isoformat(),
             "wrote_yesterday": runtime.memory.wrote_on(child.id, previous_school_day(day)),
@@ -904,7 +912,7 @@ async def prepare_report_sick(hass: HomeAssistant, runtime: AulaRuntimeData, chi
     async def finish(changed: Changed[AulaSickReportRoute]) -> dict[str, Any]:
         if (memory := _memory(hass, runtime)) is not None:
             memory.note_sick(child.id, dt_util.now().date())
-        return changed.answer(route=(changed.value or AulaSickReportRoute.AULA).value)
+        return changed.answer(route=mapped(SICK_ROUTE, changed.value or AulaSickReportRoute.AULA))
 
     return Prepared(
         sick_done(hass, runtime, child, True), lambda: runtime.client.report_sick(child), finish, after=_reading(runtime, DAILY_OVERVIEWS)
@@ -915,11 +923,10 @@ async def check_sick_report(hass: HomeAssistant, runtime: AulaRuntimeData, child
     """What reporting the child sick would do, found without sending anything."""
     check = await _aula(hass, runtime, lambda: runtime.client.check_sick_report(child))
     return {
-        "route": check.route.value,
+        "route": mapped(SICK_ROUTE, check.route),
         "child_found": check.found,
-        "same_institution": check.same_institution,
+        "same_institution": bool(check.same_institution),
         "sick_today": check.sick_today,
-        "would_send": check.request,
     }
 
 
@@ -934,7 +941,7 @@ async def prepare_undo_sick(hass: HomeAssistant, runtime: AulaRuntimeData, child
     async def finish(changed: Changed[AulaSickReportRoute]) -> dict[str, Any]:
         if (memory := _memory(hass, runtime)) is not None:
             memory.forget_sick(child.id, dt_util.now().date())
-        return changed.answer(route=AulaSickReportRoute.AULA.value)
+        return changed.answer(route=mapped(SICK_ROUTE, AulaSickReportRoute.AULA))
 
     return Prepared(sick_done(hass, runtime, child, False), undo, finish, after=_reading(runtime, DAILY_OVERVIEWS))
 
@@ -1668,20 +1675,22 @@ def album_opened(hass: HomeAssistant, runtime: AulaRuntimeData, album_id: int) -
 
 
 async def opening_hours(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
-    """The days the child's institution is closed, by name, and its hours from `start` to `end`.
+    """The days the child's institution is closed, by name, each to the day after its last, and its
+    hours from `start` to the day before `end`.
 
     Raises:
-        InvalidError: The period runs backward, or is longer than MAX_HOURS_DAYS.
+        InvalidError: The period does not run forward, or is longer than MAX_HOURS_DAYS.
     """
-    if end < start or (end - start).days > MAX_HOURS_DAYS:
+    if not start < end <= start + timedelta(days=MAX_HOURS_DAYS):
         raise InvalidError("invalid_period", f"The period must run forward and be at most {MAX_HOURS_DAYS} days", {"days": str(MAX_HOURS_DAYS)})
     client = runtime.client
+    last = end - timedelta(days=1)
     closed = await _aula(hass, runtime, lambda: client.get_closed_days([child]))
-    days = await _aula(hass, runtime, lambda: client.get_opening_hours([child], start, end))
+    days = await _aula(hass, runtime, lambda: client.get_opening_hours([child], start, last))
     code = child.institution_code
     return {
         "closed_days": [
-            {"name": day.name, "start": day.start_date.isoformat(), "end": day.end_date.isoformat()}
+            {"name": day.name, "start": day.start_date.isoformat(), "end": _day_after(day.end_date)}
             for day in closed
             if day.institution_code == code
         ],
@@ -1699,14 +1708,14 @@ async def opening_hours(hass: HomeAssistant, runtime: AulaRuntimeData, child: Au
 
 
 async def vacations(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
-    """The vacations registered for the child."""
+    """The vacations registered for the child, each to the day after its last."""
     found = await _aula(hass, runtime, lambda: runtime.client.get_vacations([child]))
     return {
         "vacations": [
             {
                 "id": vacation.id,
                 "start": vacation.start_date.isoformat(),
-                "end": vacation.end_date.isoformat(),
+                "end": _day_after(vacation.end_date),
                 "comment": vacation.description,
                 "editable": vacation.is_editable,
             }
@@ -1786,8 +1795,9 @@ def _weekdays(start: date, end: date) -> list[date]:
 
 
 async def vacation_requests(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
-    """The child's vacation requests among those the entry read last, each with every weekday of its
-    period and the answer Aula has for it now, None where it has none."""
+    """The child's vacation requests among those the entry read last, each to the day after its
+    last, with every weekday of its period and the answer Aula has for it now, None where it has
+    none, and whether its deadline has passed."""
     client = runtime.client
     found = runtime.data_coordinator.data.vacation_requests
     requests = list[dict[str, Any]]()
@@ -1804,21 +1814,22 @@ async def vacation_requests(hass: HomeAssistant, runtime: AulaRuntimeData, child
             days.append({
                 "date": day.isoformat(),
                 "is_coming": None if answer is None else answer.is_coming,
-                "entry_time": None if answer is None else _clock(answer.entry_time),
-                "exit_time": None if answer is None else _clock(answer.exit_time),
+                "entry": None if answer is None else _clock(answer.entry_time),
+                "exit": None if answer is None else _clock(answer.exit_time),
             })
         requests.append({
             "id": response_id,
             "title": request.title,
             "start": request.start_date.isoformat(),
-            "end": request.end_date.isoformat(),
+            "end": _day_after(request.end_date),
             "deadline": None if request.response_deadline is None else request.response_deadline.isoformat(),
+            "deadline_passed": request.response_deadline is not None and request.response_deadline < dt_util.now().date(),
             "missing_answer": request.missing_answer,
             "note": request.note_to_guardian,
             "times_required": bool(times),
             "days": days,
         })
-    return {"requests": requests}
+    return {"vacation_requests": requests}
 
 
 async def prepare_answer_vacation_request(
@@ -1836,7 +1847,7 @@ async def prepare_answer_vacation_request(
     missing = None
     read: dict[str, Any] = {}
     if detail is None or detail.child_id != child.id:
-        missing = NotFoundError("vacation_request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
+        missing = NotFoundError("vacation_request_not_found", "The child has no vacation request with that id", {"vacation_request_id": str(response_id)})
     else:
         read = {"start": detail.start_date.isoformat(), "end": detail.end_date.isoformat()}
     known = runtime.data_coordinator.data.vacation_requests
@@ -1899,15 +1910,15 @@ async def plan_overlap(
     hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, day: date, repeat: AulaRepeatPattern, repeat_to: date | None
 ) -> dict[str, Any]:
     """The period of the child's plans saved before that a plan from `day`, repeating by `repeat`
-    until `repeat_to`, would overwrite, as Aula tells it; None where it overlaps none, or does not
-    repeat. It only reads."""
+    until `repeat_to` included, would overwrite, as Aula tells it, to the day after its last; None
+    where it overlaps none, or does not repeat. It only reads."""
     if repeat is AulaRepeatPattern.NEVER:
         return {"overlap": None}
     client = runtime.client
     found = await _aula(hass, runtime, lambda: client.get_presence_plan_overlap(child, day, repeat, repeat_to))
     if found is None:
         return {"overlap": None}
-    return {"overlap": {"start": found.start.isoformat(), "end": None if found.end is None else found.end.isoformat()}}
+    return {"overlap": {"start": found.start.isoformat(), "end": _day_after(found.end)}}
 
 
 def _outside(hours: tuple[time, time], change: AulaPresencePlanChange, fields: dict[str, bool]) -> bool:
@@ -1932,7 +1943,7 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
 
     The child's institution's hours and closed days, the child's vacations, and its plan that day,
     for the plan it was part of, are read first, as the library does not hold the day to them. It is refused where the guardian has no custody of
-    the child, the day cannot be planned, Aula tells nothing of how the child comes and goes, or a
+    the child, the day cannot be planned or holds a way home the API does not name, Aula tells nothing of how the child comes and goes, or a
     time the guardian may set is outside the institution's hours that day (`RefusedError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
     back.
 
@@ -1957,6 +1968,8 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
         [found for found in closed if found.institution_code == code],
         [found for found in vacations if found.child_id == child.id],
     )
+    if locked is None and before is not None and not supported(before):
+        locked = "unsupported"
     held = hours_of(day, hours)
     configuration = next((found for found in configurations if found.child_id == child.id), None)
     refused = _no_custody([child])
@@ -1965,7 +1978,7 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     after = _plans_read(runtime, [child.id])
     if configuration is None:
         missing = RefusedError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
-        return Prepared(_untold, None, _answering(saved=True), refused=refused or missing, after=after, read=read)
+        return Prepared(_untold, None, _answering(), refused=refused or missing, after=after, read=read)
     if refused is None and held is not None and _outside(held, change, fields_of(configuration)):
         first, last = (at.strftime("%H:%M") for at in held)
         refused = RefusedError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
@@ -1973,7 +1986,7 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     return Prepared(
         plan_saved(hass, runtime, child, change, configuration),
         lambda: client.save_presence_plan(child, change),
-        _answering(saved=True),
+        _answering(),
         refused=refused,
         after=after,
         read=read,
@@ -2013,7 +2026,7 @@ async def prepare_delete_plan_repeat(hass: HomeAssistant, runtime: AulaRuntimeDa
     return Prepared(
         plan_repeat_deleted(hass, runtime, child, plan_id, day),
         lambda: runtime.client.delete_presence_plan_repeat(child, plan_id, day),
-        _answering(deleted=True),
+        _answering(),
         refused=_no_custody([child]),
         after=_plans_read(runtime, [child.id]),
         read=read,
@@ -2042,7 +2055,7 @@ async def prepare_add_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, chil
     return Prepared(
         pickup_added(hass, runtime, children, name),
         lambda: runtime.client.add_pickup_name(list(children), name),
-        _answering(added=True),
+        _answering(),
         refused=_no_custody(children),
         after=_plans_read(runtime, [child.id for child in children]),
         title=_words(name),
@@ -2086,12 +2099,12 @@ async def prepare_delete_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, p
         missing = NotFoundError("pickup_not_found", "No name saved to fetch the children has that id", {"pickup_id": str(pickup_id)})
         # Found deleted, the name no longer tells whose it was, so every child's is read again.
         everyone = _plans_read(runtime, [each.id for each in children])
-        return Prepared(check, None, _answering(deleted=True), refused=missing, after=everyone)
+        return Prepared(check, None, _answering(), refused=missing, after=everyone)
     child = shown[suggestion.child_id]
     return Prepared(
         check,
         lambda: client.delete_pickup_suggestion(pickup_id),
-        _answering(deleted=True),
+        _answering(),
         refused=_no_custody([child]),
         after=_plans_read(runtime, [child.id]),
         children=[child.id],
@@ -2284,8 +2297,8 @@ def _participants(detail: AulaEventDetail, invitation: AulaEventInvitation | Non
         "max": most,
         "taken": taken,
         "free": None if most is None else max(min(most, most - (taken or 0) + earlier), 0),
-        "adults": None if invitation is None else invitation.adults,
-        "children": None if invitation is None else invitation.children,
+        "adult_count": None if invitation is None else invitation.adults,
+        "child_count": None if invitation is None else invitation.children,
     }
 
 
@@ -2337,9 +2350,9 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
     first, after = all_day_dates(detail.start_datetime, detail.end_datetime) if detail.all_day else (detail.start_datetime, detail.end_datetime)
     invitation = detail.invitation_of(own)
     return {
-        "id": str(detail.id),
+        "id": detail.id,
         "title": detail.title,
-        "type": detail.type,
+        "type": mapped(CALENDAR_EVENT_TYPE, detail.type),
         "all_day": detail.all_day,
         "start": first.isoformat(),
         "end": after.isoformat(),
@@ -2349,12 +2362,12 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "creator": {"name": detail.creator_name, "role": detail.creator_role} if detail.creator_name else None,
         "co_organizers": detail.co_organizer_names,
         "invited_groups": detail.invited_group_names,
-        "invited": len(detail.invitations),
-        "answered": sum(1 for invitation in detail.invitations if invitation.response != "waiting"),
+        "invited_count": len(detail.invitations),
+        "answered_count": sum(1 for invitation in detail.invitations if invitation.response != "waiting"),
         "response_required": detail.response_required,
-        "response_deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
+        "deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
         "deadline_passed": detail.deadline_exceeded,
-        "answer": invitation.response if invitation else None,
+        "answer": mapped(EVENT_ANSWER, invitation.response) if invitation else None,
         "answered_at": invitation.answered_at.isoformat() if invitation and invitation.answered_at else None,
         "can_answer": invitation is not None and not detail.has_time_slots and _open(detail),
         "answer_options": list(EVENT_ANSWERS),
@@ -2363,11 +2376,11 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "meeting": _meeting(detail, invitation, child),
         "booked": None if child is None else _booked(detail, child.id),
         "children": [
-            {"id": invited.id, "booked": _booked(detail, invited.id)}
+            {"child_id": invited.id, "booked": _booked(detail, invited.id)}
             for invited in children
             if detail.invitation_of([invited.id]) is not None
         ],
-        "attachments": detail.attachment_count,
+        "attachment_count": detail.attachment_count,
         "private": detail.private,
         "deleted": detail.deleted,
     }
@@ -2438,7 +2451,7 @@ async def prepare_answer_event(
     return Prepared(
         event_answered(hass, runtime, event_id, answer, occurrence, adults, children),
         lambda: runtime.client.answer_event(event_id, answer, occurrence, adults, children),
-        _answering(answered=True),
+        _answering(),
         after=_event_read(runtime, event_id),
         refusal="event_not_answerable",
     )
@@ -2499,7 +2512,7 @@ async def prepare_book_meeting_time(
     return Prepared(
         meeting_booked(hass, runtime, child, event_id, slot_id, index),
         lambda: runtime.client.book_meeting_time(event_id, child, slot_id, index),
-        _answering(booked=True),
+        _answering(),
         after=_event_read(runtime, event_id),
     )
 
@@ -2517,7 +2530,7 @@ async def prepare_move_meeting_time(
     return Prepared(
         meeting_booked(hass, runtime, child, event_id, slot_id, index),
         lambda: runtime.client.move_meeting_time(event_id, child, slot_id, index),
-        _answering(moved=True),
+        _answering(),
         after=_event_read(runtime, event_id),
     )
 
@@ -2532,7 +2545,7 @@ async def prepare_decline_meeting(
     (`RefusedError`).
     """
     check = meeting_declined(hass, runtime, child, event_id)
-    finish = _answering(declined=True)
+    finish = _answering()
     after = _event_read(runtime, event_id)
     if slot_id is not None or index is not None:
         try:

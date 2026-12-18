@@ -30,9 +30,6 @@ KEPT_AFTER_END = timedelta(days=14)
 ICON = re.compile(r"^mdi:[a-z0-9-]+$")
 """An icon a thing or a change may name: one of Material Design Icons."""
 
-USED_THINGS = 8
-"""How many of the things typed in the changes for a child are named to choose from again."""
-
 Part = TypedDict("Part", {"thing": str, "for": str, "children": list[int]})
 """A thing held in another, by its name, for the children it is for."""
 
@@ -48,6 +45,14 @@ class Thing(TypedDict):
 
 Rule = TypedDict("Rule", {"subject": str, "items": list[str], "for": str, "children": list[int]})
 """What to bring when a subject is on the timetable, for the children it is for."""
+
+
+class Used(TypedDict):
+    """A thing a change brought that the standard has not, with when the last change bringing it was made."""
+
+    name: str
+    icon: str | None
+    last_used: str
 
 
 class Where(TypedDict):
@@ -489,17 +494,17 @@ class _Day:
         return list(shown.values())
 
 
-def used_things(things: Sequence[Thing], changes: Sequence[Change], child: int) -> list[Content]:
+def used_things(things: Sequence[Thing], changes: Sequence[Change], child: int) -> list[Used]:
     """The things the changes for `child` bring that the standard has not, each once by its last
-    name and icon, the most recently made first, USED_THINGS at the most."""
+    name and icon, with when the last change bringing it was made, the most recently made first."""
     book = {thing_key(thing["name"]) for thing in things}
-    found = dict[str, Content]()
+    found = dict[str, Used]()
     for change in sorted(changes, key=lambda change: datetime.fromisoformat(change["created"]), reverse=True):
         name = (change["thing"] or "").strip()
         key = thing_key(name)
         if child in change["children"] and name and key not in book and key not in found:
-            found[key] = {"name": name, "icon": change.get("icon")}
-    return list(found.values())[:USED_THINGS]
+            found[key] = {"name": name, "icon": change.get("icon"), "last_used": change["created"]}
+    return list(found.values())
 
 
 def day_pack(

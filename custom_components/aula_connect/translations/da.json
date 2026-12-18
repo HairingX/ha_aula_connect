@@ -756,7 +756,7 @@
       "message": "Der kan ikke svares i nogen tråd {thread_id} om barnet. Vælg en af barnets tråde."
     },
     "vacation_request_not_found": {
-      "message": "Barnet har ingen ferieanmodning {request_id}."
+      "message": "Barnet har ingen ferieanmodning {vacation_request_id}."
     },
     "invalid_request": {
       "message": "Intet blev sendt til Aula: {reason}"
@@ -835,6 +835,9 @@
     },
     "plan_day_vacation": {
       "message": "Intet blev sendt til Aula: barnet holder ferie {date}."
+    },
+    "plan_day_unsupported": {
+      "message": "Intet blev sendt til Aula: {date} er planlagt med en måde at komme hjem på, som Aula Connect ikke kender, og den ville blive overskrevet."
     },
     "plan_outside_hours": {
       "message": "Intet blev sendt til Aula: en tid er uden for institutionens åbningstid den dag, {open} til {close}."
@@ -960,7 +963,7 @@
     },
     "add_vacation": {
       "name": "Registrér ferie",
-      "description": "Registrerer ferie eller fri i Aula, hele dage. Start i dag eller senere, slut højst et år efter.",
+      "description": "Registrerer ferie eller fri i Aula, hele dage fra starten til dagen før slut. Start i dag eller senere, slut efter starten og højst et år og en dag efter.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -976,7 +979,7 @@
         },
         "end": {
           "name": "Slut",
-          "description": "Den sidste dag."
+          "description": "Dagen efter den sidste: en ferie på én dag slutter dagen efter."
         },
         "comment": {
           "name": "Kommentar",
@@ -1010,13 +1013,13 @@
           "name": "Barn",
           "description": "Barnets id: attributten child_id på barnets billede."
         },
-        "request_id": {
+        "vacation_request_id": {
           "name": "Anmodning",
           "description": "Anmodningens id, som get_vacation_requests giver det."
         },
         "days": {
           "name": "Dage",
-          "description": "En liste af dage, hver med date, is_coming, og entry_time og exit_time hvor anmodningen beder om tider."
+          "description": "En liste af dage, hver med date, is_coming, og entry og exit hvor anmodningen beder om tider."
         },
         "comment": {
           "name": "Kommentar",
@@ -1062,7 +1065,7 @@
     },
     "check_sick_report": {
       "name": "Kontrollér sygemelding",
-      "description": "Fortæller, om barnet kan meldes syg herfra, og hvor, og sender intet: vejen, om barnet findes der, hos den institution, Aula har det hos, om det allerede er meldt syg i dag, og det kald en sygemelding ville sende. Det virker, uanset hvad indstillingerne tillader.",
+      "description": "Fortæller, om barnet kan meldes syg herfra, og hvor, og sender intet: vejen, om barnet findes der, hos den institution, Aula har det hos, og om det allerede er meldt syg i dag. Det virker, uanset hvad indstillingerne tillader.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1090,7 +1093,7 @@
     },
     "check_change": {
       "name": "Tjek en ændring",
-      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som websocket-kommandoen aula_connect/check gør, hvor ændringen er listet for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
+      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede outcome_unknown, som websocket-kommandoen aula_connect/unsettled/check gør, hvor ændringen er listet for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
       "fields": {
         "unsettled_id": {
           "name": "Ændring",
@@ -1264,7 +1267,7 @@
         },
         "end": {
           "name": "Slut",
-          "description": "Den sidste dag."
+          "description": "Dagen efter den sidste, højst 62 dage efter starten."
         }
       }
     },
@@ -1382,7 +1385,7 @@
     },
     "get_plans": {
       "name": "Hent komme/gå",
-      "description": "Svarer med barnets hverdage i en periode på højst 21 dage, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges, de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
+      "description": "Svarer med barnets dage i en periode på højst 21 dage, weekender med, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges (en weekend som weekend, og en plan med en måde at komme hjem på, som Aula Connect ikke kender, som unsupported), de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1422,9 +1425,9 @@
           "name": "Gentag",
           "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
         },
-        "repeat_to": {
+        "repeat_end": {
           "name": "Gentag til",
-          "description": "Den sidste dag, det gentages; uden en, uden slut."
+          "description": "Dagen efter den sidste, det gentages; uden en, uden slut."
         }
       }
     },
@@ -1480,9 +1483,9 @@
           "name": "Gentag",
           "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
         },
-        "repeat_to": {
+        "repeat_end": {
           "name": "Gentag til",
-          "description": "Den sidste dag, det gentages; uden en, uden slut."
+          "description": "Dagen efter den sidste, det gentages; uden en, uden slut."
         }
       }
     },
@@ -1574,11 +1577,11 @@
           "name": "Forekomst",
           "description": "Dagen for den forekomst, der svares for, \"kun denne gang\", som begivenheden fortæller den; uden den hele begivenheden, en serie, hvor Aula lader den besvare på én gang."
         },
-        "adults": {
+        "adult_count": {
           "name": "Voksne",
           "description": "Hvor mange voksne der kommer, 0 til 20, hvor invitationen spørger."
         },
-        "children": {
+        "child_count": {
           "name": "Børn",
           "description": "Hvor mange børn der kommer, 0 til 20, hvor invitationen spørger."
         }

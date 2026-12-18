@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
-from typing import Any, NotRequired, TypedDict
+from typing import Any, NotRequired, TypedDict, cast
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
@@ -140,6 +140,12 @@ class _Store(Store[_Saved]):
             raise
         self.failed = None
 
+    async def _async_migrate_func(self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]) -> _Saved:
+        if old_major_version == 1:
+            return cast(_Saved, migrated(old_data))
+        # Home Assistant then keeps what another minor version of this major version kept, as it is.
+        raise NotImplementedError
+
 
 UNSETTLED: HassKey[UnsettledChanges] = HassKey(f"{DOMAIN}_unsettled")
 """Where Home Assistant holds the unsettled changes of every entry."""
@@ -214,10 +220,10 @@ def _vacation_delete(command: str, arguments: dict[str, Any], _: date) -> list[A
 
 def _request_answer(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
     answer: list[Any] = [arguments.get("days"), _trimmed(arguments.get("comment"))]
-    return [command, arguments.get("request_id"), arguments.get("child_id"), answer]
+    return [command, arguments.get("vacation_request_id"), arguments.get("child_id"), answer]
 
 
-_PLAN = ("exit_type", "entry", "exit", "exit_with", "self_decider_start", "self_decider_end", "repeat_to")
+_PLAN = ("exit_type", "entry", "exit", "exit_with", "self_decider_start", "self_decider_end", "repeat_end")
 
 
 def _plan_save(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
@@ -241,7 +247,7 @@ def _pickup_delete(command: str, arguments: dict[str, Any], _: date) -> list[Any
 
 
 def _event_answer(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
-    numbers = [arguments.get("adults"), arguments.get("children")]
+    numbers = [arguments.get("adult_count"), arguments.get("child_count")]
     return [command, arguments.get("event_id"), arguments.get("occurrence"), arguments.get("answer"), numbers]
 
 
@@ -277,12 +283,12 @@ class Declared:
 DECLARED: dict[str, Declared] = {
     "sick/report": Declared(True, _sick, "sick_reports"),
     "sick/undo": Declared(True, _sick, "sick_reports"),
-    "vacation/add": Declared(True, _vacation_add, "vacations"),
+    "vacation/create": Declared(True, _vacation_add, "vacations"),
     "vacation/delete": Declared(True, _vacation_delete, "vacations"),
     "vacation_request/answer": Declared(True, _request_answer, "vacation_requests"),
     "plan/save": Declared(True, _plan_save, "presence_plans"),
-    "plan/delete_repeat": Declared(True, _plan_delete_repeat, "presence_plans"),
-    "pickup/add": Declared(True, _pickup_add, "presence_plans"),
+    "plan/repeat/delete": Declared(True, _plan_delete_repeat, "presence_plans"),
+    "pickup/create": Declared(True, _pickup_add, "presence_plans"),
     "pickup/delete": Declared(True, _pickup_delete, "presence_plans"),
     "meeting/book": Declared(True, _meeting, "event_answers"),
     "meeting/move": Declared(True, _meeting, "event_answers"),
@@ -362,6 +368,9 @@ def _local_day(text: str | None) -> date:
 REFUSED = "service_validation_error"
 """The code of a change refused by Aula's rules, or Aula Connect's."""
 
+STORE_VERSION = 2
+"""The version of the store's layout, which follows the API's names and ranges."""
+
 KEPT_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
     ("unknown", "unknown"): ("outcome_unknown", "outcome_unknown"),
     ("not_allowed", "not_allowed"): ("not_allowed", "right_missing"),
@@ -376,59 +385,145 @@ KEPT_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
     ("not_supported", "no_sick_route"): (REFUSED, "no_sick_route"),
     ("not_supported", "sick_report_final"): (REFUSED, "sick_report_final"),
 }
-"""Each code and translation key a kept request's error may hold that Aula Connect answers with no
-more, and the code and key that tell the same now; a day that cannot be planned, `plan_day_` and
-why, may be held as `invalid_format` too."""
+"""Each code and translation key an error kept by version 1 may hold that is told otherwise now,
+and the code and key that tell the same; a day that cannot be planned, `plan_day_` and why, may be
+held as `invalid_format` too."""
+
+RENAMED: dict[str, str] = {
+    "vacation/add": "vacation/create",
+    "plan/delete_repeat": "plan/repeat/delete",
+    "pickup/add": "pickup/create",
+}
+"""Each command kept by version 1 under another name, with its name now."""
+
+FLAGS = frozenset({"saved", "deleted", "added", "answered", "booked", "moved", "declined"})
+"""The fields a change kept by version 1 answered that only said it was done."""
 
 _NOT_ALLOWED = re.compile(r"do not allow (?P<right>.+) for this user")
 """What named the right missing in the text of an error kept without a placeholder of it."""
 
 
-def _current_error(error: dict[str, Any]) -> dict[str, Any]:
-    """`error`, an error a request was answered with as kept, with the code and translation key it
-    has now, and the right missing named as a placeholder where it is one."""
+def _day_after(day: Any) -> str | None:
+    """The day after the ISO day `day`, as ISO text; None for none."""
+    return None if not day else (date.fromisoformat(str(day)[:10]) + timedelta(days=1)).isoformat()
+
+
+def _v2_error(error: dict[str, Any]) -> dict[str, Any]:
+    """`error`, an error a request was answered with as version 1 kept it, with the code,
+    translation key and placeholders it has now, the right missing named where it is one."""
     code, key = error.get("code", ""), error.get("translation_key", "")
-    if code == "invalid_format" and key.startswith("plan_day_"):
-        return {**error, "code": REFUSED}
-    if (code, key) not in KEPT_ERRORS:
-        return error
-    code, key = KEPT_ERRORS[code, key]
     placeholders = dict(error.get("placeholders") or {})
+    if "request_id" in placeholders:
+        placeholders["vacation_request_id"] = placeholders.pop("request_id")
+    if code == "invalid_format" and key.startswith("plan_day_"):
+        return {**error, "code": REFUSED, "placeholders": placeholders}
+    if (code, key) in KEPT_ERRORS:
+        code, key = KEPT_ERRORS[code, key]
     if key == "right_missing" and "right" not in placeholders:
         named = _NOT_ALLOWED.search(str(error.get("message", "")))
         placeholders["right"] = "" if named is None else named["right"].replace(" ", "_")
     return {**error, "code": code, "translation_key": key, "placeholders": placeholders}
 
 
-def _current(outcome: Outcome) -> Outcome:
-    """`outcome`, as kept, with the error it was answered with as it is told now."""
-    if (error := outcome["error"]) is None:
-        return outcome
-    current = outcome.copy()
-    current["error"] = _current_error(error)
-    return current
+def _v2_outcome(outcome: Mapping[str, Any]) -> Outcome:
+    """What became of a request, as version 1 kept it, as it is told now. What it was sent with is
+    dropped, as it was told by the names the command had then."""
+    result: dict[str, Any] | None = outcome.get("result")
+    if result is not None:
+        result = {"after_error": False, **{name: value for name, value in result.items() if not (name in FLAGS and value is True)}}
+    error: dict[str, Any] | None = outcome.get("error")
+    return Outcome(
+        at=outcome["at"],
+        result=result,
+        error=None if error is None else _v2_error(error),
+        unsettled_id=outcome.get("unsettled_id"),
+        same=bool(outcome.get("same", False)),
+    )
+
+
+def _v2_day(day: dict[str, Any]) -> dict[str, Any]:
+    """A day of an answer to a vacation request, as version 1 kept it, with `entry` and `exit`."""
+    renamed = {"entry_time": "entry", "exit_time": "exit"}
+    return {renamed.get(name, name): value for name, value in day.items()}
+
+
+def _v2_arguments(command: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """The arguments of the change `command`, as its name is now, kept by version 1, by the names
+    and ranges its command takes now: a vacation's end and a series' end the day after the last."""
+    given = dict(arguments)
+    match command:
+        case "vacation/create":
+            given["end"] = _day_after(given.get("end"))
+        case "plan/save":
+            given["repeat_end"] = _day_after(given.pop("repeat_to", None))
+        case "event/answer":
+            given["adult_count"] = given.pop("adults", None)
+            given["child_count"] = given.pop("children", None)
+        case "vacation_request/answer":
+            given["vacation_request_id"] = given.pop("request_id", None)
+            days: list[dict[str, Any]] = given.get("days") or []
+            given["days"] = [_v2_day(day) for day in days]
+        case _:
+            pass
+    return given
+
+
+def _v2_about(command: str, kept: Mapping[str, Any] | None, arguments: Mapping[str, Any], day: date) -> dict[str, Any]:
+    """What a change is about, as version 1 kept it, its first and last days, as it is told now:
+    from `start` to the day before `end`, every key told; made anew where none was kept."""
+    if not kept:
+        return about(command, arguments, {}, day)
+    told = about(command, arguments, {}, day)
+    ids = {"vacation_request_id" if name == "request_id" else name: value for name, value in kept.items() if name not in ("from", "to")}
+    told.update(ids)
+    told["start"], told["end"] = kept.get("from"), _day_after(kept.get("to"))
+    return told
+
+
+def _v2_change(kept: Mapping[str, Any]) -> dict[str, Any]:
+    """A change as version 1 kept it, with its command, arguments and what it is about as they
+    are told now, and what it does made anew; what a change kept before these fields were lacks
+    made from its arguments, as the day it was sent made them."""
+    old = str(kept.get("command", kept.get("change")))
+    command = RENAMED.get(old, old)
+    arguments = _v2_arguments(command, kept["arguments"])
+    children = list(kept.get("children") or [])
+    day = _local_day(kept.get("sent"))
+    return {
+        **kept,
+        "command": command,
+        "arguments": arguments,
+        "children": children,
+        "about": _v2_about(command, kept.get("about"), arguments, day),
+        "touches": kept.get("touches") or touches(command, arguments, {}, children, day),
+        "same": same_change(command, arguments, day),
+    }
+
+
+def migrated(saved: Mapping[str, Any]) -> dict[str, Any]:
+    """What version 1 of the store kept, as version 2 keeps it."""
+    return {
+        "changes": [_v2_change(change) for change in saved.get("changes", [])],
+        "requests": {key: _v2_outcome(outcome) for key, outcome in saved.get("requests", {}).items()},
+        "settled": dict(saved.get("settled", {})),
+    }
 
 
 def _normalised(kept: Mapping[str, Any]) -> Unsettled:
-    """A change as read from the store, with what a change kept before these fields were tells:
-    its identity and what it touches from its arguments, as the day it was sent made them."""
-    command = str(kept.get("command", kept.get("change")))
-    arguments: dict[str, Any] = dict(kept["arguments"])
-    children = list(kept.get("children") or [])
-    day = _local_day(kept.get("sent"))
+    """A change as read from the store."""
     return Unsettled(
         id=kept["id"],
         request=kept.get("request"),
-        command=command,
-        arguments=arguments,
+        command=kept["command"],
+        arguments=dict(kept["arguments"]),
         user_id=kept.get("user_id"),
         sent=kept["sent"],
         status=kept["status"],
-        children=children,
-        about=kept.get("about") or about(command, arguments, {}, day),
+        children=list(kept["children"]),
+        about=kept["about"],
         title=kept.get("title"),
-        touches=kept.get("touches") or touches(command, arguments, {}, children, day),
-        same=kept.get("same") or same_change(command, arguments, day),
+        touches=kept["touches"],
+        same=kept["same"],
         baseline=kept.get("baseline"),
         parts=dict(kept.get("parts") or {}),
         settled=kept.get("settled"),
@@ -461,7 +556,7 @@ class UnsettledChanges:
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
-        self._store = _Store(hass, 1, f"{DOMAIN}.unsettled", private=True, atomic_writes=True)
+        self._store = _Store(hass, STORE_VERSION, f"{DOMAIN}.unsettled", private=True, atomic_writes=True)
         self._changes: list[Unsettled] = []
         self._requests: dict[str, Outcome] = {}
         self._settled: dict[str, Settled] = {}
@@ -482,7 +577,7 @@ class UnsettledChanges:
         saved = await self._store.async_load()
         if saved is not None:
             self._changes = [_normalised(change) for change in saved["changes"]]
-            self._requests = {key: _current(outcome) for key, outcome in saved.get("requests", {}).items()}
+            self._requests = dict(saved.get("requests", {}))
             self._settled = dict(saved.get("settled", {}))
         for change in self._changes:
             if change["status"] in OPEN:

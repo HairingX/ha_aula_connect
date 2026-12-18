@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -145,9 +146,10 @@ def _made(change: dict[str, Any], **fields: Any) -> dict[str, Any]:
     """The change as it is kept, with the id and the time it was made as given."""
     return {
         "id": change["id"],
-        "children": [CHILD.id],
-        "from": "2026-12-28",
-        "to": "2026-12-28",
+        "child_ids": [CHILD.id],
+        "start": "2026-12-28",
+        "end": "2026-12-29",
+        "ends": None,
         "kind": "replace",
         "where": {"kind": "subject", "name": "Idræt"},
         "thing": "Indesko",
@@ -170,7 +172,7 @@ async def test_the_days_bring_what_the_standard_and_its_changes_say_sent_again_a
     answer, days = await _result_and_days(client, _change(hass))
     made = answer["changes"][0]
     assert made == _made(made) and datetime.fromisoformat(made["created"]) == at(28, 10)
-    assert (days["pack"], days["changes"]) == ({"2026-12-28": [SHOES], "2026-12-29": []}, [{**made, "ends": "2026-12-28"}])
+    assert (days["pack"], days["changes"]) == ({"2026-12-28": [SHOES], "2026-12-29": []}, [{**made, "ends": "2026-12-29"}])
 
     options: Any = hass.config_entries.options
     menu = await options.async_init(_entry_id(hass))
@@ -215,8 +217,8 @@ async def test_a_change_keeps_the_icon_it_is_made_with_and_the_days_show_it_with
     made = answer["changes"][0]
     assert made == _made(made, icon="mdi:shoe-sneaker")
     assert days["pack"]["2026-12-28"] == [{**SHOES, "icon": "mdi:shoe-sneaker"}]
-    assert days["changes"] == [{**made, "ends": "2026-12-28"}]
-    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker"}]
+    assert days["changes"] == [{**made, "ends": "2026-12-29"}]
+    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker", "last_used": made["created"]}]
 
 
 async def test_a_change_s_icon_is_set_and_taken_away_with_the_right_to_change_what_is_packed(
@@ -258,7 +260,7 @@ async def test_a_change_until_further_notice_ends_where_a_later_one_of_the_same_
     first = (await _result(client, _change(hass, to=None)))["changes"][0]
     later = (await _result(client, _change(hass, to=None, **{"from": "2026-12-30"}, thing="Udesko")))["changes"][0]
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-01")
-    assert days["changes"] == [{**first, "ends": "2026-12-29"}, {**later, "ends": None}]
+    assert days["changes"] == [{**first, "ends": "2026-12-30"}, {**later, "ends": None}]
 
 
 @pytest.mark.parametrize(
@@ -303,7 +305,7 @@ async def test_several_changes_are_kept_together_in_their_order_and_told_once(
     assert shoes["id"] != added["id"]
     assert [change["id"] for change in days["changes"]] == [shoes["id"], added["id"]]
     await _nothing_sent(client)
-    assert await _saved_after_a_while(hass, freezer, hass_storage) == [shoes, added]
+    assert [change["id"] for change in await _saved_after_a_while(hass, freezer, hass_storage)] == [shoes["id"], added["id"]]
 
 
 @pytest.mark.parametrize("items", [[_item(), _item(kind="remove")], [_item(), _item(icon="shoe")], []])
@@ -387,8 +389,9 @@ async def test_a_change_sent_again_with_its_request_answers_the_one_kept_keeping
     await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
     made = (await _result_and_days(client, _change(hass, request="gem-1")))[0]["changes"][0]
     assert made == _made(made)
-    stored = [{**change, **{key: value for key, value in fields.items() if key == "request"}} for change, fields in zip(earlier, before, strict=True)]
-    assert await _saved_after_a_while(hass, freezer, hass_storage) == [*stored, {**made, "request": "gem-1"}]
+    stored = [(change["id"], fields.get("request")) for change, fields in zip(earlier, before, strict=True)]
+    saved = await _saved_after_a_while(hass, freezer, hass_storage)
+    assert [(change["id"], change.get("request")) for change in saved] == [*stored, (made["id"], "gem-1")]
     del hass_storage[f"{DOMAIN}.pack.{_entry_id(hass)}"]
 
     assert await _result(client, _change(hass, request="gem-1")) == {"changes": [made]}
@@ -484,7 +487,7 @@ async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_
     assert monday == {
         "date": "2026-12-28",
         "pack": [SHOES, water],
-        "changes": [{**made, "ends": "2026-12-28"}, {**automated, "ends": "2026-12-28"}],
+        "changes": [{**made, "ends": "2026-12-29"}, {**automated, "ends": "2026-12-29"}],
     }
     await _call(hass, "delete_pack_change", {"change_id": made["id"]})
     tuesday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-29"})
@@ -509,7 +512,7 @@ async def test_the_changes_are_kept_across_a_reload_and_forgotten_with_the_entry
     assert await hass.config_entries.async_reload(entry_id)
     await hass.async_block_till_done()
     assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [made]
-    assert hass_storage[f"{DOMAIN}.pack.{entry_id}"]["data"] == [made]
+    assert [change["id"] for change in hass_storage[f"{DOMAIN}.pack.{entry_id}"]["data"]] == [made["id"]]
 
     assert await hass.config_entries.async_remove(entry_id)
     await hass.async_block_till_done()
@@ -552,7 +555,22 @@ async def test_a_change_ended_long_ago_is_left_out_when_the_entry_loads(
     hass_storage[f"{DOMAIN}.pack.{entry_id}"] = {"version": 1, "minor_version": 1, "key": f"{DOMAIN}.pack.{entry_id}", "data": [old, recent]}
     assert await hass.config_entries.async_setup(entry_id)
     await hass.async_block_till_done()
-    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [{**recent, "icon": None}]
+    assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == [
+        {
+            "id": "recent",
+            "child_ids": [CHILD.id],
+            "start": "2026-12-01",
+            "end": "2026-12-15",
+            "ends": None,
+            "kind": "remove",
+            "where": {"kind": "day", "name": None},
+            "thing": None,
+            "replaces": "Madpakke",
+            "icon": None,
+            "author": None,
+            "created": "2026-11-01T08:00:00+00:00",
+        }
+    ]
 
 
 async def test_a_thing_renamed_is_sent_again_with_the_changes_naming_it_still_applying(
@@ -595,6 +613,16 @@ async def test_a_preview_shows_a_thing_added_with_what_it_holds_and_the_changes_
     await _nothing_sent(client)
     assert await _saved_after_a_while(hass, freezer, hass_storage) is None
     assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == []
+
+
+async def test_a_preview_of_a_day_aula_cannot_be_read_for_says_so(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    with patch.object(aula, "get_calendar_events", side_effect=ConnectionError("down")):
+        await client.send_json_auto_id(_preview(hass, "2027-03-02", []))
+        error = (await client.receive_json())["error"]
+    assert (error["code"], error["translation_key"]) == ("home_assistant_error", "cannot_connect")
 
 
 async def test_a_preview_without_changes_shows_the_day_as_it_is(

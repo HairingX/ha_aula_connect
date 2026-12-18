@@ -1065,6 +1065,7 @@ A command, since revision 1. It takes the right `pack_changes`.
 | `invalid_format` | `pack_change_thing` |
 | `invalid_format` | `pack_change_replaces` |
 | `invalid_format` | `pack_change_icon` |
+| `home_assistant_error` | `cannot_connect` |
 
 **Example**
 
@@ -1175,6 +1176,7 @@ An empty object.
 | `not_found` | `entry_not_loaded` |
 | `not_found` | `child_not_found` |
 | `not_found` | `thing_not_brought` |
+| `home_assistant_error` | `cannot_connect` |
 
 **Example**
 
@@ -1413,6 +1415,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `service_validation_error` | `plan_day_too_far` |
 | `service_validation_error` | `plan_day_closed` |
 | `service_validation_error` | `plan_day_vacation` |
+| `service_validation_error` | `plan_day_unsupported` |
 | `service_validation_error` | `plan_outside_hours` |
 | `service_validation_error` | `invalid_request` |
 | `not_found` | `pickup_not_found` |
@@ -1458,7 +1461,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `days` | list of object | yes |  |
 | `days[].date` | [day](#day) | yes |  |
 | `days[].plan` | object or null | yes |  |
-| `days[].plan.id` | [aula_id](#aula_id) | yes |  |
+| `days[].plan.id` | [aula_id](#aula_id) or null | yes | The plan's id, which a series is deleted by; null where Aula tells none. |
 | `days[].plan.exit_type` | [exit_type](#exit_type) or null | yes | Null where none is set, or Aula's is not known (the day is then locked unsupported). |
 | `days[].plan.entry` | [time_of_day](#time_of_day) or null | yes |  |
 | `days[].plan.exit` | [time_of_day](#time_of_day) or null | yes |  |
@@ -1836,6 +1839,7 @@ An empty object.
 | `not_found` | `entry_not_loaded` |
 | `not_found` | `child_not_found` |
 | `not_found` | `task_not_found` |
+| `home_assistant_error` | `cannot_connect` |
 
 **Example**
 
@@ -2562,7 +2566,7 @@ A subscription, since revision 1.
 | `birthdays` | list of object or null | yes | Null where they could not be read. |
 | `birthdays[].date` | [day](#day) | yes |  |
 | `birthdays[].name` | text | yes |  |
-| `pack` | map of text to list of [pack_item](#pack_item) | yes | What the child brings, by day. |
+| `pack` | map of text to list of [pack_item](#pack_item) or null | yes | What the child brings, by day; null where the lessons could not be read. |
 | `changes` | list of [pack_change](#pack_change) | yes | Every change that can apply to the child in the range. |
 | `things` | list of object | yes | The standard's things in order. |
 | `things[].name` | text | yes |  |
@@ -2969,7 +2973,7 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `meeting.times[].start` | [instant](#instant) | yes |  |
 | `meeting.times[].end` | [instant](#instant) | yes |  |
 | `meeting.times[].location` | text or null | yes |  |
-| `meeting.times[].free` | boolean | yes |  |
+| `meeting.times[].free` | integer, at least 0 | yes | How many more can book the time: the room for each time, less those booked and blocked. |
 | `meeting.times[].blocked` | boolean | yes |  |
 | `meeting.times[].own` | boolean | yes | Booked for the child asked for. |
 | `booked` | [booked](#booked) or null | yes | The time booked for the child asked for. |
@@ -3985,7 +3989,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/plan/save` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_vacation`, `plan_day_weekend`, `plan_outside_hours`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_unsupported`, `plan_day_vacation`, `plan_day_weekend`, `plan_outside_hours`, `right_missing`, `unsettled`.
 
 ### `aula_connect.set_pack_thing_icon`
 

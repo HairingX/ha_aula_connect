@@ -259,7 +259,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         state = hass.states.get("binary_sensor.aula_vacation_request_alma_school")
         assert state is not None and state.state == "on" and state.attributes["count"] == 1
         child = {"config_entry_id": entry.entry_id, "child_id": 11}
-        assert await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True) == {"route": "aula"}
+        assert await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True) == {"after_error": False, "route": "aula"}
         assert api.presence_statuses == {11: 1}
         await hass.async_block_till_done(wait_background_tasks=True)
         status = hass.states.get("sensor.aula_status_alma_school")
@@ -289,7 +289,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
 
         start, end = next_monday(6), next_monday(6) + timedelta(days=2)
         await hass.services.async_call(
-            DOMAIN, "add_vacation", {"config_entry_id": entry.entry_id, "child_ids": [11], "start": start.isoformat(), "end": end.isoformat(), "comment": "Fri"}, blocking=True
+            DOMAIN, "add_vacation", {"config_entry_id": entry.entry_id, "child_ids": [11], "start": start.isoformat(), "end": (end + timedelta(days=1)).isoformat(), "comment": "Fri"}, blocking=True
         )
         [vacation] = api.vacations
         assert (vacation["startDate"], vacation["endDate"], vacation["description"]) == (start.isoformat(), end.isoformat(), "Fri")
@@ -297,10 +297,10 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         assert api.vacations == []
 
         days = [
-            {"date": monday.isoformat(), "is_coming": True, "entry_time": "08:00", "exit_time": "15:30"},
+            {"date": monday.isoformat(), "is_coming": True, "entry": "08:00", "exit": "15:30"},
             {"date": (monday + timedelta(days=1)).isoformat(), "is_coming": False},
         ]
-        await hass.services.async_call(DOMAIN, "answer_vacation_request", {**child, "request_id": 501, "days": days}, blocking=True)
+        await hass.services.async_call(DOMAIN, "answer_vacation_request", {**child, "vacation_request_id": 501, "days": days}, blocking=True)
         # Reading again after a write waits out the coordinator's cooldown; this test does not.
         await entry.runtime_data.data_coordinator.async_read_everything()
         assert api.vacation_answers[501]["days"] == [
@@ -390,7 +390,7 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
             return await hass.services.async_call(DOMAIN, service, data, blocking=True, return_response=True)
 
         plans = await call("get_plans", week)
-        assert [day["plan"] for day in plans["days"]] == [None] * 5
+        assert [day["plan"] for day in plans["days"]] == [None] * 7
         assert (plans["types"], plans["fields"], plans["custody"]) == (
             ["picked_up_by", "self_decider", "send_home", "go_home_with"],
             {"entry": True, "exit": True, "spare_time": False},
@@ -398,25 +398,25 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
         )
         assert plans["pickup"] == {"parents": [{"name": "Pat Example", "relation": "Mor"}], "others": []}
 
-        assert await call("add_pickup", {"config_entry_id": entry.entry_id, "child_ids": [11], "name": "Kim Sample"}) == {"added": True}
+        assert await call("add_pickup", {"config_entry_id": entry.entry_id, "child_ids": [11], "name": "Kim Sample"}) == {"after_error": False}
         [suggestion] = api.pickup_suggestions
         plan = {"date": wednesday.isoformat(), "exit_type": "picked_up_by", "entry": "08:00", "exit": "15:30", "exit_with": "Kim Sample"}
         saved = await call("save_plan", {**child, **plan, "comment": "Tandlæge", "repeat": "weekly"})
-        assert saved == {"saved": True}
+        assert saved == {"after_error": False}
         await hass.async_block_till_done(wait_background_tasks=True)
         plans = await call("get_plans", week)
         day = plans["days"][2]["plan"]
-        assert (day["type"], day["entry"], day["exit"], day["exit_with"], day["comment"], day["repeat"]) == (
+        assert (day["exit_type"], day["entry"], day["exit"], day["exit_with"], day["comment"], day["repeat"]) == (
             "picked_up_by", "08:00", "15:30", "Kim Sample", "Tandlæge", "weekly"
         )
         assert plans["pickup"]["others"] == [{"id": suggestion["id"], "name": "Kim Sample"}]
         assert await call("get_go_home_with", child) == {"children": [{"name": "Bo Sample", "group": "3A"}]}
 
         later = wednesday + timedelta(days=7)
-        assert await call("delete_plan_repeat", {**child, "plan_id": day["id"], "date": later.isoformat()}) == {"deleted": True}
+        assert await call("delete_plan_repeat", {**child, "plan_id": day["id"], "date": later.isoformat()}) == {"after_error": False}
         [kept] = api.presence_plans
         assert kept["repeatToDate"] == (later - timedelta(days=1)).isoformat()
-        assert await call("delete_pickup", {"config_entry_id": entry.entry_id, "pickup_id": suggestion["id"]}) == {"deleted": True}
+        assert await call("delete_pickup", {"config_entry_id": entry.entry_id, "pickup_id": suggestion["id"]}) == {"after_error": False}
         assert api.pickup_suggestions == []
 
         diagnostics = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
@@ -481,28 +481,28 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
         async def call(service: str, data: dict[str, Any]) -> Any:
             return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
 
-        invitation = await call("get_event", {"event_id": 51})
-        assert (invitation["can_answer"], invitation["participants"]) == (True, {"max": 10, "taken": 7, "free": 3, "adults": None, "children": None})
-        assert await call("answer_event", {"event_id": 51, "answer": "accepted", "adults": 2, "children": 1}) == {"answered": True}
-        invitation = await call("get_event", {"event_id": 51})
-        assert (invitation["answer"], invitation["participants"]) == ("accepted", {"max": 10, "taken": 10, "free": 3, "adults": 2, "children": 1})
+        invitation = (await call("get_event", {"event_id": 51}))["event"]
+        assert (invitation["can_answer"], invitation["participants"]) == (True, {"max": 10, "taken": 7, "free": 3, "adult_count": None, "child_count": None})
+        assert await call("answer_event", {"event_id": 51, "answer": "accepted", "adult_count": 2, "child_count": 1}) == {"after_error": False}
+        invitation = (await call("get_event", {"event_id": 51}))["event"]
+        assert (invitation["answer"], invitation["participants"]) == ("accepted", {"max": 10, "taken": 10, "free": 3, "adult_count": 2, "child_count": 1})
 
-        meeting = (await call("get_event", {**child, "event_id": 53}))["meeting"]
+        meeting = (await call("get_event", {**child, "event_id": 53}))["event"]["meeting"]
         assert meeting["can_book"] is True
         assert [(time["slot_id"], time["index"], time["free"], time["location"], time["own"]) for time in meeting["times"]] == [
             (61, 0, 0, "Klassen", False), (61, 1, 1, "Klassen", False), (62, 0, 1, None, False)
         ]
-        assert await call("book_meeting_time", {**child, "event_id": 53, "slot_id": 61, "index": 1}) == {"booked": True}
+        assert await call("book_meeting_time", {**child, "event_id": 53, "slot_id": 61, "index": 1}) == {"after_error": False}
         with pytest.raises(ServiceValidationError) as taken:
             await call("move_meeting_time", {**child, "event_id": 53, "slot_id": 61, "index": 0})
         assert taken.value.translation_key == "slot_taken"
-        assert await call("move_meeting_time", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"moved": True}
-        meeting = (await call("get_event", {**child, "event_id": 53}))["meeting"]
+        assert await call("move_meeting_time", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"after_error": False}
+        meeting = (await call("get_event", {**child, "event_id": 53}))["event"]["meeting"]
         assert [(time["slot_id"], time["index"]) for time in meeting["times"] if time["own"]] == [(62, 0)]
         with pytest.raises(ServiceValidationError) as named:
             await call("decline_meeting", {**child, "event_id": 53, "slot_id": 61, "index": 1})
         assert named.value.translation_key == "meeting_time_not_booked"
-        assert await call("decline_meeting", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"declined": True}
+        assert await call("decline_meeting", {**child, "event_id": 53, "slot_id": 62, "index": 0}) == {"after_error": False}
         assert api.declined_meetings == {(53, 11)}
         await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -532,9 +532,9 @@ async def test_an_occurrence_starting_near_midnight_is_its_local_day_listed_read
         async def call(service: str, data: dict[str, Any]) -> Any:
             return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
 
-        invitation = await call("get_event", {"event_id": 52, "occurrence": shown["occurrence"]})
+        invitation = (await call("get_event", {"event_id": 52, "occurrence": shown["occurrence"]}))["event"]
         assert invitation["series"]["occurrence"] == local.isoformat()
-        assert await call("answer_event", {"event_id": 52, "answer": "declined", "occurrence": shown["occurrence"]}) == {"answered": True}
+        assert await call("answer_event", {"event_id": 52, "answer": "declined", "occurrence": shown["occurrence"]}) == {"after_error": False}
         sent = cast(list[dict[str, Any]], api.bodies["calendar.respondToSimpleEvent"])
         assert [body["occurrenceDateTime"] for body in sent] == [local.isoformat()]
         await hass.async_block_till_done(wait_background_tasks=True)
@@ -564,14 +564,14 @@ async def test_a_guardian_reads_and_answers_one_occurrence_of_a_repeating_event_
         await client.send_json_auto_id(week)
         assert (await client.receive_json())["success"]
         shown = (await client.receive_json())["event"]
-        assert [(event["id"], event["occurrence"]) for event in shown["events"]] == [("51", None), ("52", day.isoformat()), ("52", later.isoformat())]
+        assert [(event["id"], event["occurrence"]) for event in shown["events"]] == [(51, None), (52, day.isoformat()), (52, later.isoformat())]
 
         async def call(service: str, data: dict[str, Any]) -> Any:
             return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
 
         occurrence = shown["events"][2]["occurrence"]
-        invitation = await call("get_event", {"event_id": 52, "occurrence": occurrence})
+        invitation = (await call("get_event", {"event_id": 52, "occurrence": occurrence}))["event"]
         assert (invitation["can_answer"], invitation["series"]) == (True, {"occurrence": later.isoformat(), "can_answer_series": False})
         answer = {"event_id": 52, "answer": "declined", "occurrence": occurrence}
-        assert await call("answer_event", answer) == {"answered": True}
+        assert await call("answer_event", answer) == {"after_error": False}
         await hass.async_block_till_done(wait_background_tasks=True)
