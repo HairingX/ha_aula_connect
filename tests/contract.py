@@ -46,46 +46,7 @@ contract's; until then its request, answers and transcripts are not held to it."
 RETIRING: frozenset[str] = frozenset()
 """The commands registered now that the contract no longer has."""
 
-PENDING_ACTIONS: dict[str, str | None] = {
-    "add_pack_change": "add_pack_change",
-    "add_pickup": "add_pickup",
-    "add_vacation": "add_vacation",
-    "answer_event": "answer_event",
-    "answer_vacation_request": "answer_vacation_request",
-    "book_meeting_time": "book_meeting_time",
-    "check_change": "check_change",
-    "check_sick_report": "check_sick_report",
-    "clear_notifications": "clear_notifications",
-    "decline_meeting": "decline_meeting",
-    "delete_pack_change": "delete_pack_change",
-    "delete_pickup": "delete_pickup",
-    "delete_plan_repeat": "delete_plan_repeat",
-    "delete_vacation": "delete_vacation",
-    "get_contact_group": None,
-    "get_contact_groups": "get_contacts",
-    "get_event": "get_event",
-    "get_go_home_with": "get_go_home_with",
-    "get_opening_hours": "get_opening_hours",
-    "get_packing": "get_packing",
-    "get_plan_overlap": "get_plan_overlap",
-    "get_plans": "get_plans",
-    "get_threads": "get_threads",
-    "get_vacation_requests": "get_vacation_requests",
-    "get_vacations": "get_vacations",
-    "mark_album_seen": None,
-    "mark_post_seen": "mark_post_seen",
-    "mark_thread_read": None,
-    "mark_thread_unread": None,
-    "move_meeting_time": "move_meeting_time",
-    "probe_widgets": "probe_widgets",
-    "read": "read",
-    "reply_to_thread": "send_message",
-    "report_sick": "report_sick",
-    "save_plan": "save_plan",
-    "set_pack_thing_icon": None,
-    "undo_sick": "undo_sick",
-    "update_pack_standard": None,
-}
+PENDING_ACTIONS: dict[str, str | None] = {}
 """The actions not yet in their final shape, by their name in the contract, each with the name it is
 registered under now, None where it is not there yet."""
 
@@ -96,10 +57,10 @@ PENDING_KEYS: dict[str, frozenset[str]] = {}
 RETIRING_RIGHTS: frozenset[str] = frozenset()
 """The rights a login's options have now that the contract no longer has."""
 
-PENDING_EVENT_DATA = frozenset({"device_id"})
+PENDING_EVENT_DATA: frozenset[str] = frozenset()
 """The fields of the event entities' data the contract has that they do not send yet."""
 
-PENDING_EVENT_TYPES = frozenset({"other"})
+PENDING_EVENT_TYPES: frozenset[str] = frozenset()
 """The event types the contract has that the event entities do not fire yet."""
 
 CONVERTED: dict[Any, dict[str, Any]] = {

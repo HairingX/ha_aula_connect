@@ -24,6 +24,7 @@ from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED
 
 from .test_end_to_end import invitee, meeting_times, next_monday, local_cookies, set_up
 from .keys import send_keyed
+from .targets import targeted
 
 __all__ = ["local_cookies"]
 
@@ -310,7 +311,7 @@ def test_every_change_sent_to_aula_is_read_back() -> None:
 
 
 def test_every_action_that_changes_aula_sends_a_change_of_the_websocket_api() -> None:
-    assert {command for command, _, _ in CHANGING.values()} <= set(REGISTERED)
+    assert set(CHANGING.values()) <= set(REGISTERED)
 
 
 @pytest.mark.parametrize(
@@ -517,7 +518,7 @@ async def test_a_change_not_told_done_or_not_is_checked_with_what_was_read_when_
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         listed = answer["error"]["translation_placeholders"]["unsettled_id"]
-        response: Any = await hass.services.async_call(DOMAIN, "check_change", {"unsettled_id": listed}, blocking=True, return_response=True)
+        response: Any = await hass.services.async_call(DOMAIN, "check_change", targeted(hass, "check_change", {"unsettled_id": listed}), blocking=True, return_response=True)
         assert response == {"result": "done", "found": []}
         checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
         assert checked["result"] == {"result": "done", "found": []}

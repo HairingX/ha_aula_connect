@@ -746,6 +746,12 @@
     "child_not_found": {
       "message": "The Aula Connect entry has no child with the id {child_id}."
     },
+    "device_not_child": {
+      "message": "The device {device_id} is no child's device of an Aula Connect entry."
+    },
+    "threads_child_or_page": {
+      "message": "The threads are read either for a child, with thread ids, or by page, without a child: not both."
+    },
     "task_not_found": {
       "message": "What is important that day has no task with the id {task_id}."
     },
@@ -935,15 +941,11 @@
     },
     "report_sick": {
       "name": "Report sick",
-      "description": "Reports the child sick today at the institution Aula has it at, the way the institution lets guardians do so, and responds with the way it was reported. Only today. At some institutions a sick report cannot be taken back. To write to the institution, use Send message.",
+      "description": "Reports the child sick today at the institution Aula has it at, the way the institution lets guardians do so, and responds with the way it was reported. Only today. At some institutions a sick report cannot be taken back. To write to the institution, use Reply to thread.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian it is done as."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         }
       }
     },
@@ -951,27 +953,29 @@
       "name": "Take back sick report",
       "description": "Takes back today's report that the child is sick, where Aula tells the child as sick today.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian it is done as."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
+        }
+      }
+    },
+    "check_sick_report": {
+      "name": "Check sick report",
+      "description": "Tells whether the child can be reported sick from here, and where, and sends nothing: the route, whether the child is found there, at the institution Aula has it at, and whether it is reported sick today already. It takes the right to report sick.",
+      "fields": {
+        "device_id": {
+          "name": "Child",
+          "description": "The child's device."
         }
       }
     },
     "add_vacation": {
       "name": "Register vacation",
-      "description": "Registers a vacation or time off in Aula, whole days from the start to the day before the end. The start is today or later, the end after it and at most a year and a day after it.",
+      "description": "Registers a vacation or time off in Aula, whole days from the start to the day before the end. The start is today or later, the end after it and at most a year and a day after it. Responds, where asked, with what was done.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian it is done as."
-        },
-        "child_ids": {
+        "device_id": {
           "name": "Children",
-          "description": "The ids of the children it is for: the attribute child_id of their picture entities."
+          "description": "The children's devices, all of one Aula account."
         },
         "start": {
           "name": "Start",
@@ -989,7 +993,7 @@
     },
     "delete_vacation": {
       "name": "Delete vacation",
-      "description": "Deletes a vacation registered for one of the children, where Aula lets it be changed.",
+      "description": "Deletes a vacation registered for one of the children, where Aula lets it be changed. Responds, where asked, with what was done.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1003,15 +1007,11 @@
     },
     "answer_vacation_request": {
       "name": "Answer vacation request",
-      "description": "Answers the institution's vacation request: for each weekday from today, whether the child comes, with its times where the request asks for them.",
+      "description": "Answers the institution's vacation request: for each weekday from today, whether the child comes, with its times where the request asks for them. Responds, where asked, with what was done.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian it is done as."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         },
         "vacation_request_id": {
           "name": "Request",
@@ -1027,25 +1027,65 @@
         }
       }
     },
-    "send_message": {
-      "name": "Send message",
-      "description": "Replies in one of the child's threads in Aula, to everyone in it. Nothing is sent without a thread.",
+    "reply_to_thread": {
+      "name": "Reply to thread",
+      "description": "Replies in a thread in Aula, to everyone in it, and marks it read to the reply. Nothing is sent without a thread. Responds, where asked, with whether the thread was marked read.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
           "description": "The Aula Connect entry of the guardian it is done as."
         },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child the thread is about, to remember the thread for. Optional."
         },
         "thread_id": {
           "name": "Thread",
-          "description": "The id of one of the child's threads, as get_threads gives it (its children name the child)."
+          "description": "The thread's id, as get_threads gives it."
         },
         "text": {
           "name": "Text",
           "description": "Plain text, at most 6600 characters."
+        },
+        "page": {
+          "name": "Page",
+          "description": "The page of threads the thread was listed on, as Get threads answers it; it is looked for there first."
+        }
+      }
+    },
+    "mark_thread_read": {
+      "name": "Mark thread read",
+      "description": "Tells Aula that a thread was read. Responds, where asked, with whether it was marked.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian it is done as."
+        },
+        "thread_id": {
+          "name": "Thread",
+          "description": "The thread's id, as get_threads gives it."
+        },
+        "page": {
+          "name": "Page",
+          "description": "The page of threads the thread was listed on, as Get threads answers it; it is looked for there first."
+        }
+      }
+    },
+    "mark_thread_unread": {
+      "name": "Mark thread unread",
+      "description": "Tells Aula that a thread was not read, as Aula's Mark as unread does. Responds, where asked, with whether it was marked.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian it is done as."
+        },
+        "thread_id": {
+          "name": "Thread",
+          "description": "The thread's id, as get_threads gives it."
+        },
+        "page": {
+          "name": "Page",
+          "description": "The page of threads the thread was listed on, as Get threads answers it; it is looked for there first."
         }
       }
     },
@@ -1063,20 +1103,6 @@
         }
       }
     },
-    "check_sick_report": {
-      "name": "Check sick report",
-      "description": "Tells whether the child can be reported sick from here, and where, and sends nothing: the route, whether the child is found there, at the institution Aula has it at, and whether it is reported sick today already. It works whatever the options allow.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian it is done as."
-        },
-        "child_id": {
-          "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
-        }
-      }
-    },
     "mark_post_seen": {
       "name": "Mark post seen",
       "description": "Tells Aula that a post has been seen, so that it is no longer unread in Aula.",
@@ -1088,6 +1114,20 @@
         "post_id": {
           "name": "Post",
           "description": "The post's id, as get_posts gives it."
+        }
+      }
+    },
+    "mark_album_seen": {
+      "name": "Mark album seen",
+      "description": "Tells Aula that every unseen picture of an album has been seen. Responds, where asked, with how many of Aula's notifications went.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian it is done as."
+        },
+        "album_id": {
+          "name": "Album",
+          "description": "The album's id, as get_albums gives it."
         }
       }
     },
@@ -1123,13 +1163,13 @@
           "name": "Aula account",
           "description": "The Aula Connect entry of the guardian whose Aula is read."
         },
+        "device_id": {
+          "name": "Child",
+          "description": "The child's device, for the time booked for it. Optional."
+        },
         "event_id": {
           "name": "Event",
           "description": "The event's id, as the event entity of the calendar tells it."
-        },
-        "child_id": {
-          "name": "Child",
-          "description": "The child the booked time is told for: the attribute child_id of its picture entity. Optional."
         },
         "occurrence": {
           "name": "Occurrence",
@@ -1213,7 +1253,15 @@
         },
         "page": {
           "name": "Page",
-          "description": "A page of the threads, counted from 0, the newest, read from Aula now. Without it, the newest as last read."
+          "description": "A page of the threads, counted from 0, the newest, read from Aula now; without a child alone. Without it, the newest as last read."
+        },
+        "device_id": {
+          "name": "Child",
+          "description": "A child's device: responds with the child's threads that can be replied in, with the right to reply, and takes no page. Optional."
+        },
+        "thread_ids": {
+          "name": "Threads",
+          "description": "With a child: up to 10 thread ids to find further back than the newest page too."
         }
       }
     },
@@ -1235,9 +1283,19 @@
         }
       }
     },
-    "get_contacts": {
-      "name": "Get contacts",
-      "description": "Without a group, responds with the groups the children are in, such as their class, each with its id. Called again with a group's id, responds with that group and every child in it, the household's own marked own, each with their guardians.",
+    "get_contact_groups": {
+      "name": "Get contact groups",
+      "description": "Responds with the groups the children are in, such as their class, each with its id.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Aula account",
+          "description": "The Aula Connect entry of the guardian whose Aula is read."
+        }
+      }
+    },
+    "get_contact_group": {
+      "name": "Get contact group",
+      "description": "Responds with a group's contact list: every child in it, the household's own marked own, each with their guardians.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1245,7 +1303,7 @@
         },
         "contact_group_id": {
           "name": "Group",
-          "description": "The id of a group listed by calling this without one."
+          "description": "The group's id, as get_contact_groups gives it."
         }
       }
     },
@@ -1253,13 +1311,9 @@
       "name": "Get opening hours",
       "description": "Responds with the days the child's institution is closed and its hours, day by day, for a period of at most 62 days.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         },
         "start": {
           "name": "Start",
@@ -1275,13 +1329,9 @@
       "name": "Get vacations",
       "description": "Responds with the vacations and time off registered for the child.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         }
       }
     },
@@ -1289,13 +1339,9 @@
       "name": "Get vacation requests",
       "description": "Responds with the child's vacation requests, day by day, with the answers Aula has.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         }
       }
     },
@@ -1311,49 +1357,61 @@
     },
     "add_pack_change": {
       "name": "Change what is packed",
-      "description": "Changes the family's standard of what to bring for some children, from one day to another or until further notice, and responds with the change; each call keeps a change of its own. Nothing is told to Aula.",
+      "description": "Keeps changes to what some children bring, from one day to the day before another or until further notice, all or none. Nothing is told to Aula. Responds, where asked, with the changes kept.",
+      "fields": {
+        "device_id": {
+          "name": "Children",
+          "description": "The children's devices, all of one Aula account."
+        },
+        "start": {
+          "name": "Start",
+          "description": "The first day."
+        },
+        "end": {
+          "name": "End",
+          "description": "The day after the last; without one, until further notice."
+        },
+        "changes": {
+          "name": "Changes",
+          "description": "A list of 1 to 50 changes, each with kind (replace, add or remove), where (kind thing, subject or day, and its name), thing, replaces and icon, as the websocket API takes them."
+        }
+      }
+    },
+    "update_pack_standard": {
+      "name": "Change the standard of what is packed",
+      "description": "Changes the family's standard of what some children bring, always, all or none, leaving the dated changes as they are. Nothing is told to Aula.",
+      "fields": {
+        "device_id": {
+          "name": "Children",
+          "description": "The children's devices, all of one Aula account."
+        },
+        "changes": {
+          "name": "Changes",
+          "description": "A list of 1 to 50 changes, each with kind (replace, add or remove), where (kind thing, subject or day, and its name), thing, replaces and icon, as the websocket API takes them."
+        }
+      }
+    },
+    "set_pack_thing_icon": {
+      "name": "Set the icon of a thing",
+      "description": "Gives a thing to bring an icon, or takes it away, wherever it is brought. Nothing is told to Aula. Responds, where asked, with the thing.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
-          "description": "The Aula Connect entry whose standard is changed."
-        },
-        "child_ids": {
-          "name": "Children",
-          "description": "The ids of the children it is for: the attribute child_id of their picture entities."
-        },
-        "from": {
-          "name": "From",
-          "description": "The first day."
-        },
-        "to": {
-          "name": "To",
-          "description": "The last day; without one, until further notice."
-        },
-        "kind": {
-          "name": "Change",
-          "description": "Put a thing in place of another, add one, or remove one."
-        },
-        "where": {
-          "name": "Where",
-          "description": "What is changed: kind thing and the thing's name for what a thing holds, kind subject and its name for what a subject brings, or kind day for the day itself."
+          "description": "The Aula Connect entry of the guardian it is done as."
         },
         "thing": {
           "name": "Thing",
-          "description": "The thing to bring, where one is added or put in place of another."
-        },
-        "replaces": {
-          "name": "Instead of",
-          "description": "The thing taken away, where one is replaced or removed."
+          "description": "The thing's name, ignoring case."
         },
         "icon": {
           "name": "Icon",
-          "description": "The icon the thing to bring is given, wherever it is brought."
+          "description": "An mdi: icon. Left out, or none, takes the icon away."
         }
       }
     },
     "delete_pack_change": {
       "name": "Delete a change to what is packed",
-      "description": "Deletes a change to the family's standard of what to bring; one not kept is deleted already, and is no error.",
+      "description": "Deletes a change to the family's standard of what to bring; one not kept is deleted already, and is no error. Responds, where asked, with what was done.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1369,13 +1427,9 @@
       "name": "Get what to bring",
       "description": "Responds with what the child brings on a day, from the family's standard, the day's lessons and the changes, and with the changes that can apply that day.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry whose standard and Aula are read."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         },
         "date": {
           "name": "Date",
@@ -1387,13 +1441,9 @@
       "name": "Get coming and going",
       "description": "Responds with the child's days in a period of at most 21 days, weekends included, each with its plan in Aula's presence module and why it cannot be planned (a weekend as weekend, and a plan with a way home Aula Connect does not know as unsupported), the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         },
         "start": {
           "name": "Start",
@@ -1409,13 +1459,9 @@
       "name": "Get overlapping plans",
       "description": "Responds with the period of the child's plans saved before that a plan repeating from the day would overwrite, as Aula tells it, or none. It only reads.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         },
         "date": {
           "name": "Day",
@@ -1435,13 +1481,9 @@
       "name": "Plan coming and going",
       "description": "Saves in Aula's presence module when the child comes and goes on a day, and from it on where it repeats, overwriting what was planned; sent once. A day that has passed, a weekend, a day more than a year ahead, a closed day, a day on vacation and a time outside the institution's hours are refused.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian who does it in Aula."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         },
         "date": {
           "name": "Day",
@@ -1493,13 +1535,9 @@
       "name": "Delete a repeat of coming and going",
       "description": "Ends the child's repeating plan in Aula's presence module the day before the day given, as Aula's \"delete the repetition\" does; sent once.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian who does it in Aula."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         },
         "plan_id": {
           "name": "Plan",
@@ -1515,13 +1553,9 @@
       "name": "Add who may fetch",
       "description": "Saves a name in Aula as one who may fetch the children; sent once.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian who does it in Aula."
-        },
-        "child_ids": {
+        "device_id": {
           "name": "Children",
-          "description": "The ids of the children it is for: the attribute child_id of their picture entities."
+          "description": "The children's devices, all of one Aula account."
         },
         "name": {
           "name": "Name",
@@ -1547,13 +1581,9 @@
       "name": "Get who to go home with",
       "description": "Responds with the children the child may go home with, as Aula lists them to choose from, each with its main group. It only reads.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        },
-        "child_id": {
+        "device_id": {
           "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
+          "description": "The child's device."
         }
       }
     },
@@ -1591,17 +1621,13 @@
       "name": "Book a meeting time",
       "description": "Books a meeting's time in Aula for the child, such as a parents' meeting; sent once. A time taken meanwhile is told so, and not booked.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        "device_id": {
+          "name": "Child",
+          "description": "The child's device."
         },
         "event_id": {
           "name": "Meeting",
           "description": "The meeting's id, as the event entity of the calendar tells it."
-        },
-        "child_id": {
-          "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
         },
         "slot_id": {
           "name": "Slot",
@@ -1617,17 +1643,13 @@
       "name": "Move a meeting time",
       "description": "Moves the child's time booked in a meeting in Aula to another; sent once. A time taken meanwhile is told so, and the booked time is kept.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        "device_id": {
+          "name": "Child",
+          "description": "The child's device."
         },
         "event_id": {
           "name": "Meeting",
           "description": "The meeting's id, as the event entity of the calendar tells it."
-        },
-        "child_id": {
-          "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
         },
         "slot_id": {
           "name": "Slot",
@@ -1643,17 +1665,13 @@
       "name": "Decline a meeting",
       "description": "Declines a meeting in Aula for the child, by its time booked, as Aula's \"decline the meeting for my child\" does; sent once. It declines it for all the child's guardians, takes it from their calendars, and no other time can be booked after.",
       "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian who does it in Aula."
+        "device_id": {
+          "name": "Child",
+          "description": "The child's device."
         },
         "event_id": {
           "name": "Meeting",
           "description": "The meeting's id, as the event entity of the calendar tells it."
-        },
-        "child_id": {
-          "name": "Child",
-          "description": "The child's id: the attribute child_id of its picture entity."
         },
         "slot_id": {
           "name": "Slot",
@@ -1738,13 +1756,6 @@
         "pictures": "Pictures",
         "documents": "Documents",
         "file_scanning": "File scanning"
-      }
-    },
-    "change_kind": {
-      "options": {
-        "replace": "Put in place of another",
-        "add": "Add",
-        "remove": "Remove"
       }
     },
     "repeat": {

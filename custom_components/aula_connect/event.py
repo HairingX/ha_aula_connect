@@ -11,9 +11,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import NOTIFICATIONS, AulaDataCoordinator
+from .devices import child_device_id
 from .entity import device_info, told, unique_id
 from .notification_events import NotificationEvents, Notified
-from .notifications import EVENT_TYPES, Kind, ids_of, post_title
+from .notifications import EVENT_TYPES, OTHER, Kind, ids_of, post_title
 from .rights import shares
 
 # The entities read what the coordinators fetched, so updating them never waits on Aula.
@@ -47,7 +48,7 @@ class AulaNotificationEvent(EventEntity):
 
     _attr_has_entity_name = True
     _attr_should_poll = False
-    _attr_event_types = EVENT_TYPES
+    _attr_event_types = [*EVENT_TYPES, OTHER]
 
     def __init__(self, coordinator: AulaDataCoordinator, events: NotificationEvents, kind: Kind) -> None:
         self.coordinator = coordinator
@@ -81,7 +82,8 @@ class AulaNotificationEvent(EventEntity):
             self.async_write_ha_state()
 
     def _told(self, item: Notified) -> dict[str, Any]:
-        """What is told of an item: Aula's ids, and the subject or title only where they are shared."""
+        """What is told of an item: Aula's ids, the device of the child it names, and the subject or
+        title only where they are shared."""
         ids = ids_of(item.notifications)
         entry = self.coordinator.config_entry
         assert entry is not None
@@ -89,8 +91,10 @@ class AulaNotificationEvent(EventEntity):
         # Aula gives a sensitive message no subject; every user reads an entity.
         subject = thread.subject if thread and not thread.sensitive and told(self.coordinator, "messages_read") else None
         title = post_title(item.notifications) if told(self.coordinator, "news_read") else None
+        device = None if ids.child_id is None else child_device_id(self.hass, entry.entry_id, ids.child_id)
         return {
             "config_entry_id": entry.entry_id,
+            "device_id": device,
             "child_id": ids.child_id,
             "event_id": ids.event_id,
             "response_id": ids.response_id,

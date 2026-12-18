@@ -49,10 +49,9 @@ def _documented() -> dict[str, set[str]]:
     }
 
 
-@pytest.mark.fresh_install
-async def test_the_readme_lists_every_entity_with_its_attributes(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
-) -> None:
+async def created_entities(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> dict[str, set[str]]:
+    """The entities set up for the made-up account, each Aula told something of, by their entity
+    id with the child, the parent and the institution as placeholders, with their own attributes."""
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
     await set_up(hass, freezer)
     aula.message_threads = [message_thread(1, "m1")]
@@ -69,11 +68,17 @@ async def test_the_readme_lists_every_entity_with_its_attributes(
     [entry] = hass.config_entries.async_entries(DOMAIN)
     await entry.runtime_data.data_coordinator.async_read_everything()
     await hass.async_block_till_done()
-    actual = {
+    return {
         state.entity_id.replace("alma_school", "<child>_<institution>").replace(
             "pat_school", "<parent>_<institution>"
         ): set(state.attributes) - ENTITY_ATTRIBUTES - (CALENDAR_ATTRIBUTES if state.domain == "calendar" else set())
         for state in hass.states.async_all()
         if state.entity_id.split(".")[1].startswith("aula_")
     }
-    assert _documented() == actual
+
+
+@pytest.mark.fresh_install
+async def test_the_readme_lists_every_entity_with_its_attributes(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    assert _documented() == await created_entities(hass, aula, freezer)

@@ -25,6 +25,7 @@ from .test_calendars import at, set_up, without
 from .test_family_entities import invitation, note
 from .test_websocket_api import event_detail
 from .keys import send_keyed
+from .targets import targeted
 
 
 @pytest.fixture
@@ -60,7 +61,7 @@ async def _error(client: MockHAClientWebSocket, hass: HomeAssistant, command: st
 
 
 async def _call(hass: HomeAssistant, service: str, data: dict[str, Any]) -> Any:
-    return await hass.services.async_call(DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True, return_response=True)
+    return await hass.services.async_call(DOMAIN, service, targeted(hass, service, {"config_entry_id": _entry_id(hass), **data}), blocking=True, return_response=True)
 
 
 def _guardian(response: str = "waiting", **fields: Any) -> AulaEventInvitation:
@@ -253,7 +254,7 @@ async def test_the_actions_answer_book_move_and_decline_as_the_websocket_command
     ]
     with pytest.raises(ServiceValidationError) as missing:
         await _call(hass, "book_meeting_time", {**time, "child_id": 99})
-    assert missing.value.translation_key == "child_not_found"
+    assert missing.value.translation_key == "service_device_not_found"
     assert len(aula.writes) == 4
 
 

@@ -332,28 +332,6 @@ class PackingStore:
             self._requests.append({"key": key, "digest": digest, "at": dt_util.utcnow().isoformat(), "result": result})
 
     @callback
-    def async_add(
-        self,
-        children: Sequence[int],
-        start: date,
-        last: date | None,
-        kind: str,
-        where: Mapping[str, Any],
-        thing: str | None,
-        replaces: str | None,
-        author: str | None,
-        *,
-        icon: str | None = None,
-    ) -> dict[str, Any]:
-        """Keep one change, as `async_add_many` keeps several, and return it as it is told.
-
-        Raises:
-            InvalidError: As `async_add_many` raises it.
-        """
-        item = {"kind": kind, "where": where, "thing": thing, "replaces": replaces, "icon": icon}
-        return self.async_add_many(children, start, last, [item], author)[0]
-
-    @callback
     def async_add_many(
         self,
         children: Sequence[int],

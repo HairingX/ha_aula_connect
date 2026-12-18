@@ -21,6 +21,7 @@ from custom_components.aula_connect.const import DOMAIN
 from .fake_aula import CHILD, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 from .test_pack_changes import BAG, STANDARD
+from .targets import targeted
 
 TODO = "todo.aula_alma_school_important"
 
@@ -243,7 +244,7 @@ async def test_the_action_tells_a_day_s_things_with_what_is_packed(
     await _result(client, _tick_packed(hass))
 
     found = await hass.services.async_call(
-        DOMAIN, "get_packing", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id, "date": "2026-12-28"}, blocking=True, return_response=True
+        DOMAIN, "get_packing", targeted(hass, "get_packing", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id, "date": "2026-12-28"}), blocking=True, return_response=True
     )
 
     assert found is not None
@@ -277,7 +278,7 @@ async def test_the_action_tells_a_day_s_things_aula_cannot_be_read_for_could_not
 
     with patch.object(aula, "get_calendar_events", side_effect=ConnectionError("down")), pytest.raises(HomeAssistantError) as raised:
         await hass.services.async_call(
-            DOMAIN, "get_packing", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id, "date": "2027-03-02"}, blocking=True, return_response=True
+            DOMAIN, "get_packing", targeted(hass, "get_packing", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id, "date": "2027-03-02"}), blocking=True, return_response=True
         )
     assert raised.value.translation_key == "cannot_connect"
 

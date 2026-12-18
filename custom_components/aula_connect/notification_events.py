@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 
 from .aula_data_coordinator import NOTIFICATIONS, AulaDataCoordinator
 from .const import DOMAIN
-from .notifications import Kind, event_type_of, ids_of, kind_of, things
+from .notifications import Kind, ids_of, item_event_type, kind_of, things
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -125,9 +125,9 @@ class NotificationEvents:
         groups: dict[tuple[Kind, str, object], list[AulaNotification]] = {}
         for notes in new:
             kind = kind_of(notes[0])
-            event_type = event_type_of(notes[0])
+            event_type = item_event_type(notes[0])
             if kind is None or event_type is None:
-                _LOGGER.debug("A notification of an area or event type not known is told by no event")
+                _LOGGER.debug("A notification of an area not known, or of no event type, is told by no event")
                 continue
             groups.setdefault(_grouped(kind, event_type, notes), []).extend(notes)
         told: dict[Kind, list[Notified]] = {}

@@ -81,14 +81,23 @@
     "answer_vacation_request": {
       "service": "mdi:calendar-check"
     },
-    "send_message": {
+    "reply_to_thread": {
       "service": "mdi:send"
+    },
+    "mark_thread_read": {
+      "service": "mdi:email-open-outline"
+    },
+    "mark_thread_unread": {
+      "service": "mdi:email-mark-as-unread"
     },
     "probe_widgets": {
       "service": "mdi:magnify-scan"
     },
     "mark_post_seen": {
       "service": "mdi:newspaper-check"
+    },
+    "mark_album_seen": {
+      "service": "mdi:image-check-outline"
     },
     "check_change": {
       "service": "mdi:check-circle-outline"
@@ -120,7 +129,10 @@
     "get_thread": {
       "service": "mdi:message-text-outline"
     },
-    "get_contacts": {
+    "get_contact_groups": {
+      "service": "mdi:account-group-outline"
+    },
+    "get_contact_group": {
       "service": "mdi:card-account-phone-outline"
     },
     "get_opening_hours": {
@@ -137,6 +149,12 @@
     },
     "add_pack_change": {
       "service": "mdi:bag-personal-plus"
+    },
+    "update_pack_standard": {
+      "service": "mdi:bag-personal-outline"
+    },
+    "set_pack_thing_icon": {
+      "service": "mdi:emoticon-outline"
     },
     "delete_pack_change": {
       "service": "mdi:bag-personal-off"

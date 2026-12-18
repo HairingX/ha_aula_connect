@@ -214,8 +214,9 @@ lists the child. A child Aula lists anew gets its device and entities at the rea
 - An event entity per entry for each kind of Aula's notifications - calendar, schedule, presence
   (Aula's coming and going), messages, posts, pictures (Gallery and Album), documents, administration and file
   scanning - each with every event type Aula's web app knows, as which kind sends which type is
-  not known. Its data is uniform: the entry's id, and Aula's ids of what the item is about
-  (`child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
+  not known, and `other` for a type Aula adds that is not known yet. Its data is uniform: the
+  entry's id, the device of the child Aula names (`device_id`, None where the login has no such
+  child), and Aula's ids of what the item is about (`child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
   `common_file_id`, `document_id`), each None where none is named; of a message only the thread's
   `subject`, never its text, as Home Assistant keeps an event's data in its database; of a post
   only its `title`. An entity exists only where `unread` is shared, and the messages', posts' and
@@ -1119,27 +1120,56 @@ to-do list of what is important follow a tick made in either.
 Everything the websocket API sends, an automation or a script reads through an action that
 responds (`SupportsResponse.ONLY`), as `calendar.get_events` does, with the same right as the
 websocket command: the user calling's, a script's or an assistant's that of the user it runs for, and an
-automation's the shared set (`access.rights`). `get_event`, `get_opening_hours`, `get_vacations`
-and `get_vacation_requests` take no right, as the children's days are no right; `get_posts`,
-`get_post` take `news_read`; `get_albums`, `get_album`, `get_media` `gallery_read`;
-`get_threads`, `get_thread` `messages_read`; `get_contacts` `contacts`; `get_notifications`
-`unread`; and `clear_notifications`, which changes Aula, `clear_notifications`, and responds with
-what it cleared. `get_packing` takes a child and a `date`, takes no right, and answers as the
-week's subscription does for that day alone: the `pack` of that day and the `changes` that can
-apply on it, the day's lessons read as the week's subscription reads them. `add_pack_change` and
-`delete_pack_change` take `pack_changes`, as the websocket commands do, the author the user calling,
-or null for an automation, `add_pack_change` taking the `icon` as the command does;
-`add_pack_change` responds with the change where asked. `get_plans`
-takes no right and answers as the plans' subscription sends, reading what is a quarter of an hour
-old; `get_plan_overlap` and `get_go_home_with` take `presence_plans`, as do `save_plan`,
-`delete_plan_repeat`, `add_pickup` and `delete_pickup`, which change Aula and respond as the
-websocket commands answer. `answer_event`, `book_meeting_time`, `move_meeting_time` and
-`decline_meeting` take `event_answers` and respond as `aula_connect/event/answer` and the
-meeting's commands answer; `get_event` takes `occurrence` as `aula_connect/event/get` does. What is unread is in an answer only for whom may see it. `get_threads` with a
-`page` answers as `aula_connect/thread/list` does, and `get_thread` with a `page` looks for the
-thread as `aula_connect/thread/get` does with one; `get_album` takes a `page` as
-`aula_connect/album/get` does, and `get_contacts` a `contact_group_id` as
-`aula_connect/contact_group/get` does.
+automation's the shared set (`access.rights`). Every action that changes something - in Aula or
+in what Aula Connect keeps - responds where asked (`SupportsResponse.OPTIONAL`) with what its
+websocket command answers, and is done all the same where not asked; an action that only reads
+always responds. The contract states each action's fields, response, right and error keys.
+
+An action about a child names it as Home Assistant's own actions name a device: by `device_id`,
+the child's device, chosen in the action's form from the integration's devices
+(`helpers.service.async_get_device_and_config_entry`, main devices left out). Home Assistant
+refuses, with its own errors, a device it does not know, a login's own device, a device of
+another integration and one of a login not loaded; the integration refuses as `device_not_child`
+a device of its login that is no child's, and as `child_not_found` a child's device disabled and
+a child of another login than the `config_entry_id` or the other devices named. An action about several children takes a list of
+devices, all of one login. An action about the login, or about what Aula names by an id of its
+own - a vacation, a thread, a post, an album, an event's invitation - takes `config_entry_id`;
+`get_event`, `get_threads` and `reply_to_thread` take a child's `device_id` beside it, where one
+is meant. A `config_entry_id` is resolved as Home Assistant resolves one
+(`helpers.service.async_get_config_entry`), so that a login unknown, another integration's or not
+loaded is refused with Home Assistant's own errors, however it is named; `entry_not_loaded` is
+left to a change whose login is unloaded while it is made ready. The ids are those the websocket
+commands take, as text too, as a template renders them.
+
+`get_event`, `get_opening_hours`, `get_vacations`, `get_vacation_requests`, `get_plans` and
+`get_packing` take no right, as the children's days are no right; `get_posts`, `get_post` take
+`news_read`; `get_albums`, `get_album`, `get_media` `gallery_read`; `get_threads`, `get_thread`
+`messages_read`, but `get_threads` with a child `messages_reply`, as `aula_connect/child/thread/list`
+does; `get_contact_groups` and `get_contact_group` `contacts`; `get_notifications` `unread`. The
+changes sent to Aula take the right of their websocket command and are sent by it
+(`websocket_api.send_change`), once, with the same read-back and listing; `report_sick`,
+`undo_sick`, `add_vacation`, `delete_vacation`, `answer_vacation_request`, `reply_to_thread`,
+`mark_thread_read`, `mark_thread_unread`, `mark_post_seen`, `mark_album_seen`,
+`clear_notifications`, `save_plan`, `delete_plan_repeat`, `add_pickup`, `delete_pickup`,
+`answer_event`, `book_meeting_time`, `move_meeting_time` and `decline_meeting` each send the
+change of their command. `add_pack_change`, `update_pack_standard`, `set_pack_thing_icon` and
+`delete_pack_change` take `pack_changes` and change what is brought as the commands do, the
+author of a change the user calling, or null for an automation; they keep no call's key, as an
+action has none. `get_packing` takes a child and a `date`, and answers as the week's
+subscription does for that day alone. `get_plans` answers as the plans' subscription sends,
+reading what is a quarter of an hour old; `get_plan_overlap` and `get_go_home_with` take
+`presence_plans`. `get_threads` with a `page` answers as `aula_connect/thread/list` does; it
+takes a `page` without a child alone and `thread_ids` with one alone, and refuses the others as
+`threads_child_or_page`, as each belongs to one of its two commands. `get_thread` with a `page`
+looks for the thread as `aula_connect/thread/get` does with one;
+`get_album` takes a `page` as `aula_connect/album/get` does. What is unread is in an answer only
+for whom may see it.
+
+`read` and `probe_widgets` are an administrator's, refused to any other user (`Unauthorized`) as
+Home Assistant's own administrator actions are. Home Assistant's
+`helpers.service.async_register_admin_service` would register them so, but its schema parameter
+is not fully typed for pyright's strict mode, so the integration wraps them in the same check
+itself.
 
 They answer from what the coordinators hold, and read only where the coordinator's own rule
 would read on a subscription (`async_fresh`): the news where none listens to it, the albums once 45
@@ -1148,9 +1178,24 @@ notifications are the data coordinator's, as last read. An event, a vacation req
 album's pictures, a thread's messages, a contact list, the opening hours and the vacations are
 read as the websocket commands read them. `get_post` reads one post alone (`posts.getById`), which may tell
 Aula the post was read; nothing else does, and its description says so. `get_media` reads one
-picture alone (`gallery.getMediaById`). `get_contacts` without a group lists the groups, as the
-websocket subscription does. Home Assistant keeps what an action responds with in an automation's
-trace; the integration writes none of it to disk itself.
+picture alone (`gallery.getMediaById`). Home Assistant keeps what an action responds with in an
+automation's trace; the integration writes none of it to disk itself.
+
+Some websocket commands have no action, as they serve a client's screen and not an automation:
+`aula_connect/week/subscribe`, whose day an automation reads with `get_packing` and the
+calendars; `aula_connect/today/subscribe`, whose parts are the entities and the actions that
+read the vacations, the requests and the sick report's route; `aula_connect/notification/list`,
+whose items an automation reads with `get_notifications` and the event entities; the ticks
+(`aula_connect/task/tick`, `aula_connect/pack/tick`), which the to-do lists of what is important
+tick; `aula_connect/refresh`, as the read actions read where their coordinator's rule says; and
+`aula_connect/album/mark_opened` and `aula_connect/media/mark_seen`, which mark what a person
+opens on a screen, as Aula does, and `mark_album_seen` marks an album seen at once. Nor do these,
+each for its reason: `aula_connect/info` and `aula_connect/request/get`, a websocket client's own
+protocol, as an action has no call's key; `aula_connect/child/subscribe`, as an action names a
+child by its device, chosen through the device selector; `aula_connect/unsettled/subscribe`, as
+`check_change` reads one listed change by its `unsettled_id`; and `aula_connect/pack/preview`,
+which previews a change before it is kept, as `add_pack_change` and `update_pack_standard`
+respond with what they kept.
 
 ## Tests
 

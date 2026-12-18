@@ -67,6 +67,7 @@ from .test_calendars import without, TZ, at, set_up
 from .test_family_entities import message_thread, vacation_request
 from .test_init import DATA
 from .keys import send_keyed
+from .targets import targeted
 
 NONE_ALLOWED: dict[str, Any] = {"shared_rights": ["unread", "news_read", "gallery_read"]}
 
@@ -548,7 +549,7 @@ async def test_a_vacation_whose_end_is_not_after_its_start_or_more_than_a_year_a
     assert (error["code"], error["translation_key"], error["translation_placeholders"]) == ("invalid_format", "invalid_period", {"days": "367"})
     with pytest.raises(ServiceValidationError) as refused:
         await hass.services.async_call(
-            DOMAIN, "add_vacation", {"config_entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": end}, blocking=True
+            DOMAIN, "add_vacation", targeted(hass, "add_vacation", {"config_entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": end}), blocking=True
         )
     assert refused.value.translation_key == "invalid_period"
     assert (aula.writes, unsettled_of(hass).changes) == ([], [])
@@ -620,7 +621,7 @@ async def _entry(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> str:
 
 async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context: Context | None = None) -> Any:
     return await hass.services.async_call(
-        DOMAIN, service, data, blocking=True, context=context, return_response=service in ("probe_widgets",)
+        DOMAIN, service, targeted(hass, service, data), blocking=True, context=context, return_response=service in ("probe_widgets",)
     )
 
 
@@ -635,13 +636,13 @@ async def test_the_actions_do_what_the_websocket_commands_do(
     entry_id = await _entry(hass, freezer)
     user = Context(user_id=hass_read_only_user.id)
     child = {"config_entry_id": entry_id, "child_id": CHILD.id}
-    response = await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, context=user, return_response=True)
+    response = await hass.services.async_call(DOMAIN, "report_sick", targeted(hass, "report_sick", child), blocking=True, context=user, return_response=True)
     assert response == {"after_error": False, "route": "aula"}
     await _call(hass, "undo_sick", child, user)
     await _call(hass, "add_vacation", {"config_entry_id": entry_id, "child_ids": CHILD.id, "start": "2027-07-05", "end": "2027-07-07"}, user)
     await _call(hass, "delete_vacation", {"config_entry_id": entry_id, "vacation_id": 7}, user)
     await _call(hass, "answer_vacation_request", {**child, "vacation_request_id": 1, "days": [{"date": "2027-02-15", "is_coming": False}]}, user)
-    await _call(hass, "send_message", {**child, "thread_id": 1, "text": "Hej"}, user)
+    await _call(hass, "reply_to_thread", {**child, "thread_id": 1, "text": "Hej"}, user)
     assert [method for method, _ in aula.writes] == [
         "report_sick", "undo_sick", "add_vacation", "delete_vacation", "answer_vacation_request", "reply", "mark_read_to"
     ]
@@ -655,15 +656,15 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     child = {"config_entry_id": entry_id, "child_id": CHILD.id}
     with pytest.raises(ServiceValidationError) as missing:
         await _call(hass, "report_sick", {**child, "child_id": 99})
-    assert (missing.value.translation_key, missing.value.translation_placeholders) == ("child_not_found", {"child_id": "99"})
+    assert (missing.value.translation_domain, missing.value.translation_key) == ("homeassistant", "service_device_not_found")
     with pytest.raises(ServiceValidationError) as unloaded:
-        await _call(hass, "report_sick", {**child, "config_entry_id": "nope"})
-    assert unloaded.value.translation_key == "entry_not_loaded"
+        await _call(hass, "delete_vacation", {"config_entry_id": "nope", "vacation_id": 7})
+    assert (unloaded.value.translation_domain, unloaded.value.translation_key) == ("homeassistant", "service_config_entry_not_found")
     with pytest.raises(ServiceValidationError) as thread:
-        await _call(hass, "send_message", {**child, "thread_id": 5, "text": "Hej"})
+        await _call(hass, "reply_to_thread", {**child, "thread_id": 5, "text": "Hej"})
     assert thread.value.translation_key == "thread_not_found"
     aula.routes = {CHILD.id: AulaSickReportRoute.TABULEX}
-    assert await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True) == {"after_error": False, "route": "tabulex"}
+    assert await hass.services.async_call(DOMAIN, "report_sick", targeted(hass, "report_sick", child), blocking=True, return_response=True) == {"after_error": False, "route": "tabulex"}
     with pytest.raises(ServiceValidationError) as final:
         await _call(hass, "undo_sick", child)
     assert (final.value.translation_key, final.value.translation_placeholders) == ("sick_report_final", {})
@@ -683,7 +684,7 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     with pytest.raises(ServiceValidationError) as unsettled:
         await _call(hass, "report_sick", child)
     assert (unsettled.value.translation_key, unsettled.value.translation_placeholders) == ("unsettled", {**placeholders, "same": "true"})
-    checked = await hass.services.async_call(DOMAIN, "check_change", placeholders, blocking=True, return_response=True)
+    checked = await hass.services.async_call(DOMAIN, "check_change", targeted(hass, "check_change", placeholders), blocking=True, return_response=True)
     assert checked == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     aula.failing = {"report_sick": False}
     with pytest.raises(HomeAssistantError) as failed:
@@ -691,7 +692,7 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     assert not isinstance(failed.value, ServiceValidationError)
     assert (failed.value.translation_key, failed.value.translation_placeholders) == ("not_done", {})
     aula.failing = {"report_sick": True}
-    assert await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True) == {"route": "aula", "after_error": True}
+    assert await hass.services.async_call(DOMAIN, "report_sick", targeted(hass, "report_sick", child), blocking=True, return_response=True) == {"route": "aula", "after_error": True}
 
 
 def _report() -> WidgetProbeReport:
@@ -818,7 +819,7 @@ async def test_a_second_entry_of_the_same_family_counts_its_guardian_as_family(
     [
         ("sick_reports", "report_sick", {"type": "aula_connect/sick/report"}, "right_missing"),
         ("sick_reports", "undo_sick", {"type": "aula_connect/sick/undo"}, "right_missing"),
-        ("messages_reply", "send_message", {"type": "aula_connect/thread/reply", "thread_id": 1, "text": "Hej"}, "right_missing"),
+        ("messages_reply", "reply_to_thread", {"type": "aula_connect/thread/reply", "thread_id": 1, "text": "Hej"}, "right_missing"),
     ],
 )
 async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_the_websocket_command_alike(
@@ -828,7 +829,7 @@ async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_th
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer, options=without(option))
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
-    data = {**child, "thread_id": 1, "text": "Hej"} if service == "send_message" else child
+    data = {**child, "thread_id": 1, "text": "Hej"} if service == "reply_to_thread" else child
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, service, data)
     assert refused.value.translation_key == key
@@ -870,7 +871,7 @@ async def test_checking_a_sick_report_sends_nothing(
     aula.routes = {CHILD.id: route}
     await set_up(hass, freezer)
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
-    answer = await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
+    answer = await hass.services.async_call(DOMAIN, "check_sick_report", targeted(hass, "check_sick_report", child), blocking=True, return_response=True)
     assert answer == {"route": route.value, "child_found": found, "same_institution": found, "sick_today": False}
     assert aula.writes == []
     await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
@@ -883,7 +884,7 @@ async def test_checking_a_sick_report_takes_the_right_to_report_sick(
     await set_up(hass, freezer, options=NONE_ALLOWED)
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
     with pytest.raises(ServiceValidationError) as refused:
-        await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
+        await hass.services.async_call(DOMAIN, "check_sick_report", targeted(hass, "check_sick_report", child), blocking=True, return_response=True)
     assert refused.value.translation_key == "right_missing"
     assert (await _error(client, _child(hass, "sick/check")))["code"] == "not_allowed"
 
@@ -962,7 +963,7 @@ async def test_a_post_marked_seen_has_its_notifications_deleted_in_aula_once_and
     answer = await _shown(client, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert [post["unread"] for post in answer["posts"]] == [False]
     again = await hass.services.async_call(
-        DOMAIN, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2}, blocking=True, return_response=True
+        DOMAIN, "mark_post_seen", targeted(hass, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2}), blocking=True, return_response=True
     )
     assert again == {"after_error": False, "notifications_deleted": 0}
     assert len(aula.writes) == 1
@@ -2043,13 +2044,13 @@ async def test_checking_a_change_by_the_action_takes_the_id_its_unknown_error_gi
     entry_id = await _entry(hass, freezer)
 
     async def check(data: dict[str, Any]) -> Any:
-        return await hass.services.async_call(DOMAIN, "check_change", data, blocking=True, return_response=True)
+        return await hass.services.async_call(DOMAIN, "check_change", targeted(hass, "check_change", data), blocking=True, return_response=True)
 
     with pytest.raises(ServiceValidationError) as missing:
         await check({"unsettled_id": "nope"})
     assert missing.value.translation_key == "unsettled_not_found"
     with pytest.raises(HomeAssistantError) as unknown:
-        await _call(hass, "send_message", {"config_entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
+        await _call(hass, "reply_to_thread", {"config_entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
     assert unknown.value.translation_key == "outcome_unknown"
     assert await check(unknown.value.translation_placeholders or {}) == {"result": "unknown", "found": []}
     assert [method for method, _ in aula.writes] == ["reply"]

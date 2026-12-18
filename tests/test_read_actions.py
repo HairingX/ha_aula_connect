@@ -35,6 +35,7 @@ from .test_calendars import at, set_up
 from .test_family_actions import TRIP, album_note, contact_of, post_note, thread_of
 from .test_family_entities import message_thread, vacation_request
 from .test_websocket_api import event_detail
+from .targets import targeted
 
 
 def _entry_id(hass: HomeAssistant) -> str:
@@ -43,7 +44,7 @@ def _entry_id(hass: HomeAssistant) -> str:
 
 async def _get(hass: HomeAssistant, action: str, *, context: Context | None = None, **data: Any) -> Any:
     return await hass.services.async_call(
-        DOMAIN, action, {"config_entry_id": _entry_id(hass), **data}, blocking=True, return_response=True, context=context
+        DOMAIN, action, targeted(hass, action, {"config_entry_id": _entry_id(hass), **data}), blocking=True, return_response=True, context=context
     )
 
 
@@ -97,8 +98,8 @@ async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: Ho
     assert aula.pages == [1]
     with pytest.raises(probatio.Invalid):
         await _get(hass, "get_thread", thread_id=5, page=-1)
-    assert await _get(hass, "get_contacts") == {"contact_groups": [{"id": 61, "name": "3.B", "default": True, "child_ids": [CHILD.id]}]}
-    contacts = await _get(hass, "get_contacts", contact_group_id=61)
+    assert await _get(hass, "get_contact_groups") == {"contact_groups": [{"id": 61, "name": "3.B", "default": True, "child_ids": [CHILD.id]}]}
+    contacts = await _get(hass, "get_contact_group", contact_group_id=61)
     assert contacts["contact_group"] == {"id": 61, "name": "3.B"}
     assert [(child["name"], child["own"]) for child in contacts["children"]] == [("Sam Sample", False)]
     hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-29", **child)
@@ -140,7 +141,7 @@ async def test_reading_the_news_or_albums_by_action_reads_them_as_a_subscription
 async def test_a_list_aula_cannot_be_read_for_says_so(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
     await set_up(hass, freezer)
     aula.error = ConnectionError("down")
-    for action in ("get_albums", "get_contacts"):
+    for action in ("get_albums", "get_contact_groups"):
         with pytest.raises(HomeAssistantError) as failed:
             await _get(hass, action)
         assert (failed.value.translation_key, failed.value.translation_placeholders) == ("cannot_connect", {"error": "down"})
@@ -156,7 +157,7 @@ async def test_what_aula_does_not_have_or_a_period_too_long_is_said(hass: HomeAs
         ("get_post", {"post_id": 9}, "post_not_found"),
         ("get_media", {"media_id": 9}, "media_not_found"),
         ("get_event", {"event_id": 9}, "event_not_found"),
-        ("get_event", {"event_id": 9, "child_id": 99}, "child_not_found"),
+        ("get_event", {"event_id": 9, "child_id": 99}, "service_device_not_found"),
         ("get_opening_hours", {"child_id": CHILD.id, "start": "2026-12-28", "end": "2027-03-01"}, "invalid_period"),
         ("get_opening_hours", {"child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-27"}, "invalid_period"),
     ]
@@ -209,7 +210,7 @@ async def test_the_actions_take_the_rights_of_the_user_calling_and_an_automation
     owner = Context(user_id=hass_admin_user.id)
     for context in (Context(), Context(user_id=hass_read_only_user.id)):
         assert [post["unread"] for post in (await _get(hass, "get_posts", context=context))["posts"]] == [False]
-        for action in ("get_threads", "get_notifications", "get_albums", "get_contacts", "clear_notifications"):
+        for action in ("get_threads", "get_notifications", "get_albums", "get_contact_groups", "clear_notifications"):
             with pytest.raises(ServiceValidationError) as refused:
                 await _get(hass, action, context=context)
             assert refused.value.translation_key == "right_missing", action

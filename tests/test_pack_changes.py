@@ -25,6 +25,7 @@ from custom_components.aula_connect.unsettled import unsettled_of
 from .fake_aula import CHILD, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 from .test_init import DATA
+from .targets import targeted
 
 THINGS: list[dict[str, Any]] = [
     {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Håndklæde", "for": "all", "children": []}]},
@@ -161,7 +162,7 @@ async def _subscribe(client: MockHAClientWebSocket, entry_id: str, start: str, e
 
 async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context: Context | None = None) -> Any:
     return await hass.services.async_call(
-        DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True, context=context, return_response=service != "delete_pack_change"
+        DOMAIN, service, targeted(hass, service, {"config_entry_id": _entry_id(hass), **data}), blocking=True, context=context, return_response=service != "delete_pack_change"
     )
 
 
@@ -601,18 +602,12 @@ async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_admin_user: MockUser
 ) -> None:
     await _set_up(hass, aula, freezer)
-    change = {
-        "child_ids": [CHILD.id],
-        "from": "2026-12-28",
-        "to": "2026-12-28",
-        "kind": "replace",
-        "where": {"kind": "subject", "name": "Idræt"},
-        "thing": "Indesko",
-        "replaces": "Idrætstaske",
-    }
-    made = (await _call(hass, "add_pack_change", change, Context(user_id=hass_admin_user.id)))["change"]
+    replace_bag = {"kind": "replace", "where": {"kind": "subject", "name": "Idræt"}, "thing": "Indesko", "replaces": "Idrætstaske"}
+    change = {"child_ids": [CHILD.id], "start": "2026-12-28", "end": "2026-12-29", "changes": [replace_bag]}
+    [made] = (await _call(hass, "add_pack_change", change, Context(user_id=hass_admin_user.id)))["changes"]
     assert made == _made(made)
-    automated = (await _call(hass, "add_pack_change", {**change, "kind": "add", "replaces": None, "thing": "Vand", "icon": "mdi:cup-water"}))["change"]
+    water_change = {"kind": "add", "where": {"kind": "subject", "name": "Idræt"}, "thing": "Vand", "icon": "mdi:cup-water"}
+    [automated] = (await _call(hass, "add_pack_change", {**change, "changes": [water_change]}))["changes"]
     assert automated == _made(automated, kind="add", thing="Vand", replaces=None, author=None, icon="mdi:cup-water")
     water: dict[str, Any] = {"name": "Vand", "icon": "mdi:cup-water", "subject": "IDR", "contents": [], "changed": True, "packed": False}
 
@@ -629,11 +624,11 @@ async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_
     assert monday["pack"] == [BAG, water]
 
     with pytest.raises(ServiceValidationError) as refused:
-        await _call(hass, "add_pack_change", {**change, "to": "2026-12-01"})
+        await _call(hass, "add_pack_change", {**change, "end": "2026-12-01"})
     assert refused.value.translation_key == "pack_change_period"
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "get_packing", {"child_id": 99, "date": "2026-12-28"})
-    assert refused.value.translation_key == "child_not_found"
+    assert refused.value.translation_key == "service_device_not_found"
 
 
 async def test_the_rules_are_kept_across_a_reload_and_forgotten_with_the_entry(

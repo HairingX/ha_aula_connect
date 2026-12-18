@@ -3162,7 +3162,7 @@ It answers where asked to. It takes the right `pack_changes`. It does what `aula
 
 as `aula_connect/pack/change/create` answers.
 
-**Errors**: `child_not_found`, `entry_not_loaded`, `pack_change_icon`, `pack_change_period`, `pack_change_replaces`, `pack_change_thing`, `pack_change_where`, `right_missing`.
+**Errors**: `child_not_found`, `device_not_child`, `pack_change_icon`, `pack_change_period`, `pack_change_replaces`, `pack_change_thing`, `pack_change_where`, `right_missing`.
 
 ### `aula_connect.add_pickup`
 
@@ -3181,7 +3181,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/pickup/create` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.add_vacation`
 
@@ -3202,7 +3202,7 @@ It answers where asked to. It takes the right `vacations`. It does what `aula_co
 
 as `aula_connect/vacation/create` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_period`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_period`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.answer_event`
 
@@ -3250,7 +3250,7 @@ It answers where asked to. It takes the right `vacation_requests`. It does what 
 
 as `aula_connect/vacation_request/answer` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `vacation_request_not_found`, `right_missing`, `unsettled`, `invalid_request`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `vacation_request_not_found`, `right_missing`, `unsettled`, `invalid_request`, `device_not_child`.
 
 ### `aula_connect.book_meeting_time`
 
@@ -3271,7 +3271,7 @@ It answers where asked to. It takes the right `event_answers`. It does what `aul
 
 as `aula_connect/meeting/book` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
 
 ### `aula_connect.check_change`
 
@@ -3307,7 +3307,7 @@ It only answers. It takes the right `sick_reports`. It does what `aula_connect/s
 
 as `aula_connect/sick/check` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `right_missing`, `sick_report_unprepared`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `login_expired`, `right_missing`, `sick_report_unprepared`.
 
 ### `aula_connect.clear_notifications`
 
@@ -3347,7 +3347,7 @@ It answers where asked to. It takes the right `event_answers`. It does what `aul
 
 as `aula_connect/meeting/decline` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
 
 ### `aula_connect.delete_pack_change`
 
@@ -3366,7 +3366,7 @@ It answers where asked to. It takes the right `pack_changes`. It does what `aula
 
 as `aula_connect/pack/change/delete` answers.
 
-**Errors**: `entry_not_loaded`, `right_missing`.
+**Errors**: `right_missing`.
 
 ### `aula_connect.delete_pickup`
 
@@ -3405,7 +3405,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/plan/repeat/delete` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_vacation`, `plan_day_weekend`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_vacation`, `plan_day_weekend`, `right_missing`, `unsettled`.
 
 ### `aula_connect.delete_vacation`
 
@@ -3444,7 +3444,7 @@ It only answers. It takes the right `gallery_read`. It does what `aula_connect/a
 
 as `aula_connect/album/get` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `login_expired`, `right_missing`.
 
 ### `aula_connect.get_albums`
 
@@ -3462,7 +3462,7 @@ It only answers. It takes the right `gallery_read`. It does what `aula_connect/a
 
 as `aula_connect/album/subscribe` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `login_expired`, `right_missing`.
 
 ### `aula_connect.get_contact_group`
 
@@ -3481,7 +3481,7 @@ It only answers. It takes the right `contacts`. It does what `aula_connect/conta
 
 as `aula_connect/contact_group/get` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `contact_group_not_found`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `contact_group_not_found`, `login_expired`, `right_missing`.
 
 ### `aula_connect.get_contact_groups`
 
@@ -3499,7 +3499,7 @@ It only answers. It takes the right `contacts`. It does what `aula_connect/conta
 
 as `aula_connect/contact_group/subscribe` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `login_expired`, `right_missing`.
 
 ### `aula_connect.get_event`
 
@@ -3520,7 +3520,7 @@ It only answers. It does what `aula_connect/event/get` does.
 
 as `aula_connect/event/get` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `login_expired`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `event_not_found`, `login_expired`.
 
 ### `aula_connect.get_go_home_with`
 
@@ -3538,7 +3538,7 @@ It only answers. It takes the right `presence_plans`. It does what `aula_connect
 
 as `aula_connect/go_home_with/list` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `login_expired`, `right_missing`.
 
 ### `aula_connect.get_media`
 
@@ -3559,7 +3559,7 @@ It only answers. It takes the right `gallery_read`.
 | --- | --- | --- | --- |
 | `media` | [media](#media) | yes |  |
 
-**Errors**: `entry_not_loaded`, `right_missing`, `cannot_connect`, `login_expired`, `media_not_found`.
+**Errors**: `right_missing`, `cannot_connect`, `login_expired`, `media_not_found`.
 
 ### `aula_connect.get_notifications`
 
@@ -3577,7 +3577,7 @@ It only answers. It takes the right `unread`. It does what `aula_connect/unread/
 
 as `aula_connect/unread/subscribe` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `login_expired`, `right_missing`.
 
 ### `aula_connect.get_opening_hours`
 
@@ -3597,7 +3597,7 @@ It only answers. It does what `aula_connect/opening_hours/get` does.
 
 as `aula_connect/opening_hours/get` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_period`, `login_expired`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `invalid_period`, `login_expired`.
 
 ### `aula_connect.get_packing`
 
@@ -3620,7 +3620,7 @@ It only answers.
 | `pack` | list of [pack_item](#pack_item) | yes |  |
 | `changes` | list of [pack_change](#pack_change) | yes |  |
 
-**Errors**: `entry_not_loaded`, `child_not_found`, `cannot_connect`, `login_expired`.
+**Errors**: `child_not_found`, `cannot_connect`, `login_expired`, `device_not_child`.
 
 ### `aula_connect.get_plan_overlap`
 
@@ -3641,7 +3641,7 @@ It only answers. It takes the right `presence_plans`. It does what `aula_connect
 
 as `aula_connect/plan/overlap/get` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `no_custody`, `right_missing`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `login_expired`, `no_custody`, `right_missing`.
 
 ### `aula_connect.get_plans`
 
@@ -3661,7 +3661,7 @@ It only answers. It does what `aula_connect/plan/subscribe` does.
 
 as `aula_connect/plan/subscribe` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_period`, `login_expired`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `invalid_period`, `login_expired`.
 
 ### `aula_connect.get_post`
 
@@ -3682,7 +3682,7 @@ It only answers. It takes the right `news_read`.
 | --- | --- | --- | --- |
 | `post` | [post](#post) | yes |  |
 
-**Errors**: `entry_not_loaded`, `right_missing`, `cannot_connect`, `login_expired`, `post_not_found`.
+**Errors**: `right_missing`, `cannot_connect`, `login_expired`, `post_not_found`.
 
 ### `aula_connect.get_posts`
 
@@ -3700,7 +3700,7 @@ It only answers. It takes the right `news_read`. It does what `aula_connect/post
 
 as `aula_connect/post/subscribe` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `login_expired`, `right_missing`.
 
 ### `aula_connect.get_thread`
 
@@ -3720,7 +3720,7 @@ It only answers. It takes the right `messages_read`. It does what `aula_connect/
 
 as `aula_connect/thread/get` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `right_missing`, `thread_not_found`, `thread_sensitive`.
+**Errors**: `cannot_connect`, `login_expired`, `right_missing`, `thread_not_found`, `thread_sensitive`.
 
 ### `aula_connect.get_threads`
 
@@ -3733,15 +3733,15 @@ It only answers. It takes the right `messages_read`. Given `device_id`, it takes
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `config_entry_id` | text | yes | The login's config entry. |
-| `page` | integer, at least 0 or null | no |  |
-| `device_id` | text | no | A child: its threads that can be replied in, as child/thread/list answers, with that command's right. |
-| `thread_ids` | list of [aula_id](#aula_id), at most 10 items | no |  |
+| `page` | integer, at least 0 or null | no | Without a child alone: a page of the threads further back, 0 the newest, read from Aula now. |
+| `device_id` | text | no | A child: its threads that can be replied in, as child/thread/list answers, with that command's right. Takes no page. |
+| `thread_ids` | list of [aula_id](#aula_id), at most 10 items | no | With a child alone: threads to find further back than the newest page too. |
 
 **Response**
 
 as `aula_connect/thread/list` answers or as `aula_connect/child/thread/list` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `login_expired`, `right_missing`, `threads_child_or_page`.
 
 ### `aula_connect.get_vacation_requests`
 
@@ -3759,7 +3759,7 @@ It only answers. It does what `aula_connect/vacation_request/list` does.
 
 as `aula_connect/vacation_request/list` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `login_expired`.
 
 ### `aula_connect.get_vacations`
 
@@ -3777,7 +3777,7 @@ It only answers. It does what `aula_connect/vacation/list` does.
 
 as `aula_connect/vacation/list` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `login_expired`.
 
 ### `aula_connect.mark_album_seen`
 
@@ -3876,7 +3876,7 @@ It answers where asked to. It takes the right `event_answers`. It does what `aul
 
 as `aula_connect/meeting/move` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
 
 ### `aula_connect.probe_widgets`
 
@@ -3895,7 +3895,7 @@ It only answers. For an administrator.
 
 object.
 
-**Errors**: `entry_not_loaded`, `cannot_connect`, `login_expired`.
+**Errors**: `cannot_connect`, `login_expired`.
 
 ### `aula_connect.read`
 
@@ -3917,7 +3917,7 @@ It only answers. For an administrator.
 
 object.
 
-**Errors**: `entry_not_loaded`, `method_not_read_only`, `cannot_connect`, `login_expired`.
+**Errors**: `method_not_read_only`, `cannot_connect`, `login_expired`.
 
 ### `aula_connect.reply_to_thread`
 
@@ -3939,7 +3939,7 @@ It answers where asked to. It takes the right `messages_reply`. It does what `au
 
 as `aula_connect/thread/reply` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `message_too_long`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `login_expired`, `message_too_long`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
 
 ### `aula_connect.report_sick`
 
@@ -3957,7 +3957,7 @@ It answers where asked to. It takes the right `sick_reports`. It does what `aula
 
 as `aula_connect/sick/report` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_sick_route`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_unprepared`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_sick_route`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_unprepared`, `unsettled`.
 
 ### `aula_connect.save_plan`
 
@@ -3989,7 +3989,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/plan/save` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_unsupported`, `plan_day_vacation`, `plan_day_weekend`, `plan_outside_hours`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_unsupported`, `plan_day_vacation`, `plan_day_weekend`, `plan_outside_hours`, `right_missing`, `unsettled`.
 
 ### `aula_connect.set_pack_thing_icon`
 
@@ -4003,13 +4003,13 @@ It answers where asked to. It takes the right `pack_changes`. It does what `aula
 | --- | --- | --- | --- |
 | `config_entry_id` | text | yes | The login's config entry. |
 | `thing` | text, at least 1 characters | yes | Its name, ignoring case. |
-| `icon` | text matching `^mdi:` or null | yes | Null for none. |
+| `icon` | text matching `^mdi:` or null | no | Null, or left out, for none. |
 
 **Response**
 
 as `aula_connect/pack/thing/update` answers.
 
-**Errors**: `entry_not_loaded`, `pack_change_icon`, `right_missing`, `thing_not_found`.
+**Errors**: `pack_change_icon`, `right_missing`, `thing_not_found`.
 
 ### `aula_connect.undo_sick`
 
@@ -4027,7 +4027,7 @@ It answers where asked to. It takes the right `sick_reports`. It does what `aula
 
 as `aula_connect/sick/undo` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_final`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_final`, `unsettled`.
 
 ### `aula_connect.update_pack_standard`
 
@@ -4046,7 +4046,7 @@ It answers where asked to. It takes the right `pack_changes`. It does what `aula
 
 as `aula_connect/pack/standard/update` answers.
 
-**Errors**: `child_not_found`, `entry_not_loaded`, `pack_change_icon`, `pack_change_replaces`, `pack_change_thing`, `pack_change_where`, `right_missing`.
+**Errors**: `child_not_found`, `device_not_child`, `pack_change_icon`, `pack_change_replaces`, `pack_change_thing`, `pack_change_where`, `right_missing`.
 
 ## Entities
 

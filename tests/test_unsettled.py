@@ -39,6 +39,7 @@ from .test_family_entities import message_thread
 from .test_init import DATA
 from .test_presence_plans import PLAN, SAVE
 from .keys import send_keyed
+from .targets import targeted
 
 SENT = dt_util.as_utc(NOW).isoformat()
 TODAY = NOW.date().isoformat()
@@ -187,7 +188,7 @@ async def _out(hass: HomeAssistant, sender: MockHAClientWebSocket, message: dict
     assert _statuses(unsettled_of(hass).changes) == ["sending"]
 
 
-async def _second_login(hass: HomeAssistant, name: str = "other", title: str = "Aula 2", options: dict[str, Any] | None = None) -> str:
+async def second_login(hass: HomeAssistant, name: str = "other", title: str = "Aula 2", options: dict[str, Any] | None = None) -> str:
     other = MockConfigEntry(
         domain=DOMAIN,
         unique_id=name,
@@ -222,7 +223,7 @@ async def _two_logins_apart(hass: HomeAssistant, freezer: FrozenDateTimeFactory,
     first = FakeAula(replace(PARENT, children=[CHILD, SIBLING]))
     with patch("custom_components.aula_connect.AulaClient", side_effect=[first, FakeAula(PARENT)]):
         await set_up(hass, freezer, options=options)
-        other = await _second_login(hass)
+        other = await second_login(hass)
     return first, _entry_id(hass), other
 
 
@@ -429,17 +430,17 @@ async def test_an_action_s_change_is_kept_with_its_user_and_checked_by_the_id_it
     context = Context(user_id=hass_read_only_user.id)
     aula.error = WriteUnconfirmedError("Aula gave no answer")
     with pytest.raises(HomeAssistantError) as unknown:
-        await hass.services.async_call(DOMAIN, "report_sick", data, blocking=True, context=context)
+        await hass.services.async_call(DOMAIN, "report_sick", targeted(hass, "report_sick", data), blocking=True, context=context)
     assert unknown.value.translation_key == "outcome_unknown"
     placeholders = unknown.value.translation_placeholders or {}
     [shown] = await _subscribe(client)
     assert (shown["id"], shown["status"]) == (placeholders["unsettled_id"], "unknown")
     assert [change["user_id"] for change in unsettled_of(hass).changes] == [hass_read_only_user.id]
     with pytest.raises(ServiceValidationError) as again:
-        await hass.services.async_call(DOMAIN, "report_sick", data, blocking=True)
+        await hass.services.async_call(DOMAIN, "report_sick", targeted(hass, "report_sick", data), blocking=True)
     assert (again.value.translation_domain, again.value.translation_key) == (DOMAIN, "unsettled")
     aula.error = None
-    checked = await hass.services.async_call(DOMAIN, "check_change", placeholders, blocking=True, return_response=True)
+    checked = await hass.services.async_call(DOMAIN, "check_change", targeted(hass, "check_change", placeholders), blocking=True, return_response=True)
     assert checked == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
     assert _statuses(await _after_checking(client)) == ["not_done"]
 
@@ -550,7 +551,7 @@ async def test_two_checks_of_one_listed_change_read_it_once_and_both_answer_what
 
 def test_every_change_sent_to_aula_is_declared_a_change_of_the_child_s_or_of_the_login_s_own() -> None:
     assert set(REGISTERED) <= set(DECLARED)
-    assert {command for command, _, _ in CHANGING.values()} <= set(DECLARED)
+    assert set(CHANGING.values()) <= set(DECLARED)
 
 
 async def test_the_unsettled_changes_are_kept_across_a_restart_one_out_becomes_unknown_and_an_old_one_goes(
@@ -892,7 +893,7 @@ async def test_a_change_of_the_child_s_listed_through_a_login_not_loaded_is_not_
 ) -> None:
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     listed = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     assert [change["id"] for change in await _subscribe(watcher)] == [listed]
     assert await hass.config_entries.async_unload(first)
@@ -920,7 +921,7 @@ async def test_a_change_of_the_child_s_listed_through_one_login_is_not_sent_agai
 ) -> None:
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     await _listed_unknown(hass, aula, client, {**message, "entry_id": first}, method)
     writes = len(aula.writes)
     assert (await _ask(client, {**message, "entry_id": other}))["error"]["code"] == "unsettled"
@@ -1060,7 +1061,7 @@ async def test_a_check_reads_each_child_through_the_sending_login_first_and_else
 ) -> None:
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     _, listed = await _vacation_unanswered(hass, aula, client, first)
     gate = _held(aula, "get_vacations")
     await client.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
@@ -1133,8 +1134,8 @@ async def test_one_check_reads_each_child_through_a_login_with_it_and_settles_th
     third = FakeAula(replace(PARENT, children=[SIBLING]))
     with patch("custom_components.aula_connect.AulaClient", side_effect=[first, FakeAula(PARENT), third]):
         await set_up(hass, freezer)
-        await _second_login(hass)
-        await _second_login(hass, "third", "Aula 3")
+        await second_login(hass)
+        await second_login(hass, "third", "Aula 3")
     first_id = _entry_id(hass)
     listed = await _listed_unknown(hass, first, client, _vacation(first_id, CHILD.id, SIBLING.id), "add_vacation")
     assert await hass.config_entries.async_unload(first_id)
@@ -1164,7 +1165,7 @@ async def test_a_child_s_change_stays_listed_through_another_login_when_the_logi
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     reply = {"type": "aula_connect/thread/reply", "entry_id": first, "thread_id": 1, "text": "Alma er syg"}
     await _listed_unknown(hass, aula, client, reply, "reply")
@@ -1182,7 +1183,7 @@ async def test_removing_the_sending_login_keeps_a_child_s_change_for_another_log
 ) -> None:
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     if disabled:
         _switch(hass, other, CHILD, False)
@@ -1210,7 +1211,7 @@ async def test_a_child_s_change_kept_for_another_login_goes_with_the_list_once_t
 ) -> None:
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     await _listed_unknown(hass, aula, client, _vacation(first, CHILD.id, comment="Hos farmor"), "add_vacation")
     assert await hass.config_entries.async_remove(first)
     await hass.async_block_till_done()
@@ -1226,7 +1227,7 @@ async def test_a_send_out_while_its_entry_is_removed_settles_the_change_kept_for
 ) -> None:
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    await _second_login(hass)
+    await second_login(hass)
     gate = _held(aula, "report_sick")
     await _out(hass, watcher, {**_sick(hass), "entry_id": first})
     assert await hass.config_entries.async_remove(first)
@@ -1249,7 +1250,7 @@ async def test_a_user_is_shown_a_child_s_change_through_any_login_with_its_right
     _pat(hass, hass_admin_user)
     await set_up(hass, freezer, options=PRIVATE)
     first = _entry_id(hass)
-    await _second_login(hass)
+    await second_login(hass)
     reply = {"type": "aula_connect/thread/reply", "entry_id": first, "thread_id": 1, "text": "Alma er syg"}
     own = await _listed_unknown(hass, aula, client, reply, "reply")
     sick = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
@@ -1314,7 +1315,7 @@ async def test_a_user_is_shown_a_child_s_change_once_its_device_is_enabled_and_n
 ) -> None:
     _pat(hass, hass_admin_user)
     await set_up(hass, freezer, options=PRIVATE)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     _switch(hass, other, CHILD, False)
     await hass.async_block_till_done()
     listed = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
@@ -1345,7 +1346,7 @@ async def test_a_user_is_shown_a_change_as_soon_as_a_login_or_a_person_gives_the
     own = await _listed_unknown(hass, aula, client, reply, "reply")
     sick = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     assert await _subscribe(reader) == []
-    await _second_login(hass)
+    await second_login(hass)
     assert [change["id"] for change in await _next(reader)] == [sick]
     _pat(hass, hass_read_only_user)
     await hass.async_block_till_done()
@@ -1646,7 +1647,7 @@ async def test_a_change_staying_its_minute_goes_with_the_login_it_went_through_o
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
     first = _entry_id(hass)
-    other = await _second_login(hass)
+    other = await second_login(hass)
     aula.failing = {"mark_thread_read": False, "report_sick": True}
     marked = await _ask(client, {"type": "aula_connect/thread/mark_read", "entry_id": first, "thread_id": 1})
     assert marked["error"]["code"] == "not_done", marked

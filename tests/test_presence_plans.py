@@ -44,6 +44,7 @@ from custom_components.aula_connect.presence_plans import hours_of, one_year_aft
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula, failing_once
 from .test_calendars import set_up, without
 from .keys import send_keyed
+from .targets import targeted
 
 WEEK = {"start": "2026-12-28", "end": "2027-01-04"}
 """This week, Monday to the Monday after."""
@@ -169,7 +170,7 @@ def _values(often: Mapping[str, Sequence[Mapping[str, object]]]) -> dict[str, li
 
 async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context: Context | None = None) -> Any:
     return await hass.services.async_call(
-        DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True, context=context, return_response=True
+        DOMAIN, service, targeted(hass, service, {"config_entry_id": _entry_id(hass), **data}), blocking=True, context=context, return_response=True
     )
 
 

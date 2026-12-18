@@ -17,7 +17,27 @@ def child_identifier(entry_id: str, child: AulaChildProfile) -> tuple[str, str]:
     It is made of the entry's id, which stays as the entry is renamed, so a renamed login keeps
     its children's devices, and whether the user disabled them.
     """
-    return (DOMAIN, f"{entry_id}_{child.id}")
+    return _identifier(entry_id, child.id)
+
+
+def _identifier(entry_id: str, child_id: int) -> tuple[str, str]:
+    return (DOMAIN, f"{entry_id}_{child_id}")
+
+
+def device_child(device: dr.ChildDeviceEntry, entry_id: str) -> int | None:
+    """The id of the child the device of the entry `entry_id` is of; None where it is no child's."""
+    prefix = f"{entry_id}_"
+    for domain, identifier in device.identifiers:
+        if domain == DOMAIN and identifier.startswith(prefix) and identifier.removeprefix(prefix).isdigit():
+            return int(identifier.removeprefix(prefix))
+    return None
+
+
+@callback
+def child_device_id(hass: HomeAssistant, entry_id: str, child_id: int) -> str | None:
+    """The id of the device of the entry's child `child_id`; None where it has none."""
+    device = dr.async_get(hass).async_get_child_device_by_identifier(_identifier(entry_id, child_id), entry_id)
+    return None if device is None else device.id
 
 
 def child_device_name(child: AulaChildProfile) -> str:
@@ -61,11 +81,8 @@ def listed_device(device: dr.AnyDeviceEntry, entry_id: str, listed: Iterable[Aul
 def entry_children(hass: HomeAssistant, entry_id: str) -> dict[int, bool]:
     """The ids of the children the entry `entry_id` has a device of, whether it is loaded or not,
     each with whether one of its devices is enabled."""
-    prefix = f"{entry_id}_"
     found = dict[int, bool]()
     for device in dr.async_child_entries_for_config_entry(dr.async_get(hass), entry_id):
-        for domain, identifier in device.identifiers:
-            if domain == DOMAIN and identifier.startswith(prefix) and identifier.removeprefix(prefix).isdigit():
-                child = int(identifier.removeprefix(prefix))
-                found[child] = found.get(child, False) or not device.disabled
+        if (child := device_child(device, entry_id)) is not None:
+            found[child] = found.get(child, False) or not device.disabled
     return found
