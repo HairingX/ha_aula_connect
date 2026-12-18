@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessageType
 from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyPlanTaskType
 from aula_connect.api.models.module import AulaPresenceActivityType, AulaPresenceStatus, AulaSickReportRoute
 
@@ -58,6 +59,24 @@ CALENDAR_EVENT_TYPE: Mapping[str, str] = {
 
 EVENT_ANSWER: Mapping[str, str] = {"waiting": "waiting", "accepted": "accepted", "declined": "declined", "tentative": "tentative"}
 """A guardian's answer to an invitation as read, by Aula's value."""
+
+MESSAGE_KIND: Mapping[str, str] = {
+    AulaMessageType.MESSAGE: "message",
+    AulaMessageType.MESSAGE_EDITED: "message_edited",
+    AulaMessageType.MESSAGE_DELETED: "message_deleted",
+    AulaMessageType.AUTO_REPLY: "auto_reply",
+    AulaMessageType.RECIPIENTS_ADDED: "recipients_added",
+    AulaMessageType.RECIPIENTS_REMOVED: "recipients_removed",
+}
+"""What a message in a thread is, by Aula's value."""
+
+ATTACHMENT_KIND: Mapping[str, str] = {
+    AulaAttachmentKind.FILE: "file",
+    AulaAttachmentKind.MEDIA: "media",
+    AulaAttachmentKind.LINK: "link",
+    AulaAttachmentKind.DOCUMENT: "document",
+}
+"""What is attached to a message, by the library's value."""
 
 EXIT_TYPE: Mapping[str, AulaPresenceActivityType] = {
     "picked_up_by": AulaPresenceActivityType.PICKED_UP_BY,

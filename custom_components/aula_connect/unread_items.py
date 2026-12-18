@@ -10,7 +10,7 @@ may tell Aula it was read: it is told by its notification's title.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from aula_connect.api.models.aula_notification_models import MODULE_AREAS, NotificationArea, NotificationModule, NotificationType
@@ -22,7 +22,7 @@ from . import family_actions
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import NOTIFICATIONS
 from .family_actions import FamilyActionError, NotSupportedError, ids_answer
-from .notifications import AREAS, Kind, NotifiedIds, event_type_of, ids_of, occurrence_of, title_of, unread, unread_threads
+from .notifications import AREAS, Kind, NotifiedIds, ids_of, item_event_type, occurrence_of, title_of, unread, unread_threads
 
 MODULES: Mapping[Kind, NotificationModule] = {
     Kind.CALENDAR: NotificationModule.CALENDAR,
@@ -46,12 +46,13 @@ of the new pictures in the Album area too."""
 
 
 def _request(request: AulaVacationRequest) -> dict[str, Any]:
+    """A vacation request, its days to the day after the last."""
     return {
         "id": request.response_id,
         "child_id": request.child_id,
         "title": request.title,
         "start": request.start_date.isoformat(),
-        "end": request.end_date.isoformat(),
+        "end": (request.end_date + timedelta(days=1)).isoformat(),
         "deadline": None if request.response_deadline is None else request.response_deadline.isoformat(),
         "missing_answer": request.missing_answer,
     }
@@ -62,7 +63,23 @@ def _time(notes: list[AulaNotification]) -> str | None:
     return max(triggered).isoformat() if triggered else None
 
 
-def _messages(entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
+def _item(key: str, event_type: str | None, time: str | None, ids: NotifiedIds, title: str | None) -> dict[str, Any]:
+    """An unread item, every part of what it is about none until told."""
+    return {
+        "key": key,
+        "event_type": event_type,
+        "time": time,
+        **ids_answer(ids),
+        "title": title,
+        "event": None,
+        "occurrence": None,
+        "unseen_count": None,
+        "vacation_request": None,
+        "thread": None,
+    }
+
+
+def _messages(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
     data = entry.runtime_data.data_coordinator.data
     unread_ids = unread_threads(data.message_threads)
     found = list[dict[str, Any]]()
@@ -70,20 +87,15 @@ def _messages(entry: AulaConfigEntry, rights: list[str]) -> dict[str, Any]:
         if listed.id not in unread_ids:
             continue
         thread_id = listed.id
-        thread = family_actions.thread_answer(entry.runtime_data, listed, True)
-        found.append({
-            "id": thread_id,
-            "event_type": None,
-            "time": thread["time"],
-            **ids_answer(NotifiedIds(thread_id=thread_id)),
-            "title": None,
-            "thread": thread if "messages_read" in rights else None,
-        })
+        thread = family_actions.thread_answer(hass, entry.runtime_data, listed, True)
+        item = _item(str(thread_id), None, thread["time"], NotifiedIds(thread_id=thread_id), None)
+        item["thread"] = thread if "messages_read" in rights else None
+        found.append(item)
     return {
         "kind": Kind.MESSAGES.value,
         "clearable": True,
-        "notifications": len(unread(data.notifications, Kind.MESSAGES)),
-        "items": found,
+        "notifications": found,
+        "message_notification_count": len(unread(data.notifications, Kind.MESSAGES)),
     }
 
 
@@ -128,7 +140,7 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
     runtime = entry.runtime_data
     data = runtime.data_coordinator.data
     if kind is Kind.MESSAGES:
-        return _messages(entry, rights)
+        return _messages(hass, entry, rights)
     unread_items = unread(data.notifications, kind)
     held = runtime.albums_coordinator
     albums = {album.id: album for album in held.data} if "gallery_read" in rights and held.read_at is not None else {}
@@ -136,27 +148,21 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
     found = list[dict[str, Any]]()
     for key, notes in unread_items.items():
         ids = ids_of(notes)
-        item: dict[str, Any] = {
-            "id": key,
-            "event_type": event_type_of(notes[0]),
-            "time": _time(notes),
-            **ids_answer(ids),
-            "title": title_of(notes),
-        }
-        if (key := _named(notes)) is not None:
-            item["event"] = events.get(key)
-            item["occurrence"] = None if key[1] is None else key[1].isoformat()
+        item = _item(key, item_event_type(notes[0]), _time(notes), ids, title_of(notes))
+        if (named := _named(notes)) is not None:
+            item["event"] = events.get(named)
+            item["occurrence"] = None if named[1] is None else named[1].isoformat()
         if kind is Kind.POSTS and "news_read" not in rights:
             item["title"] = None
         if kind is Kind.PICTURES:
             album = albums.get(ids.album_id) if ids.album_id is not None else None
             item["title"] = None if album is None else album.title
-            item["unseen"] = len(ids.media_ids)
+            item["unseen_count"] = len(ids.media_ids)
         if kind is Kind.PRESENCE:
             request = next((each for each in data.vacation_requests if each.response_id == ids.response_id), None)
-            item["request"] = None if request is None else _request(request)
+            item["vacation_request"] = None if request is None else _request(request)
         found.append(item)
-    return {"kind": kind.value, "clearable": kind in MODULES, "items": found}
+    return {"kind": kind.value, "clearable": kind in MODULES, "notifications": found, "message_notification_count": None}
 
 
 def _badged(notes: Sequence[AulaNotification], areas: set[NotificationArea], before: datetime | None = None) -> bool:
@@ -201,12 +207,12 @@ async def prepare_clear(hass: HomeAssistant, runtime: AulaRuntimeData, kind: Kin
         modules = [MODULES[kind]]
     areas = {area for module in modules for area in CLEARED[module]}
     counts = {each.value: sum(1 for item in items if _badged(item, areas)) for each, items in every.items()}
-    answer: dict[str, Any] = {"cleared": {name: count for name, count in counts.items() if count}}
+    answer: dict[str, Any] = {"cleared": [{"kind": name, "count": count} for name, count in counts.items() if count], "threads_unread": None}
 
     async def finish(changed: family_actions.Changed[None]) -> dict[str, Any]:
         if NotificationModule.MESSAGES not in modules:
             return changed.answer(**answer)
-        return changed.answer(**answer, threads_unread=len(unread_threads(data.message_threads)))
+        return changed.answer(**{**answer, "threads_unread": len(unread_threads(data.message_threads))})
 
     def after(_: family_actions.Changed[None]) -> None:
         runtime.data_coordinator.async_read_soon(NOTIFICATIONS)

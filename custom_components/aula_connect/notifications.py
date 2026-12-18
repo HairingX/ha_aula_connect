@@ -65,6 +65,8 @@ from aula_connect.api.models.aula_notification_models import (
 from aula_connect.api.models.module import AulaMessageThread
 from homeassistant.util import dt as dt_util
 
+from .enums import OTHER
+
 
 class Kind(StrEnum):
     """A kind of what Aula notifies of: one of Aula's areas, its Gallery and Album areas one kind."""
@@ -113,6 +115,14 @@ def event_type_of(notification: AulaNotification) -> str | None:
     """The notification's event type in snake case; None for one not known."""
     event_type = notification.event_type
     return None if event_type is None else snake_case(event_type.value)
+
+
+def item_event_type(notification: AulaNotification) -> str | None:
+    """The notification's event type in snake case; `other` for one not known, None where Aula
+    tells none."""
+    if not notification.notification_event_type:
+        return None
+    return event_type_of(notification) or OTHER
 
 
 def things(notifications: Iterable[AulaNotification], kind: Kind | None = None) -> dict[str, list[AulaNotification]]:

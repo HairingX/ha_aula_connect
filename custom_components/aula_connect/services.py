@@ -165,17 +165,17 @@ DECLINE_MEETING_SCHEMA = _schema(
 )
 CHECK_CHANGE_SCHEMA = probatio.Schema({probatio.Required("unsettled_id"): cv.string})
 POST_SCHEMA = _schema({probatio.Required("post_id"): AULA_ID})
-ALBUM_SCHEMA = _schema({probatio.Required("album_id"): AULA_ID, probatio.Optional("index", default=0): INDEX})
+ALBUM_SCHEMA = _schema({probatio.Required("album_id"): AULA_ID, probatio.Optional("page", default=0): INDEX})
 MEDIA_SCHEMA = _schema({probatio.Required("media_id"): AULA_ID})
-PAGE = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=1))
+PAGE = probatio.Any(None, probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=0)))
 """A page of the threads further back than the newest, 1 the first."""
 THREAD_SCHEMA = _schema({probatio.Required("thread_id"): AULA_ID, probatio.Optional("page"): PAGE})
 THREADS_SCHEMA = _schema({probatio.Optional("page"): PAGE})
-CONTACTS_SCHEMA = _schema({probatio.Optional("group_id"): AULA_ID})
+CONTACTS_SCHEMA = _schema({probatio.Optional("contact_group_id"): AULA_ID})
 OPENING_HOURS_SCHEMA = _schema(
     {probatio.Required("child_id"): AULA_ID, probatio.Required("start"): cv.date, probatio.Required("end"): cv.date}
 )
-CLEAR_SCHEMA = _schema({probatio.Optional("kind"): probatio.In(KINDS)})
+CLEAR_SCHEMA = _schema({probatio.Optional("kind"): probatio.Any(None, probatio.In(KINDS))})
 ADD_PACK_CHANGE_SCHEMA = _schema(
     {
         probatio.Required("child_ids"): CHILD_IDS,
@@ -240,9 +240,9 @@ CHANGING: dict[str, tuple[str, probatio.Schema, SupportsResponse]] = {
     SERVICE_ADD_VACATION: ("vacation/create", ADD_VACATION_SCHEMA, SupportsResponse.NONE),
     SERVICE_DELETE_VACATION: ("vacation/delete", DELETE_VACATION_SCHEMA, SupportsResponse.NONE),
     SERVICE_ANSWER_VACATION_REQUEST: ("vacation_request/answer", ANSWER_VACATION_REQUEST_SCHEMA, SupportsResponse.NONE),
-    SERVICE_SEND_MESSAGE: ("message/reply", SEND_MESSAGE_SCHEMA, SupportsResponse.NONE),
-    SERVICE_MARK_POST_SEEN: ("post/seen", MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL),
-    SERVICE_CLEAR_NOTIFICATIONS: ("notifications/clear", CLEAR_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_SEND_MESSAGE: ("thread/reply", SEND_MESSAGE_SCHEMA, SupportsResponse.NONE),
+    SERVICE_MARK_POST_SEEN: ("post/mark_seen", MARK_POST_SEEN_SCHEMA, SupportsResponse.OPTIONAL),
+    SERVICE_CLEAR_NOTIFICATIONS: ("notification/clear", CLEAR_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_SAVE_PLAN: ("plan/save", SAVE_PLAN_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_DELETE_PLAN_REPEAT: ("plan/repeat/delete", DELETE_PLAN_REPEAT_SCHEMA, SupportsResponse.OPTIONAL),
     SERVICE_ADD_PICKUP: ("pickup/create", ADD_PICKUP_SCHEMA, SupportsResponse.OPTIONAL),
@@ -369,22 +369,22 @@ def async_register_services(hass: HomeAssistant) -> None:
         return await family_actions.fresh_albums(entry.runtime_data, unread(entry, user))
 
     async def get_album(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        return await family_actions.album(hass, entry.runtime_data, call.data["album_id"], call.data["index"], unread(entry, user))
+        return await family_actions.album(hass, entry.runtime_data, call.data["album_id"], call.data["page"], unread(entry, user))
 
     async def get_media(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
         return await family_actions.media(hass, entry.runtime_data, call.data["media_id"], unread(entry, user))
 
     async def get_threads(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
-        if "page" in call.data:
+        if call.data.get("page") is not None:
             return await family_actions.thread_page(hass, entry.runtime_data, call.data["page"], unread(entry, user))
-        return family_actions.message_threads(entry.runtime_data, unread(entry, user))
+        return family_actions.message_threads(hass, entry.runtime_data, unread(entry, user))
 
     async def get_thread(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
         return await family_actions.thread_messages(hass, entry.runtime_data, call.data["thread_id"], unread(entry, user), call.data.get("page"))
 
     async def get_contacts(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        if "group_id" in call.data:
-            return await family_actions.contacts(hass, entry.runtime_data, call.data["group_id"])
+        if "contact_group_id" in call.data:
+            return await family_actions.contacts(hass, entry.runtime_data, call.data["contact_group_id"])
         return await family_actions.fresh_contact_groups(entry.runtime_data)
 
     async def get_opening_hours(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:

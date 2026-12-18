@@ -100,10 +100,10 @@ async def test_a_kind_s_unread_items_are_told_one_by_one_an_event_read_once_for_
     aula.event_details[5] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
     aula.notifications = [invitation("5"), invitation("6"), invitation("7", badge=False), _substitute(9)]
     await set_up(hass, freezer)
-    answer = await _result(client, hass, "notifications/items", kind="calendar")
+    answer = await _result(client, hass, "notification/list", kind="calendar")
     assert (answer["kind"], answer["clearable"]) == ("calendar", True)
-    [first, second] = answer["items"]
-    assert (first["id"], first["event_type"], first["time"], first["event_id"], first["title"]) == (
+    [first, second] = answer["notifications"]
+    assert (first["key"], first["event_type"], first["time"], first["event_id"], first["title"]) == (
         "InvitedToEventResponseRequired:5", "invited_to_event_response_required", at(28, 9).isoformat(), 5, "Play"
     )
     assert first["child_id"] == CHILD.id
@@ -111,11 +111,20 @@ async def test_a_kind_s_unread_items_are_told_one_by_one_an_event_read_once_for_
     assert second["event"] == first["event"]
     assert (first["occurrence"], second["occurrence"]) == (None, None)
     assert aula.reads.count("get_event") == 1
-    schedule = await _result(client, hass, "notifications/items", kind="schedule")
-    assert (schedule["clearable"], [(item["title"], item["event"]) for item in schedule["items"]]) == (False, [("Dansk", None)])
+    schedule = await _result(client, hass, "notification/list", kind="schedule")
+    assert (schedule["clearable"], [(item["title"], item["event"]) for item in schedule["notifications"]]) == (False, [("Dansk", None)])
     assert aula.reads.count("get_event") == 2
     assert "get_post" not in aula.reads
     assert aula.writes == []
+
+
+async def test_an_event_type_aula_adds_is_told_as_other(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.notifications = [note(AulaPostSharedWithMeNotification, "PostSharedAnew", "Posts", "2", post_id=2)]
+    await set_up(hass, freezer)
+    [item] = (await _result(client, hass, "notification/list", kind="posts"))["notifications"]
+    assert (item["key"], item["event_type"], item["post_id"]) == ("PostSharedAnew:2", "other", 2)
 
 
 async def test_a_post_is_told_by_its_notification_never_read_alone_and_its_title_only_to_who_reads_the_news(
@@ -123,11 +132,11 @@ async def test_a_post_is_told_by_its_notification_never_read_alone_and_its_title
 ) -> None:
     aula.notifications = [_post(2)]
     await set_up(hass, freezer, options={"shared_rights": ["unread"]})
-    [item] = (await _result(client, hass, "notifications/items", kind="posts"))["items"]
+    [item] = (await _result(client, hass, "notification/list", kind="posts"))["notifications"]
     assert (item["post_id"], item["title"]) == (2, None)
     hass.config_entries.async_update_entry(hass.config_entries.async_entries(DOMAIN)[0], options={"shared_rights": RIGHTS})
     await hass.async_block_till_done()
-    [item] = (await _result(client, hass, "notifications/items", kind="posts"))["items"]
+    [item] = (await _result(client, hass, "notification/list", kind="posts"))["notifications"]
     assert (item["post_id"], item["title"]) == (2, "Juleklip")
     assert "get_post" not in aula.reads and "get_posts" not in aula.reads
 
@@ -138,16 +147,16 @@ async def test_the_pictures_of_an_album_are_one_item_named_only_where_the_albums
     aula.albums = [TRIP]
     aula.notifications = [album_note(7, 71), album_note(9, 91), _added(7), album_note(7, 72), tagged_note(5)]
     await set_up(hass, freezer)
-    items = (await _result(client, hass, "notifications/items", kind="pictures"))["items"]
-    assert [(item["id"], item["album_id"], item["media_ids"], item["unseen"], item["title"]) for item in items] == [
+    items = (await _result(client, hass, "notification/list", kind="pictures"))["notifications"]
+    assert [(item["key"], item["album_id"], item["media_ids"], item["unseen_count"], item["title"]) for item in items] == [
         ("NewMedia:71", 7, [71, 72], 2, None),
         ("NewMedia:91", 9, [91], 1, None),
         ("TaggedInMedia:1-5", None, [5], 1, None),
     ]
     assert "get_albums" not in aula.reads
-    await _result(client, hass, "albums/subscribe")
+    await _result(client, hass, "album/subscribe")
     await client.receive_json()
-    items = (await _result(client, hass, "notifications/items", kind="pictures"))["items"]
+    items = (await _result(client, hass, "notification/list", kind="pictures"))["notifications"]
     assert [item["title"] for item in items] == ["Udflugt", None, None]
     assert aula.reads.count("get_albums") == 1
 
@@ -159,7 +168,7 @@ async def test_a_held_album_is_named_only_to_who_sees_the_pictures(
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer, options=without("gallery_read", "gallery_seen"))
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.albums_coordinator.async_fresh()
-    [item] = (await _result(client, hass, "notifications/items", kind="pictures"))["items"]
+    [item] = (await _result(client, hass, "notification/list", kind="pictures"))["notifications"]
     assert (item["album_id"], item["title"]) == (7, None)
 
 
@@ -171,15 +180,15 @@ async def test_an_event_is_read_once_while_a_notification_names_it_and_again_onc
     await set_up(hass, freezer)
     data = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
     for _ in range(2):
-        [item] = (await _result(client, hass, "notifications/items", kind="calendar"))["items"]
+        [item] = (await _result(client, hass, "notification/list", kind="calendar"))["notifications"]
         assert item["event"]["id"] == 5
     assert aula.reads.count("get_event") == 1
     aula.notifications = []
     await data.async_refresh()
-    assert (await _result(client, hass, "notifications/items", kind="calendar"))["items"] == []
+    assert (await _result(client, hass, "notification/list", kind="calendar"))["notifications"] == []
     aula.notifications = [invitation("5")]
     await data.async_refresh()
-    await _result(client, hass, "notifications/items", kind="calendar")
+    await _result(client, hass, "notification/list", kind="calendar")
     assert aula.reads.count("get_event") == 2
 
 
@@ -190,16 +199,16 @@ async def test_a_vacation_request_and_a_thread_are_told_from_what_was_read(
     aula.vacation_requests = [vacation_request(1)]
     aula.message_threads = [message_thread(3, "m3"), message_thread(4, "m4", read=True)]
     await set_up(hass, freezer, options=without("messages_read"))
-    presence = (await _result(client, hass, "notifications/items", kind="presence"))["items"]
-    assert [(item["response_id"], item["title"], item["request"]) for item in presence] == [
-        (1, "Juleferie", {"id": 1, "child_id": CHILD.id, "title": "Juleferie", "start": "2027-02-15", "end": "2027-02-19", "deadline": "2027-01-10", "missing_answer": True}),
+    presence = (await _result(client, hass, "notification/list", kind="presence"))["notifications"]
+    assert [(item["response_id"], item["title"], item["vacation_request"]) for item in presence] == [
+        (1, "Juleferie", {"id": 1, "child_id": CHILD.id, "title": "Juleferie", "start": "2027-02-15", "end": "2027-02-20", "deadline": "2027-01-10", "missing_answer": True}),
         (2, "Juleferie", None),
     ]
-    [thread] = (await _result(client, hass, "notifications/items", kind="messages"))["items"]
-    assert (thread["id"], thread["thread_id"], thread["time"], thread["thread"]) == (3, 3, at(28, 9).isoformat(), None)
+    [thread] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
+    assert (thread["key"], thread["thread_id"], thread["time"], thread["thread"]) == ("3", 3, at(28, 9).isoformat(), None)
     hass.config_entries.async_update_entry(hass.config_entries.async_entries(DOMAIN)[0], options={"shared_rights": RIGHTS})
     await hass.async_block_till_done()
-    [thread] = (await _result(client, hass, "notifications/items", kind="messages"))["items"]
+    [thread] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
     assert (thread["thread"]["subject"], thread["thread"]["read"]) == ("Thread 3", False)
 
 
@@ -208,8 +217,8 @@ async def test_the_unread_items_and_clearing_take_their_rights(
 ) -> None:
     aula.notifications = [_post(2)]
     await set_up(hass, freezer, options={"shared_rights": ["news_read", "news_seen"]})
-    assert await _code(client, hass, "notifications/items", kind="posts") == "not_allowed"
-    assert await _code(client, hass, "notifications/clear") == "not_allowed"
+    assert await _code(client, hass, "notification/list", kind="posts") == "not_allowed"
+    assert await _code(client, hass, "notification/clear") == "not_allowed"
     with pytest.raises(ServiceValidationError) as refused:
         await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
     assert refused.value.translation_key == "right_missing"
@@ -221,15 +230,29 @@ async def test_clearing_a_kind_clears_the_part_of_aula_it_is_in_once_and_tells_w
 ) -> None:
     aula.notifications = [_post(2), _post(3), _scan(4), invitation("5"), album_note(7, 71), _added(7)]
     await set_up(hass, freezer)
-    assert await _result(client, hass, "notifications/clear", kind="posts") == {"after_error": False, "cleared": {"posts": 2, "file_scanning": 1}}
+    assert await _result(client, hass, "notification/clear", kind="posts") == {
+        "after_error": False,
+        "cleared": [{"kind": "posts", "count": 2}, {"kind": "file_scanning", "count": 1}],
+        "threads_unread": None,
+    }
     assert aula.writes == [("clear_notifications", (["overview"],))]
     await hass.async_block_till_done()
-    assert (await _result(client, hass, "notifications/items", kind="posts"))["items"] == []
-    assert await _result(client, hass, "notifications/clear", kind="pictures") == {"after_error": False, "cleared": {"pictures": 1}}
+    assert (await _result(client, hass, "notification/list", kind="posts"))["notifications"] == []
+    assert await _result(client, hass, "notification/clear", kind="pictures") == {"after_error": False, "cleared": [{"kind": "pictures", "count": 1}], "threads_unread": None}
     await hass.async_block_till_done()
-    assert (await _result(client, hass, "notifications/items", kind="pictures"))["items"] == []
-    assert await _code(client, hass, "notifications/clear", kind="schedule") == "not_supported"
+    assert (await _result(client, hass, "notification/list", kind="pictures"))["notifications"] == []
+    assert await _code(client, hass, "notification/clear", kind="schedule") == "not_supported"
     assert len(aula.writes) == 2
+
+
+async def test_clearing_with_no_kind_clears_every_part_with_something_unread(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.notifications = [invitation("5")]
+    await set_up(hass, freezer)
+    answer = await _result(client, hass, "notification/clear", kind=None)
+    assert answer == {"after_error": False, "cleared": [{"kind": "calendar", "count": 1}], "threads_unread": None}
+    assert aula.writes == [("clear_notifications", (["calendar"],))]
 
 
 async def test_clearing_found_done_after_an_error_is_held_only_to_the_parts_cleared_and_the_badges_from_before_it(
@@ -245,7 +268,7 @@ async def test_clearing_found_done_after_an_error_is_held_only_to_the_parts_clea
 
     aula.clear_notifications = clear_then_notify
     aula.failing["clear_notifications"] = True
-    assert await _result(client, hass, "notifications/clear", kind="posts") == {"cleared": {"posts": 1}, "after_error": True}
+    assert await _result(client, hass, "notification/clear", kind="posts") == {"cleared": [{"kind": "posts", "count": 1}], "threads_unread": None, "after_error": True}
     await hass.async_block_till_done()
 
 
@@ -255,11 +278,15 @@ async def test_clearing_everything_sends_only_the_parts_of_aula_with_something_u
     aula.notifications = [invitation("5"), _post(2), _request(1), invitation("6", badge=False)]
     await set_up(hass, freezer)
     answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
-    assert answer == {"after_error": False, "cleared": {"calendar": 1, "posts": 1, "presence": 1}}
+    assert answer == {
+        "after_error": False,
+        "cleared": [{"kind": "calendar", "count": 1}, {"kind": "presence", "count": 1}, {"kind": "posts", "count": 1}],
+        "threads_unread": None,
+    }
     assert aula.writes == [("clear_notifications", (["calendar", "overview", "presence"],))]
     await hass.async_block_till_done()
-    answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
-    assert answer == {"after_error": False, "cleared": {}}
+    answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass), "kind": None}, blocking=True, return_response=True)
+    assert answer == {"after_error": False, "cleared": [], "threads_unread": None}
     assert len(aula.writes) == 1
 
 
@@ -269,7 +296,7 @@ async def test_clearing_everything_clears_galleri_where_only_new_pictures_are_un
     aula.notifications = [album_note(7, 71), album_note(7, 72)]
     await set_up(hass, freezer)
     answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
-    assert answer == {"after_error": False, "cleared": {"pictures": 1}}
+    assert answer == {"after_error": False, "cleared": [{"kind": "pictures", "count": 1}], "threads_unread": None}
     assert aula.writes == [("clear_notifications", (["gallery"],))]
 
 
@@ -279,13 +306,13 @@ async def test_clearing_the_messages_tells_that_threads_unread_by_their_own_mark
     aula.notifications = [_message(3)]
     aula.message_threads = [message_thread(3, "m3"), message_thread(4, "m4")]
     await set_up(hass, freezer)
-    listed = await _result(client, hass, "notifications/items", kind="messages")
-    assert (listed["notifications"], [item["id"] for item in listed["items"]]) == (1, [3, 4])
-    answer = await _result(client, hass, "notifications/clear", kind="messages")
-    assert answer == {"after_error": False, "cleared": {"messages": 1}, "threads_unread": 2}
+    listed = await _result(client, hass, "notification/list", kind="messages")
+    assert (listed["message_notification_count"], [item["key"] for item in listed["notifications"]]) == (1, ["3", "4"])
+    answer = await _result(client, hass, "notification/clear", kind="messages")
+    assert answer == {"after_error": False, "cleared": [{"kind": "messages", "count": 1}], "threads_unread": 2}
     await hass.async_block_till_done()
-    listed = await _result(client, hass, "notifications/items", kind="messages")
-    assert (listed["notifications"], [item["id"] for item in listed["items"]]) == (0, [3, 4])
+    listed = await _result(client, hass, "notification/list", kind="messages")
+    assert (listed["message_notification_count"], [item["key"] for item in listed["notifications"]]) == (0, ["3", "4"])
 
 
 async def test_the_unread_threads_are_listed_in_aula_s_order(
@@ -293,8 +320,8 @@ async def test_the_unread_threads_are_listed_in_aula_s_order(
 ) -> None:
     aula.message_threads = [message_thread(4, "m4"), message_thread(3, "m3")]
     await set_up(hass, freezer)
-    listed = await _result(client, hass, "notifications/items", kind="messages")
-    assert [item["id"] for item in listed["items"]] == [4, 3]
+    listed = await _result(client, hass, "notification/list", kind="messages")
+    assert [item["key"] for item in listed["notifications"]] == ["4", "3"]
 
 
 async def test_a_picture_opened_has_only_its_own_badges_deleted_once(
@@ -302,11 +329,11 @@ async def test_a_picture_opened_has_only_its_own_badges_deleted_once(
 ) -> None:
     aula.notifications = [album_note(7, 71), album_note(7, 71, "Alert"), album_note(7, 72)]
     await set_up(hass, freezer)
-    assert await _result(client, hass, "media/shown", media_id=71) == {"after_error": False, "marked": 1}
+    assert await _result(client, hass, "media/mark_seen", media_id=71) == {"after_error": False, "notifications_deleted": 1}
     assert aula.writes == [("mark_media_shown", ([71],))]
     await hass.async_block_till_done()
-    assert [item["media_ids"] for item in (await _result(client, hass, "notifications/items", kind="pictures"))["items"]] == [[72]]
-    assert await _result(client, hass, "media/shown", media_id=71) == {"after_error": False, "marked": 0}
+    assert [item["media_ids"] for item in (await _result(client, hass, "notification/list", kind="pictures"))["notifications"]] == [[72]]
+    assert await _result(client, hass, "media/mark_seen", media_id=71) == {"after_error": False, "notifications_deleted": 0}
     assert len(aula.writes) == 1
 
 
@@ -317,9 +344,9 @@ async def test_an_album_opened_has_its_own_notifications_deleted_not_its_picture
     other = note(AulaGalleryNotification, "MediaAddedToAlbum", "Gallery", "8", album_id=8)
     aula.notifications = [_added(7), shared, other, album_note(7, 71)]
     await set_up(hass, freezer)
-    assert await _result(client, hass, "album/opened", album_id=7) == {"after_error": False, "marked": 2}
+    assert await _result(client, hass, "album/mark_opened", album_id=7) == {"after_error": False, "notifications_deleted": 2}
     assert aula.writes == [("mark_album_opened", (7,))]
-    assert await _result(client, hass, "album/opened", album_id=9) == {"after_error": False, "marked": 0}
+    assert await _result(client, hass, "album/mark_opened", album_id=9) == {"after_error": False, "notifications_deleted": 0}
     assert len(aula.writes) == 1
 
 
@@ -328,8 +355,8 @@ async def test_pictures_are_marked_seen_as_opened_only_with_the_right_to(
 ) -> None:
     aula.notifications = [album_note(7, 71), _added(7)]
     await set_up(hass, freezer, options=without("gallery_seen"))
-    assert await _code(client, hass, "media/shown", media_id=71) == "not_allowed"
-    assert await _code(client, hass, "album/opened", album_id=7) == "not_allowed"
+    assert await _code(client, hass, "media/mark_seen", media_id=71) == "not_allowed"
+    assert await _code(client, hass, "album/mark_opened", album_id=7) == "not_allowed"
     assert aula.writes == []
 
 
@@ -341,5 +368,5 @@ async def test_clearing_by_an_automation_takes_the_shared_rights(
     answer = await hass.services.async_call(
         DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass), "kind": "calendar"}, blocking=True, return_response=True, context=Context()
     )
-    assert answer == {"after_error": False, "cleared": {"calendar": 1}}
+    assert answer == {"after_error": False, "cleared": [{"kind": "calendar", "count": 1}], "threads_unread": None}
     assert aula.writes == [("clear_notifications", (["calendar"],))]

@@ -435,25 +435,27 @@ kept beside the one that replaced it.
   event kept for the unread items is forgotten, and the calendar's events (`async_read_events_soon`,
   which makes them due) and the notifications are read again in the background. No notification
   of Aula is deleted for it.
-- `aula_connect/posts/subscribe` takes an entry and, with `news_read`, sends the newest 20 posts
+- `aula_connect/post/subscribe` takes an entry and, with `news_read`, sends the newest 20 posts
   of its news feed: each one's title, text as Aula's HTML, when it was written, whether it is
-  important and from when to when, its author and institution, the groups it is shared with, how
-  many comments it has, what is attached with links Aula lets expire, the `children` Aula relates
-  it to, and whether it is `unread`: whether Aula has a badge of it. Reading the feed moves when
+  important and from when (`important_start`) to the day after the last (`important_end`), its
+  author and institution, the groups it is shared with, how many comments it has
+  (`comment_count`), what is attached with links Aula lets expire, the `child_ids` Aula relates it
+  to, and whether it is `unread`: whether Aula has a badge of it. Reading the feed moves when
   Aula says the posts were last seen, which Aula shows nowhere, and leaves the notifications as
   they are; it is read as the coordinator of the news says, never at an interval.
-- `aula_connect/post/seen` takes an entry and a post's id and, with `news_seen`, deletes Aula's notifications of the post, read anew first, as Aula's portal does when a
-  post is shown: it is no longer unread, in Aula as in Home Assistant. It answers with how many were
-  marked, and sends nothing where there are none. The notifications are read again after, in the background.
-- `aula_connect/albums/subscribe` takes an entry and, with `gallery_read`, sends the newest 20
+- `aula_connect/post/mark_seen` takes an entry and a post's id and, with `news_seen`, deletes Aula's notifications of the post, read anew first, as Aula's portal does when a
+  post is shown: it is no longer unread, in Aula as in Home Assistant. It answers
+  `notifications_deleted`, how many went, and sends nothing where there are none. The notifications are read again after, in the background.
+- `aula_connect/album/subscribe` takes an entry and, with `gallery_read`, sends the newest 20
   albums of its gallery: each one's title, description, when and by whom it was made, small
-  pictures of it, and `unread`, how many of its pictures and videos
-  Aula has a badge of. `aula_connect/album` takes an entry, an album's id and an `index`, and
-  answers with the album, how many pictures and videos it has in all, and 12 of them from the
-  `index`th, the newest first, as Aula's web app reads an album, since Aula takes seconds to
-  answer for more: each a picture or a `video`, a picture of it at two sizes, its
-  file, the entry's `children` tagged in it by id and every child `tagged` by name, whether it is
-  `unread`, and `by` whom it was put there. It is read when it is asked for.
+  pictures of it, and `unseen_count`, how many of its pictures and videos
+  Aula has a badge of. `aula_connect/album/get` takes an entry, an album's id and a `page`, 0 the
+  first, and answers with the album, `media_count`, how many pictures and videos it has in all,
+  the page's 12 of them, the newest first, as Aula's web app reads an album, since Aula takes
+  seconds to answer for more, and `more`, whether a page follows: each a picture or a `video`, a
+  picture of it at two sizes, its file, the entry's `child_ids` tagged in it and every child
+  `tagged` by name, whether it is `unseen`, and `by` whom it was put there. It is read when it is
+  asked for.
 - Every picture in those two answers - the albums' covers, and a picture's or a video's small and
   large picture and a picture's file - is at an address of Home Assistant's own,
   `/api/aula_connect/picture/<entry>/<key>`, signed for the refresh token of the connection it is
@@ -472,21 +474,22 @@ kept beside the one that replaced it.
   an automation has no browser to keep them.
 - The pictures are marked seen as Aula's portal marks them (`removeGalleryNotification`,
   `clearNewMediaIndicators`), each with `gallery_seen`, once, and the notifications are read
-  again after, in the background, where any went. `aula_connect/media/shown` takes an entry and
+  again after, in the background, where any went. `aula_connect/media/mark_seen` takes an entry and
   a picture's id, which a client sends when it opens the picture, and deletes the badges that
   the picture is new or that the guardian is tagged in it, not their alerts.
-  `aula_connect/album/opened` takes an album's id, which a client sends when it opens the album,
+  `aula_connect/album/mark_opened` takes an album's id, which a client sends when it opens the album,
   and deletes the album's own notifications, that it was shared or had pictures added. Both look
   among the notifications last read, and send nothing where none is found: opening a picture or
-  an album asks Aula nothing more. `aula_connect/album/seen` (Aula's "mark as seen") deletes the
+  an album asks Aula nothing more. `aula_connect/album/mark_seen` (Aula's "mark as seen") deletes the
   badges of every unseen picture of the album, by the notifications read anew first; a
   notification that the guardian is tagged in a picture names no album, so where there is one,
-  the album's pictures are read, 60 at a time, to know whether it is in it. Each answers with how
-  many notifications were deleted.
-- `aula_connect/notifications/items` takes an entry and a kind and, with `unread`, answers with
-  that kind's unread items one by one, in Aula's order (`unread_items`): each
-  with its key, event type, when it was last notified, Aula's ids of what it is about and its
-  title, from the notification itself; an item naming an event has the `event`, read alone from
+  the album's pictures are read, 60 at a time, to know whether it is in it. Each answers
+  `notifications_deleted`, how many notifications were deleted.
+- `aula_connect/notification/list` takes an entry and a kind and, with `unread`, answers with
+  that kind's unread items one by one, in Aula's order (`unread_items`), as `notifications`: each
+  with its `key`, event type (`other` for one Aula adds), when it was last notified, Aula's ids of
+  what it is about and its title, from the notification itself, and every other part null where
+  it is not of that item; an item naming an event has the `event`, read alone from
   Aula (`calendar.getEventById`), of the occurrence the invitation's notification names where it
   names one (`occurrence_of`), and told as `aula_connect/event/get` tells its `event`, or None where it
   cannot be read, and the `occurrence`, that day or None. Each event is read once for each occurrence while an unread notification names
@@ -494,17 +497,18 @@ kept beside the one that replaced it.
   occurrence's day, as two invitations of one series name two occurrences) until none does, so
   that asking again at
   each change of what is unread reads nothing again. The pictures of one album are one item, with
-  every unseen picture's id and how many are `unseen`; a picture whose notification names no album
+  every unseen picture's id and how many are unseen (`unseen_count`); a picture whose notification names no album
   is one alone. Its title is the album's only where the albums coordinator already holds it and the
   user reads `gallery`: the album list is never read for it, and a client reads the album itself
-  when it opens it. A vacation request has its `request` from those read. Of the messages, the
-  items are the threads unread by their own read mark, each with its `time` its newest message's,
-  and the `thread` only with `messages_read`; `notifications` tells apart how many notifications
-  of messages are unread, which is what clearing the messages clears. A post's title is told only
+  when it opens it. A vacation request has its `vacation_request` from those read, to the day
+  after its last. Of the messages, the items are the threads unread by their own read mark, each
+  with its `time` its newest message's, and the `thread` only with `messages_read`;
+  `message_notification_count` tells apart how many notifications of messages are unread, which
+  is what clearing the messages clears, and is null for every other kind. A post's title is told only
   with `news_read`. A post is never read alone (`posts.getById`), as that may tell Aula it was
   read: it is told by its notification's title, and opened through the news. `clearable` says
   whether Aula clears the kind's notifications at once.
-- `aula_connect/notifications/clear` takes an entry and a kind, or none for all, and, with
+- `aula_connect/notification/clear` takes an entry and a kind, or none or null for all, and, with
   `clear_notifications`, tells Aula once to clear the guardian's badges of the part of Aula the
   kind is in, as Aula's "clear notifications from" does (`notifications.deleteBadgeNotificationByModule`):
   the calendar, the coming and going, the messages, the documents, the posts with the file
@@ -514,56 +518,64 @@ kept beside the one that replaced it.
   unread among the notifications last read are sent, as Aula's portal offers only the parts a
   profile has and a part not known might make Aula refuse the whole call; where none has, nothing
   is sent. The schedule and the administration Aula clears with no part; asking for them is
-  `not_supported`. It answers `cleared`, how many unread items of each kind it cleared among the
-  notifications last read, and the notifications are read again after, in the background. Clearing
-  the messages clears their notifications but leaves each thread's own read mark, so a thread
-  marked unread in Aula stays unread: the answer says how many threads stay unread so
-  (`threads_unread`).
-- `aula_connect/threads` takes an entry and a child, and answers with the threads about the child
-  that can be written about it in: those of the newest page, and the one remembered for it and
-  those `thread_ids` names from further back - where they are about the child. Those not among
-  the newest about it are looked for once for all of them, the list read a page at a time from
-  the newest, as Aula's portal does when it is scrolled, ten pages at most, until all are found.
-  A reply is taken in such a thread too.
-- `aula_connect/messages/subscribe` takes an entry and, with `messages_read`, sends
+  `not_supported`. It answers `cleared`, each kind it cleared unread items of among the
+  notifications last read with their `count`, and the notifications are read again after, in the
+  background. Clearing the messages clears their notifications but leaves each thread's own read
+  mark, so a thread marked unread in Aula stays unread: the answer says how many threads stay
+  unread so (`threads_unread`, null where the messages were not cleared).
+- `aula_connect/child/thread/list` takes an entry and a child and, with `messages_reply`, answers
+  with the threads about the child that can be written about it in, each as
+  `aula_connect/thread/subscribe` sends it, its text null for a user without `messages_read`:
+  those of the newest page, and the one remembered for it and those `thread_ids` names from
+  further back - where they are about the child. Those not among the newest about it are looked
+  for once for all of them, the list read a page at a time from the newest, as Aula's portal does
+  when it is scrolled, ten pages at most, until all are found. `remembered` is null, or the
+  `thread_id` remembered for the child and whether it is `stale`: gone, closed or from before the
+  school year, to be asked again. A reply about the child is taken in such a thread too.
+- `aula_connect/thread/subscribe` takes an entry and, with `messages_read`, sends
   the newest page of its threads as the data coordinator last read them, in Aula's order: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the
-  entry's `children` it is about, and who started it - and `more`, whether Aula's list has more
-  further back, as its page said. A thread marked
-  sensitive says so and holds no text; to a user who may not see what is unread, every thread is
-  read. `aula_connect/threads/page` takes an entry and a `page`, from 1, and, with the same right,
-  answers with that page of the threads further back, read from Aula then - `messaging.getThreads`
-  with its page, as Aula's portal reads on when its list is scrolled to the bottom - in the same
-  shape, with the same read for a user who may not see what is unread, and `more`. It only reads,
-  once, when asked: it is never polled or tried again, and nothing of it is kept. A page 0 or
-  below is `invalid_format`, as the newest page is the subscription's. `aula_connect/thread` takes an entry and a thread's id and
-  answers with its newest page of messages: each one's kind, time, text, and who wrote it, by name
+  entry's `child_ids` it is about, who started it (`started_by`), whether it can be replied in
+  (`can_reply`), and the names of the staff in it (`participants`: those of no guardian of a
+  loaded entry) - and `more`, whether Aula's list has more further back, as its page said. A
+  thread marked sensitive says so and holds no text; to a user who may not see what is unread,
+  every thread is read. `aula_connect/thread/list` takes an entry and a `page`, 0 the newest, and,
+  with the same right, answers with that page of the threads, read from Aula then -
+  `messaging.getThreads` with its page, as Aula's portal reads on when its list is scrolled to
+  the bottom - in the same shape, with the same read for a user who may not see what is unread,
+  and `more`. It only reads, once, when asked: it is never polled or tried again, and nothing of
+  it is kept. A page below 0 is `invalid_format`. `aula_connect/thread/get` takes an entry and a thread's id and
+  answers with its newest page of messages: each one's kind (`message`, `message_edited`,
+  `message_deleted`, `auto_reply`, `recipients_added`, `recipients_removed`, or `other` for one
+  Aula adds), time, text, and who wrote it, by name
   and role, and whether it was the guardian, and what is attached to it - a file, a picture or a
-  video, a link, or a document of Aula's own - each with its name and, while Aula has it
-  available, where it opens, a document only in Aula; and the `thread` itself, read to a user who may not
+  video, a link, or a document of Aula's own, `other` for one Aula adds - each with its name and, while Aula has it
+  available, where it opens, a document only in Aula; and the `thread` itself, with the `child_ids` it is about, read to a user who may not
   see what is unread. An unread thread names in `last_read` the newest message its read mark says
   was read, from the list of threads as last read, so before its messages are; null where none
   was, or the thread is read. A thread
   marked sensitive is `not_supported`, as Aula asks for it to be read in Aula alone; one not among
   the newest is looked for further back in Aula's list of threads, ten pages at most, as a client may
   name one it was given an address of, and one not there is `not_found`. With a `page`, the page of
-  `aula_connect/threads/page` it was listed on, it is looked for on that page first, then on the
+  `aula_connect/thread/list` it was listed on, it is looked for on that page first, then on the
   page before it and, where more follow, the page after it, as a new thread moves the others a
   place further back and one gone a place nearer; only then from the newest. So a thread read on
-  further back than ten pages still opens, is marked and is replied in. A `page` below 1 is
-  `invalid_format`; `aula_connect/thread/read`, `thread/unread` and `thread/reply` take it too.
+  further back than ten pages still opens, is marked and is replied in. A `page` below 0 is
+  `invalid_format`, and null is none; `aula_connect/thread/mark_read`, `thread/mark_unread` and
+  `thread/reply` take it too.
   Reading leaves a thread as Aula has it.
 - `aula_connect/thread/reply` takes an entry, a thread's id and a text and, with
   `messages_reply`, sends it to everyone in the thread, once, as Aula's portal does. One not
-  among the newest is looked for further back, as `aula_connect/thread` looks for it, and one
+  among the newest is looked for further back, as `aula_connect/thread/get` looks for it, and one
   closed or not there is `not_found`. Once the reply has gone, the thread is marked read to it -
   by the id Aula answers the reply with, so that no message is read for it - and Aula's
   notifications of its messages are deleted, as writing in a thread in Aula leaves nothing in it
   unread; it answers `read`, whether it was marked. A thread marked sensitive is replied in all
   the same, as a reply reads nothing of it, but it is neither marked nor are its notifications
   deleted, which would read it. Where marking fails, the reply is still told sent, so that it is
-  never sent again. `aula_connect/message/reply`, the reply about a child's illness, is the same
-  reply, in a thread about the child alone, and remembers it as the child's; whichever confirms
+  never sent again. With a `child_id`, the reply about a child's illness, it is the same reply, in
+  a thread about the child alone, as `aula_connect/child/thread/list` finds them, and remembers it
+  as the child's; null or none is a reply in any thread. Whichever confirms
   it - Aula's answer, its check as it is sent, or a check made later - the reply is finished
   alike.
 - Whose a login is, and what may be done through it. An entry's options name the `person` its
@@ -603,10 +615,11 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   and a post's title only where `news_read` is. What neither set has is not read from Aula: the
   threads only for `unread` or `messages_read`, and the sick-report routes only for
   `sick_reports`.
-- `aula_connect/contact_groups/subscribe` takes an entry and, with `contacts`,
-  sends the groups its children are in - each once, with the children in it, and `default`
-  for the one Aula's portal shows first. `aula_connect/contacts` takes an entry and a group's id
-  and answers with the `group` (`id`, `name`) and every child of its contact list by name, as
+- `aula_connect/contact_group/subscribe` takes an entry and, with `contacts`,
+  sends `contact_groups`, the groups its children are in - each once, with the `child_ids` in it,
+  and `default` for the one Aula's portal shows first. `aula_connect/contact_group/get` takes an
+  entry and a `contact_group_id` and answers with the `contact_group` (`id`, `name`) and every
+  child of its contact list by name, as
   Aula's portal lists a contact list first, the household's own marked `own`, so that the whole
   class is there, each with its guardians, what each is to the child and what they let Aula
   show of how to reach them; a group none of the children is in is `not_found`. They are
@@ -614,30 +627,30 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   logged, and in the diagnostics only pseudonymised, as every answer is.
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's
   notifications leave unread to its guardian, by kind - Aula's areas, Gallery and Album as one -
-  each item by what its badge and alert share of their ids, with its event type and Aula's ids of
-  what it is about, as the events tell them, the pictures of one album one item with every
-  unseen picture's id; of the messages, the threads unread by their own read mark, by their ids,
-  as the entity counts them. A client counts its items, with no list read.
+  each item by its `key`, what its badge and alert share of their ids, with its event type
+  (`other` for one Aula adds) and Aula's ids of what it is about, as the events tell them, the
+  pictures of one album one item with every unseen picture's id; of the messages, the threads
+  unread by their own read mark, each keyed by its id, as the entity counts them. A client counts its items, with no list read.
 - The subscriptions of the lists answer `not_found` for an entry not loaded, `not_allowed` without
   their right, and `home_assistant_error` where nothing was read of what they send and it could
   not be read at their start. A subscription is registered with its connection before its first
   read, so that a connection closed meanwhile stops it, and one stopped meanwhile lets go of what
-  it followed at once. `aula_connect/refresh` takes an entry and a `kind` - `posts`, `albums`,
-  `threads`, `contacts` or `notifications`, each with its right to read, `unread` for the
+  it followed at once. `aula_connect/refresh` takes an entry and a `kind` - `post`, `album`,
+  `thread`, `contact_group` or `notification`, each with its right to read, `unread` for the
   notifications - and reads it again now, through the coordinator's
   `async_request_refresh` and Home Assistant's debouncer: at once, answering once read, but within
   ten seconds of a read it started it answers at once and reads at the end of those ten seconds.
   The subscriptions send what changed.
-- `aula_connect/thread/read` takes an entry and a thread's id and, with
+- `aula_connect/thread/mark_read` takes an entry and a thread's id and, with
   `messages_mark_read`, tells Aula the thread has been read to its newest message, as Aula's portal does when
   it is opened, once. A thread not among the newest is looked for further back, as
-  `aula_connect/thread` looks for it; one marked sensitive is `not_supported`, and one not there
-  `not_found`. It answers whether there was a message to mark, and the threads are read again
+  `aula_connect/thread/get` looks for it; one marked sensitive is `not_supported`, and one not there
+  `not_found`. It answers `changed`, whether there was a message to mark, and the threads are read again
   after, in the background.
-- `aula_connect/thread/unread` takes an entry and a thread's id and, with the same right, tells
+- `aula_connect/thread/mark_unread` takes an entry and a thread's id and, with the same right, tells
   Aula once that the thread has not been read, as Aula's "mark as unread" does
   (`messaging.updateSubscriptionStatus` with the thread's subscription). It finds a thread as
-  `aula_connect/thread/read` does, answers whether it was sent - not where Aula told no
+  `aula_connect/thread/mark_read` does, answers `changed`, whether it was sent - not where Aula told no
   subscription to the thread - and the threads and the notifications are read again after, as
   Aula adds a notification of the thread.
 - `aula_connect/unsettled/check` takes `unsettled_id`, a change listed unsettled, and reads it back where it
@@ -941,7 +954,9 @@ arguments and ranges as the API named them before; its migration (`unsettled.mig
 the commands and their arguments, makes a vacation's and a series' end the day after the last,
 tells `about` anew and works out again what each change is the same as, and tells each outcome
 kept as the API answers now - `after_error` in an answer, without the fields that only said it
-was done, and the codes and keys of errors told otherwise now (`unsettled.KEPT_ERRORS`). Removing an entry lists no more
+was done, a mark's `marked` as `changed` or `notifications_deleted`, the kinds cleared one by one
+with `threads_unread`, and the codes and keys of errors told otherwise now
+(`unsettled.KEPT_ERRORS`). A reply about a child is `thread/reply` with its `child_id`. Removing an entry lists no more
 the changes of the login's own sent through it, and writes the list at once; a change of the
 children stays while an entry left has a device of one of them, loaded or not, enabled or not
 (`family_actions.still_held`), as it may have gone all the same. Removing the last entry removes
@@ -1097,8 +1112,10 @@ old; `get_plan_overlap` and `get_go_home_with` take `presence_plans`, as do `sav
 websocket commands answer. `answer_event`, `book_meeting_time`, `move_meeting_time` and
 `decline_meeting` take `event_answers` and respond as `aula_connect/event/answer` and the
 meeting's commands answer; `get_event` takes `occurrence` as `aula_connect/event/get` does. What is unread is in an answer only for whom may see it. `get_threads` with a
-`page` answers as `aula_connect/threads/page` does, and `get_thread` with a `page` looks for the
-thread as `aula_connect/thread` does with one.
+`page` answers as `aula_connect/thread/list` does, and `get_thread` with a `page` looks for the
+thread as `aula_connect/thread/get` does with one; `get_album` takes a `page` as
+`aula_connect/album/get` does, and `get_contacts` a `contact_group_id` as
+`aula_connect/contact_group/get` does.
 
 They answer from what the coordinators hold, and read only where the coordinator's own rule
 would read on a subscription (`async_fresh`): the news where none listens to it, the albums once 45

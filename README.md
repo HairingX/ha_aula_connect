@@ -303,7 +303,7 @@ can, and lets Aula's notifications say when to ask for more.
   and once a quarter of an hour while it listens; kept in memory for every subscriber alike, never
   on disk nor in the diagnostics.
 - What is unread is counted from the notifications alone: no list is read to count it.
-- `aula_connect/notifications/items` reads each event a kind's unread items are about alone from
+- `aula_connect/notification/list` reads each event a kind's unread items are about alone from
   Aula, once for each; the rest it tells from the notifications and from what is read already.
   It never reads a post alone.
 - Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
@@ -420,7 +420,7 @@ Aula Connect changes something in Aula only where its [options](#options) give w
 right to that kind of change, and only when they ask for it: an action called by hand,
 by a script or an automation, or a command a client sends through the websocket API on a user's
 explicit action. The one exception is the pictures: as in Aula, a picture a client opens is
-marked seen (`aula_connect/media/shown`), and an album opened has its own notifications - that it was shared, or had pictures added -
+marked seen (`aula_connect/media/mark_seen`), and an album opened has its own notifications - that it was shared, or had pictures added -
 deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself.
 A change refused before or as it was sent - Aula could not be reached, or refused it - was not
 done, the error says so (`not_sent`), and nothing is read back. Only a change that went out
@@ -486,11 +486,11 @@ thread's page and who sent it never count, and a text counts trimmed:
 | `pickup/delete` | name | the child the name is saved for, as read when it was made ready | any login |
 | `meeting/book`, `meeting/move` | command, event, child, slot and the time's index | the child | any login |
 | `meeting/decline` | event and child, with or without the time booked | the child | any login |
-| `message/reply`, `thread/reply` | thread and text: a reply is the same by either command | none | the same login |
-| `thread/read`, `thread/unread` | command and thread | none | the same login |
-| `notifications/clear` | kind, or none for every part | none | the same login |
-| `post/seen`, `album/seen` | command, and the post or the album | none | the same login |
-| `album/opened`, `media/shown` | command, and the album or the picture | none | the same login |
+| `thread/reply` | thread and text: a reply is the same about a child or not | none | the same login |
+| `thread/mark_read`, `thread/mark_unread` | command and thread | none | the same login |
+| `notification/clear` | kind, or none for every part | none | the same login |
+| `post/mark_seen`, `album/mark_seen` | command, and the post or the album | none | the same login |
+| `album/mark_opened`, `media/mark_seen` | command, and the album or the picture | none | the same login |
 | `event/answer` | event, occurrence, answer (`accepted` or `declined`), and how many adults and children come (`adult_count`, `child_count`): the guardian's own | none | the same login |
 
 While a change is listed and not settled, a change that is the same, or that clashes with it, is
@@ -507,13 +507,13 @@ touches is worked out when it is made ready:
 | `vacation_request/answer` | the request, for the child |
 | `event/answer` | the guardian's answer to the event through the login, for the occurrence, or every occurrence |
 | `meeting/book`, `meeting/move`, `meeting/decline` | the child's time in the meeting |
-| `message/reply`, `thread/reply` | the reply in the thread through the login, by its text on one line, and the thread's read mark |
-| `thread/read`, `thread/unread` | the thread's read mark through the login |
-| `post/seen`, `album/seen` | the post or the album through the login |
-| `notifications/clear` | the login's notifications of that part of Aula, or every part; Aula's overview is both `posts` and `file_scanning` |
+| `thread/reply` | the reply in the thread through the login, by its text on one line, and the thread's read mark |
+| `thread/mark_read`, `thread/mark_unread` | the thread's read mark through the login |
+| `post/mark_seen`, `album/mark_seen` | the post or the album through the login |
+| `notification/clear` | the login's notifications of that part of Aula, or every part; Aula's overview is both `posts` and `file_scanning` |
 | `plan/save`, `plan/repeat/delete` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan. A plan saved as fetched by a name (`picked_up_by`) also relies on that name among those who fetch the child, so it clashes with that name added or deleted, though not with another plan naming it |
 | `pickup/create`, `pickup/delete` | the names who fetch the child through the login, by the name, its spacing and case aside |
-| `album/opened`, `media/shown` | nothing: they clash with nothing |
+| `album/mark_opened`, `media/mark_seen` | nothing: they clash with nothing |
 
 The lock is held per child: a child a read back found done or not done no longer holds back a
 change, though another child of the same change is still unknown. A change of the login's own
@@ -645,14 +645,14 @@ what is unread is told only to whom may see it. Each takes `config_entry_id`.
 | Action | Responds with |
 |--------|---------------|
 | `aula_connect.get_event` | `event`, what Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered (`invited_count`, `answered_count`), the guardian's answer and the `deadline`, the attachments counted (`attachment_count`), and `children`, those of the login's children Aula lists as invited, each `child_id` with the time booked for it - empty where Aula lists none. With `child_id`, `booked` is that child's time. It tells too whether the guardian may answer it (`can_answer`) and with what (`answer_options`), how many may come and have said they come where it asks (`participants`), the occurrence read of a repeating event and whether the series may be answered at once (`series`), and a meeting's times, each as it concerns the child `child_id` (`meeting`). With `occurrence`, a day, it reads that occurrence of a repeating event. Any user. |
-| `aula_connect.get_posts` | The newest 20 posts of the news, as `aula_connect/posts/subscribe` sends them. They are read when no subscription listens to the news, as a subscription would read them. Takes the right to read the news. |
+| `aula_connect.get_posts` | The newest 20 posts of the news, as `aula_connect/post/subscribe` sends them. They are read when no subscription listens to the news, as a subscription would read them. Takes the right to read the news. |
 | `aula_connect.get_post` | One post by `post_id`, read alone from Aula. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
-| `aula_connect.get_albums` | The newest 20 albums, as `aula_connect/albums/subscribe` sends them; read again once 45 minutes old. Takes the right to see the pictures. |
-| `aula_connect.get_album` | An album and 12 of its pictures and videos from `index`, the newest first, as Aula's web app reads them. Takes the right to see the pictures. |
+| `aula_connect.get_albums` | The newest 20 albums, as `aula_connect/album/subscribe` sends them; read again once 45 minutes old. Takes the right to see the pictures. |
+| `aula_connect.get_album` | An album, `media_count`, how many pictures and videos it has, and the `page` of 12 of them, from 0, the newest first, as Aula's web app reads them, with `more`, whether a page follows. Takes the right to see the pictures. |
 | `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
-| `aula_connect.get_threads` | The newest threads as last read, as `aula_connect/messages/subscribe` sends them, and `more`, whether Aula has more further back; with `page` (from 1), that page of the threads further back, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. |
+| `aula_connect.get_threads` | The newest threads as last read, as `aula_connect/thread/subscribe` sends them, and `more`, whether Aula has more further back; with `page` (from 0, the newest), that page of the threads, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. |
 | `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
-| `aula_connect.get_contacts` | Without `group_id`, the groups the children are in, each with its `id` and `name`; with `group_id`, that `group` and every child of its contact list (`own` for the household's own) with their guardians. Takes the right to the contact lists. |
+| `aula_connect.get_contacts` | Without `contact_group_id`, `contact_groups`, the groups the children are in, each with its `id` and `name`; with `contact_group_id`, that `contact_group` and every child of its contact list (`own` for the household's own) with their guardians. Takes the right to the contact lists. |
 | `aula_connect.get_opening_hours` | The child's institution's closed days, each from `start` to the day before `end`, and its hours from `start` to the day before `end`, at most 62 days. Any user. |
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | `vacation_requests`, the child's vacation requests, each from `start` to the day before `end`, every weekday with the answer Aula has. Any user. |

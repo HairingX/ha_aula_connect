@@ -1183,9 +1183,9 @@
           "name": "Album",
           "description": "The album's id, as the event entity of the pictures tells it."
         },
-        "index": {
-          "name": "From",
-          "description": "The first picture to respond with, counted from 0."
+        "page": {
+          "name": "Page",
+          "description": "The page of 12 pictures and videos to respond with, counted from 0, the newest first."
         }
       }
     },
@@ -1213,7 +1213,7 @@
         },
         "page": {
           "name": "Page",
-          "description": "A page of the threads further back than the newest, counted from 1, read from Aula now. Without it, the newest as last read."
+          "description": "A page of the threads, counted from 0, the newest, read from Aula now. Without it, the newest as last read."
         }
       }
     },
@@ -1231,7 +1231,7 @@
         },
         "page": {
           "name": "Page",
-          "description": "The page of threads further back the thread was listed on, as Get threads answers it; it is looked for there first."
+          "description": "The page of threads the thread was listed on, as Get threads answers it; it is looked for there first."
         }
       }
     },
@@ -1243,7 +1243,7 @@
           "name": "Aula account",
           "description": "The Aula Connect entry of the guardian whose Aula is read."
         },
-        "group_id": {
+        "contact_group_id": {
           "name": "Group",
           "description": "The id of a group listed by calling this without one."
         }
