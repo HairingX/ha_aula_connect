@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from aula_connect.api.aula_errors import MethodRefusedError
 from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaRepeatPattern
 from homeassistant.auth.models import User
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, UnknownUser
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import VolDictType
 
@@ -287,6 +287,26 @@ async def _caller(hass: HomeAssistant, call: ServiceCall) -> User | None:
     return user
 
 
+def _for_an_administrator(
+    hass: HomeAssistant, work: Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]
+) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
+    """The action doing `work` for an administrator or an automation alone, as Home Assistant's
+    own administrator actions are.
+
+    Raises:
+        UnknownUser: The call names a user Home Assistant does not know.
+        Unauthorized: The user calling is no administrator.
+    """
+
+    async def handle(call: ServiceCall) -> ServiceResponse:
+        user = await _caller(hass, call)
+        if user is not None and not user.is_admin:
+            raise Unauthorized(context=call.context)
+        return await work(call)
+
+    return handle
+
+
 def _raised(err: FamilyActionError) -> HomeAssistantError:
     """The error an action raises for one of the family's actions that could not be done."""
     kind = HomeAssistantError if isinstance(err, AulaSideError) else ServiceValidationError
@@ -294,17 +314,13 @@ def _raised(err: FamilyActionError) -> HomeAssistantError:
 
 
 def async_register_services(hass: HomeAssistant) -> None:
-    """Register the actions, each as the entry's rights let the user calling, or an automation."""
+    """Register the actions, each as the entry's rights let the user calling, or an automation;
+    reading Aula as it answers and probing the services of its widgets for an administrator alone."""
 
     async def read(call: ServiceCall) -> ServiceResponse:
         entry: AulaConfigEntry | None = hass.config_entries.async_get_entry(call.data["config_entry_id"])
         if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="entry_not_loaded")
-        user = await _caller(hass, call)
-        try:
-            access.require(hass, entry, user, "tools")
-        except FamilyActionError as err:
-            raise _raised(err) from None
         method: str = call.data["method"]
         try:
             answer: dict[str, Any] = await entry.runtime_data.client.read(
@@ -463,9 +479,11 @@ def async_register_services(hass: HomeAssistant) -> None:
             raise _raised(err) from None
 
     actions = _actions(hass)
-    actions.async_register(DOMAIN, SERVICE_READ, read, READ_SCHEMA, SupportsResponse.ONLY)
+    actions.async_register(DOMAIN, SERVICE_READ, _for_an_administrator(hass, read), READ_SCHEMA, SupportsResponse.ONLY)
     actions.async_register(DOMAIN, SERVICE_CHECK_SICK_REPORT, family(check_sick_report, "sick_reports"), CHILD_SCHEMA, SupportsResponse.ONLY)
-    actions.async_register(DOMAIN, SERVICE_PROBE_WIDGETS, family(probe_widgets, "tools"), PROBE_SCHEMA, SupportsResponse.ONLY)
+    actions.async_register(
+        DOMAIN, SERVICE_PROBE_WIDGETS, _for_an_administrator(hass, family(probe_widgets, None)), PROBE_SCHEMA, SupportsResponse.ONLY
+    )
     actions.async_register(
         DOMAIN, SERVICE_ADD_PACK_CHANGE, family(add_pack_change, "pack_changes"), ADD_PACK_CHANGE_SCHEMA, SupportsResponse.OPTIONAL
     )

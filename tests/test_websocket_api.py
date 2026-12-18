@@ -146,7 +146,7 @@ async def test_the_children_of_every_loaded_entry_are_listed(
 
     listed = await _children(client)
     alma: dict[str, Any] = {"child_id": 11, "first_name": "Alma", "name": "Alma Example", "institution_name": "School", "guardian": "Pat Example", "own": True}
-    every = [right for right in RIGHTS if right != "tools"]
+    every = RIGHTS
     # The second is from before its rights, and shares what is unread besides the reading, and
     # changing what is packed.
     before = ["unread", "news_read", "gallery_read", "contacts", "pack_changes"]

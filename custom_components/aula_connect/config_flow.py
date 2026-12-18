@@ -20,10 +20,6 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 import probatio
 
-from .aula_data import AulaConfigEntry
-from .packing import StandardError, Thing, parse_standard, rename_rules, rename_things, renamed, stored_standard
-from .packing_form import async_labels, rules_schema, things_schema
-from .packing_store import async_rename
 from .auth_session import AuthSession, auth_sessions, mitid_status
 from .redact import error_text
 from .session import aula_session
@@ -37,9 +33,7 @@ from .const import (
     CONF_REPORT_NEW,
     CONF_REFRESH_TOKEN,
     CONF_OWNER_RIGHTS,
-    CONF_PACKING,
     CONF_SHARED_RIGHTS,
-    CONF_THINGS,
     CONF_TOKEN_EXPIRES_AT,
     DEFAULT_SHARED_RIGHTS,
     NEEDS_UNREAD,
@@ -139,16 +133,9 @@ LOGIN_KEPT_FOR = 60
 
 class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
     """Choose whom the entry's login belongs to and what may be done through it, with which the
-    entry is reloaded, or the family's things to bring, with which it is not."""
-
-    _things: list[Thing] = []
-    _renamed: tuple[str, str] | None = None
+    entry is reloaded."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask what to change."""
-        return self.async_show_menu(step_id="init", menu_options=["rights", "packing"])
-
-    async def async_step_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask whom the login belongs to, as it is now."""
         options = self.config_entry.options
         if user_input is not None:
@@ -156,55 +143,7 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
             self._owner_rights = list(options.get(CONF_OWNER_RIGHTS, RIGHTS))
             self._shared_rights = list(options.get(CONF_SHARED_RIGHTS, DEFAULT_SHARED_RIGHTS))
             return await self.async_step_owner_rights() if self._person else await self.async_step_sharing()
-        return self.async_show_form(step_id="rights", data_schema=owner_schema(options.get(CONF_PERSON)))
-
-    async def async_step_packing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for the things, as they are now, before the packing rules."""
-        entry = cast(AulaConfigEntry, self.config_entry)
-        saved, rules = stored_standard(entry.options)
-        labels = await async_labels(self.hass)
-        if user_input is None:
-            return self.async_show_form(step_id="packing", data_schema=things_schema(entry, labels, saved, rules))
-        try:
-            things, _ = parse_standard(user_input.get(CONF_THINGS, []), [])
-        except StandardError as error:
-            return self.async_show_form(
-                step_id="packing",
-                data_schema=things_schema(entry, labels, saved, rules, user_input.get(CONF_THINGS, [])),
-                errors={error.field: error.key},
-                description_placeholders=error.placeholders,
-            )
-        self._renamed = renamed(saved, things)
-        self._things = things if self._renamed is None else rename_things(things, *self._renamed)
-        return await self.async_step_rules()
-
-    async def async_step_rules(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for the packing rules, as they are now, with the things just given to choose from,
-        and keep both without reloading the entry, as nothing of them is read from Aula.
-
-        A thing renamed in its place is renamed where the rules and the changes name it.
-        """
-        entry = cast(AulaConfigEntry, self.config_entry)
-        _, saved = stored_standard(entry.options)
-        if self._renamed is not None:
-            saved = rename_rules(saved, *self._renamed)
-        labels = await async_labels(self.hass)
-        if user_input is None:
-            return self.async_show_form(step_id="rules", data_schema=rules_schema(entry, labels, self._things, saved))
-        try:
-            things, rules = parse_standard(self._things, user_input.get(CONF_PACKING, []))
-        except StandardError as error:
-            return self.async_show_form(
-                step_id="rules",
-                data_schema=rules_schema(entry, labels, self._things, saved, user_input.get(CONF_PACKING, [])),
-                errors={error.field: error.key},
-                description_placeholders=error.placeholders,
-            )
-        if self._renamed is not None:
-            rules = rename_rules(rules, *self._renamed)
-            await async_rename(self.hass, entry, *self._renamed)
-        self.automatic_reload = False
-        return self.async_create_entry(data={**entry.options, CONF_THINGS: things, CONF_PACKING: rules})
+        return self.async_show_form(step_id="init", data_schema=owner_schema(options.get(CONF_PERSON)))
 
     async def async_step_owner_rights(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask what the login's owner may do."""
@@ -243,8 +182,7 @@ class AulaOptionsFlow(_RightsSteps, OptionsFlowWithReload):
         """Ask whether to be told when Aula sends something new, and keep the options."""
         if user_input is not None:
             report = {CONF_REPORT_NEW: True} if user_input.get(CONF_REPORT_NEW) else {}
-            standard = {key: value for key, value in self.config_entry.options.items() if key in (CONF_THINGS, CONF_PACKING)}
-            return self.async_create_entry(data={**self._rights_options(self._shared_default()), **report, **standard})
+            return self.async_create_entry(data={**self._rights_options(self._shared_default()), **report})
         reporting = self.config_entry.options.get(CONF_REPORT_NEW) is True
         return self.async_show_form(
             step_id="development",
@@ -256,7 +194,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
     """Set up an Aula login, logging in through MitID."""
 
     VERSION = 2
-    MINOR_VERSION = 8
+    MINOR_VERSION = 9
 
     @staticmethod
     @callback

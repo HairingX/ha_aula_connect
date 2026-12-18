@@ -172,9 +172,10 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_subscribe_unread)
     _async_register_command(hass, ws_refresh)
     _async_register_command(hass, ws_notification_items)
-    _async_register_command(hass, ws_add_pack_changes)
+    _async_register_command(hass, ws_create_pack_changes)
+    _async_register_command(hass, ws_update_pack_standard)
     _async_register_command(hass, ws_delete_pack_change)
-    _async_register_command(hass, ws_pack_change_icon)
+    _async_register_command(hass, ws_update_pack_thing)
     _async_register_command(hass, ws_preview_pack)
     _async_register_command(hass, ws_tick_task)
     _async_register_command(hass, ws_tick_packed)
@@ -264,27 +265,38 @@ PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Optional("replaces"): probatio.Any(None, str),
     probatio.Optional("icon"): probatio.Any(None, str),
 }
-PACK_CHANGES_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/pack/changes/add",
+REQUEST_KEY = probatio.All(str, probatio.Length(min=1, max=64))
+"""A client's key of the user's call that sends a change."""
+PACK_CHANGES = probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=1, max=MAX_PACK_CHANGES))
+PACK_CHANGE_CREATE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/change/create",
     probatio.Required("entry_id"): str,
     probatio.Required("child_ids"): CHILD_IDS,
-    probatio.Required("from"): cv.date,
-    probatio.Optional("to"): probatio.Any(None, cv.date),
-    probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=1, max=MAX_PACK_CHANGES)),
-    probatio.Optional("request"): probatio.All(str, probatio.Length(min=1, max=64)),
+    probatio.Required("start"): cv.date,
+    probatio.Optional("end"): probatio.Any(None, cv.date),
+    probatio.Required("changes"): PACK_CHANGES,
+    probatio.Required("request_key"): REQUEST_KEY,
+}
+PACK_STANDARD_UPDATE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/standard/update",
+    probatio.Required("entry_id"): str,
+    probatio.Required("child_ids"): CHILD_IDS,
+    probatio.Required("changes"): PACK_CHANGES,
+    probatio.Required("request_key"): REQUEST_KEY,
 }
 PACK_PREVIEW_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/preview",
     probatio.Required("entry_id"): str,
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("date"): cv.date,
-    probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(max=MAX_PACK_CHANGES)),
+    probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=0, max=MAX_PACK_CHANGES)),
+    probatio.Optional("standard", default=False): bool,
 }
-PACK_CHANGE_ICON_SCHEMA: VolDictType = {
-    probatio.Required("type"): "aula_connect/pack/change/icon",
+PACK_THING_UPDATE_SCHEMA: VolDictType = {
+    probatio.Required("type"): "aula_connect/pack/thing/update",
     probatio.Required("entry_id"): str,
-    probatio.Required("change_id"): str,
-    probatio.Required("icon"): probatio.Any(None, str),
+    probatio.Required("thing"): probatio.All(str, probatio.Length(min=1)),
+    probatio.Required("icon"): probatio.Any(None, probatio.All(str, probatio.Match(r"^mdi:"))),
 }
 DELETE_PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/change/delete",
@@ -628,18 +640,11 @@ CHANGES: dict[str, Change] = {
 """Each change sent to Aula, by its command without "aula_connect/"."""
 
 CHECK_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsettled/check", probatio.Required("unsettled_id"): str}
-REQUEST_KEY = probatio.All(str, probatio.Length(min=1, max=64))
-"""A client's key of the user's call that sends a change."""
 REQUEST_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/request/get",
     probatio.Required("request_key"): REQUEST_KEY,
     probatio.Required("age"): probatio.All(number, probatio.Range(min=0)),
 }
-
-
-UNLISTED_RIGHTS = frozenset({"tools"})
-"""The rights that tell nothing of what may be done through a login with its children: reading
-Aula as it answers, to find faults."""
 
 
 @_websocket_command(INFO_SCHEMA)
@@ -668,7 +673,7 @@ def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
         data = coordinator.data
         guardian = data.profiles[0].name if data.profiles else entry.title
         own = access.is_own(hass, entry, user)
-        rights = [right for right in access.rights(hass, entry, user) if right not in UNLISTED_RIGHTS]
+        rights = access.rights(hass, entry, user)
         for child in family_actions.enabled_children(hass, entry.runtime_data):
             children.append({
                 "entry_id": entry.entry_id,
@@ -791,15 +796,18 @@ def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
 
     async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         user = connection.user
-        request_key: str = msg["request_key"]
-        sent = family_actions.digest({name: value for name, value in msg.items() if name not in ("id", "request_key")})
+        request_key, sent = _call_key(msg)
 
         async def work() -> dict[str, Any]:
             entry = family_actions.loaded_entry(hass, msg["entry_id"])
             access.require(hass, entry, user, declared(command).right)
             return await send_change(hass, entry, command, msg, user.id, request_key, sent)
 
-        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request_key, sent, work))
+        async def answer() -> dict[str, Any]:
+            family_actions.refuse_kept_at_home(hass, user.id, request_key)
+            return await family_actions.requested(hass, user.id, request_key, sent, work)
+
+        await _respond(connection, msg, answer)
 
     return _websocket_command({**change.schema, probatio.Required("request_key"): REQUEST_KEY})(_async_response(handle))
 
@@ -904,29 +912,55 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
     await _respond(connection, msg, work)
 
 
-@_websocket_command(PACK_CHANGES_SCHEMA)
-@_async_response
-async def ws_add_pack_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Keep changes to what children of one entry bring, made by the connection's user, all or
-    none, answering with the changes kept already where they were made with the same `request`."""
+def _call_key(msg: dict[str, Any]) -> tuple[str, str]:
+    """The key of the user's call `msg` was sent with, and the digest of what it was sent with."""
+    return msg["request_key"], family_actions.digest({name: value for name, value in msg.items() if name not in ("id", "request_key")})
 
-    async def work() -> dict[str, Any]:
+
+@_websocket_command(PACK_CHANGE_CREATE_SCHEMA)
+@_async_response
+async def ws_create_pack_changes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Keep changes to what children of one entry bring from `start` to the day before `end`, or
+    until further notice, made by the connection's user, all or none, answering with them; a call
+    sent again with its `request_key` answers as it did, keeping nothing more."""
+
+    def work(request: tuple[str, str]) -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "pack_changes")
         children = [family_actions.entry_child(hass, entry.runtime_data, child_id).id for child_id in msg["child_ids"]]
-        changes = entry.runtime_data.packing.async_add_many(
-            children, msg["from"], msg.get("to"), msg["changes"], connection.user.name, request=msg.get("request")
-        )
+        end: date | None = msg.get("end")
+        last = None if end is None else end - timedelta(days=1)
+        changes = entry.runtime_data.packing.async_add_many(children, msg["start"], last, msg["changes"], connection.user.name, request=request)
         return {"changes": changes}
 
-    await _respond(connection, msg, work)
+    key, sent = _call_key(msg)
+    await _respond(connection, msg, lambda: family_actions.kept_request(hass, connection.user.id, key, sent, work))
+
+
+@_websocket_command(PACK_STANDARD_UPDATE_SCHEMA)
+@_async_response
+async def ws_update_pack_standard(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Apply changes to the standard of what children of one entry bring, for each child chosen,
+    all or none, leaving the dated changes as they are; a call sent again with its `request_key`
+    answers as it did, changing nothing more."""
+
+    def work(request: tuple[str, str]) -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "pack_changes")
+        children = [family_actions.entry_child(hass, entry.runtime_data, child_id).id for child_id in msg["child_ids"]]
+        entry.runtime_data.packing.async_update_standard(children, msg["changes"], request=request)
+        return {}
+
+    key, sent = _call_key(msg)
+    await _respond(connection, msg, lambda: family_actions.kept_request(hass, connection.user.id, key, sent, work))
 
 
 @_websocket_command(PACK_PREVIEW_SCHEMA)
 @_async_response
 async def ws_preview_pack(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with what each child would bring on `date` were the changes kept for it, and which
-    of them would change nothing of it, keeping nothing."""
+    """Answer with what each child would bring on `date` were the changes kept for it - for that
+    day, or in the standard where `standard` - and which of them would change nothing of it,
+    keeping nothing."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
@@ -936,7 +970,8 @@ async def ws_preview_pack(hass: HomeAssistant, connection: ActiveConnection, msg
         days = (day, day + timedelta(days=1))
         answers: list[dict[str, Any]] = []
         for child in children:
-            pack, idle = entry.runtime_data.packing.preview(child.id, day, await async_lessons_read(entry, child, days), msg["changes"])
+            lessons = await async_lessons_read(entry, child, days)
+            pack, idle = entry.runtime_data.packing.preview(child.id, day, lessons, msg["changes"], standard=msg["standard"])
             packed = packed_days(entry.runtime_data.memory, child.id, {day.isoformat(): list(pack)})[day.isoformat()]
             answers.append({"child_id": child.id, "pack": packed, "idle": idle})
         return {"children": answers}
@@ -944,15 +979,16 @@ async def ws_preview_pack(hass: HomeAssistant, connection: ActiveConnection, msg
     await _respond(connection, msg, work)
 
 
-@_websocket_command(PACK_CHANGE_ICON_SCHEMA)
+@_websocket_command(PACK_THING_UPDATE_SCHEMA)
 @_async_response
-async def ws_pack_change_icon(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Give the thing a kept change brings an icon, or take it away, answering with the change."""
+async def ws_update_pack_thing(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Give a thing a rule names an icon, or take it away, wherever it is brought, answering with
+    the thing."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "pack_changes")
-        return {"change": entry.runtime_data.packing.async_set_icon(msg["change_id"], msg["icon"])}
+        return {"thing": entry.runtime_data.packing.async_set_icon(msg["thing"], msg["icon"])}
 
     await _respond(connection, msg, work)
 

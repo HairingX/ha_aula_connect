@@ -163,12 +163,10 @@ async def test_every_command_held_to_the_contract_takes_what_it_states(hass: Hom
 async def test_a_request_that_takes_otherwise_than_its_contract_is_told_apart(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A change of what is brought is registered taking `request`, which the contract names `request_key`."""
     await set_up(hass, freezer)
-    registered = contract.request_of(_handlers(hass)["aula_connect/pack/changes/add"][1])
-    assert "request" in registered["properties"]
-    assert contract.normalized(registered) != contract.normalized(COMMANDS["aula_connect/pack/change/create"]["request"])
-    renamed = {**registered, "properties": {("request_key" if name == "request" else name): value for name, value in registered["properties"].items()}}
+    registered = contract.request_of(_handlers(hass)["aula_connect/pack/change/create"][1])
+    assert contract.normalized(registered) == contract.normalized(COMMANDS["aula_connect/pack/change/create"]["request"])
+    renamed = {**registered, "properties": {("request" if name == "request_key" else name): value for name, value in registered["properties"].items()}}
     assert contract.normalized(renamed) != contract.normalized(registered)
     assert contract.request_of(False) == {"type": "object", "properties": {}, "additionalProperties": False}
 
@@ -341,6 +339,7 @@ async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_cont
     """Only its translated errors are held to the contract, by the name it has there."""
     client = await hass_ws_client(hass)
     await set_up(hass, freezer)
+    monkeypatch.setitem(contract.PENDING, "aula_connect/pack/preview", "aula_connect/pack/preview")
     monkeypatch.setitem(CONTRACT["commands"]["aula_connect/pack/preview"], "errors", [])
     monkeypatch.setitem(CONTRACT["actions"]["report_sick"], "keys", [])
     [entry] = hass.config_entries.async_entries(DOMAIN)

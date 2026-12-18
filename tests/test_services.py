@@ -18,7 +18,7 @@ from aula_connect.methods import METHODS
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, UnknownUser
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
@@ -117,11 +117,17 @@ async def test_the_action_refuses_an_entry_not_loaded_and_a_method_that_does_not
 
 
 @pytest.mark.usefixtures("aula_without_children")
-async def test_a_user_who_is_no_administrator_reads_aula_with_the_right_to_find_faults(
-    hass: HomeAssistant, hass_read_only_user: MockUser
+@pytest.mark.parametrize(("action", "data"), [("read", {"method": "profiles.getProfileContext"}), ("probe_widgets", {})])
+async def test_a_user_who_is_no_administrator_may_not_read_aula_as_it_answers_nor_probe_its_widgets(
+    hass: HomeAssistant, hass_read_only_user: MockUser, action: str, data: dict[str, Any]
 ) -> None:
     entry = await _entry(hass)
-    assert await _read(hass, entry.entry_id, context=Context(user_id=hass_read_only_user.id)) is not None
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN, action, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True, context=Context(user_id=hass_read_only_user.id)
+        )
+    client: Any = entry.runtime_data.client
+    client.read.assert_not_called()
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -146,20 +152,14 @@ async def test_an_action_called_by_a_user_home_assistant_does_not_know_is_refuse
 
 
 @pytest.mark.usefixtures("aula_without_children")
-async def test_aula_is_read_as_it_answers_only_where_the_login_lets_its_tools_be_used(
-    hass: HomeAssistant, hass_admin_user: MockUser
-) -> None:
+async def test_an_administrator_reads_aula_as_it_answers_whatever_the_login_shares(hass: HomeAssistant, hass_admin_user: MockUser) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id="account", data={**DATA, "entity_prefix": "Aula"}, options={"shared_rights": []}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    with pytest.raises(ServiceValidationError) as refused:
-        await _read(hass, entry.entry_id, context=Context(user_id=hass_admin_user.id))
-    assert refused.value.translation_key == "right_missing"
-    client: Any = entry.runtime_data.client
-    client.read.assert_not_called()
+    assert await _read(hass, entry.entry_id, context=Context(user_id=hass_admin_user.id)) is not None
 
 
 @pytest.mark.usefixtures("aula_without_children")

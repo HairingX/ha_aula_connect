@@ -292,7 +292,7 @@ kept beside the one that replaced it.
   and answers an occurrence by its start's day - and what the child brings (see
   [The things to bring](#the-things-to-bring)): `pack`, null where the lessons could not be read,
   as what is brought for a lesson is not known then, or else every day of the period by its ISO day,
-  each item with its `name`, `icon` and `text` (null where it has none), the `subject` of the
+  each item with its `name` and `icon` (null where it has none), the `subject` of the
   lesson it is brought for (null for the day itself), its `contents` for the child (`name`,
   `icon`) and whether a change touched it (`changed`), a thing removed left out; and `changes`,
   those for the child that can apply on a day of the period, each with `id`, `child_ids`,
@@ -300,45 +300,55 @@ kept beside the one that replaced it.
   last it can apply, null while it applies until further notice; and `things`, the standard's
   things in their order, each with its `name` and `icon` (null without one), for a change to
   choose from; and `used`, the things typed in the child's changes that are not the standard's,
-  each `name` once with the `icon` of the newest change naming it and when it was `last_used`,
+  each `name` once with its `icon` and when the newest change naming it was made (`last_used`),
   newest first, to choose from again. Each task has `done`, whether it is important and ticked done, and each thing to
   bring `packed`, whether it is ticked packed that day (see [Ticks](#ticks)). It sends them again
   when the standard, a change or a tick changes, from the days as last read, without reading Aula. A malformed
   period is refused as `invalid_format`, an entry or child not loaded as `not_found`.
-- `aula_connect/pack/changes/add` takes an entry, `child_ids`, `from`, `to` (null or left out for
-  until further notice), `changes` (1 to 50, each with `kind` - `replace`, `add` or `remove` -
-  `where` - `kind` `thing`, `subject` or `day`, and the thing's or the subject's `name` - `thing`,
-  `replaces` and `icon`, an `mdi:` icon for the thing brought, null or left out for none) and
-  `request` (1 to 64 characters, or left out), and, with `pack_changes`, keeps every change for the
-  same children and period, with the connection's user as its `author` and the `request` where
-  given, answering with them in order (`changes`). They are kept all or none: one that cannot be
-  kept refuses the command, and nothing is kept, saved or sent; those kept are sent once, so that a
-  user's save is one decision.
-  The `request` is the store's own: no answer and no subscription sends it.
-  `aula_connect/pack/preview` takes an entry, `child_ids`, a `date` and `changes` (0 to 50, as
-  above) and, with `pack_changes`, answers `children`, for each child its `child_id`, `pack`, what
-  it would bring that day were the changes kept for it that day, made after every change kept, as
-  the week sends a day, and `idle`, the indexes of the changes that would change nothing of it. It
-  keeps, saves and sends nothing, and reads Aula no more than the week does: a client can tell what
-  a change makes of the day, a thing added with what it holds, before anything is kept. Where the
+- `aula_connect/pack/change/create` takes an entry, `child_ids`, `start`, `end` (the first day it
+  no longer applies; null or left out for until further notice), `changes` (1 to 50, each with
+  `kind` - `replace`, `add` or `remove` - `where` - `kind` `thing`, `subject` or `day`, and the
+  thing's or the subject's `name` - `thing`, `replaces` and `icon`, an `mdi:` icon for the thing
+  brought, null or left out for none) and `request_key`, and, with `pack_changes`, keeps every
+  change for the same children and days, with the connection's user as its `author`, answering
+  with them in order (`changes`). An `icon` is the thing's, wherever it is brought; null leaves
+  the thing's as it is. They are kept all or none: one that cannot be kept refuses the command,
+  and nothing is kept, saved or sent; those kept are sent once, so that a user's save is one
+  decision.
+  `aula_connect/pack/standard/update` takes an entry, `child_ids`, `changes` as above and
+  `request_key` and, with the same right, applies each change to the standard for each child in
+  turn, all or none, answering `{}` (see [The things to bring](#the-things-to-bring)); the changes
+  kept are left as they are.
+  `aula_connect/pack/preview` takes an entry, `child_ids`, a `date`, `changes` (0 to 50, as
+  above) and `standard` (false unless given) and, with `pack_changes`, answers `children`, for each
+  child its `child_id`, `pack`, what it would bring that day were the changes kept for it - for that
+  day, made after every change kept, or, with `standard`, applied to the standard - as the week
+  sends a day, and `idle`, the indexes of the changes that would change nothing of it. It keeps,
+  saves and sends nothing, and reads Aula no more than the week does: a client can tell what a
+  change makes of the day, a thing added with what it holds, before anything is kept. Where the
   day's lessons cannot be read, it is `home_assistant_error` (`cannot_connect`).
+  `aula_connect/pack/thing/update` takes an entry, a `thing` and an `icon` (null for none) and,
+  with the same right, sets the thing's icon wherever it is brought, answering with the `thing`
+  (`name`, `icon`); a thing no rule names is `not_found` (`thing_not_found`).
   `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the same right,
-  forgets it, answering `{}`. `aula_connect/pack/change/icon` takes an entry, a `change_id` and an
-  `icon` (null for none) and, with the same right, sets the change's icon, answering with the
-  change; a change not kept is `not_found`, and one that removes a thing takes no icon. They
-  touch only the entry's store, never Aula. Both can be sent
-  again harmlessly, as a client cannot tell whether a command lost on the connection was kept. An
-  add is checked first as any other - the right, the children, what each change says - and one
-  allowed and valid whose `request` kept changes were made with answers with those changes,
-  keeping, saving and sending nothing; any other add is kept, the same as one kept or not,
-  so a change made again after a later one decides once more. Telling a resend from a new
-  decision by what it says would mean working out whether keeping it again changes the day's
-  pack, so the client says which it is: one `request` for each decision, sent with every save of it.
-  The action `add_pack_change` takes no `request`, as each call of it is a decision of its own. A
-  change not kept is deleted already, saving and sending nothing. A change that ends before it
+  forgets it, answering `{}`; a change not kept is deleted already, saving and sending nothing.
+  They touch only the entry's store, never Aula.
+  A client cannot tell whether a command lost on the connection was kept, so creating changes and
+  changing the standard take the key of the user's call, as a change sent to Aula does: the key,
+  the user and the digest of what the command was sent with are kept with what it answered, in the
+  same write of the entry's store as the change, for as long as a change sent to Aula keeps its
+  outcome. The same key sent again with the same command and arguments answers as it did,
+  keeping, saving and sending nothing; with another command or other arguments, or a key a change
+  sent to Aula was sent with, it is `request_conflict`, and a key whose change to Aula is being
+  made ready `in_progress`. `aula_connect/request/get` tells such a call `done` with what it
+  answered. Any other call is kept, the same as one kept or not, so a change made again after a
+  later one decides once more. No answer and no subscription sends the key. Setting an icon again
+  and deleting a change again change nothing, so they take no key. The action `add_pack_change`
+  takes none either, as each call of it is a decision of its own. A change that ends before it
   starts, names a thing or a subject where it should not or not where it should, or a thing to
   bring or take away where its kind wants none or one, an icon on a removal or not of the form
-  `mdi:name`, no change or more than 50, or a `request` empty or too long, is `invalid_format`; a child not the entry's is `not_found`.
+  `mdi:name`, no change or more than 50, or a `request_key` empty or too long, is
+  `invalid_format`; a child not the entry's is `not_found`.
 - `aula_connect/task/tick` takes an entry, a child, a `task_id`, its `date` and `done`, and
   `aula_connect/pack/tick` an entry, a child, a `date`, a `thing` and `done`: each ticks it, or
   takes the tick back, answering `{}` (see [Ticks](#ticks)). Ticking done what the weekly plan
@@ -593,7 +603,7 @@ kept beside the one that replaced it.
   right: they are read for every child whose device is enabled, and every user may read them. The
   rights are `unread`, `news_read`, `news_seen`, `gallery_read`, `gallery_seen`,
   `messages_read`, `messages_mark_read`, `messages_reply`, `contacts`, `sick_reports`,
-  `vacations`, `vacation_requests`, `presence_plans`, `event_answers`, `clear_notifications`, `pack_changes` and `tools`. Until the
+  `vacations`, `vacation_requests`, `presence_plans`, `event_answers`, `clear_notifications` and `pack_changes`. Until the
   options say otherwise, the owner has all of them, and everyone else - whether the login belongs
   to someone or not - `news_read`, `gallery_read`, `contacts` and `pack_changes`, which changes
   only what Home Assistant keeps. A right added after an entry's rights were chosen is added to
@@ -605,11 +615,12 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   The setup asks whose the login is, the user setting it up offered, then the owner's rights
   where it is someone's, then the shared ones. Each websocket command and action takes the right
   it needs, and refuses without it as `not_allowed` with the key `right_missing`, naming the
-  right; `read` and `probe_widgets` take `tools`
-  alone, no administrator. Without `unread`, nothing is unread to the user. `aula_connect/child/subscribe` sends, for the user subscribing, the children of every loaded
+  right; `read` and `probe_widgets`, which read Aula as it answers, take no right: they are
+  an administrator's, refused to any other user (`Unauthorized`) as Home Assistant's own
+  administrator actions are, and the migration to minor
+  version 9 took the right `tools` they took before out of both sets. Without `unread`, nothing is unread to the user. `aula_connect/child/subscribe` sends, for the user subscribing, the children of every loaded
   entry, their own logins first, each with `own` and `rights`, the rights the user has through the
-  login, by the names the options give them, in their order, but `tools`, which reading Aula as it
-  answers takes and no client acts on. An entry from a release before its rights shares `unread` besides the
+  login, by the names the options give them, in their order. An entry from a release before its rights shares `unread` besides the
   reading ones, so that it keeps the entities it had; the rights a test build chose are not taken
   over (the entry's minor version 5 clears them), and the owner chooses them again.
 
@@ -1029,48 +1040,39 @@ account.
 
 ## The things to bring
 
-The family's standard of what to bring is the entry's, in its options (`things` and `packing`),
-edited under **Configure** > **Things to bring**, reached from the options' menu: two steps in a
-row, the things (`packing`) and then the rules (`rules`), saved only after the second. It is saved
-merged into the options, without reloading the entry (`automatic_reload` off for those steps), as
-nothing of it is read from Aula; choosing the rights keeps it. Each list is one object selector with `multiple`,
-`label_field` and, for the things, `description_field`: a thing's `contents` is an object selector
-within it. The children are a select of the entry's children, by their ids as strings, and those
-the standard names that the login no longer lists; the things a select - in the first step of
-the things saved, in the second of the things the first step gave; the subjects a select of the lesson titles the calendar coordinator holds and the rules' subjects,
-each once by its subject key - the last two with `custom_value`, so that a thing or a subject not
-offered can be typed. The lists are checked by `packing.parse_standard`:
-texts trimmed, blanks left out, the children kept as ints, and a mistake refused naming the list
-and the row in the error's placeholders.
+The family's standard of what to bring and its changes are one list of rules, kept with the
+things they name in a private Store per entry (`aula_connect.pack.<entry_id>`, version 2), removed
+with the entry, and never read from Aula. A rule without days is the standard's: its `id` (a
+ULID), `where` (a thing, a subject or the day), the `things` brought there in order, and `reach`
+(`all`, `only` or `except`) with `children`. A rule with days is a change: its `id`, `children`,
+`start`, `end` (the first day it no longer applies, null for until further notice), `kind`,
+`where`, `thing`, `replaces`, `author` (the Home Assistant user's name, or null) and `created`.
+The rules with days win over those without, and of two of one part the latest start wins. A thing
+is its name, known whatever its capitals, and its `icon` or null, in the store's list of things,
+the same wherever it is brought, so a child who cannot read still sees what to pack; a thing no
+rule names any more is forgotten. The store also keeps the keys of the calls that changed it, by
+user, with the digest of what they were sent with and what they answered, for a day.
 
-Home Assistant's frontend opens an object selector's rows in a dialog of its own, nested for the
-contents, and translates nothing within it: neither a field's name nor a select's choices by
-their `translation_key` (the dialog's form gets no `localizeValue`, as of the frontend
-20261028.6). So every field carries a literal `label`, and the choices of who a row is for their
-labels, read from the integration's own selector translations in Home Assistant's configured
-language when the form is opened; the top level's fields are translated by the frontend as
-usual. A thing added in the first step is not offered for another thing's contents in that same
-step, as the form cannot change while it is open; it is typed there.
+A change to the standard is applied for each child chosen, in turn, rule by rule in the event
+loop, so nothing comes between reading the rules and saving them (`packing.standard_applied`):
+the things the child brings in that part are worked out from the rules reaching it; where adding,
+removing or replacing changes them, the child is taken out of those rules - a rule for no child
+left deleted, one for every child turned into every child but it - and put in the rule of that
+part bringing just what it then brings, or in a new one for it alone. Adding what is there
+already, or removing what is not, changes nothing. Only rules without days are changed: a change
+until further notice made before keeps applying, as it is a change to the standard.
 
-A rename is followed (`packing.renamed`): where the things the
-first step gives are as many as those saved and exactly one has another name in the same place,
-that thing was renamed - no other can keep the old name then, as the names saved differ. Moving,
-adding, removing or renaming several renames nothing. The old name is then replaced by the new,
-whatever its capitals, in the other things' contents at once, in the rules the second step shows
-and gives, and, on saving, in the changes kept: their `thing`, `replaces` and the `name` of a
-`where` of kind `thing`, so that an open change keeps applying. The store tells its listeners,
-and so does the options' update, so the week subscriptions send again. The changes of an entry
-not loaded are renamed in its store directly.
+An entry of minor version 8 or older kept the standard in its options (`things` and `packing`).
+Its migration to minor version 9 moves it into the store, before the changes kept there, and
+takes it out of the options: what a thing holds becomes rules of that thing, grouped by who they
+are for, and each packing rule a rule of its subject; a thing's text is dropped. Version 1 of the
+store kept the changes alone, each with an `icon`; they become rules with days, and each icon the
+icon of the thing the change brought, the change made last deciding, the options' own icon first.
 
-The changes are kept in a private Store per entry (`aula_connect.pack.<entry_id>`), removed with
-the entry: each with its `id` (a ULID), `children`, `from`, `to` (null for until further notice),
-`kind`, `where`, `thing`, `replaces`, `icon` (null without one, as for a change kept before
-changes had one), `author` (the Home Assistant user's name, or null) and `created`. A thing the
-standard has keeps the standard's icon; one typed in a change has the icon of the change that
-decides it that day, so a child who cannot read still sees what to pack. A change is a change to one part of the standard for a child: (where, replaces) for a
+A change is a change to one part of the standard for a child: (where, replaces) for a
 replacement or a removal, (where, thing) for an addition, so that a replacement, an addition and
 a removal of one thing in one place compete as one. Of the changes of a part for a child covering
-a day, the one with the latest `from` applies, and of two with the same `from`, the one made
+a day, the one with the latest `start` applies, and of two with the same `start`, the one made
 last; a dated change inside an open-ended one therefore applies on its own days alone. An
 open-ended change ends the day before a later open-ended change of the same part for the same
 child starts (`ends`), and a change is kept until 14 days after its last day for any of its

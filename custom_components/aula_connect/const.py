@@ -36,9 +36,11 @@ CONF_REPORT_NEW = "report_new"
 those who help develop it; off unless chosen."""
 
 CONF_THINGS = "things"
-"""The option holding the family's things to bring, each defined once with what it holds."""
+"""The option an entry of minor version 8 or older holds the family's things to bring in, which
+the entry's migration moves to its store of what is brought."""
 CONF_PACKING = "packing"
-"""The option holding the family's packing rules: what to bring for a subject, and for whom."""
+"""The option an entry of minor version 8 or older holds the family's packing rules in, which the
+entry's migration moves to its store of what is brought."""
 
 CONF_SHARED_RIGHTS = "shared_rights"
 """The option naming what everyone else may do through the login - other users and
@@ -62,14 +64,16 @@ RIGHTS = [
     "event_answers",
     "clear_notifications",
     "pack_changes",
-    "tools",
 ]
 """What may be done through a login, besides reading the children's days, which is always
 allowed: see what is unread; read the news and mark it seen; see the pictures and mark them seen;
 read the messages, mark them read and reply; read the contact lists; report sick; register
 vacations; answer vacation requests; plan when a child comes and goes and who fetches it; answer
-invitations and book meeting times; clear Aula's notifications; change what is to be packed,
-which is kept in Home Assistant alone; and read Aula as it answers, to find faults."""
+invitations and book meeting times; clear Aula's notifications; and change what is to be packed,
+which is kept in Home Assistant alone."""
+RETIRED_RIGHTS = ["tools"]
+"""The rights an entry of minor version 8 or older may hold that no longer exist, which the entry's
+migration takes out of both sets."""
 DEFAULT_SHARED_RIGHTS = ["news_read", "gallery_read", "contacts", "pack_changes"]
 """What everyone but the user a login belongs to may do until its options say otherwise, whether
 it belongs to someone or not: read the news, the pictures and the contact lists, and change what

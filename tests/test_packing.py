@@ -11,18 +11,16 @@ from custom_components.aula_connect.packing import (
     Change,
     Lesson,
     Rule,
-    StandardError,
     Thing,
     covering,
     day_pack,
     ends,
     kept,
     last_day,
-    parse_standard,
-    rename_changes,
-    rename_rules,
-    rename_things,
-    renamed,
+    named_things,
+    standard_applied,
+    standard_from_options,
+    standard_things,
     subject_key,
     used_things,
 )
@@ -32,8 +30,16 @@ BO = 12
 MONDAY = date(2026, 11, 2)
 
 
-def rule(subject: str, *items: str, reach: str = "all", children: list[int] | None = None) -> Rule:
-    return {"subject": subject, "items": list(items), "for": reach, "children": children or []}
+def rule(subject: str, *items: str, reach: str = "all", children: list[int] | None = None, rule_id: str = "r") -> Rule:
+    return {"id": rule_id, "where": {"kind": "subject", "name": subject}, "things": list(items), "reach": reach, "children": children or []}
+
+
+def holder(name: str, *held: str, reach: str = "all", children: list[int] | None = None) -> Rule:
+    return {"id": "h", "where": {"kind": "thing", "name": name}, "things": list(held), "reach": reach, "children": children or []}
+
+
+def daily(*items: str, reach: str = "all", children: list[int] | None = None) -> Rule:
+    return {"id": "d", "where": {"kind": "day", "name": None}, "things": list(items), "reach": reach, "children": children or []}
 
 
 def change(
@@ -46,10 +52,8 @@ def change(
     children: list[int] | None = None,
     created: str = "2026-10-01T08:00:00+00:00",
     change_id: str = "c",
-    icon: str | None = None,
 ) -> Change:
     return {
-        "icon": icon,
         "id": change_id,
         "children": [ALMA] if children is None else children,
         "from": start,
@@ -96,49 +100,69 @@ def test_a_thing_brought_for_two_subjects_is_shown_once_with_the_first() -> None
     assert [(item["name"], item["subject"]) for item in pack] == [("vand", "Musik")]
 
 
-def test_a_thing_shows_its_icon_its_text_and_what_it_holds_for_the_child_one_level_deep() -> None:
-    things: list[Thing] = [
-        {"name": "Håndklæde", "icon": "mdi:shower-head", "contents": [{"thing": "Klemme", "for": "all", "children": []}]},
-        {
-            "name": "Idrætstaske",
-            "icon": "mdi:bag-personal",
-            "text": "Pakkes aftenen før.",
-            "contents": [
-                {"thing": "håndklæde", "for": "all", "children": []},
-                {"thing": "Voks", "for": "except", "children": [BO]},
-                {"thing": "Hårelastik", "for": "only", "children": [BO]},
-                {"thing": "Håndklæde", "for": "all", "children": []},
-            ],
-        },
+def test_a_thing_is_named_and_shown_with_its_icon_as_the_things_have_it_wherever_it_is_brought() -> None:
+    things: list[Thing] = [{"name": "Idrætstaske", "icon": "mdi:bag-personal"}, {"name": "Vand", "icon": None}]
+    [bag, water] = day_pack(things, [rule("Idræt", "idrætstaske", "VAND")], [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    assert (bag["name"], bag["icon"], water["name"], water["icon"]) == ("Idrætstaske", "mdi:bag-personal", "Vand", None)
+    added = [change("add", "2026-11-02", "2026-11-02", ("day", None), thing="IDRÆTSTASKE")]
+    [bag] = day_pack(things, [], added, ALMA, MONDAY, [Lesson("Dansk", None)])
+    assert (bag["name"], bag["icon"]) == ("Idrætstaske", "mdi:bag-personal")
+
+
+def test_a_thing_shows_what_it_holds_for_the_child_one_level_deep() -> None:
+    things: list[Thing] = [{"name": "Håndklæde", "icon": "mdi:shower-head"}, {"name": "Idrætstaske", "icon": "mdi:bag-personal"}]
+    rules = [
+        rule("Idræt", "idrætstaske"),
+        holder("Håndklæde", "Klemme"),
+        holder("Idrætstaske", "håndklæde"),
+        holder("Idrætstaske", "Voks", reach="except", children=[BO]),
+        holder("idrætstaske", "Hårelastik", reach="only", children=[BO]),
+        holder("Idrætstaske", "Håndklæde"),
     ]
-    [bag] = day_pack(things, [rule("Idræt", "idrætstaske")], [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    [bag] = day_pack(things, rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
     assert bag == {
         "name": "Idrætstaske",
         "icon": "mdi:bag-personal",
-        "text": "Pakkes aftenen før.",
         "subject": "Idræt",
         "contents": [{"name": "Håndklæde", "icon": "mdi:shower-head"}, {"name": "Voks", "icon": None}],
         "changed": False,
     }
-    [bag] = day_pack(things, [rule("Idræt", "Idrætstaske")], [], BO, MONDAY, [Lesson("Idræt", None)])
+    [bag] = day_pack(things, rules, [], BO, MONDAY, [Lesson("Idræt", None)])
     assert [content["name"] for content in bag["contents"]] == ["Håndklæde", "Hårelastik"]
     [plain] = day_pack(things, [rule("Idræt", "Bold")], [], BO, MONDAY, [Lesson("Idræt", None)])
-    assert plain == {"name": "Bold", "icon": None, "text": None, "subject": "Idræt", "contents": [], "changed": False}
+    assert plain == {"name": "Bold", "icon": None, "subject": "Idræt", "contents": [], "changed": False}
 
 
 def test_a_thing_reached_from_itself_at_any_depth_is_left_out() -> None:
-    def holding(name: str, *held: str) -> Thing:
-        return {"name": name, "contents": [{"thing": thing, "for": "all", "children": []} for thing in held]}
-
-    things = [
-        holding("Taske", "Pung", "Taske", "Tørklæde"),
-        holding("Pung", "Lomme"),
-        holding("Lomme", "Taske"),
-        holding("Tørklæde", "Kam", "Hue"),
-        holding("Hue", "Kam"),
+    rules = [
+        rule("Idræt", "Taske"),
+        holder("Taske", "Pung", "Taske", "Tørklæde"),
+        holder("Pung", "Lomme"),
+        holder("Lomme", "Taske"),
+        holder("Tørklæde", "Kam", "Hue"),
+        holder("Hue", "Kam"),
     ]
-    [bag] = day_pack(things, [rule("Idræt", "Taske")], [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    [bag] = day_pack([], rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
     assert [content["name"] for content in bag["contents"]] == ["Tørklæde"]
+
+
+def test_the_standard_brings_its_days_things_after_the_subjects_on_a_day_with_lessons_held() -> None:
+    rules = [daily("Madpakke", "Frugt"), rule("Idræt", "Sko"), daily("Bodysuit", reach="only", children=[BO])]
+    pack = day_pack([], rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    assert [(item["name"], item["subject"], item["changed"]) for item in pack] == [("Sko", "Idræt", False), ("Madpakke", None, False), ("Frugt", None, False)]
+    assert names([], rules, [], MONDAY) == []
+    assert names([], rules, [], MONDAY, "Dansk", child=BO) == ["Madpakke", "Frugt", "Bodysuit"]
+
+
+def test_a_change_of_the_day_replaces_or_removes_a_thing_the_standard_brings_every_day() -> None:
+    rules = [daily("Madpakke", "Frugt")]
+    changes = [
+        change("replace", "2026-11-02", "2026-11-02", ("day", None), thing="Kagemand", replaces="madpakke", change_id="1"),
+        change("remove", "2026-11-02", "2026-11-02", ("day", None), replaces="Frugt", change_id="2"),
+    ]
+    pack = day_pack([], rules, changes, ALMA, MONDAY, [Lesson("Dansk", None)])
+    assert [(item["name"], item["changed"]) for item in pack] == [("Kagemand", True)]
+    assert names([], rules, changes, date(2026, 11, 3), "Dansk") == ["Madpakke", "Frugt"]
 
 
 def test_a_change_puts_one_thing_in_place_of_another_on_its_days_only() -> None:
@@ -180,10 +204,7 @@ def test_of_a_subjects_change_and_the_days_the_later_decides_the_subjects_thing(
 
 
 def test_a_change_adds_to_and_removes_from_what_a_thing_holds() -> None:
-    things: list[Thing] = [
-        {"name": "Taske", "contents": [{"thing": "Voks", "for": "all", "children": []}, {"thing": "Kam", "for": "all", "children": []}]},
-        {"name": "Hue", "icon": "mdi:hat", "contents": []},
-    ]
+    things: list[Thing] = [{"name": "Hue", "icon": "mdi:hat"}]
     changes = [
         change("remove", "2026-11-02", None, ("thing", "taske"), replaces="Voks", change_id="1"),
         change("add", "2026-11-02", None, ("thing", "Taske"), thing="hue", change_id="2"),
@@ -192,7 +213,7 @@ def test_a_change_adds_to_and_removes_from_what_a_thing_holds() -> None:
         change("replace", "2026-11-02", None, ("thing", "Taske"), thing="Børste", replaces="Kam", children=[BO], change_id="5"),
         change("remove", "2026-11-02", None, ("thing", "Pose"), replaces="Kam", change_id="6"),
     ]
-    rules = [rule("Idræt", "Taske", "Pose")]
+    rules = [rule("Idræt", "Taske", "Pose"), holder("Taske", "Voks", "Kam")]
     bag, pouch = day_pack(things, rules, changes, ALMA, MONDAY, [Lesson("Idræt", None)])
     assert (bag["contents"], bag["changed"]) == ([{"name": "Kam", "icon": None}, {"name": "Hue", "icon": "mdi:hat"}], True)
     assert (pouch["name"], pouch["changed"]) == ("Pose", False)
@@ -261,141 +282,144 @@ def test_the_changes_covering_a_period_are_those_for_the_child_that_can_apply_in
     assert covering([taken_over, later], ALMA, MONDAY, date(2026, 11, 8)) == [later]
 
 
-def test_the_standard_is_kept_trimmed_with_children_as_ids_and_blanks_left_out() -> None:
+def _without_ids(rules: list[Rule]) -> list[dict[str, Any]]:
+    return [{name: value for name, value in each.items() if name != "id"} for each in rules]
+
+
+def test_the_standard_kept_in_the_options_becomes_its_things_and_rules_without_text() -> None:
     things: list[dict[str, Any]] = [
-        {"name": " Idrætstaske ", "icon": "mdi:bag-personal", "text": " Pakkes aftenen før. ", "contents": [{"thing": " Håndklæde", "for": "only", "children": ["11"]}]},
-        {"name": "Håndklæde", "icon": "", "text": "", "contents": [{"thing": "Klemme"}]},
-        {"name": "Hue"},
-    ]
-    packing: list[dict[str, Any]] = [{"subject": " Idræt ", "items": ["Idrætstaske", " ", "Vand "], "for": "except", "children": [12]}, {"subject": "Musik", "items": ["Fløjte"]}]
-    assert parse_standard(things, packing) == (
-        [
-            {"name": "Idrætstaske", "icon": "mdi:bag-personal", "text": "Pakkes aftenen før.", "contents": [{"thing": "Håndklæde", "for": "only", "children": [11]}]},
-            {"name": "Håndklæde", "contents": [{"thing": "Klemme", "for": "all", "children": []}]},
-            {"name": "Hue", "contents": []},
-        ],
-        [
-            {"subject": "Idræt", "items": ["Idrætstaske", "Vand"], "for": "except", "children": [12]},
-            {"subject": "Musik", "items": ["Fløjte"], "for": "all", "children": []},
-        ],
-    )
-
-
-@pytest.mark.parametrize(
-    ("things", "packing", "field", "key", "placeholders"),
-    [
-        ([{"name": "Hue"}, {"name": " "}], [], "things", "thing_without_name", {"row": "2"}),
-        ([{"name": "Hue"}, {"name": "hue "}], [], "things", "thing_named_twice", {"row": "2", "name": "hue"}),
-        ([{"name": "Hue", "icon": "hat"}], [], "things", "thing_icon", {"row": "1", "name": "Hue"}),
-        ([{"name": "Hue", "contents": [{"thing": "Kam"}, {"thing": ""}]}], [], "things", "part_without_thing", {"row": "1", "name": "Hue", "part": "2"}),
-        ([], [{"subject": "", "items": ["Hue"]}], "packing", "rule_without_subject", {"row": "1"}),
-        ([], [{"subject": "Idræt", "items": ["Hue"]}, {"subject": "Musik", "items": [" "]}], "packing", "rule_without_items", {"row": "2", "subject": "Musik"}),
-    ],
-)
-def test_a_standard_that_cannot_be_kept_names_the_list_and_the_row(
-    things: list[dict[str, Any]], packing: list[dict[str, Any]], field: str, key: str, placeholders: dict[str, str]
-) -> None:
-    with pytest.raises(StandardError) as refused:
-        parse_standard(things, packing)
-    assert (refused.value.field, refused.value.key, refused.value.placeholders) == (field, key, placeholders)
-
-
-def _things(*named: str) -> list[Thing]:
-    return [{"name": name, "contents": []} for name in named]
-
-
-@pytest.mark.parametrize(
-    ("submitted", "found"),
-    [
-        (["Badehåndklæde", "Taske"], ("Håndklæde", "Badehåndklæde")),
-        (["håndklæde", "Taske"], ("Håndklæde", "håndklæde")),
-        (["Håndklæde", "Taske"], None),
-        (["Taske", "Håndklæde"], None),
-        (["Badehåndklæde", "Sportstaske"], None),
-        (["Badehåndklæde", "Taske", "Sæbe"], None),
-        (["Taske"], None),
-    ],
-    ids=["renamed", "capitals", "unchanged", "moved", "several", "added", "removed"],
-)
-def test_a_thing_is_renamed_only_where_it_alone_changes_name_in_its_place(submitted: list[str], found: tuple[str, str] | None) -> None:
-    assert renamed(_things("Håndklæde", "Taske"), _things(*submitted)) == found
-
-
-def test_a_thing_is_not_renamed_where_another_keeps_its_old_name() -> None:
-    assert renamed(_things("Håndklæde", "Taske", "Sæbe"), _things("Badehåndklæde", "Taske", "håndklæde")) is None
-
-
-def test_a_rename_rewrites_what_names_the_old_name_whatever_its_capitals() -> None:
-    things: list[Thing] = [
-        {"name": "Taske", "icon": "mdi:bag-personal", "contents": [{"thing": "HÅNDKLÆDE", "for": "only", "children": [ALMA]}, {"thing": "Sæbe", "for": "all", "children": []}]},
-        {"name": "Badehåndklæde", "contents": []},
-    ]
-    assert rename_things(things, "Håndklæde", "Badehåndklæde") == [
-        {"name": "Taske", "icon": "mdi:bag-personal", "contents": [{"thing": "Badehåndklæde", "for": "only", "children": [ALMA]}, {"thing": "Sæbe", "for": "all", "children": []}]},
-        {"name": "Badehåndklæde", "contents": []},
-    ]
-    assert rename_rules([rule("Idræt", "Taske", "håndklæde"), rule("Svømning", "Sæbe")], "Håndklæde", "Badehåndklæde") == [
-        rule("Idræt", "Taske", "Badehåndklæde"),
-        rule("Svømning", "Sæbe"),
-    ]
-    changes = [
-        change("add", "2026-11-02", None, ("thing", "håndklæde"), thing="Sæbe"),
-        change("replace", "2026-11-02", None, ("subject", "Håndklæde"), thing="Håndklæde", replaces="Taske"),
-        change("remove", "2026-11-02", None, ("day", None), replaces="HÅNDKLÆDE"),
-    ]
-    assert rename_changes(changes, "Håndklæde", "Badehåndklæde") == [
-        change("add", "2026-11-02", None, ("thing", "Badehåndklæde"), thing="Sæbe"),
-        change("replace", "2026-11-02", None, ("subject", "Håndklæde"), thing="Badehåndklæde", replaces="Taske"),
-        change("remove", "2026-11-02", None, ("day", None), replaces="Badehåndklæde"),
-    ]
-
-
-def test_a_thing_a_change_brings_has_the_change_s_icon_and_a_thing_of_the_standard_its_own() -> None:
-    things: list[Thing] = [
-        {"name": "Idrætstaske", "icon": "mdi:bag-personal", "contents": []},
+        {
+            "name": "Idrætstaske",
+            "icon": "mdi:bag-personal",
+            "text": "Pakkes aftenen før.",
+            "contents": [
+                {"thing": "Håndklæde", "for": "only", "children": [11]},
+                {"thing": "Sæbe", "for": "all", "children": []},
+                {"thing": "Voks", "for": "only", "children": [11]},
+            ],
+        },
         {"name": "Håndklæde", "contents": []},
+        {"name": " ", "contents": [{"thing": "Kam"}]},
     ]
+    packing: list[dict[str, Any]] = [
+        {"subject": "Idræt", "items": ["Idrætstaske", " ", "Vand"], "for": "except", "children": [12]},
+        {"subject": "Musik", "items": ["Fløjte"]},
+        {"subject": " ", "items": ["Fløjte"]},
+        {"subject": "Dansk", "items": []},
+    ]
+    found_things, rules = standard_from_options(things, packing)
+    assert found_things == [{"name": "Idrætstaske", "icon": "mdi:bag-personal"}, {"name": "Håndklæde", "icon": None}]
+    assert _without_ids(rules) == [
+        {"where": {"kind": "thing", "name": "Idrætstaske"}, "things": ["Håndklæde", "Voks"], "reach": "only", "children": [11]},
+        {"where": {"kind": "thing", "name": "Idrætstaske"}, "things": ["Sæbe"], "reach": "all", "children": []},
+        {"where": {"kind": "subject", "name": "Idræt"}, "things": ["Idrætstaske", "Vand"], "reach": "except", "children": [12]},
+        {"where": {"kind": "subject", "name": "Musik"}, "things": ["Fløjte"], "reach": "all", "children": []},
+    ]
+    assert len({each["id"] for each in rules}) == 4
+    assert standard_from_options([], []) == ([], [])
+
+
+def test_the_standard_s_things_are_those_its_rules_name_in_the_things_order() -> None:
+    things: list[Thing] = [{"name": "Hue", "icon": "mdi:hat"}, {"name": "Taske", "icon": None}, {"name": "Kam", "icon": None}, {"name": "Sko", "icon": None}]
+    rules = [rule("Idræt", "sko", "Vand"), holder("TASKE", "Kam")]
+    assert standard_things(things, rules) == [{"name": "Taske", "icon": None}, {"name": "Kam", "icon": None}, {"name": "Sko", "icon": None}]
+    assert named_things(rules, [change("replace", "2026-11-02", None, ("thing", "Pose"), thing="Hue", replaces="Kasket")]) == {
+        "sko", "vand", "taske", "kam", "pose", "hue", "kasket"
+    }
+
+
+def test_the_things_typed_in_the_changes_for_a_child_are_named_newest_first_once_with_their_icon() -> None:
+    things: list[Thing] = [{"name": "Kostume", "icon": "mdi:party-popper"}, {"name": "Håndklæde", "icon": None}]
     changes = [
-        change("add", "2026-11-02", "2026-11-02", ("day", None), thing="Kostume", icon="mdi:drama-masks"),
-        change("add", "2026-11-02", "2026-11-02", ("subject", "Idræt"), thing="idrætstaske", icon="mdi:shoe-sneaker", change_id="d"),
-        change("add", "2026-11-02", "2026-11-02", ("subject", "Idræt"), thing="Håndklæde", icon="mdi:shower", change_id="e"),
-        change("add", "2026-11-02", "2026-11-02", ("thing", "Idrætstaske"), thing="Hue", icon="mdi:hat-fedora", change_id="f"),
-    ]
-    found = day_pack(things, [], changes, ALMA, MONDAY, [Lesson("Idræt", None)])
-    assert [(item["name"], item["icon"]) for item in found] == [
-        ("Idrætstaske", "mdi:bag-personal"),
-        ("Håndklæde", "mdi:shower"),
-        ("Kostume", "mdi:drama-masks"),
-    ]
-    assert found[0]["contents"] == [{"name": "Hue", "icon": "mdi:hat-fedora"}]
-
-
-def test_a_thing_two_changes_bring_has_the_icon_of_the_one_that_decides_last_and_none_without() -> None:
-    changes = [
-        change("add", "2026-11-02", "2026-11-02", ("day", None), thing="Kostume", icon="mdi:drama-masks"),
-        change("add", "2026-11-02", "2026-11-02", ("subject", "Idræt"), thing="kostume", icon="mdi:party-popper", created="2026-10-02T08:00:00+00:00"),
-        change("add", "2026-11-02", "2026-11-02", ("day", None), thing="Seddel"),
-    ]
-    found = day_pack([], [], changes, ALMA, MONDAY, [Lesson("Idræt", None)])
-    assert [(item["name"], item["icon"]) for item in found] == [("kostume", "mdi:party-popper"), ("Seddel", None)]
-
-
-def test_the_things_typed_in_the_changes_for_a_child_are_named_newest_first_once_with_their_last_icon() -> None:
-    things: list[Thing] = [{"name": "Håndklæde", "contents": []}]
-    changes = [
-        change("add", "2026-11-02", None, ("day", None), thing="Kostume", icon="mdi:drama-masks", created="2026-10-01T08:00:00+00:00"),
+        change("add", "2026-11-02", None, ("day", None), thing="Kostume", created="2026-10-01T08:00:00+00:00"),
         change("replace", "2026-11-03", None, ("subject", "Idræt"), thing="Indesko", replaces="Sko", created="2026-10-03T08:00:00+00:00"),
-        change("add", "2026-11-04", None, ("day", None), thing=" kostume ", icon="mdi:party-popper", created="2026-10-02T08:00:00+00:00"),
-        change("add", "2026-11-04", None, ("day", None), thing="håndklæde", icon="mdi:shower", created="2026-10-04T08:00:00+00:00"),
+        change("add", "2026-11-04", None, ("day", None), thing=" kostume ", created="2026-10-02T08:00:00+00:00"),
+        change("add", "2026-11-04", None, ("day", None), thing="håndklæde", created="2026-10-04T08:00:00+00:00"),
         change("remove", "2026-11-04", None, ("day", None), replaces="Penalhus", created="2026-10-05T08:00:00+00:00"),
         change("add", "2026-11-04", None, ("day", None), thing="Madpakke", children=[BO], created="2026-10-06T08:00:00+00:00"),
     ]
-    assert used_things(things, changes, ALMA) == [
+    assert used_things(things, [rule("Idræt", "Håndklæde")], changes, ALMA) == [
         {"name": "Indesko", "icon": None, "last_used": "2026-10-03T08:00:00+00:00"},
-        {"name": "kostume", "icon": "mdi:party-popper", "last_used": "2026-10-02T08:00:00+00:00"},
+        {"name": "Kostume", "icon": "mdi:party-popper", "last_used": "2026-10-02T08:00:00+00:00"},
     ]
 
 
 def test_every_thing_typed_is_named_to_choose_from_again_however_many() -> None:
     changes = [change("add", "2026-11-02", None, ("day", None), thing=f"T{index}") for index in range(12)]
-    assert len(used_things([], changes, ALMA)) == 12
+    assert len(used_things([], [], changes, ALMA)) == 12
+
+
+def _applied(rules: list[Rule], child: int, kind: str, where: tuple[str, str | None], thing: str | None = None, replaces: str | None = None) -> list[dict[str, Any]]:
+    return _without_ids(standard_applied(rules, child, kind, {"kind": where[0], "name": where[1]}, thing, replaces))
+
+
+def _reach(rules: list[dict[str, Any]]) -> list[tuple[list[str], str, list[int]]]:
+    return [(each["things"], each["reach"], each["children"]) for each in rules]
+
+
+def test_adding_to_the_standard_for_a_child_makes_a_rule_for_it_and_merges_into_one_bringing_the_same() -> None:
+    rules = [rule("Idræt", "Sko")]
+    once = standard_applied(rules, ALMA, "add", {"kind": "subject", "name": "IDR"}, "Vand", None)
+    assert _reach(_without_ids(once)) == [(["Sko"], "except", [ALMA]), (["Sko", "Vand"], "only", [ALMA])]
+    assert (once[0]["id"], once[1]["where"]) == ("r", {"kind": "subject", "name": "IDR"}) and once[1]["id"] != "r"
+    twice = standard_applied(once, BO, "add", {"kind": "subject", "name": "Idræt"}, "vand", None)
+    assert _reach(_without_ids(twice)) == [(["Sko"], "except", [ALMA, BO]), (["Sko", "Vand"], "only", [ALMA, BO])]
+    assert names([], twice, [], MONDAY, "Idræt", child=BO) == ["Sko", "Vand"]
+    assert names([], twice, [], MONDAY, "Idræt", child=13) == ["Sko"]
+
+
+def test_removing_from_the_standard_for_a_child_takes_it_out_of_the_rule_deleting_one_no_child_is_left_in() -> None:
+    rules = [rule("Idræt", "Sko", reach="only", children=[ALMA])]
+    assert _applied(rules, ALMA, "remove", ("subject", "Idræt"), replaces="sko") == []
+    rules = [rule("Idræt", "Sko", "Vand", reach="only", children=[ALMA, BO])]
+    assert _reach(_applied(rules, ALMA, "remove", ("subject", "Idræt"), replaces="Vand")) == [(["Sko", "Vand"], "only", [BO]), (["Sko"], "only", [ALMA])]
+
+
+def test_a_replacement_in_the_standard_splits_the_rule_for_the_child() -> None:
+    rules = [rule("Idræt", "Sko", "Vand")]
+    assert _reach(_applied(rules, ALMA, "replace", ("subject", "Idræt"), thing="Indesko", replaces="SKO")) == [
+        (["Sko", "Vand"], "except", [ALMA]),
+        (["Indesko", "Vand"], "only", [ALMA]),
+    ]
+    assert _reach(_applied(rules, ALMA, "replace", ("subject", "Idræt"), thing="vand", replaces="Sko")) == [
+        (["Sko", "Vand"], "except", [ALMA]),
+        (["Vand"], "only", [ALMA]),
+    ]
+
+
+def test_a_child_whose_things_become_another_rules_joins_it() -> None:
+    rules = [rule("Idræt", "Sko", rule_id="1"), rule("Idræt", "Vand", reach="only", children=[ALMA], rule_id="2")]
+    assert _reach(_applied(rules, ALMA, "remove", ("subject", "Idræt"), replaces="Vand")) == [(["Sko"], "all", [])]
+    rules = [rule("Idræt", "Sko", "Vand", reach="except", children=[ALMA, BO]), rule("Idræt", "Sko", reach="only", children=[ALMA, BO])]
+    assert _reach(_applied(rules, ALMA, "add", ("subject", "Idræt"), thing="Vand")) == [(["Sko", "Vand"], "except", [BO]), (["Sko"], "only", [BO])]
+
+
+def test_a_change_to_the_standard_that_changes_nothing_for_the_child_leaves_it_as_it_is() -> None:
+    rules = [rule("Idræt", "Sko"), daily("Madpakke"), holder("Taske", "Kam")]
+    for kind, where, thing, replaces in [
+        ("add", ("subject", "IDR"), "sko", None),
+        ("remove", ("subject", "Idræt"), None, "Vand"),
+        ("replace", ("day", None), "Rugbrød", "Vand"),
+        ("remove", ("thing", "Pose"), None, "Kam"),
+    ]:
+        assert standard_applied(rules, ALMA, kind, {"kind": where[0], "name": where[1]}, thing, replaces) == rules
+
+
+def test_a_change_to_the_standard_changes_only_the_rules_of_its_part() -> None:
+    rules = [rule("Idræt", "Sko"), daily("Madpakke"), holder("Taske", "Kam"), rule("Musik", "Fløjte")]
+    applied = _applied(rules, ALMA, "add", ("day", None), thing="Frugt")
+    assert applied == [
+        *_without_ids([rules[0]]),
+        {"where": {"kind": "day", "name": None}, "things": ["Madpakke"], "reach": "except", "children": [ALMA]},
+        *_without_ids(rules[2:]),
+        {"where": {"kind": "day", "name": None}, "things": ["Madpakke", "Frugt"], "reach": "only", "children": [ALMA]},
+    ]
+    assert _reach(_applied([], ALMA, "add", ("thing", "Taske"), thing="Kam")) == [(["Kam"], "only", [ALMA])]
+
+
+@pytest.mark.parametrize("reach", ["all", "except"])
+def test_a_child_put_back_into_a_rule_for_every_child_but_some_leaves_the_exceptions(reach: str) -> None:
+    rules = [rule("Idræt", "Sko", reach=reach, children=[] if reach == "all" else [BO])]
+    taken = standard_applied(rules, ALMA, "remove", {"kind": "subject", "name": "Idræt"}, None, "Sko")
+    back = _applied(taken, ALMA, "add", ("subject", "Idræt"), thing="Sko")
+    assert _reach(back) == [(["Sko"], reach, [] if reach == "all" else [BO])]

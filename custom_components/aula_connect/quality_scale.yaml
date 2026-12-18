@@ -28,8 +28,8 @@ rules:
     status: done
     comment: >-
       The tests cover every line of the config flow: setup, logging in again, reconfiguring, a
-      failed login, and an account or name already set up; and of the options: the rights, and
-      the things to bring with each way they are refused.
+      failed login, and an account or name already set up; and of the options: whose the login
+      is and its rights, with each way they are refused.
   config-flow:
     status: todo
     comment: >-
