@@ -4,12 +4,14 @@ bound to the change it was first sent with."""
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import probatio
 import pytest
+from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.aula_proxy_client import MESSAGE_MAX_LENGTH, PICKUP_NAME_MAX_LENGTH, PLAN_COMMENT_MAX_LENGTH, VACATION_COMMENT_MAX_LENGTH
 from aula_connect.api.models.module import AulaSickReportRoute
 from aula_connect.tabulex import TabulexError
@@ -18,15 +20,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockUser
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.websocket_api import AULA_ID, MAX_ANSWERED_DAYS, MAX_CHILDREN, MAX_THREADS, not_boolean
+from custom_components.aula_connect.unsettled import unsettled_of
+from custom_components.aula_connect.websocket_api import AULA_ID, MAX_ANSWERED_DAYS, MAX_CHILDREN, MAX_THREADS, not_boolean, send_change
 
 from .fake_aula import CHILD, PARENT, FakeAula
-from .test_calendars import set_up
+from .test_calendars import NOW, set_up
 from .test_family_entities import message_thread
+from .test_unsettled import STORE, started_with
 
 NOTHING_SHARED: dict[str, Any] = {"shared_rights": ["unread"]}
 
@@ -221,6 +226,7 @@ def test_the_id_validator_takes_an_integer_and_refuses_a_boolean() -> None:
         ("vacation/add", {**VACATION, "comment": "x" * (VACATION_COMMENT_MAX_LENGTH + 1)}),
         ("vacation/add", {**VACATION, "child_ids": list(range(1, MAX_CHILDREN + 2))}),
         ("plan/save", {"child_id": CHILD.id, "date": "2027-01-06", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}),
+        ("plan/save", {"child_id": CHILD.id, "date": "2027-01-06", "spare_time": {"start": "14:00", "end": "15:00", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}}),
         ("pickup/add", {"child_ids": [CHILD.id], "name": " L "}),
         ("pickup/add", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
         ("thread/reply", {"thread_id": 1, "text": " \n "}),
@@ -245,6 +251,45 @@ async def test_a_request_beyond_the_librarys_limits_is_refused_by_the_schema_bef
     error = await _error(client, _command(hass, command, **fields))
     assert error["code"] == "invalid_format" and "translation_key" not in error
     assert aula.writes == []
+
+
+TOO_MANY_DAYS = [{"date": "2027-02-15", "is_coming": False}] * (MAX_ANSWERED_DAYS + 1)
+SPARE_TIME = {"start": "14:00", "end": "15:00", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}
+
+
+@pytest.mark.parametrize(
+    ("service", "fields"),
+    [
+        ("add_vacation", {**VACATION, "comment": "x" * (VACATION_COMMENT_MAX_LENGTH + 1)}),
+        ("add_vacation", {**VACATION, "child_ids": list(range(1, MAX_CHILDREN + 2))}),
+        ("answer_vacation_request", {"child_id": CHILD.id, "request_id": 1, "days": []}),
+        ("answer_vacation_request", {"child_id": CHILD.id, "request_id": 1, "days": TOO_MANY_DAYS}),
+        ("send_message", {"child_id": CHILD.id, "thread_id": 1, "text": " \n "}),
+        ("send_message", {"child_id": CHILD.id, "thread_id": 1, "text": "x" * (MESSAGE_MAX_LENGTH + 1)}),
+        ("save_plan", {"child_id": CHILD.id, "date": "2027-01-06", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}),
+        ("save_plan", {"child_id": CHILD.id, "date": "2027-01-06", "spare_time": SPARE_TIME}),
+        ("add_pickup", {"child_ids": [CHILD.id], "name": " L "}),
+        ("add_pickup", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
+        ("delete_vacation", {"vacation_id": 0}),
+        ("delete_vacation", {"vacation_id": True}),
+        ("report_sick", {"child_id": True}),
+        ("book_meeting_time", {"child_id": CHILD.id, "event_id": 3, "slot_id": 4, "index": True}),
+        ("answer_event", {"event_id": 5, "answer": "accepted", "adults": True}),
+    ],
+)
+async def test_an_action_beyond_the_librarys_limits_is_refused_by_the_schema_its_command_shares(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, service: str, fields: dict[str, Any]
+) -> None:
+    await set_up(hass, freezer)
+    with pytest.raises(probatio.Invalid):
+        await _call(hass, service, fields)
+    assert aula.writes == []
+
+
+async def test_an_action_takes_an_id_given_as_the_text_a_template_renders(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
+    await set_up(hass, freezer)
+    await _call(hass, "report_sick", {"child_id": str(CHILD.id)})
+    assert [method for method, _ in aula.writes] == ["report_sick"]
 
 
 async def test_a_name_to_fetch_is_saved_without_the_spaces_around_it(
@@ -280,3 +325,73 @@ async def test_a_request_key_that_failed_is_bound_to_its_change_as_well(
     aula.error = None
     assert await _error(client, _child(hass, "sick/report", request="key-1")) == failed
     assert _told(await _error(client, _child(hass, "sick/undo", request="key-1")))[0] == "request_conflict"
+
+
+async def test_a_request_key_whose_change_was_cancelled_once_listed_is_still_bound_to_that_change(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_admin_user: MockUser
+) -> None:
+    await set_up(hass, freezer)
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    sent = family_actions.digest(_child(hass, "sick/report"))
+
+    async def work() -> dict[str, Any]:
+        return await send_change(hass, entry, "sick/report", {"entry_id": entry.entry_id, "child_id": CHILD.id}, hass_admin_user.id, "key-1", sent)
+
+    with patch.object(aula, "report_sick", AsyncMock(side_effect=asyncio.CancelledError)), pytest.raises(asyncio.CancelledError):
+        await family_actions.requested(hass, hass_admin_user.id, "key-1", sent, work)
+    writes = len(aula.writes)
+    assert _told(await _error(client, _child(hass, "sick/undo", request="key-1")))[:2] == ("request_conflict", "request_conflict")
+    again = _told(await _error(client, _child(hass, "sick/report", request="key-1")))
+    assert again[:2] == ("unsettled", "unsettled") and again[2]["same"] == "true"
+    assert len(aula.writes) == writes
+
+
+async def test_a_request_answered_before_its_errors_were_renamed_is_answered_with_their_names_now(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any], hass_admin_user: MockUser
+) -> None:
+    at = NOW.isoformat()
+
+    def kept(code: str, key: str, message: str = "", **placeholders: str) -> dict[str, Any]:
+        error = {"code": code, "message": message, "translation_key": key, "placeholders": placeholders}
+        return {"at": at, "result": None, "error": error, "unsettled_id": None, "same": True}
+
+    requests = {
+        "unknown": kept("unknown", "unknown", unsettled_id="a"),
+        "right": kept("not_allowed", "not_allowed", "The login's options do not allow sick reports for this user"),
+        "unnamed": kept("not_allowed", "not_allowed"),
+        "day": kept("invalid_format", "plan_day_closed", date="2027-01-06"),
+        "unreached": kept("home_assistant_error", "not_sent", error="down"),
+        "kept": kept("not_found", "child_not_found", child_id="99"),
+    }
+    stored = {f"{hass_admin_user.id}\n{request}": outcome for request, outcome in requests.items()}
+    await started_with(hass, freezer, hass_storage, [], requests=stored)
+
+    async def told(request: str) -> dict[str, Any]:
+        answer = await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1})
+        return answer["result"]["error"]
+
+    def pair(error: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
+        return error["code"], error["translation_key"], error["translation_placeholders"]
+
+    assert pair(await told("unknown")) == ("outcome_unknown", "outcome_unknown", {"unsettled_id": "a"})
+    assert pair(await told("right")) == ("not_allowed", "right_missing", {"right": "sick_reports"})
+    assert pair(await told("unnamed")) == ("not_allowed", "right_missing", {"right": ""})
+    assert pair(await told("day")) == ("service_validation_error", "plan_day_closed", {"date": "2027-01-06"})
+    assert pair(await told("unreached")) == ("not_sent", "not_sent", {"error": "down"})
+    assert pair(await told("kept")) == ("not_found", "child_not_found", {"child_id": "99"})
+    replayed = await _error(client, _child(hass, "sick/report", request="right"))
+    assert _told(replayed) == ("not_allowed", "right_missing", {"right": "sick_reports"})
+    assert unsettled_of(hass).outcome(f"{hass_admin_user.id}\nright") is not None
+    assert STORE in hass_storage
+
+
+async def test_a_subscription_whose_parts_cannot_be_read_says_why_with_its_translation(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    with patch.object(aula, "get_message_thread_page", side_effect=ConnectionError("down")):
+        await set_up(hass, freezer)
+        unread = await _error(client, _command(hass, "messages/subscribe"))
+    assert _told(unread) == ("home_assistant_error", "cannot_connect", {"error": "down"})
+    with patch.object(aula, "get_message_thread_page", side_effect=AulaCredentialError("expired")):
+        expired = await _error(client, _command(hass, "messages/subscribe"))
+    assert _told(expired) == ("home_assistant_error", "login_expired", {})

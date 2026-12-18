@@ -819,7 +819,7 @@
       "message": "Der gemmes ingen ændring af det, der pakkes, med id {change_id}."
     },
     "no_custody": {
-      "message": "Aula lader kun en forælder med forældremyndighed planlægge barnets komme/gå."
+      "message": "Aula lader kun en forælder med forældremyndighed ændre barnets komme/gå eller hvem der må hente det."
     },
     "plan_day_past": {
       "message": "Intet blev sendt til Aula: {date} er gået."

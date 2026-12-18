@@ -55,7 +55,7 @@ from homeassistant.util import dt as dt_util
 
 from . import access, family_actions, listing, pictures
 from .aula_data import AulaConfigEntry, AulaRuntimeData
-from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS
+from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator
 from .subscribed_coordinators import SubscribedCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import DOMAIN
@@ -89,7 +89,7 @@ MAX_ANSWERED_DAYS = 62
 """The most days one answer to a vacation request answers."""
 
 
-def not_boolean(value: int) -> int:
+def not_boolean[T](value: T) -> T:
     """`value`, where it is no boolean, which an integer's check takes for one.
 
     Raises:
@@ -105,6 +105,18 @@ AULA_ID = probatio.All(int, not_boolean, probatio.Range(min=1))
 
 CHILD_IDS = probatio.All([AULA_ID], probatio.Length(min=1, max=MAX_CHILDREN))
 """The children one change applies to, by Aula's ids."""
+
+VACATION_COMMENT = probatio.All(str, probatio.Length(max=VACATION_COMMENT_MAX_LENGTH))
+"""A vacation's comment, no longer than Aula takes."""
+
+PLAN_COMMENT = probatio.All(str, probatio.Length(max=PLAN_COMMENT_MAX_LENGTH))
+"""A day's plan's comment, or its spare time activity's, no longer than Aula takes."""
+
+PICKUP_NAME = probatio.All(str, probatio.Strip, probatio.Length(min=PICKUP_NAME_MIN_LENGTH, max=PICKUP_NAME_MAX_LENGTH))
+"""A name who may fetch a child, as long as Aula takes it without the spaces around it."""
+
+REPLY_TEXT = probatio.All(str, probatio.Strip, probatio.Length(min=1, max=MESSAGE_MAX_LENGTH))
+"""A reply's text, bounded coarsely: the library counts it as Aula does, once escaped."""
 
 type Days = tuple[date, date]
 """A first day and the day after the last."""
@@ -182,8 +194,6 @@ EVENT_SCHEMA: VolDictType = {
     probatio.Required("event_id"): AULA_ID,
     probatio.Optional("occurrence"): probatio.Any(None, cv.date),
 }
-REPLY_TEXT = probatio.All(str, probatio.Strip, probatio.Length(min=1, max=MESSAGE_MAX_LENGTH))
-"""A reply's text, bounded coarsely: the library counts it as Aula does, once escaped."""
 INDEX = probatio.All(int, not_boolean, probatio.Range(min=0))
 """A time's place among a meeting's slot's times, 0 the first."""
 PARTICIPANTS = probatio.Any(None, probatio.All(int, not_boolean, probatio.Range(min=0, max=PARTICIPANTS_MAX)))
@@ -226,7 +236,7 @@ ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
-    probatio.Optional("comment", default=""): probatio.All(str, probatio.Length(max=VACATION_COMMENT_MAX_LENGTH)),
+    probatio.Optional("comment", default=""): VACATION_COMMENT,
 }
 PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("kind"): probatio.In(CHANGE_KINDS),
@@ -396,9 +406,9 @@ PLAN_FIELDS: VolDictType = {
     probatio.Optional("exit_with"): TEXT,
     probatio.Optional("self_decider_start"): CLOCK,
     probatio.Optional("self_decider_end"): CLOCK,
-    probatio.Optional("comment"): probatio.Any(None, probatio.All(str, probatio.Length(max=PLAN_COMMENT_MAX_LENGTH))),
+    probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT),
     probatio.Optional("spare_time"): probatio.Any(
-        None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): TEXT}
+        None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT)}
     ),
     probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
     probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
@@ -415,7 +425,7 @@ PICKUP_ADD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pickup/add",
     probatio.Required("entry_id"): str,
     probatio.Required("child_ids"): CHILD_IDS,
-    probatio.Required("name"): probatio.All(str, probatio.Strip, probatio.Length(min=PICKUP_NAME_MIN_LENGTH, max=PICKUP_NAME_MAX_LENGTH)),
+    probatio.Required("name"): PICKUP_NAME,
 }
 PICKUP_DELETE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pickup/delete",
@@ -663,6 +673,16 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
     connection.send_result(msg["id"], {"children": children})
 
 
+def _unread_error(coordinator: AulaDataCoordinator, parts: list[str], accepted: bool) -> family_actions.AulaError:
+    """What tells why the data coordinator's `parts` could not be read: the login Aula no longer
+    accepts, where it did not, `accepted`; else Aula not read, with the error the first part failed
+    with."""
+    if not accepted:
+        return family_actions.AulaError("login_expired", "The login to Aula has expired. Log in with MitID again.")
+    text = next((error for part in parts if (error := coordinator.failures.error(part)) is not None), "")
+    return family_actions.AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text})
+
+
 def _send_error(connection: ActiveConnection, msg_id: int, err: FamilyActionError) -> None:
     """Answer the message `msg_id` with `err`, its code, translation and placeholders."""
     connection.send_error(msg_id, family_actions.code_of(err), str(err), err.translation_key, DOMAIN, err.placeholders)
@@ -685,13 +705,20 @@ def _entry_and_child(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[AulaConf
 
 
 async def send_change(
-    hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any], user_id: str | None, request: str | None = None
+    hass: HomeAssistant,
+    entry: AulaConfigEntry,
+    command: str,
+    given: Mapping[str, Any],
+    user_id: str | None,
+    request: str | None = None,
+    digest: str | None = None,
 ) -> dict[str, Any]:
     """Send the change `command` names once, with its own arguments `given`, as its schema
     validated them, for the user `user_id`, None for none, and the key they sent it with, `request`,
-    None for none; what it answers. See `family_actions.run`."""
+    None for none, with the digest of what it was sent with, `digest`; what it answers. See
+    `family_actions.run`."""
     runtime = entry.runtime_data
-    sending = Sending(command, given, user_id, request)
+    sending = Sending(command, given, user_id, request, digest)
     return await family_actions.run(hass, runtime, sending, lambda: CHANGES[command].prepare(hass, runtime, given))
 
 
@@ -742,14 +769,14 @@ def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
     async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         user = connection.user
         request: str | None = msg.get("request")
-        arguments = {name: value for name, value in msg.items() if name not in ("id", "request")}
+        sent = family_actions.digest({name: value for name, value in msg.items() if name not in ("id", "request")})
 
         async def work() -> dict[str, Any]:
             entry = family_actions.loaded_entry(hass, msg["entry_id"])
             access.require(hass, entry, user, declared(command).right)
-            return await send_change(hass, entry, command, msg, user.id, request)
+            return await send_change(hass, entry, command, msg, user.id, request, sent)
 
-        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request, arguments, work))
+        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request, sent, work))
 
     return _websocket_command({**change.schema, probatio.Optional("request"): REQUEST})(_async_response(handle))
 
@@ -1128,12 +1155,11 @@ async def _async_subscribe(
                 _send_error(connection, msg["id"], family_actions.read_error(read.last_exception))
             return
     if missing := [read for read in reads if not data_coordinator.has_read(read)]:
-        await data_coordinator.async_read(*missing)
+        accepted = await data_coordinator.async_read(*missing)
         if unread_parts := [read for read in missing if not data_coordinator.has_read(read)]:
             subscription.async_unsubscribe()
             if connection.subscriptions.pop(msg["id"], None) is not None:
-                text = f"{', '.join(unread_parts)} not read"
-                _send_error(connection, msg["id"], family_actions.AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}))
+                _send_error(connection, msg["id"], _unread_error(data_coordinator, unread_parts, accepted))
             return
     if subscription.ended:
         # A closed connection has forgotten its subscriptions; one still open is told.

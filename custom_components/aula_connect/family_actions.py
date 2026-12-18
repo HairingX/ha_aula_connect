@@ -147,7 +147,7 @@ class AulaError(AulaSideError):
 
 
 class NotSentError(AulaSideError):
-    """A change was not sent: Aula could not be reached, or it could not be noted first."""
+    """A change was not done: Aula could not be reached or refused it, or it could not be noted first."""
 
 
 class SlotTakenError(FamilyActionError):
@@ -255,13 +255,15 @@ class Prepared[T]:
 @dataclass(frozen=True)
 class Sending:
     """A change about to be sent: its command without "aula_connect/", its own arguments as its
-    schema validated them, the user sending it, None for none, and the key they sent it with, None
-    for none."""
+    schema validated them, the user sending it, None for none, the key they sent it with, None
+    for none, and what tells the command and the arguments the key was sent with apart, as
+    `digest` makes it, None for none."""
 
     command: str
     arguments: Mapping[str, Any]
     user_id: str | None
     request: str | None = None
+    digest: str | None = None
 
 
 async def _untold() -> None:
@@ -563,7 +565,7 @@ async def _change[T](
         NotDoneError: It went out without a good answer, and its check finds it not done.
         UnknownError: It went out without a good answer, and its check cannot tell, or is not
             asked; its placeholder `unsettled_id` is `listed`.
-        NotSentError: Aula could not be reached: it was not done.
+        NotSentError: Aula could not be reached, or refused it: it was not done.
         FamilyActionError: As `_aula` raises, the library's refusal told by `prepared.refusal`.
     """
     try:
@@ -669,6 +671,7 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
         touches=touched,
         same=same,
         baseline=baseline,
+        digest=sending.digest,
     )
     gone = False
     try:
@@ -770,10 +773,8 @@ def digest(arguments: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(arguments, sort_keys=True, default=str).encode()).hexdigest()
 
 
-async def requested(
-    hass: HomeAssistant, user_id: str, request: str | None, arguments: Mapping[str, Any], work: Callable[[], Awaitable[dict[str, Any]]]
-) -> dict[str, Any]:
-    """What `work`, sending the change `arguments` tell, as `digest` takes them, answers for the
+async def requested(hass: HomeAssistant, user_id: str, request: str | None, sent: str, work: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
+    """What `work`, sending the change whose command and arguments `digest` made `sent` of, answers for the
     request `request`, the key `user_id` sent the change with, None for none: noted as made ready
     from now until it answers, and what it answers kept, with what it was sent with, as
     `request_answer` tells it. A request already answered is answered as before, and `work` is not
@@ -788,7 +789,6 @@ async def requested(
         return await work()
     unsettled = unsettled_of(hass)
     key = request_key(user_id, request)
-    sent = digest(arguments)
     if unsettled.preparing(key):
         raise InProgressError("in_progress", "This request is being made ready already")
     if (kept := unsettled.outcome(key)) is not None:
@@ -1891,7 +1891,7 @@ def _no_custody(children: Iterable[AulaChildProfile]) -> RefusedError | None:
     """Why a change to the children's coming and going is refused where Aula says the guardian has
     no custody of one of them, nor extended access to it; None where it is not."""
     if any(child.has_custody_or_extended_access is False for child in children):
-        return RefusedError("no_custody", "Aula lets only a guardian with custody of the child plan its coming and going")
+        return RefusedError("no_custody", "Aula lets only a guardian with custody of the child change its coming and going or who may fetch it")
     return None
 
 

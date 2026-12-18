@@ -442,7 +442,8 @@ and `unknown` where what it would be held to is gone.
 Every error is translated, in English and Danish, with a key telling why. A change Aula's rules
 refuse before anything is sent - a day that cannot be planned, a deadline passed, a reply too
 long - is `service_validation_error`, as an action raises it; a field of the wrong kind, such as an
-id that is no positive whole number, a text too long or too many children, is `invalid_format`;
+id that is no positive whole number, a text too long or too many children, is refused by the
+schema the command and its action share, `invalid_format` on the websocket;
 a right the login's options do not give the user is `not_allowed` with the key `right_missing`,
 naming the right; an entry, child or item not there is `not_found`; and Aula not reachable or
 not readable is `home_assistant_error`.

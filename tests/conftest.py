@@ -215,17 +215,19 @@ def answers_held_to_the_contract(monkeypatch: pytest.MonkeyPatch, request: pytes
 @pytest.fixture(autouse=True)
 def actions_held_to_the_contract(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     """Fail a test in which an action held to the contract answers with what the contract does not
-    have, or raises an error that is not Home Assistant's own and that its keys do not list."""
+    have, or in which one held to it or pending raises an error that is not Home Assistant's own and
+    that its keys do not list."""
     found: list[str] = []
     call = ServiceRegistry.async_call
 
     async def async_call(self: ServiceRegistry, domain: str, service: str, *args: Any, **kwargs: Any) -> Any:
         held = domain == DOMAIN and contract.held_action(service)
+        named = service if held else contract.action_refusals_of(service) if domain == DOMAIN else None
         try:
             response = await call(self, domain, service, *args, **kwargs)
         except HomeAssistantError as err:
-            if held and not contract.raised_by_core(err):
-                found.extend(contract.action_error_problems(service, err.translation_key if err.translation_domain == DOMAIN else None))
+            if named is not None and not contract.raised_by_core(err):
+                found.extend(contract.action_error_problems(named, err.translation_key if err.translation_domain == DOMAIN else None))
             raise
         if held and response is not None:
             found.extend(contract.action_problems(service, response))

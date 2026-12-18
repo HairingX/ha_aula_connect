@@ -819,7 +819,7 @@
       "message": "No change to what is packed {change_id} is kept."
     },
     "no_custody": {
-      "message": "Aula lets only a guardian with custody of the child plan its coming and going."
+      "message": "Aula lets only a guardian with custody of the child change its coming and going or who may fetch it."
     },
     "plan_day_past": {
       "message": "Nothing was sent to Aula: {date} has passed."

@@ -252,7 +252,7 @@ def _kept(listed_id: str, change: str, arguments: dict[str, Any], status: str, *
     }
 
 
-async def _started_with(
+async def started_with(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any], kept: list[dict[str, Any]], **saved: Any
 ) -> None:
     """Start Aula Connect with `kept` and `saved` on disk, and set up the entry ENTRY_ID."""
@@ -546,7 +546,7 @@ async def test_the_unsettled_changes_are_kept_across_a_restart_one_out_becomes_u
         _kept("b", "sick/undo", {"child_id": CHILD.id}, "checking", children=[CHILD.id]),
         _kept("c", "thread/reply", {"thread_id": 1, "text": "Hemmelig"}, "unknown", sent=old),
     ]
-    await _started_with(hass, freezer, hass_storage, kept)
+    await started_with(hass, freezer, hass_storage, kept)
     shown = await _subscribe(client)
     assert [(change["id"], change["command"], change["status"]) for change in shown] == [("a", "sick/report", "unknown"), ("b", "sick/undo", "unknown")]
     assert shown[0]["about"] == {"from": TODAY, "to": TODAY}
@@ -574,7 +574,7 @@ async def test_a_change_settled_before_a_restart_stays_for_what_is_left_of_its_m
         _kept("b", "sick/undo", {"child_id": CHILD.id}, "not_done", children=[CHILD.id], settled=(NOW - timedelta(minutes=2)).isoformat()),
         _kept("c", "thread/read", {"thread_id": 1}, "done", settled="never"),
     ]
-    await _started_with(hass, freezer, hass_storage, settled)
+    await started_with(hass, freezer, hass_storage, settled)
     assert [(change["id"], change["status"]) for change in await _subscribe(watcher)] == [("a", "done"), ("c", "done")]
     assert (await _ask(client, _sick(hass)))["success"]
     await _a_minute_later(hass, freezer)
@@ -594,7 +594,7 @@ async def test_a_reply_not_known_done_before_a_restart_is_read_back_by_what_was_
     reply = AulaMessage("m2", "Message", NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
     aula.thread_messages = {1: [reply]}
     newest = {"message_id": "m1", "sent": at(28, 9).isoformat()}
-    await _started_with(hass, freezer, hass_storage, [_kept("a", "thread/reply", {"thread_id": 1, "text": "Alma er syg"}, "unknown", baseline=newest)])
+    await started_with(hass, freezer, hass_storage, [_kept("a", "thread/reply", {"thread_id": 1, "text": "Alma er syg"}, "unknown", baseline=newest)])
     [listed] = await _subscribe(watcher)
     assert (listed["command"], listed["text"], listed["children"]) == ("thread/reply", "Alma er syg", [])
     assert (await _check(client, "a"))["result"] == {"result": "done", "found": {}}
@@ -671,7 +671,7 @@ async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_rememb
 async def test_a_listed_change_whose_kept_arguments_are_not_a_change_s_cannot_be_told_done_or_not(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
-    await _started_with(hass, freezer, hass_storage, [_kept("a", "post/seen", {"post_id": "many"}, "unknown")])
+    await started_with(hass, freezer, hass_storage, [_kept("a", "post/seen", {"post_id": "many"}, "unknown")])
     assert (await _check(client, "a"))["result"] == {"result": "unknown", "found": {}}
     assert aula.writes == []
 
@@ -682,7 +682,7 @@ async def test_the_unsettled_changes_a_login_kept_on_its_own_are_not_taken_over_
     own = f"{DOMAIN}.unsettled.{ENTRY_ID}"
     kept = [_kept("a", "sick/report", {"child_id": CHILD.id}, "unknown", children=[CHILD.id])]
     hass_storage[own] = {"version": 1, "minor_version": 1, "key": own, "data": {"changes": kept}}
-    await _started_with(hass, freezer, hass_storage, [])
+    await started_with(hass, freezer, hass_storage, [])
     assert own not in hass_storage
     assert await _subscribe(client) == []
 
@@ -1475,7 +1475,7 @@ async def test_a_request_is_kept_a_day_across_a_restart_and_one_whose_answer_was
     }
     settled = {"b": {"at": recent, "result": "done"}, "c": {"at": old, "result": "done"}}
     kept = [_kept("a", "sick/report", {"child_id": CHILD.id}, "sending", children=[CHILD.id], request=key("lost"))]
-    await _started_with(hass, freezer, hass_storage, kept, requests=requests, settled=settled)
+    await started_with(hass, freezer, hass_storage, kept, requests=requests, settled=settled)
 
     async def told(request: str) -> dict[str, Any]:
         return (await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1}))["result"]
@@ -1613,7 +1613,7 @@ async def test_a_request_cancelled_before_it_answers_is_told_by_what_it_listed_o
         raise asyncio.CancelledError
 
     with pytest.raises(asyncio.CancelledError):
-        await family_actions.requested(hass, "user", "key-1", {}, cancelled)
+        await family_actions.requested(hass, "user", "key-1", family_actions.digest({}), cancelled)
     assert family_actions.request_answer(hass, "user", "key-1", 1) == {"status": "unknown"}
 
 

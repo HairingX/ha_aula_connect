@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -358,6 +359,56 @@ def _local_day(text: str | None) -> date:
     return dt_util.now().date() if when is None else dt_util.as_local(when).date()
 
 
+REFUSED = "service_validation_error"
+"""The code of a change refused by Aula's rules, or Aula Connect's."""
+
+KEPT_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
+    ("unknown", "unknown"): ("outcome_unknown", "outcome_unknown"),
+    ("not_allowed", "not_allowed"): ("not_allowed", "right_missing"),
+    ("not_found", "request_not_found"): ("not_found", "vacation_request_not_found"),
+    ("home_assistant_error", "not_sent"): ("not_sent", "not_sent"),
+    ("home_assistant_error", "not_written"): ("not_sent", "not_written"),
+    ("home_assistant_error", "sick_report_unprepared"): (REFUSED, "sick_report_unprepared"),
+    ("invalid_format", "invalid_request"): (REFUSED, "invalid_request"),
+    ("invalid_format", "plan_outside_hours"): (REFUSED, "plan_outside_hours"),
+    ("invalid_format", "meeting_time_not_booked"): (REFUSED, "meeting_time_not_booked"),
+    ("not_allowed", "no_custody"): (REFUSED, "no_custody"),
+    ("not_supported", "no_sick_route"): (REFUSED, "no_sick_route"),
+    ("not_supported", "sick_report_final"): (REFUSED, "sick_report_final"),
+}
+"""Each code and translation key a kept request's error may hold that Aula Connect answers with no
+more, and the code and key that tell the same now; a day that cannot be planned, `plan_day_` and
+why, may be held as `invalid_format` too."""
+
+_NOT_ALLOWED = re.compile(r"do not allow (?P<right>.+) for this user")
+"""What named the right missing in the text of an error kept without a placeholder of it."""
+
+
+def _current_error(error: dict[str, Any]) -> dict[str, Any]:
+    """`error`, an error a request was answered with as kept, with the code and translation key it
+    has now, and the right missing named as a placeholder where it is one."""
+    code, key = error.get("code", ""), error.get("translation_key", "")
+    if code == "invalid_format" and key.startswith("plan_day_"):
+        return {**error, "code": REFUSED}
+    if (code, key) not in KEPT_ERRORS:
+        return error
+    code, key = KEPT_ERRORS[code, key]
+    placeholders = dict(error.get("placeholders") or {})
+    if key == "right_missing" and "right" not in placeholders:
+        named = _NOT_ALLOWED.search(str(error.get("message", "")))
+        placeholders["right"] = "" if named is None else named["right"].replace(" ", "_")
+    return {**error, "code": code, "translation_key": key, "placeholders": placeholders}
+
+
+def _current(outcome: Outcome) -> Outcome:
+    """`outcome`, as kept, with the error it was answered with as it is told now."""
+    if (error := outcome["error"]) is None:
+        return outcome
+    current = outcome.copy()
+    current["error"] = _current_error(error)
+    return current
+
+
 def _normalised(kept: Mapping[str, Any]) -> Unsettled:
     """A change as read from the store, with what a change kept before these fields were tells:
     its identity and what it touches from its arguments, as the day it was sent made them."""
@@ -431,7 +482,7 @@ class UnsettledChanges:
         saved = await self._store.async_load()
         if saved is not None:
             self._changes = [_normalised(change) for change in saved["changes"]]
-            self._requests = dict(saved.get("requests", {}))
+            self._requests = {key: _current(outcome) for key, outcome in saved.get("requests", {}).items()}
             self._settled = dict(saved.get("settled", {}))
         for change in self._changes:
             if change["status"] in OPEN:
@@ -524,9 +575,10 @@ class UnsettledChanges:
         touches: list[Touch],
         same: str,
         baseline: dict[str, Any] | None,
+        digest: str | None = None,
     ) -> str:
         """List a change as it is sent, and the request `request` names, a key of `request_key`,
-        as having listed it; its id. Not yet written."""
+        as having listed it, sent with what `digest` tells, where told; its id. Not yet written."""
         change = Unsettled(
             id=ulid_now(),
             request=request,
@@ -546,7 +598,10 @@ class UnsettledChanges:
         )
         self._changes.append(change)
         if request is not None:
-            self._requests[request] = Outcome(at=change["sent"], result=None, error=None, unsettled_id=change["id"], same=True)
+            outcome = Outcome(at=change["sent"], result=None, error=None, unsettled_id=change["id"], same=True)
+            if digest is not None:
+                outcome["digest"] = digest
+            self._requests[request] = outcome
         self._tell()
         return change["id"]
 

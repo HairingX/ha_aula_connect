@@ -594,12 +594,11 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     with pytest.raises(ServiceValidationError) as final:
         await _call(hass, "undo_sick", child)
     assert (final.value.translation_key, final.value.translation_placeholders) == ("sick_report_final", {})
-    for service, data in (("report_sick", child), ("probe_widgets", {"config_entry_id": entry_id})):
-        aula.error = TabulexError("Tabulex answered HTTP 500 for the children")
-        with pytest.raises(HomeAssistantError) as tabulex:
-            await _call(hass, service, data)
-        assert isinstance(tabulex.value, ServiceValidationError)
-        assert (tabulex.value.translation_key, tabulex.value.translation_placeholders) == ("sick_report_unprepared", {})
+    aula.error = TabulexError("Tabulex answered HTTP 500 for the children")
+    with pytest.raises(HomeAssistantError) as tabulex:
+        await _call(hass, "report_sick", child)
+    assert isinstance(tabulex.value, ServiceValidationError)
+    assert (tabulex.value.translation_key, tabulex.value.translation_placeholders) == ("sick_report_unprepared", {})
     aula.error = WriteUnconfirmedError("Tabulex gave no answer to the sick report")
     with pytest.raises(HomeAssistantError) as unconfirmed:
         await _call(hass, "report_sick", child)
@@ -774,7 +773,11 @@ async def test_vacations_and_answers_to_requests_the_options_do_not_allow_are_re
     calls: list[tuple[str, dict[str, Any], str]] = [
         ("add_vacation", {"config_entry_id": entry_id, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16"}, "right_missing"),
         ("delete_vacation", {"config_entry_id": entry_id, "vacation_id": 5}, "right_missing"),
-        ("answer_vacation_request", {"config_entry_id": entry_id, "child_id": CHILD.id, "request_id": 1, "days": list[Any]()}, "right_missing"),
+        (
+            "answer_vacation_request",
+            {"config_entry_id": entry_id, "child_id": CHILD.id, "request_id": 1, "days": [{"date": "2027-02-15", "is_coming": False}]},
+            "right_missing",
+        ),
     ]
     for service, data, key in calls:
         with pytest.raises(ServiceValidationError) as refused:

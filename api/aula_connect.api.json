@@ -5593,10 +5593,6 @@
         ],
         [
           "service_validation_error",
-          "pickup_name_taken"
-        ],
-        [
-          "service_validation_error",
           "invalid_request"
         ],
         [
@@ -6239,7 +6235,8 @@
                         "type": "null"
                       },
                       {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 250
                       }
                     ]
                   }
@@ -8250,6 +8247,10 @@
           "thread_not_found"
         ],
         [
+          "not_supported",
+          "thread_sensitive"
+        ],
+        [
           "not_sent",
           "not_sent"
         ],
@@ -8392,6 +8393,10 @@
         [
           "not_found",
           "thread_not_found"
+        ],
+        [
+          "not_supported",
+          "thread_sensitive"
         ],
         [
           "not_sent",
@@ -8558,10 +8563,6 @@
         [
           "service_validation_error",
           "message_too_long"
-        ],
-        [
-          "service_validation_error",
-          "message_empty"
         ],
         [
           "not_sent",
@@ -10571,7 +10572,6 @@
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "pickup_name_taken",
         "right_missing",
         "unsettled"
       ]
@@ -12012,6 +12012,7 @@
         "outcome_unknown",
         "right_missing",
         "thread_not_found",
+        "thread_sensitive",
         "unsettled"
       ]
     },
@@ -12064,6 +12065,7 @@
         "outcome_unknown",
         "right_missing",
         "thread_not_found",
+        "thread_sensitive",
         "unsettled"
       ]
     },
@@ -12262,7 +12264,6 @@
         "child_not_found",
         "entry_not_loaded",
         "login_expired",
-        "message_empty",
         "message_too_long",
         "not_done",
         "not_sent",
@@ -12418,7 +12419,8 @@
                         "type": "null"
                       },
                       {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 250
                       }
                     ]
                   }

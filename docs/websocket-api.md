@@ -1211,7 +1211,6 @@ A change, since revision 1. It takes the right `presence_plans`. The action `add
 | `not_found` | `child_not_found` |
 | `not_allowed` | `right_missing` |
 | `service_validation_error` | `no_custody` |
-| `service_validation_error` | `pickup_name_taken` |
 | `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -1391,7 +1390,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `spare_time` | object or null | no |  |
 | `spare_time.start` | [time_of_day_request](#time_of_day_request) | yes |  |
 | `spare_time.end` | [time_of_day_request](#time_of_day_request) | yes |  |
-| `spare_time.comment` | text or null | no |  |
+| `spare_time.comment` | text, at most 250 characters or null | no |  |
 | `repeat` | [repeat](#repeat) | no | Default `"never"`. |
 | `repeat_end` | [day](#day) or null | no | Excluded; null for no end. |
 
@@ -1965,6 +1964,7 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 | `not_allowed` | `right_missing` |
 | `service_validation_error` | `invalid_request` |
 | `not_found` | `thread_not_found` |
+| `not_supported` | `thread_sensitive` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -2011,6 +2011,7 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 | `not_allowed` | `right_missing` |
 | `service_validation_error` | `invalid_request` |
 | `not_found` | `thread_not_found` |
+| `not_supported` | `thread_sensitive` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -2060,7 +2061,6 @@ A change, since revision 1. It takes the right `messages_reply`. The action `rep
 | `not_found` | `child_not_found` |
 | `not_found` | `thread_not_found` |
 | `service_validation_error` | `message_too_long` |
-| `service_validation_error` | `message_empty` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -3177,7 +3177,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/pickup/create` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_name_taken`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.add_vacation`
 
@@ -3831,7 +3831,7 @@ It answers where asked to. It takes the right `messages_mark_read`. It does what
 
 as `aula_connect/thread/mark_read` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `thread_sensitive`, `unsettled`.
 
 ### `aula_connect.mark_thread_unread`
 
@@ -3851,7 +3851,7 @@ It answers where asked to. It takes the right `messages_mark_read`. It does what
 
 as `aula_connect/thread/mark_unread` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `thread_sensitive`, `unsettled`.
 
 ### `aula_connect.move_meeting_time`
 
@@ -3935,7 +3935,7 @@ It answers where asked to. It takes the right `messages_reply`. It does what `au
 
 as `aula_connect/thread/reply` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `message_empty`, `message_too_long`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `message_too_long`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
 
 ### `aula_connect.report_sick`
 
@@ -3977,7 +3977,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | `spare_time` | object or null | no |  |
 | `spare_time.start` | [time_of_day_request](#time_of_day_request) | yes |  |
 | `spare_time.end` | [time_of_day_request](#time_of_day_request) | yes |  |
-| `spare_time.comment` | text or null | no |  |
+| `spare_time.comment` | text, at most 250 characters or null | no |  |
 | `repeat` | [repeat](#repeat) | no | Default `"never"`. |
 | `repeat_end` | [day](#day) or null | no | Excluded; null for no end. |
 
