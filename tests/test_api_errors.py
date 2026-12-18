@@ -32,6 +32,7 @@ from .fake_aula import CHILD, PARENT, FakeAula
 from .test_calendars import NOW, set_up
 from .test_family_entities import message_thread
 from .test_unsettled import STORE, started_with
+from .keys import send_keyed
 
 NOTHING_SHARED: dict[str, Any] = {"shared_rights": ["unread"]}
 
@@ -56,7 +57,7 @@ def _child(hass: HomeAssistant, command: str, **fields: Any) -> dict[str, Any]:
 
 
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
-    await client.send_json_auto_id(message)
+    await send_keyed(client, message)
     return await client.receive_json()
 
 
@@ -301,17 +302,28 @@ async def test_a_name_to_fetch_is_saved_without_the_spaces_around_it(
     assert [args[1] for method, args in aula.writes if method == "add_pickup_name"] == ["Liv Sample"]
 
 
+async def test_a_change_without_a_request_key_is_refused_and_sends_nothing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    for message in (_child(hass, "sick/report"), _child(hass, "sick/report", request_key=""), _child(hass, "sick/report", request_key="k" * 65)):
+        await client.send_json_auto_id(message)
+        answer = await client.receive_json()
+        assert answer["error"]["code"] == "invalid_format", message
+    assert aula.writes == []
+
+
 async def test_a_request_key_sent_again_with_another_change_is_a_conflict_and_sends_nothing(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    first = await _ask(client, _child(hass, "sick/report", request="key-1"))
+    first = await _ask(client, _child(hass, "sick/report", request_key="key-1"))
     assert first["success"], first
     writes = len(aula.writes)
-    conflict = await _error(client, _child(hass, "sick/undo", request="key-1"))
+    conflict = await _error(client, _child(hass, "sick/undo", request_key="key-1"))
     assert _told(conflict) == ("request_conflict", "request_conflict", {})
-    assert _told(await _error(client, _command(hass, "sick/report", child_id=12, request="key-1"))) == ("request_conflict", "request_conflict", {})
-    again = await _ask(client, _child(hass, "sick/report", request="key-1"))
+    assert _told(await _error(client, _command(hass, "sick/report", child_id=12, request_key="key-1"))) == ("request_conflict", "request_conflict", {})
+    again = await _ask(client, _child(hass, "sick/report", request_key="key-1"))
     assert again["result"] == first["result"]
     assert len(aula.writes) == writes
 
@@ -321,10 +333,10 @@ async def test_a_request_key_that_failed_is_bound_to_its_change_as_well(
 ) -> None:
     await set_up(hass, freezer)
     aula.error = ConnectionError("down")
-    failed = await _error(client, _child(hass, "sick/report", request="key-1"))
+    failed = await _error(client, _child(hass, "sick/report", request_key="key-1"))
     aula.error = None
-    assert await _error(client, _child(hass, "sick/report", request="key-1")) == failed
-    assert _told(await _error(client, _child(hass, "sick/undo", request="key-1")))[0] == "request_conflict"
+    assert await _error(client, _child(hass, "sick/report", request_key="key-1")) == failed
+    assert _told(await _error(client, _child(hass, "sick/undo", request_key="key-1")))[0] == "request_conflict"
 
 
 async def test_a_request_key_whose_change_was_cancelled_once_listed_is_still_bound_to_that_change(
@@ -340,8 +352,8 @@ async def test_a_request_key_whose_change_was_cancelled_once_listed_is_still_bou
     with patch.object(aula, "report_sick", AsyncMock(side_effect=asyncio.CancelledError)), pytest.raises(asyncio.CancelledError):
         await family_actions.requested(hass, hass_admin_user.id, "key-1", sent, work)
     writes = len(aula.writes)
-    assert _told(await _error(client, _child(hass, "sick/undo", request="key-1")))[:2] == ("request_conflict", "request_conflict")
-    again = _told(await _error(client, _child(hass, "sick/report", request="key-1")))
+    assert _told(await _error(client, _child(hass, "sick/undo", request_key="key-1")))[:2] == ("request_conflict", "request_conflict")
+    again = _told(await _error(client, _child(hass, "sick/report", request_key="key-1")))
     assert again[:2] == ("unsettled", "unsettled") and again[2]["same"] == "true"
     assert len(aula.writes) == writes
 
@@ -367,7 +379,7 @@ async def test_a_request_answered_before_its_errors_were_renamed_is_answered_wit
     await started_with(hass, freezer, hass_storage, [], requests=stored)
 
     async def told(request: str) -> dict[str, Any]:
-        answer = await _ask(client, {"type": "aula_connect/request/get", "request": request, "age": 1})
+        answer = await _ask(client, {"type": "aula_connect/request/get", "request_key": request, "age": 1})
         return answer["result"]["error"]
 
     def pair(error: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
@@ -379,7 +391,7 @@ async def test_a_request_answered_before_its_errors_were_renamed_is_answered_wit
     assert pair(await told("day")) == ("service_validation_error", "plan_day_closed", {"date": "2027-01-06"})
     assert pair(await told("unreached")) == ("not_sent", "not_sent", {"error": "down"})
     assert pair(await told("kept")) == ("not_found", "child_not_found", {"child_id": "99"})
-    replayed = await _error(client, _child(hass, "sick/report", request="right"))
+    replayed = await _error(client, _child(hass, "sick/report", request_key="right"))
     assert _told(replayed) == ("not_allowed", "right_missing", {"right": "sick_reports"})
     assert unsettled_of(hass).outcome(f"{hass_admin_user.id}\nright") is not None
     assert STORE in hass_storage

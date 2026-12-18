@@ -186,8 +186,6 @@ TOUCHES: dict[str, _Touches] = {
     "plan/repeat/delete": _plan_delete_repeat,
     "pickup/create": _pickup_add,
     "pickup/delete": _pickup_delete,
-    "album/mark_opened": _nothing,
-    "media/mark_seen": _nothing,
 }
 """What each change sent to Aula touches, by its command without "aula_connect/"."""
 
@@ -211,8 +209,6 @@ KINDS: dict[str, frozenset[str]] = {
     "plan/repeat/delete": frozenset({"plan"}),
     "pickup/create": frozenset({"pickup"}),
     "pickup/delete": frozenset({"pickup"}),
-    "album/mark_opened": frozenset(),
-    "media/mark_seen": frozenset(),
 }
 """The kinds of thing, the first word of a touch's key, each change can touch."""
 
@@ -307,7 +303,6 @@ ABOUT: dict[str, tuple[str, ...]] = {
     "thread/mark_unread": ("thread_id",),
     "post/mark_seen": ("post_id",),
     "album/mark_seen": ("album_id",),
-    "album/mark_opened": ("album_id",),
     "notification/clear": ("kind",),
 }
 """What else than its days each change is about, by the names of its arguments."""

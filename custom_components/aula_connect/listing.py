@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 
 from . import access
 from .aula_data import AulaConfigEntry
-from .clash import clashing
+from .clash import KINDS, clashing
 from .const import DOMAIN
 from .devices import entry_children
 from .family_actions import counted
@@ -59,10 +59,11 @@ def shown_children(hass: HomeAssistant, user: User | None, listed: Unsettled) ->
 
 def shown(hass: HomeAssistant, user: User | None, listed: Unsettled) -> dict[str, Any] | None:
     """The listed change as the user is told it, None where it is not shown to them: `id`,
-    `command`, the login it went through as `entry_id`, `status`, `sent`, `about`, `same`, equal
-    for two changes that do the same, `child_ids` they are shown it for, `found`, what a read back
-    found of each of those, in their order, and `title`, `comment` and `text`,
-    each null where there is none or where the user may not read it, then named in `untold`."""
+    `command`, `groups`, the groups the change belongs to, which meet those of a change it clashes
+    with, the login it went through as `entry_id`, `status`, `sent`, `about`, `same`, equal for two
+    changes that do the same, `child_ids` they are shown it for, `found`, what a read back found of
+    each of those, in their order, and `title`, `comment` and `text`, each null where there is none
+    or where the user may not read it, then named in `untold`."""
     children = shown_children(hass, user, listed)
     if children is None:
         return None
@@ -79,6 +80,7 @@ def shown(hass: HomeAssistant, user: User | None, listed: Unsettled) -> dict[str
     return {
         "id": listed["id"],
         "command": listed["command"],
+        "groups": sorted(KINDS.get(listed["command"], frozenset())),
         "entry_id": arguments.get("entry_id"),
         "status": listed["status"],
         "sent": listed["sent"],

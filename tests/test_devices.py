@@ -25,6 +25,7 @@ from .conftest import MIGRATED
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
 from .test_calendars import set_up
 from .test_init import DATA
+from .keys import send_keyed
 
 KINDERGARTEN = AulaInstitutionProfile(id=12, institution_code="K1", institution_name="Kindergarten")
 ALMA_AT_KINDERGARTEN = replace(CHILD, id=12, institution_code="K1", institution_profile=KINDERGARTEN)
@@ -286,7 +287,7 @@ async def test_a_disabled_childs_device_is_not_read_listed_or_acted_for_and_come
     assert hass.states.get("sensor.aula_alma_kindergarten_presence") is None
     assert hass.states.get("sensor.aula_alma_school_presence") is not None
     assert await _children_listed(hass, client) == [CHILD.id]
-    await client.send_json_auto_id({"type": "aula_connect/sick/report", "entry_id": entry.entry_id, "child_id": 12})
+    await send_keyed(client, {"type": "aula_connect/sick/report", "entry_id": entry.entry_id, "child_id": 12})
     answer = await client.receive_json()
     assert answer["error"]["code"] == "not_found"
     assert not aula.writes

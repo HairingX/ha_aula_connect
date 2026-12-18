@@ -421,7 +421,10 @@ right to that kind of change, and only when they ask for it: an action called by
 by a script or an automation, or a command a client sends through the websocket API on a user's
 explicit action. The one exception is the pictures: as in Aula, a picture a client opens is
 marked seen (`aula_connect/media/mark_seen`), and an album opened has its own notifications - that it was shared, or had pictures added -
-deleted, with the right to mark pictures seen. Nothing is sent by the regular reads. Each is sent once and never again by itself.
+deleted (`aula_connect/album/mark_opened`), with the right to mark pictures seen. These two only
+delete notifications: they take no `request_key`, are sent once, answer `notifications_deleted`,
+how many went, and are neither listed nor read back; where Aula cannot be reached or does not
+confirm them, they answer `home_assistant_error` with the key `cannot_connect`. Nothing is sent by the regular reads. Each is sent once and never again by itself.
 A change refused before or as it was sent - Aula could not be reached, or refused it - was not
 done, the error says so (`not_sent`), and nothing is read back. Only a change that went out
 without a good answer is read back, as Aula may have done it all the same: where it would show is
@@ -490,7 +493,6 @@ thread's page and who sent it never count, and a text counts trimmed:
 | `thread/mark_read`, `thread/mark_unread` | command and thread | none | the same login |
 | `notification/clear` | kind, or none for every part | none | the same login |
 | `post/mark_seen`, `album/mark_seen` | command, and the post or the album | none | the same login |
-| `album/mark_opened`, `media/mark_seen` | command, and the album or the picture | none | the same login |
 | `event/answer` | event, occurrence, answer (`accepted` or `declined`), and how many adults and children come (`adult_count`, `child_count`): the guardian's own | none | the same login |
 
 While a change is listed and not settled, a change that is the same, or that clashes with it, is
@@ -513,7 +515,6 @@ touches is worked out when it is made ready:
 | `notification/clear` | the login's notifications of that part of Aula, or every part; Aula's overview is both `posts` and `file_scanning` |
 | `plan/save`, `plan/repeat/delete` | the child's plans: the day, or the series from it, as read from Aula before it is sent; two series clash where they share a day, and any two changes of one plan. A plan saved as fetched by a name (`picked_up_by`) also relies on that name among those who fetch the child, so it clashes with that name added or deleted, though not with another plan naming it |
 | `pickup/create`, `pickup/delete` | the names who fetch the child through the login, by the name, its spacing and case aside |
-| `album/mark_opened`, `media/mark_seen` | nothing: they clash with nothing |
 
 The lock is held per child: a child a read back found done or not done no longer holds back a
 change, though another child of the same change is still unknown. A change of the login's own
@@ -530,7 +531,8 @@ shown as it is kept. A change is shown to a user where it could hold back a chan
 through the login it went through, for a change of the login's own, or through any login with an
 enabled device of one of its children, where the user has the right of that change or of a change
 that clashes with it. Each change has `id`, Aula Connect's own, `command`, without
-`aula_connect/`, `entry_id`, the login it went through, `status` (`sending`, `unknown`,
+`aula_connect/`, `groups`, the groups of changes it belongs to, as `change_groups` in
+`aula_connect/info` names them - two changes clash where their groups meet - `entry_id`, the login it went through, `status` (`sending`, `unknown`,
 `checking`, `done` or `not_done`), `sent`, when (ISO, UTC), `about`, what it is about, every
 key sent and null where it does not apply - `start` and `end`, its first day and the day after its
 last, `end` null for no end, for a change of a child's plans `repeat` (`never`, `weekly`,
@@ -558,11 +560,14 @@ nothing is sent or listed; a change Aula answered is told as Aula answered it th
 unloaded meanwhile; one that went out without a good answer after its login was unloaded is
 `unknown`, unread, and stays listed.
 
-Every change sent from the websocket API may carry `request`, a key of the user's call that sent
-it, up to 64 characters; the actions send none. Aula Connect notes it the moment the change arrives, and
-keeps what became of it 24 hours, in its storage. A change sent again with a `request` already
-answered is answered as before, never sent again, one sent again with other arguments is refused
-(`request_conflict`), and one sent again while the first is made ready is refused (`in_progress`). `aula_connect/request/get` with `request` and `age` answers,
+Every change listed - every change sent to Aula from the websocket API but
+`aula_connect/album/mark_opened` and `aula_connect/media/mark_seen`, which are not - carries
+`request_key`, a key of the user's call that sent it, 1 to 64 characters, new for each call; one
+without it is `invalid_format`, and the actions send none. Aula Connect notes it the moment the change arrives, bound to the command and its
+arguments, by the user and the key, and keeps what became of it 24 hours, in its storage. A change
+sent again with a `request_key` already answered is answered as before, never sent again, one sent
+again with other arguments or as another command is refused (`request_conflict`), and one sent
+again while the first is made ready is refused (`in_progress`). `aula_connect/request/get` with `request_key` and `age` answers,
 reading nothing and only for the user who sent it, every field sent and null where the status has
 none: `{"status": "preparing"}` while it is made
 ready; `{"status": "not_sent"}` where nothing is kept of it, so nothing was sent; `{"status":

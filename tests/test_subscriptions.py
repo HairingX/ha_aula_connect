@@ -28,6 +28,7 @@ from .test_entities import thread
 from .test_family_actions import AT_HOME, TRIP, album_note, post_note, tagged_note
 from .test_family_entities import vacation_request
 from .test_fetching import message_note, request_note
+from .keys import send_keyed
 
 ALL_POSTS = AulaPosts(
     [
@@ -52,7 +53,7 @@ def _entry_id(hass: HomeAssistant) -> str:
 
 
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
-    await client.send_json_auto_id(message)
+    await send_keyed(client, message)
     return await client.receive_json()
 
 

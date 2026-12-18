@@ -25,7 +25,7 @@ from probatio.codecs.jsonschema import to_json_schema
 from referencing import Registry, Resource
 from referencing.exceptions import Unresolvable
 
-from custom_components.aula_connect.websocket_api import not_boolean
+from custom_components.aula_connect.websocket_api import not_boolean, number
 
 ROOT = Path(__file__).parents[1]
 API = ROOT / "api"
@@ -39,31 +39,7 @@ RECORD = "AULA_CONNECT_RECORD_TRANSCRIPTS"
 """The environment variable that, set to 1, writes the transcripts anew in place of comparing them."""
 
 PENDING: dict[str, str | None] = {
-    "aula_connect/child/subscribe": "aula_connect/child/subscribe",
     "aula_connect/week/subscribe": "aula_connect/week/subscribe",
-    "aula_connect/plan/save": "aula_connect/plan/save",
-    "aula_connect/plan/repeat/delete": "aula_connect/plan/repeat/delete",
-    "aula_connect/pickup/create": "aula_connect/pickup/create",
-    "aula_connect/pickup/delete": "aula_connect/pickup/delete",
-    "aula_connect/sick/report": "aula_connect/sick/report",
-    "aula_connect/sick/undo": "aula_connect/sick/undo",
-    "aula_connect/vacation/create": "aula_connect/vacation/create",
-    "aula_connect/vacation/delete": "aula_connect/vacation/delete",
-    "aula_connect/vacation_request/answer": "aula_connect/vacation_request/answer",
-    "aula_connect/event/answer": "aula_connect/event/answer",
-    "aula_connect/meeting/book": "aula_connect/meeting/book",
-    "aula_connect/meeting/move": "aula_connect/meeting/move",
-    "aula_connect/meeting/decline": "aula_connect/meeting/decline",
-    "aula_connect/thread/reply": "aula_connect/thread/reply",
-    "aula_connect/thread/mark_read": "aula_connect/thread/mark_read",
-    "aula_connect/thread/mark_unread": "aula_connect/thread/mark_unread",
-    "aula_connect/post/mark_seen": "aula_connect/post/mark_seen",
-    "aula_connect/album/mark_seen": "aula_connect/album/mark_seen",
-    "aula_connect/album/mark_opened": "aula_connect/album/mark_opened",
-    "aula_connect/media/mark_seen": "aula_connect/media/mark_seen",
-    "aula_connect/notification/clear": "aula_connect/notification/clear",
-    "aula_connect/unsettled/subscribe": "aula_connect/unsettled/subscribe",
-    "aula_connect/request/get": "aula_connect/request/get",
     "aula_connect/pack/change/create": "aula_connect/pack/changes/add",
     "aula_connect/pack/standard/update": None,
     "aula_connect/pack/thing/update": None,
@@ -119,26 +95,6 @@ PENDING_ACTIONS: dict[str, str | None] = {
 """The actions not yet in their final shape, by their name in the contract, each with the name it is
 registered under now, None where it is not there yet."""
 
-LISTED_ERRORS = frozenset(
-    {
-        ("not_sent", "not_sent"),
-        ("not_sent", "not_written"),
-        ("not_done", "not_done"),
-        ("outcome_unknown", "outcome_unknown"),
-        ("unsettled", "unsettled"),
-        ("request_conflict", "request_conflict"),
-        ("in_progress", "in_progress"),
-    }
-)
-"""The errors of a change listed and read back."""
-
-PENDING_ERRORS: dict[str, frozenset[tuple[str, str]]] = {
-    "aula_connect/album/mark_opened": LISTED_ERRORS,
-    "aula_connect/media/mark_seen": LISTED_ERRORS,
-}
-"""The errors pending commands answer with now that their final shape does not have: the marks of
-an album opened and a picture shown are listed and read back until they are not."""
-
 PENDING_KEYS: dict[str, frozenset[str]] = {"read": frozenset({"right_missing"}), "probe_widgets": frozenset({"right_missing"})}
 """The keys pending actions raise now that their final shape does not have: the right `tools`, which
 an administrator's own takes the place of."""
@@ -157,6 +113,7 @@ CONVERTED: dict[Any, dict[str, Any]] = {
     cv.date: {"$ref": "#/$defs/day"},
     cv.time: {"$ref": "#/$defs/time_of_day_request"},
     not_boolean: {},
+    number: {"type": "number"},
 }
 """The JSON Schema of each validator probatio's converter cannot express; `not_boolean` adds nothing
 to an integer, which JSON Schema never takes as a boolean."""
@@ -169,6 +126,13 @@ CORE_CODES = frozenset(CONTRACT["$defs"]["core_error"]["properties"]["code"]["en
 
 UNTRANSLATED = frozenset({"unauthorized", "timeout", "unknown_error"})
 """The codes Home Assistant may refuse a request its schema takes with, without a translation."""
+
+STRIPPED: dict[str, frozenset[str]] = {
+    "aula_connect/pickup/create": frozenset({"name"}),
+    "aula_connect/thread/reply": frozenset({"text"}),
+}
+"""The text fields of each command the contract counts the length of after stripping them, which
+JSON Schema cannot say."""
 
 DATA = frozenset({"const", "default", "enum", "examples"})
 """The keywords of a schema whose value is data, not a schema."""
@@ -300,6 +264,12 @@ def _errors(validator: Validator, instance: Any) -> Iterable[ValidationError]:
     return validator.iter_errors(instance)
 
 
+def stripped(command: str, request: Mapping[str, Any]) -> dict[str, Any]:
+    """`request` with the text fields of `command` the contract counts after stripping stripped."""
+    fields = STRIPPED.get(command, frozenset())
+    return {name: value.strip() if name in fields and isinstance(value, str) else value for name, value in request.items()}
+
+
 def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[str, Any] | None = None, refusals_only: bool = False) -> list[str]:
     """Why a message the integration sent for `command` breaks the contract: a result, an event or
     an error, or with `refusals_only` an error the integration translated alone; none where it
@@ -319,12 +289,10 @@ def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[s
     error = cast(dict[str, Any], message["error"])
     if "translation_key" not in error:
         found = problems("/$defs/core_error", error)
-        if request is not None and error.get("code") not in UNTRANSLATED and not problems(f"{at}/request", request):
+        if request is not None and error.get("code") not in UNTRANSLATED and not problems(f"{at}/request", stripped(command, request)):
             found.append(f"{command} refused a request its contract takes with {error.get('code')} and no translation")
         return found
     found = problems("/$defs/error", error)
-    if refusals_only and (error["code"], error["translation_key"]) in PENDING_ERRORS.get(command, frozenset()):
-        return found
     if [error["code"], error["translation_key"]] not in spec["errors"]:
         found.append(f"{command} answered ({error['code']}, {error['translation_key']}), which its errors do not list")
     return found

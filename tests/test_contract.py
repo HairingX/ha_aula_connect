@@ -24,6 +24,7 @@ from aula_connect.api.aula_proxy_client import (
 from aula_connect.api.models.aula_notification_models import AulaPostSharedWithMeNotification
 from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaPosts
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.auth.models import User
 from homeassistant.components.event import ATTR_EVENT_TYPE, ATTR_EVENT_TYPES
 from homeassistant.components.websocket_api.const import DOMAIN as WEBSOCKET_API
 from homeassistant.const import ATTR_FRIENDLY_NAME, EVENT_STATE_CHANGED
@@ -162,11 +163,11 @@ async def test_every_command_held_to_the_contract_takes_what_it_states(hass: Hom
 async def test_a_request_that_takes_otherwise_than_its_contract_is_told_apart(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A sick report is registered taking `request`, which the contract names `request_key`."""
+    """A change of what is brought is registered taking `request`, which the contract names `request_key`."""
     await set_up(hass, freezer)
-    registered = contract.request_of(_handlers(hass)["aula_connect/sick/report"][1])
+    registered = contract.request_of(_handlers(hass)["aula_connect/pack/changes/add"][1])
     assert "request" in registered["properties"]
-    assert contract.normalized(registered) != contract.normalized(COMMANDS["aula_connect/sick/report"]["request"])
+    assert contract.normalized(registered) != contract.normalized(COMMANDS["aula_connect/pack/change/create"]["request"])
     renamed = {**registered, "properties": {("request_key" if name == "request" else name): value for name, value in registered["properties"].items()}}
     assert contract.normalized(renamed) != contract.normalized(registered)
     assert contract.request_of(False) == {"type": "object", "properties": {}, "additionalProperties": False}
@@ -232,6 +233,14 @@ def test_an_error_without_a_translation_is_the_integrations_where_the_contract_t
         assert contract.answer_problems(tick, {**untold, "error": {"code": code, "message": "core's"}}, taken) == [], code
 
 
+def test_a_text_the_contract_counts_after_stripping_is_refused_without_a_translation_by_its_stripped_length() -> None:
+    pickup = "aula_connect/pickup/create"
+    request = {"entry_id": "entry", "child_ids": [1], "request_key": "k"}
+    untold = {"type": "result", "success": False, "error": {"code": "invalid_format", "message": "length of value must be at least 2"}}
+    assert contract.answer_problems(pickup, untold, {**request, "name": " L "}) == []
+    assert contract.answer_problems(pickup, untold, {**request, "name": "Lu"}) == [f"{pickup} refused a request its contract takes with invalid_format and no translation"]
+
+
 def test_what_the_integration_sends_is_held_to_the_contract_as_a_client_reads_it(monkeypatch: pytest.MonkeyPatch) -> None:
     album = {"id": 1, "title": "Trip", "description": None, "time": datetime(2026, 12, 18, 9, tzinfo=UTC), "creator": None, "thumbnails": ("a",), "unseen_count": 0}
     exchanges = contract.Exchanges()
@@ -262,11 +271,15 @@ async def test_a_command_held_to_the_contract_is_caught_answering_otherwise(
     monkeypatch: pytest.MonkeyPatch,
     answers_held_to_the_contract: contract.Exchanges,
 ) -> None:
-    """The children are sent with what the user reads and may change apart, which the contract
-    tells as one list of rights."""
     client = await hass_ws_client(hass)
     await set_up(hass, freezer)
-    monkeypatch.delitem(PENDING, "aula_connect/child/subscribe")
+    told = websocket_api.children_for
+
+    def renamed(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
+        answer = told(hass, user)
+        return {"children": [{"allowed" if name == "rights" else name: value for name, value in child.items()} for child in answer["children"]]}
+
+    monkeypatch.setattr(websocket_api, "children_for", renamed)
     await client.send_json_auto_id({"type": "aula_connect/child/subscribe"})
     assert (await client.receive_json())["success"]
     assert (await client.receive_json())["type"] == "event"
@@ -328,11 +341,12 @@ async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_cont
     """Only its translated errors are held to the contract, by the name it has there."""
     client = await hass_ws_client(hass)
     await set_up(hass, freezer)
-    monkeypatch.setitem(CONTRACT["commands"]["aula_connect/sick/report"], "errors", [])
+    monkeypatch.setitem(CONTRACT["commands"]["aula_connect/pack/preview"], "errors", [])
     monkeypatch.setitem(CONTRACT["actions"]["report_sick"], "keys", [])
     [entry] = hass.config_entries.async_entries(DOMAIN)
     for entry_id, child_id, success in ((entry.entry_id, CHILD.id, True), (entry.entry_id, True, False), ("nope", CHILD.id, False)):
-        await client.send_json_auto_id({"type": "aula_connect/sick/report", "entry_id": entry_id, "child_id": child_id})
+        preview = {"type": "aula_connect/pack/preview", "entry_id": entry_id, "child_ids": [child_id], "date": "2026-12-01", "changes": []}
+        await client.send_json_auto_id(preview)
         assert (await client.receive_json())["success"] is success
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "report_sick", {"config_entry_id": "nope", "child_id": CHILD.id}, blocking=True)
@@ -340,10 +354,10 @@ async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_cont
     answers_held_to_the_contract.problems.clear()
     actions_held_to_the_contract.clear()
     assert found == [
-        "aula_connect/sick/report answered (not_found, entry_not_loaded), which its errors do not list",
+        "aula_connect/pack/preview answered (not_found, entry_not_loaded), which its errors do not list",
         "report_sick raised entry_not_loaded, which its keys do not list",
     ]
-    assert "aula_connect/sick/report" not in answers_held_to_the_contract.transcript()
+    assert "aula_connect/pack/preview" not in answers_held_to_the_contract.transcript()
 
 
 async def test_every_action_held_to_the_contract_answers_as_the_contract_says(

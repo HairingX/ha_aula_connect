@@ -29,7 +29,7 @@ from aula_connect.api.aula_errors import (
     TimeSlotTakenError,
     WriteUnconfirmedError,
 )
-from aula_connect.api.models.aula_notification_models import opened_album, shown_media
+from aula_connect.api.models.aula_notification_models import shown_media
 from aula_connect.api.models.module import (
     AulaAlbum,
     AulaAlbumMedia,
@@ -76,7 +76,7 @@ from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, supporte
 from .redact import error_text
 from .schedule import planned_in, planned_out
 from .clash import about, touches
-from .unsettled import OUTCOMES_KEPT, Outcome, Status, Unsettled, WriteFailedError, as_sent, children_of, request_key, same_change, unsettled_of
+from .unsettled import OUTCOMES_KEPT, Outcome, Status, Unsettled, WriteFailedError, as_sent, children_of, kept_key, same_change, unsettled_of
 from .notifications import (
     AREAS,
     Kind,
@@ -256,14 +256,14 @@ class Prepared[T]:
 @dataclass(frozen=True)
 class Sending:
     """A change about to be sent: its command without "aula_connect/", its own arguments as its
-    schema validated them, the user sending it, None for none, the key they sent it with, None
-    for none, and what tells the command and the arguments the key was sent with apart, as
-    `digest` makes it, None for none."""
+    schema validated them, the user sending it, None for none, the key of the user's call they
+    sent it with, None for none, and what tells the command and the arguments the key was sent
+    with apart, as `digest` makes it, None for none."""
 
     command: str
     arguments: Mapping[str, Any]
     user_id: str | None
-    request: str | None = None
+    request_key: str | None = None
     digest: str | None = None
 
 
@@ -322,7 +322,7 @@ async def _aula[T](hass: HomeAssistant, runtime: AulaRuntimeData, call: Callable
         return await call()
     except WriteUnconfirmedError as err:
         text = error_text(err)
-        raise _Unconfirmed("unconfirmed", f"Aula did not confirm it: {text}") from None
+        raise _Unconfirmed("unconfirmed", f"Aula did not confirm it: {text}", {"error": text}) from None
     except SickReportFinalError as err:
         raise RefusedError("sick_report_final", f"The child is reported sick through {err.route}, which takes no report back") from None
     except TabulexError as err:
@@ -659,14 +659,14 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
     if prepared.send is None:
         return {"after_error": False, **prepared.unsent}
     baseline = None if prepared.baseline is None else prepared.baseline.kept
-    request = None if sending.request is None or sending.user_id is None else request_key(sending.user_id, sending.request)
+    key = None if sending.request_key is None or sending.user_id is None else kept_key(sending.user_id, sending.request_key)
     # Listed in the same step as the lock above, so that the same change sent meanwhile finds it.
     listed = unsettled.async_add(
         command,
         kept,
         sending.user_id,
         children,
-        request=request,
+        request_key=key,
         about=about(command, kept, prepared.read, day),
         title=prepared.title,
         touches=touched,
@@ -774,22 +774,20 @@ def digest(arguments: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(arguments, sort_keys=True, default=str).encode()).hexdigest()
 
 
-async def requested(hass: HomeAssistant, user_id: str, request: str | None, sent: str, work: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
-    """What `work`, sending the change whose command and arguments `digest` made `sent` of, answers for the
-    request `request`, the key `user_id` sent the change with, None for none: noted as made ready
-    from now until it answers, and what it answers kept, with what it was sent with, as
-    `request_answer` tells it. A request already answered is answered as before, and `work` is not
-    done again.
+async def requested(hass: HomeAssistant, user_id: str, request_key: str, sent: str, work: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
+    """What `work`, sending the change whose command and arguments `digest` made `sent` of, answers
+    for the user's call `request_key`, the key `user_id` sent the change with: noted as made ready
+    from now until it answers, and what it answers kept by the user and the key, with what it was
+    sent with, as `request_answer` tells it. A call already answered is answered as before, and
+    `work` is not done again.
 
     Raises:
-        InProgressError: The request is being made ready already.
-        RequestConflictError: The request was sent before with another command or other arguments.
-        FamilyActionError: As `work` raises, or as the request was answered before.
+        InProgressError: The call is being made ready already.
+        RequestConflictError: The key was sent before with another command or other arguments.
+        FamilyActionError: As `work` raises, or as the call was answered before.
     """
-    if request is None:
-        return await work()
     unsettled = unsettled_of(hass)
-    key = request_key(user_id, request)
+    key = kept_key(user_id, request_key)
     if unsettled.preparing(key):
         raise InProgressError("in_progress", "This request is being made ready already")
     if (kept := unsettled.outcome(key)) is not None:
@@ -810,8 +808,8 @@ async def requested(hass: HomeAssistant, user_id: str, request: str | None, sent
     return answer
 
 
-def request_answer(hass: HomeAssistant, user_id: str, request: str, age: float) -> dict[str, Any]:
-    """What became of the request `request` the user `user_id` sent `age` seconds ago, reading
+def request_answer(hass: HomeAssistant, user_id: str, request_key: str, age: float) -> dict[str, Any]:
+    """What became of the call the user `user_id` sent with `request_key` `age` seconds ago, reading
     nothing: `preparing` while it is made ready; `not_sent` where nothing is kept of it, as nothing
     was sent; `forgotten` where nothing is kept of it and it is older than what is kept, so it
     cannot be told; `done` with
@@ -820,7 +818,7 @@ def request_answer(hass: HomeAssistant, user_id: str, request: str, age: float) 
     it, whether that is the same, and that change's status, or what it was settled as, None where
     neither is kept. Every field is sent, None where the status has none."""
     unsettled = unsettled_of(hass)
-    key = request_key(user_id, request)
+    key = kept_key(user_id, request_key)
     none: dict[str, Any] = {"result": None, "error": None, "unsettled_id": None, "same": None, "change": None}
     if unsettled.preparing(key):
         return {"status": "preparing", **none}
@@ -1640,53 +1638,48 @@ def album_seen(hass: HomeAssistant, runtime: AulaRuntimeData, shown: Iterable[in
     return check
 
 
-async def prepare_mark_media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, media_id: int) -> Prepared[list[AulaNotification]]:
+async def _unlisted(hass: HomeAssistant, runtime: AulaRuntimeData, send: Callable[[], Awaitable[list[AulaNotification]]]) -> dict[str, Any]:
+    """Send a change that only deletes notifications once, neither listed nor read back, as one
+    lost does no harm: `notifications_deleted`, how many went, as Aula told it. The entry reads its
+    notifications again after one went, or where Aula did not confirm it.
+
+    Raises:
+        AulaError: Aula could not be reached, did not confirm it, or no longer accepts the login.
+    """
+    try:
+        went = await _aula(hass, runtime, send)
+    except _Unconfirmed as err:
+        if runtime.loaded:
+            runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
+        text = err.placeholders["error"]
+        raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
+    if went and runtime.loaded:
+        runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
+    return {"notifications_deleted": len(went)}
+
+
+async def mark_media_seen(hass: HomeAssistant, runtime: AulaRuntimeData, media_id: int) -> dict[str, Any]:
     """Tell Aula the guardian has seen the picture or video `media_id`, as showing it in Aula does,
-    once: the badges that it is new or that the guardian is tagged in it are deleted, found among
-    the notifications last read; it answers how many went. Where there are none, nothing is sent.
-    The entry reads its notifications again after one is deleted."""
+    once, as `_unlisted` sends it: the badges that it is new or that the guardian is tagged in it
+    are deleted, found among the notifications last read. Where there are none, nothing is sent.
+
+    Raises:
+        AulaError: As `_unlisted` raises.
+    """
     notes = _notifications(runtime)
-    went = shown_media(notes, [media_id])
-    return Prepared(
-        media_seen(hass, runtime, media_id),
-        lambda: runtime.client.mark_media_shown([media_id], notes),
-        _marked(went),
-        after=_marked_read(runtime, went),
-    )
+    return await _unlisted(hass, runtime, lambda: runtime.client.mark_media_shown([media_id], notes))
 
 
-def media_seen(hass: HomeAssistant, runtime: AulaRuntimeData, media_id: int) -> Check:
-    """Whether Aula's notifications, read anew, have no badge that the picture or video is new or
-    that the guardian is tagged in it."""
+async def mark_album_opened(hass: HomeAssistant, runtime: AulaRuntimeData, album_id: int) -> dict[str, Any]:
+    """Tell Aula the guardian has opened the album `album_id`, as opening it in Aula does, once, as
+    `_unlisted` sends it: the notifications that it was shared or had pictures added are deleted,
+    found among the notifications last read. Where there are none, nothing is sent.
 
-    async def check() -> bool:
-        return not shown_media(await fresh_notifications(hass, runtime), [media_id])
-
-    return check
-
-
-async def prepare_mark_album_opened(hass: HomeAssistant, runtime: AulaRuntimeData, album_id: int) -> Prepared[list[AulaNotification]]:
-    """Tell Aula the guardian has opened the album `album_id`, as opening it in Aula does, once: the
-    notifications that it was shared or had pictures added are deleted, found among the
-    notifications last read; it answers how many went. Where there are none, nothing is sent. The
-    entry reads its notifications again after one is deleted."""
+    Raises:
+        AulaError: As `_unlisted` raises.
+    """
     notes = _notifications(runtime)
-    went = opened_album(notes, album_id)
-    return Prepared(
-        album_opened(hass, runtime, album_id),
-        lambda: runtime.client.mark_album_opened(album_id, notes),
-        _marked(went),
-        after=_marked_read(runtime, went),
-    )
-
-
-def album_opened(hass: HomeAssistant, runtime: AulaRuntimeData, album_id: int) -> Check:
-    """Whether Aula's notifications, read anew, have none that the album was shared or had pictures added."""
-
-    async def check() -> bool:
-        return not opened_album(await fresh_notifications(hass, runtime), album_id)
-
-    return check
+    return await _unlisted(hass, runtime, lambda: runtime.client.mark_album_opened(album_id, notes))
 
 
 async def opening_hours(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:

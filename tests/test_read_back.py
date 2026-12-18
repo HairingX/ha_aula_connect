@@ -23,6 +23,7 @@ from custom_components.aula_connect.services import CHANGING
 from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED
 
 from .test_end_to_end import invitee, meeting_times, next_monday, local_cookies, set_up
+from .keys import send_keyed
 
 __all__ = ["local_cookies"]
 
@@ -172,9 +173,7 @@ CHANGES = [
     Change("thread/mark_read", "messaging.setLastReadMessage", "messaging.getThreads", {"thread_id": 7}, {"changed": True}),
     Change("thread/mark_unread", "messaging.updateSubscriptionStatus", "messaging.getThreads", {"thread_id": 8}, {"changed": True}),
     Change("post/mark_seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"post_id": 501}, {"notifications_deleted": 1}),
-    Change("album/mark_opened", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"notifications_deleted": 1}),
     Change("album/mark_seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"album_id": 701}, {"notifications_deleted": 1}),
-    Change("media/mark_seen", "Notifications.deleteNotifications", NOTIFICATIONS, {"media_id": 802}, {"notifications_deleted": 1}),
     Change("notification/clear", "notifications.deleteBadgeNotificationByModule", NOTIFICATIONS, {"kind": "posts"}, {"cleared": [{"kind": "posts", "count": 1}], "threads_unread": None}),
     Change(
         "vacation/create",
@@ -250,7 +249,7 @@ def _plain(found: object) -> bool:
 
 
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
-    await client.send_json_auto_id(message)
+    await send_keyed(client, message)
     return await client.receive_json()
 
 
@@ -684,7 +683,7 @@ async def test_a_series_saved_is_still_read_back_once_its_first_day_has_passed(
         listed = answer["error"]["translation_placeholders"]["unsettled_id"]
         del api.failing_writes["presence.updatePresenceTemplate"]
         later = datetime.combine(WEDNESDAY + timedelta(days=1), datetime.min.time(), dt_util.get_default_time_zone()).replace(hour=9)
-        monkeypatch.setattr(family_actions, "dt_util", SimpleNamespace(now=lambda: later))
+        monkeypatch.setattr(family_actions, "dt_util", SimpleNamespace(now=lambda: later, utcnow=dt_util.utcnow))
         sent = api.requests.count("presence.updatePresenceTemplate")
 
         checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})

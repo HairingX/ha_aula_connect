@@ -102,6 +102,17 @@ def not_boolean[T](value: T) -> T:
     return value
 
 
+def number[T](value: T) -> T:
+    """`value`, where it is an integer or a float, never a boolean.
+
+    Raises:
+        probatio.Invalid: It is not.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise probatio.Invalid("expected a number")
+    return value
+
+
 AULA_ID = probatio.All(int, not_boolean, probatio.Range(min=1))
 """An id of Aula's: an integer, at least 1, never a boolean."""
 
@@ -173,6 +184,8 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_check)
     _async_register_command(hass, ws_subscribe_unsettled)
     _async_register_command(hass, ws_request)
+    _async_register_command(hass, ws_media_seen)
+    _async_register_command(hass, ws_album_opened)
     for command, change in CHANGES.items():
         _async_register_command(hass, _change_command(command, change))
 
@@ -583,16 +596,8 @@ async def _post_seen(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mappin
     return await family_actions.prepare_mark_post_seen(hass, runtime, data["post_id"])
 
 
-async def _album_opened(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_album_opened(hass, runtime, data["album_id"])
-
-
 async def _album_seen(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
     return await family_actions.prepare_mark_album_seen(hass, runtime, data["album_id"])
-
-
-async def _media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_mark_media_shown(hass, runtime, data["media_id"])
 
 
 async def _clear(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
@@ -617,42 +622,24 @@ CHANGES: dict[str, Change] = {
     "thread/mark_read": Change(THREAD_READ_SCHEMA, _thread_read),
     "thread/mark_unread": Change(THREAD_UNREAD_SCHEMA, _thread_unread),
     "post/mark_seen": Change(POST_SEEN_SCHEMA, _post_seen),
-    "album/mark_opened": Change(ALBUM_OPENED_SCHEMA, _album_opened),
     "album/mark_seen": Change(ALBUM_SEEN_SCHEMA, _album_seen),
-    "media/mark_seen": Change(MEDIA_SHOWN_SCHEMA, _media_shown),
     "notification/clear": Change(CLEAR_NOTIFICATIONS_SCHEMA, _clear),
 }
 """Each change sent to Aula, by its command without "aula_connect/"."""
 
 CHECK_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsettled/check", probatio.Required("unsettled_id"): str}
-REQUEST = probatio.All(str, probatio.Length(min=1, max=64))
+REQUEST_KEY = probatio.All(str, probatio.Length(min=1, max=64))
 """A client's key of the user's call that sends a change."""
 REQUEST_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/request/get",
-    probatio.Required("request"): REQUEST,
-    probatio.Required("age"): probatio.All(probatio.Any(int, float), probatio.Range(min=0)),
+    probatio.Required("request_key"): REQUEST_KEY,
+    probatio.Required("age"): probatio.All(number, probatio.Range(min=0)),
 }
 
 
-LISTED_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
-"""What may be read through an entry, by its name in the children's `reads`, by the right that
-lets it; the children's days, `day`, may always be."""
-
-LISTED_CHANGES = {
-    "sick_reports": "sick_reports",
-    "vacations": "vacations",
-    "vacation_requests": "vacation_requests",
-    "messages_reply": "messages",
-    "messages_mark_read": "read_messages",
-    "news_seen": "news_seen",
-    "gallery_seen": "gallery_seen",
-    "clear_notifications": "clear_notifications",
-    "pack_changes": "pack_changes",
-    "presence_plans": "presence_plans",
-    "event_answers": "event_answers",
-}
-"""What may be changed through an entry - in Aula, and what is to be packed - by its name in the
-children's `allowed`, by the right that lets it."""
+UNLISTED_RIGHTS = frozenset({"tools"})
+"""The rights that tell nothing of what may be done through a login with its children: reading
+Aula as it answers, to find faults."""
 
 
 @_websocket_command(INFO_SCHEMA)
@@ -671,8 +658,8 @@ async def ws_info(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
 
 def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
     """The children of every loaded entry the user may do anything through, the user's own logins
-    first: each with its picture, the entry's guardian, what the user may read through it and what
-    they may change."""
+    first: each with its picture, the entry's guardian, whether the login is the user's own, and
+    `rights`, what the user may do through it by the options' names of the rights."""
     registry = er.async_get(hass)
     entries = sorted(_loaded_entries(hass), key=lambda entry: not access.is_own(hass, entry, user))
     children = list[dict[str, Any]]()
@@ -681,9 +668,7 @@ def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
         data = coordinator.data
         guardian = data.profiles[0].name if data.profiles else entry.title
         own = access.is_own(hass, entry, user)
-        rights = access.rights(hass, entry, user)
-        reads = ["day", *(read for right, read in LISTED_READS.items() if right in rights)]
-        changes = [change for right, change in LISTED_CHANGES.items() if right in rights]
+        rights = [right for right in access.rights(hass, entry, user) if right not in UNLISTED_RIGHTS]
         for child in family_actions.enabled_children(hass, entry.runtime_data):
             children.append({
                 "entry_id": entry.entry_id,
@@ -694,8 +679,7 @@ def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
                 "picture_entity": registry.async_get_entity_id("image", DOMAIN, child_unique_id(coordinator, "picture", child)),
                 "guardian": guardian,
                 "own": own,
-                "reads": reads,
-                "allowed": changes,
+                "rights": rights,
             })
     return {"children": children}
 
@@ -749,15 +733,15 @@ async def send_change(
     command: str,
     given: Mapping[str, Any],
     user_id: str | None,
-    request: str | None = None,
+    request_key: str | None = None,
     digest: str | None = None,
 ) -> dict[str, Any]:
     """Send the change `command` names once, with its own arguments `given`, as its schema
-    validated them, for the user `user_id`, None for none, and the key they sent it with, `request`,
-    None for none, with the digest of what it was sent with, `digest`; what it answers. See
-    `family_actions.run`."""
+    validated them, for the user `user_id`, None for none, and the key of the user's call they sent
+    it with, `request_key`, None for none, with the digest of what it was sent with, `digest`; what
+    it answers. See `family_actions.run`."""
     runtime = entry.runtime_data
-    sending = Sending(command, given, user_id, request, digest)
+    sending = Sending(command, given, user_id, request_key, digest)
     return await family_actions.run(hass, runtime, sending, lambda: CHANGES[command].prepare(hass, runtime, given))
 
 
@@ -801,22 +785,53 @@ async def check_unsettled(hass: HomeAssistant, user: User | None, unsettled_id: 
 
 
 def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
-    """The command that sends `change` once, where the user asking has its right, the key it is
-    sent with, `request`, noted with the command and the arguments it was sent with."""
+    """The command that sends `change` once, where the user asking has its right, with the key of
+    the user's call it is sent with, `request_key`, bound to the command and the arguments it was
+    sent with."""
 
     async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         user = connection.user
-        request: str | None = msg.get("request")
-        sent = family_actions.digest({name: value for name, value in msg.items() if name not in ("id", "request")})
+        request_key: str = msg["request_key"]
+        sent = family_actions.digest({name: value for name, value in msg.items() if name not in ("id", "request_key")})
 
         async def work() -> dict[str, Any]:
             entry = family_actions.loaded_entry(hass, msg["entry_id"])
             access.require(hass, entry, user, declared(command).right)
-            return await send_change(hass, entry, command, msg, user.id, request, sent)
+            return await send_change(hass, entry, command, msg, user.id, request_key, sent)
 
-        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request, sent, work))
+        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request_key, sent, work))
 
-    return _websocket_command({**change.schema, probatio.Optional("request"): REQUEST})(_async_response(handle))
+    return _websocket_command({**change.schema, probatio.Required("request_key"): REQUEST_KEY})(_async_response(handle))
+
+
+@_websocket_command(MEDIA_SHOWN_SCHEMA)
+@_async_response
+async def ws_media_seen(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell Aula the guardian has seen a picture or video, as `family_actions.mark_media_seen` does,
+    where the user has the right `gallery_seen`: `notifications_deleted`. It is not listed and
+    takes no key of the user's call."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "gallery_seen")
+        return await family_actions.mark_media_seen(hass, entry.runtime_data, msg["media_id"])
+
+    await _respond(connection, msg, work)
+
+
+@_websocket_command(ALBUM_OPENED_SCHEMA)
+@_async_response
+async def ws_album_opened(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell Aula the guardian has opened an album, as `family_actions.mark_album_opened` does,
+    where the user has the right `gallery_seen`: `notifications_deleted`. It is not listed and
+    takes no key of the user's call."""
+
+    async def work() -> dict[str, Any]:
+        entry = family_actions.loaded_entry(hass, msg["entry_id"])
+        access.require(hass, entry, connection.user, "gallery_seen")
+        return await family_actions.mark_album_opened(hass, entry.runtime_data, msg["album_id"])
+
+    await _respond(connection, msg, work)
 
 
 @_websocket_command(CHECK_SCHEMA)
@@ -830,9 +845,9 @@ async def ws_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 @_websocket_command(REQUEST_SCHEMA)
 @callback
 def ws_request(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Tell what became of the user's request, sent `age` seconds ago, reading nothing; see
-    `family_actions.request_answer`."""
-    connection.send_result(msg["id"], family_actions.request_answer(hass, connection.user.id, msg["request"], msg["age"]))
+    """Tell what became of the user's call sent with `request_key` `age` seconds ago, reading
+    nothing; see `family_actions.request_answer`."""
+    connection.send_result(msg["id"], family_actions.request_answer(hass, connection.user.id, msg["request_key"], msg["age"]))
 
 
 @_websocket_command(CHECK_SICK_SCHEMA)

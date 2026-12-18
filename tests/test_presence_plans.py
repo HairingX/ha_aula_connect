@@ -43,6 +43,7 @@ from custom_components.aula_connect.presence_plans import hours_of, one_year_aft
 
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula, failing_once
 from .test_calendars import set_up, without
+from .keys import send_keyed
 
 WEEK = {"start": "2026-12-28", "end": "2027-01-04"}
 """This week, Monday to the Monday after."""
@@ -105,7 +106,7 @@ def _child(hass: HomeAssistant, command: str, **fields: Any) -> dict[str, Any]:
 
 
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
-    await client.send_json_auto_id(message)
+    await send_keyed(client, message)
     return await client.receive_json()
 
 
