@@ -127,6 +127,13 @@ CORE_CODES = frozenset(CONTRACT["$defs"]["core_error"]["properties"]["code"]["en
 UNTRANSLATED = frozenset({"unauthorized", "timeout", "unknown_error"})
 """The codes Home Assistant may refuse a request its schema takes with, without a translation."""
 
+STRIPPED: dict[str, frozenset[str]] = {
+    "aula_connect/pickup/create": frozenset({"name"}),
+    "aula_connect/thread/reply": frozenset({"text"}),
+}
+"""The text fields of each command the contract counts the length of after stripping them, which
+JSON Schema cannot say."""
+
 DATA = frozenset({"const", "default", "enum", "examples"})
 """The keywords of a schema whose value is data, not a schema."""
 
@@ -257,6 +264,12 @@ def _errors(validator: Validator, instance: Any) -> Iterable[ValidationError]:
     return validator.iter_errors(instance)
 
 
+def stripped(command: str, request: Mapping[str, Any]) -> dict[str, Any]:
+    """`request` with the text fields of `command` the contract counts after stripping stripped."""
+    fields = STRIPPED.get(command, frozenset())
+    return {name: value.strip() if name in fields and isinstance(value, str) else value for name, value in request.items()}
+
+
 def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[str, Any] | None = None, refusals_only: bool = False) -> list[str]:
     """Why a message the integration sent for `command` breaks the contract: a result, an event or
     an error, or with `refusals_only` an error the integration translated alone; none where it
@@ -276,7 +289,7 @@ def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[s
     error = cast(dict[str, Any], message["error"])
     if "translation_key" not in error:
         found = problems("/$defs/core_error", error)
-        if request is not None and error.get("code") not in UNTRANSLATED and not problems(f"{at}/request", request):
+        if request is not None and error.get("code") not in UNTRANSLATED and not problems(f"{at}/request", stripped(command, request)):
             found.append(f"{command} refused a request its contract takes with {error.get('code')} and no translation")
         return found
     found = problems("/$defs/error", error)

@@ -233,6 +233,14 @@ def test_an_error_without_a_translation_is_the_integrations_where_the_contract_t
         assert contract.answer_problems(tick, {**untold, "error": {"code": code, "message": "core's"}}, taken) == [], code
 
 
+def test_a_text_the_contract_counts_after_stripping_is_refused_without_a_translation_by_its_stripped_length() -> None:
+    pickup = "aula_connect/pickup/create"
+    request = {"entry_id": "entry", "child_ids": [1], "request_key": "k"}
+    untold = {"type": "result", "success": False, "error": {"code": "invalid_format", "message": "length of value must be at least 2"}}
+    assert contract.answer_problems(pickup, untold, {**request, "name": " L "}) == []
+    assert contract.answer_problems(pickup, untold, {**request, "name": "Lu"}) == [f"{pickup} refused a request its contract takes with invalid_format and no translation"]
+
+
 def test_what_the_integration_sends_is_held_to_the_contract_as_a_client_reads_it(monkeypatch: pytest.MonkeyPatch) -> None:
     album = {"id": 1, "title": "Trip", "description": None, "time": datetime(2026, 12, 18, 9, tzinfo=UTC), "creator": None, "thumbnails": ("a",), "unseen_count": 0}
     exchanges = contract.Exchanges()

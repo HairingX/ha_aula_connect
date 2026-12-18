@@ -1390,6 +1390,8 @@ async def test_a_request_older_than_what_is_kept_is_told_forgotten_where_nothing
     assert (await _ask(client, {"type": "aula_connect/request/get", "request_key": "key-2", "age": day}))["result"] == _status("not_sent")
     assert (await _ask(client, {"type": "aula_connect/request/get", "request_key": "key-2", "age": day + 0.5}))["result"] == _status("forgotten")
     assert (await _ask(client, {"type": "aula_connect/request/get", "request_key": "key-2", "age": -1}))["error"]["code"] == "invalid_format"
+    for age in (True, "1"):
+        assert (await _ask(client, {"type": "aula_connect/request/get", "request_key": "key-2", "age": age}))["error"]["code"] == "invalid_format"
 
 
 async def test_a_request_that_failed_surely_is_told_so_and_not_sent_again(
