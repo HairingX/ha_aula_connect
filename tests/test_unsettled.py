@@ -30,13 +30,14 @@ from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.devices import child_identifier
 from custom_components.aula_connect.services import CHANGING
 from custom_components.aula_connect.unsettled import DECLARED, SETTLED_STAY, async_set_up as async_set_up_unsettled, migrated, same_change, unsettled_of
-from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED, send_change
+from custom_components.aula_connect.clash import KINDS
+from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED, change_arguments, send_change
 
 from .fake_aula import CHILD, PARENT, PARENT_AT_SCHOOL, FakeAula
 from .test_calendars import ALL_ALLOWED, NOW, at, set_up
 from .test_family_entities import message_thread
 from .test_init import DATA
-from .test_presence_plans import SAVE
+from .test_presence_plans import PLAN, SAVE
 
 SENT = dt_util.as_utc(NOW).isoformat()
 TODAY = NOW.date().isoformat()
@@ -265,10 +266,16 @@ def _kept(listed_id: str, change: str, arguments: dict[str, Any], status: str, *
 
 
 async def started_with(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any], kept: list[dict[str, Any]], **saved: Any
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+    kept: list[dict[str, Any]],
+    version: tuple[int, int] = (1, 1),
+    **saved: Any,
 ) -> None:
-    """Start Aula Connect with `kept` and `saved` on disk, and set up the entry ENTRY_ID."""
-    hass_storage[STORE] = {"version": 1, "minor_version": 1, "key": STORE, "data": {"changes": kept, **saved}}
+    """Start Aula Connect with `kept` and `saved` on disk, by the store's `version`, and set up the entry ENTRY_ID."""
+    major, minor = version
+    hass_storage[STORE] = {"version": major, "minor_version": minor, "key": STORE, "data": {"changes": kept, **saved}}
     await hass.config.async_set_time_zone("Europe/Copenhagen")
     freezer.move_to(NOW)
     entry = MockConfigEntry(
@@ -1669,7 +1676,25 @@ V1_CHANGES = [
         {"child_id": CHILD.id, "request_id": 9, "comment": "", "days": [{"date": "2027-02-15", "is_coming": True, "entry_time": "08:00", "exit_time": None}]},
         about={"from": "2027-02-15", "to": "2027-02-15", "request_id": 9},
     ),
+    _v1("short", "vacation/add", {"child_ids": [CHILD.id], "start": "2027-03-01", "end": "2027-03-05", "comment": ""}, about={"from": "2027-03-01", "to": "2027-03-05"}),
+    _v1("sick", "sick/report", {"child_id": CHILD.id}),
+    _v1("well", "sick/undo", {"child_id": CHILD.id}),
+    _v1("away", "vacation/delete", {"vacation_id": 7}),
+    _v1("gone", "pickup/delete", {"pickup_id": 4}),
+    _v1("book", "meeting/book", {"child_id": CHILD.id, "event_id": 5, "slot_id": 6, "index": 0}),
+    _v1("move", "meeting/move", {"child_id": CHILD.id, "event_id": 5, "slot_id": 6, "index": 1}),
+    _v1("decline", "meeting/decline", {"child_id": CHILD.id, "event_id": 5, "slot_id": 6, "index": 1}),
+    _v1("message", "message/reply", {"child_id": CHILD.id, "thread_id": 1, "text": "Tak"}),
+    _v1("reply", "thread/reply", {"thread_id": 1, "text": "Tak"}),
+    _v1("read", "thread/read", {"thread_id": 1}),
+    _v1("unread", "thread/unread", {"thread_id": 2}),
+    _v1("post", "post/seen", {"post_id": 3}),
+    _v1("album", "album/seen", {"album_id": 4}),
+    _v1("opened", "album/opened", {"album_id": 4}),
+    _v1("shown", "media/shown", {"media_id": 5}),
+    _v1("clear", "notifications/clear", {"kind": "calendar"}),
 ]
+"""A change of every command, as version 1 of the store kept it."""
 
 
 def test_a_store_kept_by_version_1_is_told_by_the_names_and_ranges_of_now() -> None:
@@ -1677,7 +1702,8 @@ def test_a_store_kept_by_version_1_is_told_by_the_names_and_ranges_of_now() -> N
     is the same as is made anew from that."""
     told = migrated({"changes": V1_CHANGES})
     renamed = {change["id"]: change for change in told["changes"]}
-    assert {listed: change["command"] for listed, change in renamed.items()} == {
+    assert {command for command, _ in (_v1_command(change) for change in V1_CHANGES)} == set(DECLARED)
+    assert {listed: change["command"] for listed, change in renamed.items() if listed in V1_RENAMED} == {
         "vacation": "vacation/create",
         "series": "plan/save",
         "day": "plan/save",
@@ -1701,8 +1727,60 @@ def test_a_store_kept_by_version_1_is_told_by_the_names_and_ranges_of_now() -> N
     assert request["about"] == _about("2027-02-15", "2027-02-16", vacation_request_id=9)
     for change in told["changes"]:
         assert change["same"] == same_change(change["command"], change["arguments"], NOW.date()), change["id"]
-        assert change["touches"], change["id"]
+        assert bool(change["touches"]) == bool(KINDS[change["command"]]), change["id"]
+        assert change_arguments(change["command"], change["arguments"]), change["id"]
     assert told["requests"] == {} and told["settled"] == {}
+
+
+V1_RENAMED = frozenset({"vacation", "series", "day", "repeat", "pickup", "answer", "request"})
+"""The changes of V1_CHANGES whose command, arguments or ranges version 2 tells otherwise."""
+
+
+def _v1_command(change: Mapping[str, Any]) -> tuple[str, str]:
+    """The command a change of V1_CHANGES has now, and its id."""
+    told = migrated({"changes": [change]})["changes"][0]
+    return told["command"], told["id"]
+
+
+async def test_a_change_kept_by_version_1_is_the_same_as_it_sent_now_and_read_back_by_its_days(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    """A vacation's and a series' last day was kept, where the day after it is sent now."""
+    aula.vacations = [
+        AulaVacation(7, CHILD.id, date(2027, 2, 15), date(2027, 2, 19), None, True),
+        AulaVacation(8, CHILD.id, date(2027, 3, 1), date(2027, 3, 4), None, True),
+    ]
+    aula.presence_plans = [replace(PLAN, day=date(2027, 2, 15), comment=None, spare_time_activity=None, repeat_from=date(2027, 2, 15), repeat_to=date(2027, 3, 1))]
+    await started_with(hass, freezer, hass_storage, V1_CHANGES)
+    writes = len(aula.writes)
+    vacation = {"type": "aula_connect/vacation/create", "entry_id": ENTRY_ID, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-20", "comment": ""}
+    series = {
+        "type": "aula_connect/plan/save",
+        "entry_id": ENTRY_ID,
+        "child_id": CHILD.id,
+        "date": "2027-02-15",
+        "repeat": "weekly",
+        "repeat_end": "2027-03-02",
+        "exit_type": "picked_up_by",
+        "exit_with": "Mor",
+    }
+    for again, listed in ((vacation, "vacation"), (series, "series")):
+        refused = (await _ask(client, again))["error"]
+        assert (refused["code"], refused["translation_placeholders"]) == ("unsettled", {"unsettled_id": listed, "same": "true"}), refused
+    assert len(aula.writes) == writes
+    assert (await _check(client, "vacation"))["result"]["result"] == "done"
+    assert (await _check(client, "series"))["result"]["result"] == "done"
+    assert (await _check(client, "short"))["result"]["result"] == "not_done"
+
+
+async def test_a_store_of_another_minor_version_of_version_2_is_kept_as_it_is(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    kept = migrated({"changes": V1_CHANGES})["changes"]
+    await started_with(hass, freezer, hass_storage, kept, version=(2, 2))
+    told = {change["id"]: change for change in unsettled_of(hass).changes}
+    assert told["vacation"]["arguments"]["end"] == "2027-02-20"
+    assert told["series"]["arguments"]["repeat_end"] == "2027-03-02"
 
 
 def test_the_outcomes_kept_by_version_1_answer_as_the_api_answers_now() -> None:
@@ -1744,9 +1822,7 @@ async def test_a_request_kept_by_version_1_is_answered_as_the_api_answers_now(
     key = family_actions.request_key(hass_admin_user.id, "tap")
     outcome = {"at": SENT, "result": {"deleted": True}, "error": None, "unsettled_id": None, "same": False, "digest": "old"}
     await started_with(hass, freezer, hass_storage, V1_CHANGES, requests={key: outcome})
-    assert [change["command"] for change in unsettled_of(hass).changes] == [
-        "vacation/create", "plan/save", "plan/save", "plan/repeat/delete", "pickup/create", "event/answer", "vacation_request/answer"
-    ]
+    assert [change["command"] for change in unsettled_of(hass).changes] == [_v1_command(change)[0] for change in V1_CHANGES]
     answer = await _ask(client, {"type": "aula_connect/request/get", "request": "tap", "age": 1})
     assert answer["result"] == {"status": "done", "result": {"after_error": False}, "error": None, "unsettled_id": None, "same": None, "change": None}
     await hass.async_block_till_done()

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.aula_connect.clash import ABOUT_IDS, KINDS, TOUCHES, PlanTouch, Touch, about, clash, clashing, first_day, one_line, past, touches
+from custom_components.aula_connect.clash import ABOUT, ABOUT_IDS, KINDS, TOUCHES, PlanTouch, Touch, about, clash, clashing, first_day, one_line, past, touches
 from custom_components.aula_connect.unsettled import DECLARED, children_of, same_change
 
 DAY = date(2027, 2, 15)
@@ -285,3 +285,7 @@ def test_a_change_is_about_its_days_and_what_else_it_concerns() -> None:
     assert about("notifications/clear", {"kind": "posts"}, {}, DAY) == _about(kind="posts")
     assert about("not/a/change", {}, {}, DAY) == _about()
     assert touches("not/a/change", {}, {}, [], DAY) == []
+
+
+def test_a_change_is_about_no_key_but_those_every_change_is_told_by() -> None:
+    assert {name for names in ABOUT.values() for name in names} <= set(ABOUT_IDS)

@@ -72,7 +72,7 @@ from .const import DOMAIN
 from .devices import disabled_children, entry_children
 from .enums import CALENDAR_EVENT_TYPE, EVENT_ANSWER, PRESENCE_STATUS, SICK_ROUTE, mapped
 from .family import FamilyMemory, previous_school_day, school_year_start
-from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, weeks_of
+from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, supported, weeks_of
 from .redact import error_text
 from .schedule import planned_in, planned_out
 from .clash import about, touches
@@ -1943,7 +1943,7 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
 
     The child's institution's hours and closed days, the child's vacations, and its plan that day,
     for the plan it was part of, are read first, as the library does not hold the day to them. It is refused where the guardian has no custody of
-    the child, the day cannot be planned, Aula tells nothing of how the child comes and goes, or a
+    the child, the day cannot be planned or holds a way home the API does not name, Aula tells nothing of how the child comes and goes, or a
     time the guardian may set is outside the institution's hours that day (`RefusedError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
     back.
 
@@ -1968,6 +1968,8 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
         [found for found in closed if found.institution_code == code],
         [found for found in vacations if found.child_id == child.id],
     )
+    if locked is None and before is not None and not supported(before):
+        locked = "unsupported"
     held = hours_of(day, hours)
     configuration = next((found for found in configurations if found.child_id == child.id), None)
     refused = _no_custody([child])

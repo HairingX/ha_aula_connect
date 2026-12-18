@@ -5137,6 +5137,10 @@
         [
           "invalid_format",
           "pack_change_icon"
+        ],
+        [
+          "home_assistant_error",
+          "cannot_connect"
         ]
       ],
       "action": null,
@@ -5478,6 +5482,10 @@
         [
           "not_found",
           "thing_not_brought"
+        ],
+        [
+          "home_assistant_error",
+          "cannot_connect"
         ]
       ],
       "action": null,
@@ -6325,6 +6333,10 @@
         [
           "service_validation_error",
           "plan_day_vacation"
+        ],
+        [
+          "service_validation_error",
+          "plan_day_unsupported"
         ],
         [
           "service_validation_error",
@@ -7816,6 +7828,10 @@
         [
           "not_found",
           "task_not_found"
+        ],
+        [
+          "home_assistant_error",
+          "cannot_connect"
         ]
       ],
       "action": null,
@@ -10324,17 +10340,24 @@
             "description": "Null where they could not be read."
           },
           "pack": {
-            "type": "object",
-            "propertyNames": {
-              "$ref": "#/$defs/day"
-            },
-            "additionalProperties": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/pack_item"
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "$ref": "#/$defs/day"
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/pack_item"
+                  }
+                }
               }
-            },
-            "description": "What the child brings, by day."
+            ],
+            "description": "What the child brings, by day; null where the lessons could not be read."
           },
           "changes": {
             "type": "array",
@@ -12483,6 +12506,7 @@
         "plan_day_closed",
         "plan_day_past",
         "plan_day_too_far",
+        "plan_day_unsupported",
         "plan_day_vacation",
         "plan_day_weekend",
         "plan_outside_hours",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -420,7 +421,7 @@ async def test_days_aula_cannot_be_read_for_are_left_empty_and_said_so_once(
         await set_up(hass, freezer)
         days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-11")
 
-    assert (days["lessons"], days["events"], days["tasks"], days["birthdays"]) == (None, None, None, None)
+    assert (days["lessons"], days["events"], days["tasks"], days["birthdays"], days["pack"]) == (None, None, None, None, None)
     for what in ("events", "weekly plans", "birthdays"):
         assert caplog.text.count(f"Aula could not read the {what} for the period: down") == 1
 
@@ -459,6 +460,39 @@ async def test_the_days_are_sent_again_when_aula_is_read_anew_for_the_child(
     message = await client.receive_json()
     assert message["type"] == "event"
     assert [lesson["title"] for lesson in message["event"]["lessons"]] == ["Math", "Gym"]
+
+
+async def test_days_aula_is_read_anew_for_while_they_are_first_read_are_sent_again_once_answered(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    read = aula.get_calendar_events
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def held(institutions: list[Any], start: datetime, end: datetime) -> list[Any]:
+        found = await read(institutions, start, end)
+        if start.date() >= date(2027, 3, 1):
+            entered.set()
+            await release.wait()
+        return found
+
+    with patch.object(aula, "get_calendar_events", side_effect=held):
+        await client.send_json_auto_id(
+            {"type": "aula_connect/week/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2027-03-01", "end": "2027-03-08"}
+        )
+        await entered.wait()
+        aula.events[SCHOOL.id] = [_lesson(2, "Gym", datetime(2027, 3, 2, 9, tzinfo=at(29, 9).tzinfo), datetime(2027, 3, 2, 10, tzinfo=at(29, 9).tzinfo))]
+        freezer.move_to(at(29, 10, 1))
+        await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.calendar_coordinator.async_refresh()
+        release.set()
+        result = await client.receive_json()
+        assert result["success"], result
+        assert (await client.receive_json())["event"]["lessons"] == []
+        await hass.async_block_till_done()
+        await client.send_json_auto_id({"type": "ping"})
+        again = await client.receive_json()
+    assert again["type"] == "event", again
+    assert [lesson["title"] for lesson in again["event"]["lessons"]] == ["Gym"]
 
 
 async def test_unsubscribing_stops_the_days_being_sent(
@@ -773,6 +807,19 @@ async def test_an_event_tells_which_of_the_entry_s_children_aula_lists_as_invite
     assert (result["booked"], result["children"]) == (None, [{"child_id": CHILD.id, "booked": booked}])
     await client.send_json_auto_id({"type": "aula_connect/event/get", "entry_id": _entry_id(hass), "event_id": 4})
     assert (await client.receive_json())["result"]["event"]["children"] == []
+
+
+async def test_an_event_asked_with_a_null_child_is_read_as_without_a_child(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    detail = event_detail()
+    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    await set_up(hass, freezer)
+    await client.send_json_auto_id({"type": "aula_connect/event/get", "entry_id": _entry_id(hass), "event_id": 3, "child_id": None})
+    result = await client.receive_json()
+    assert result["success"], result
+    assert result["result"]["event"]["booked"] is None
+    assert [child["child_id"] for child in result["result"]["event"]["children"]] == [CHILD.id]
 
 
 async def test_an_all_day_event_without_a_creator_answer_or_time_tells_its_days(

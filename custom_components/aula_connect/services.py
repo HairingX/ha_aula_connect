@@ -40,7 +40,7 @@ from .websocket_api import (
     PLAN_COMMENT,
     REPLY_TEXT,
     VACATION_COMMENT,
-    async_child_lessons,
+    async_lessons_read,
     check_unsettled,
     last_day,
     not_boolean,
@@ -355,7 +355,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         return access.sees_unread(hass, entry, user)
 
     async def get_event(call: ServiceCall, entry: AulaConfigEntry, _: User | None) -> ServiceResponse:
-        child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"]) if "child_id" in call.data else None
+        child_id = call.data.get("child_id")
+        child = family_actions.entry_child(hass, entry.runtime_data, child_id) if child_id is not None else None
         return {"event": await family_actions.event(hass, entry.runtime_data, call.data["event_id"], child, call.data.get("occurrence"))}
 
     async def get_posts(call: ServiceCall, entry: AulaConfigEntry, user: User | None) -> ServiceResponse:
@@ -424,7 +425,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         child = family_actions.entry_child(hass, entry.runtime_data, call.data["child_id"])
         day: date = call.data["date"]
         after = day + timedelta(days=1)
-        found = entry.runtime_data.packing.days(child.id, day, after, await async_child_lessons(entry, child, (day, after)) or [])
+        found = entry.runtime_data.packing.days(child.id, day, after, await async_lessons_read(entry, child, (day, after)))
         answer: dict[str, Any] = {
             "date": day.isoformat(),
             "pack": packed_days(entry.runtime_data.memory, child.id, found["pack"])[day.isoformat()],

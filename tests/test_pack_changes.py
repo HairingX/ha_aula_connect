@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -612,6 +613,16 @@ async def test_a_preview_shows_a_thing_added_with_what_it_holds_and_the_changes_
     await _nothing_sent(client)
     assert await _saved_after_a_while(hass, freezer, hass_storage) is None
     assert hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing.changes == []
+
+
+async def test_a_preview_of_a_day_aula_cannot_be_read_for_says_so(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    with patch.object(aula, "get_calendar_events", side_effect=ConnectionError("down")):
+        await client.send_json_auto_id(_preview(hass, "2027-03-02", []))
+        error = (await client.receive_json())["error"]
+    assert (error["code"], error["translation_key"]) == ("home_assistant_error", "cannot_connect")
 
 
 async def test_a_preview_without_changes_shows_the_day_as_it_is(

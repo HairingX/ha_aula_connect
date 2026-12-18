@@ -230,6 +230,18 @@ async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_locked_a
     assert "picked_up_by" not in sent["types"]
 
 
+async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_not_saved_over(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named = {kind: name for kind, name in presence_plans.EXIT_TYPE_OF.items() if name != "picked_up_by"}
+    monkeypatch.setattr(presence_plans, "EXIT_TYPE_OF", named)
+    aula.presence_plans = [replace(PLAN, day=date(2026, 12, 30))]
+    await set_up(hass, freezer)
+    error = await _error(client, _child(hass, "plan/save", **{**SAVE, "exit_type": "send_home", "exit_with": None}))
+    assert (error["code"], error["translation_key"]) == ("service_validation_error", "plan_day_unsupported")
+    assert aula.writes == []
+
+
 async def test_the_times_and_names_used_most_are_sent_most_used_first_then_last_used_first(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -340,7 +352,7 @@ async def test_a_day_passed_a_closed_day_and_a_day_more_than_a_year_ahead_cannot
     await set_up(hass, freezer)
     _, passed = await _subscribe(client, hass, start="2026-12-24", end="2026-12-29")
     assert [(day["date"], day["locked"]) for day in passed["days"]] == [
-        ("2026-12-24", "past"), ("2026-12-25", "past"), ("2026-12-26", "past"), ("2026-12-27", "past"), ("2026-12-28", None)
+        ("2026-12-24", "past"), ("2026-12-25", "past"), ("2026-12-26", "weekend"), ("2026-12-27", "weekend"), ("2026-12-28", None)
     ]
     _, ahead = await _subscribe(client, hass, start="2027-12-27", end="2027-12-30")
     assert [day["locked"] for day in ahead["days"]] == ["closed", None, "too_far"]
@@ -833,7 +845,7 @@ async def test_a_vacation_registered_or_deleted_reads_the_plans_shown_again(
     shown, _ = await _subscribe(client, hass)
     aula.vacations = [AulaVacation(7, CHILD.id, date(2026, 12, 28), date(2026, 12, 28), None, True)]
     entry_id = _entry_id(hass)
-    await _result(client, {"type": "aula_connect/vacation/create", "entry_id": entry_id, "child_ids": [CHILD.id], "start": "2026-12-28", "end": "2026-12-28"})
+    await _result(client, {"type": "aula_connect/vacation/create", "entry_id": entry_id, "child_ids": [CHILD.id], "start": "2026-12-28", "end": "2026-12-29"})
     await hass.async_block_till_done(wait_background_tasks=True)
     changed = await client.receive_json()
     assert (changed["id"], changed["event"]["days"][0]["locked"]) == (shown, "vacation")

@@ -836,6 +836,9 @@
     "plan_day_vacation": {
       "message": "Nothing was sent to Aula: the child is on vacation {date}."
     },
+    "plan_day_unsupported": {
+      "message": "Nothing was sent to Aula: {date} is planned with a way home Aula Connect does not know, which a save would overwrite."
+    },
     "plan_outside_hours": {
       "message": "Nothing was sent to Aula: a time is outside the institution's hours that day, {open} to {close}."
     },
@@ -960,7 +963,7 @@
     },
     "add_vacation": {
       "name": "Register vacation",
-      "description": "Registers a vacation or time off in Aula, whole days. The start is today or later, the end at most a year after it.",
+      "description": "Registers a vacation or time off in Aula, whole days from the start to the day before the end. The start is today or later, the end after it and at most a year and a day after it.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1090,7 +1093,7 @@
     },
     "check_change": {
       "name": "Check a change",
-      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the websocket command aula_connect/check does, where the change is listed for you. Answers with result: done, not_done, sending, or unknown where that cannot be read, and found: what was found for each of your children.",
+      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered outcome_unknown, as the websocket command aula_connect/unsettled/check does, where the change is listed for you. Answers with result: done, not_done, sending, or unknown where that cannot be read, and found: what was found for each of your children.",
       "fields": {
         "unsettled_id": {
           "name": "Change",
@@ -1382,7 +1385,7 @@
     },
     "get_plans": {
       "name": "Get coming and going",
-      "description": "Responds with the child's weekdays in a period of at most 21 days, each with its plan in Aula's presence module and why it cannot be planned, the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
+      "description": "Responds with the child's days in a period of at most 21 days, weekends included, each with its plan in Aula's presence module and why it cannot be planned (a weekend as weekend, and a plan with a way home Aula Connect does not know as unsupported), the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",

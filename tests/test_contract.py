@@ -400,8 +400,15 @@ async def test_info_answers_the_contracts_api_and_revision(
     info = (await client.receive_json())["result"]
     assert (info["api"], info["revision"], info["deprecated"]) == (CONTRACT["api"], CONTRACT["revision"], CONTRACT["deprecations"])
     assert info["version"] == (await async_get_integration(hass, DOMAIN)).version
-    told = {name: groups for name, groups in info["change_groups"].items() if name not in contract.RETIRING}
-    assert told == {contract.registered_name(f"{contract.PREFIX}{name}"): groups for name, groups in CONTRACT["groups"].items()}
+    told = {name: groups for name, groups in info["change_groups"].items() if f"{contract.PREFIX}{name}" not in contract.RETIRING}
+    assert all("/" in name and not name.startswith(contract.PREFIX) for name in told)
+    assert told == {_registered_bare(name): groups for name, groups in CONTRACT["groups"].items()}
+
+
+def _registered_bare(command: str) -> str:
+    registered = contract.registered_name(f"{contract.PREFIX}{command}")
+    assert registered is not None
+    return registered.removeprefix(contract.PREFIX)
 
 
 def test_the_limits_are_those_the_code_and_the_library_hold() -> None:

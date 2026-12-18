@@ -273,7 +273,8 @@ kept beside the one that replaced it.
 
 - `aula_connect/info` answers what a client needs to know of the API before it uses it: `api`,
   the contract's major version, `revision`, the additions since, `version`, the integration's,
-  `change_groups`, which kinds of change each command's change can clash with, and `deprecated`,
+  `change_groups`, which kinds of change each command's change can clash with, by the command
+  without `aula_connect/` as a listed change names it, and `deprecated`,
   the commands still answered that a later version drops.
 - `aula_connect/child/subscribe` answers, then sends `children`, the children of every loaded
   entry but those whose device is disabled, each with its entry's id and the id its calendars are
@@ -289,7 +290,8 @@ kept beside the one that replaced it.
   the period, with the event's id and `occurrence`, the local day it starts, which is null for
   one that does not repeat, as Aula's portal tells a repeating event by its `repeating` and reads
   and answers an occurrence by its start's day - and what the child brings (see
-  [The things to bring](#the-things-to-bring)): `pack`, every day of the period by its ISO day,
+  [The things to bring](#the-things-to-bring)): `pack`, null where the lessons could not be read,
+  as what is brought for a lesson is not known then, or else every day of the period by its ISO day,
   each item with its `name`, `icon` and `text` (null where it has none), the `subject` of the
   lesson it is brought for (null for the day itself), its `contents` for the child (`name`,
   `icon`) and whether a change touched it (`changed`), a thing removed left out; and `changes`,
@@ -318,7 +320,8 @@ kept beside the one that replaced it.
   it would bring that day were the changes kept for it that day, made after every change kept, as
   the week sends a day, and `idle`, the indexes of the changes that would change nothing of it. It
   keeps, saves and sends nothing, and reads Aula no more than the week does: a client can tell what
-  a change makes of the day, a thing added with what it holds, before anything is kept.
+  a change makes of the day, a thing added with what it holds, before anything is kept. Where the
+  day's lessons cannot be read, it is `home_assistant_error` (`cannot_connect`).
   `aula_connect/pack/change/delete` takes an entry and a `change_id` and, with the same right,
   forgets it, answering `{}`. `aula_connect/pack/change/icon` takes an entry, a `change_id` and an
   `icon` (null for none) and, with the same right, sets the change's icon, answering with the
@@ -341,7 +344,9 @@ kept beside the one that replaced it.
   takes the tick back, answering `{}` (see [Ticks](#ticks)). Ticking done what the weekly plan
   does not mark important that day, or packed a thing the child does not bring that day, is
   `not_found`, as is an entry or a child not loaded; a tick is taken back whatever the day holds.
-- `aula_connect/plans/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
+  Where Aula cannot be read for the day, ticking done or packed is `home_assistant_error`
+  (`cannot_connect`), not `not_found`, as nothing tells the task or the thing is gone.
+- `aula_connect/plan/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), reads what of the child's coming and going is not read or a quarter of an
   hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends
   `start`, `end`, `days`, every day of the period, each with its `date`, its `plan` (null where
@@ -354,7 +359,8 @@ kept beside the one that replaced it.
   `entry_is_default`, `exit_is_default`, `outside_opening_hours`), `presence`, when the child came and
   went that day (null where nothing is remembered: `check_in` and `check_out`, "HH:MM" or null),
   and `locked`, why it cannot be
-  planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, `unsupported`, or null); `types`, the ways home the
+  planned (`weekend` for every Saturday and Sunday, past ones too, `past`, `too_far`, `closed`,
+  `vacation`, `unsupported`, or null); `types`, the ways home the
   child is offered in Aula's order; `fields`, whether the guardian may set `entry`, `exit` and
   `spare_time`; `custody`, false only where Aula says the guardian has neither custody nor
   extended access; `pickup`, `parents` (`name`, `relation`, null where Aula tells none) and
@@ -367,7 +373,9 @@ kept beside the one that replaced it.
 - `aula_connect/plan/save` takes an entry, a child, `date`, `exit_type`, `entry`, `exit`,
   `exit_with`, `self_decider_start`, `self_decider_end`, `comment`, `spare_time` (`start`, `end`,
   `comment`), `repeat` (`never` without one) and `repeat_end`, the day after the series' last, and,
-  with `presence_plans`, saves the plan (`presence.updatePresenceTemplate`).
+  with `presence_plans`, saves the plan (`presence.updatePresenceTemplate`), refused as
+  `service_validation_error` with `plan_day_` and the day's `locked` where it cannot be planned,
+  `plan_day_unsupported` where the plan it holds has a way home the API does not name.
   `aula_connect/plan/overlap/get` takes the child, `date`, `repeat` and `repeat_end` and answers
   `overlap`, the period (`start`, `end`, the day after its last, null for no end) Aula says a
   repeat would overwrite, or null - asking Aula nothing for `never`.
@@ -383,7 +391,8 @@ kept beside the one that replaced it.
   (`no_custody`) where Aula says
   the guardian has no custody of a child it is for, and reads the plans subscribed to again after,
   without waiting.
-- `aula_connect/event/get` takes an entry, an event's id and, where the client knows it, a child, reads
+- `aula_connect/event/get` takes an entry, an event's id and, where the client knows it, a child (null
+  for none), reads
   what Aula tells of the event alone (`calendar.getEventById`), and answers `event`, it as it concerns
   the guardian, the entry's children it invites and the child asked for: `children`, those of the
   entry's children Aula lists among the event's invitees, matched by their institution profile

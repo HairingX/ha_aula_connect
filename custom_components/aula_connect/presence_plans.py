@@ -91,10 +91,10 @@ def day_locked(
 
     `opening`, `closed` and `vacations` are the child's institution's and the child's own.
     """
-    if day < today:
-        return "past"
     if day.weekday() >= 5:
         return "weekend"
+    if day < today:
+        return "past"
     if day > one_year_after(today):
         return "too_far"
     if any(found.day == day and found.closed for found in opening) or any(found.start_date <= day <= found.end_date for found in closed):

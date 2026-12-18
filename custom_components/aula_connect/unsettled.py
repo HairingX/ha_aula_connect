@@ -141,8 +141,10 @@ class _Store(Store[_Saved]):
         self.failed = None
 
     async def _async_migrate_func(self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]) -> _Saved:
-        # Called by Home Assistant only for a version older than the store's.
-        return cast(_Saved, migrated(old_data))
+        if old_major_version == 1:
+            return cast(_Saved, migrated(old_data))
+        # Home Assistant then keeps what another minor version of this major version kept, as it is.
+        raise NotImplementedError
 
 
 UNSETTLED: HassKey[UnsettledChanges] = HassKey(f"{DOMAIN}_unsettled")

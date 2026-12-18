@@ -491,6 +491,31 @@ async def test_vacations_are_listed_added_and_deleted(
     ]
 
 
+@pytest.mark.parametrize("end", ["2027-07-05", "2027-07-04", "2028-07-07"], ids=["no day", "backward", "over a year and a day"])
+async def test_a_vacation_whose_end_is_not_after_its_start_or_more_than_a_year_and_a_day_after_it_is_refused_as_such(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, end: str
+) -> None:
+    await set_up(hass, freezer)
+    add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": end}
+    error = await _error(client, add)
+    assert (error["code"], error["translation_key"], error["translation_placeholders"]) == ("invalid_format", "invalid_period", {"days": "367"})
+    with pytest.raises(ServiceValidationError) as refused:
+        await hass.services.async_call(
+            DOMAIN, "add_vacation", {"config_entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": end}, blocking=True
+        )
+    assert refused.value.translation_key == "invalid_period"
+    assert (aula.writes, unsettled_of(hass).changes) == ([], [])
+
+
+async def test_a_vacation_ending_a_year_and_a_day_after_it_starts_is_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": "2028-07-06"}
+    assert await _result(client, add) == {"after_error": False}
+    assert aula.writes == [("add_vacation", ([CHILD.id], date(2027, 7, 5), date(2028, 7, 5), ""))]
+
+
 async def test_vacation_requests_list_every_weekday_as_answered_and_are_answered_day_by_day(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

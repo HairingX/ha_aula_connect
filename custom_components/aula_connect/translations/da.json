@@ -836,6 +836,9 @@
     "plan_day_vacation": {
       "message": "Intet blev sendt til Aula: barnet holder ferie {date}."
     },
+    "plan_day_unsupported": {
+      "message": "Intet blev sendt til Aula: {date} er planlagt med en måde at komme hjem på, som Aula Connect ikke kender, og den ville blive overskrevet."
+    },
     "plan_outside_hours": {
       "message": "Intet blev sendt til Aula: en tid er uden for institutionens åbningstid den dag, {open} til {close}."
     },
@@ -960,7 +963,7 @@
     },
     "add_vacation": {
       "name": "Registrér ferie",
-      "description": "Registrerer ferie eller fri i Aula, hele dage. Start i dag eller senere, slut højst et år efter.",
+      "description": "Registrerer ferie eller fri i Aula, hele dage fra starten til dagen før slut. Start i dag eller senere, slut efter starten og højst et år og en dag efter.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1090,7 +1093,7 @@
     },
     "check_change": {
       "name": "Tjek en ændring",
-      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som websocket-kommandoen aula_connect/check gør, hvor ændringen er listet for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
+      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede outcome_unknown, som websocket-kommandoen aula_connect/unsettled/check gør, hvor ændringen er listet for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
       "fields": {
         "unsettled_id": {
           "name": "Ændring",
@@ -1382,7 +1385,7 @@
     },
     "get_plans": {
       "name": "Hent komme/gå",
-      "description": "Svarer med barnets hverdage i en periode på højst 21 dage, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges, de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
+      "description": "Svarer med barnets dage i en periode på højst 21 dage, weekender med, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges (en weekend som weekend, og en plan med en måde at komme hjem på, som Aula Connect ikke kender, som unsupported), de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",

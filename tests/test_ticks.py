@@ -5,11 +5,13 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from aula_connect.api.models.module import AulaDailyPlan, AulaDailyPlanTask, AulaWeeklyPlan
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
@@ -256,6 +258,28 @@ async def test_only_a_thing_brought_that_day_can_be_ticked_packed_though_any_tic
 
     assert await _error(client, _tick_packed(hass, **fields)) == ("not_found", "thing_not_brought")
     assert await _result(client, _tick_packed(hass, done=False, **fields)) == {}
+
+
+@pytest.mark.parametrize(("message", "read"), [(_tick_task, "get_weekly_plans"), (_tick_packed, "get_calendar_events")])
+async def test_a_tick_on_a_day_aula_cannot_be_read_for_says_so_and_ticks_nothing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, message: Any, read: str
+) -> None:
+    await _set_up(hass, aula, freezer)
+
+    with patch.object(aula, read, side_effect=ConnectionError("down")):
+        assert await _error(client, message(hass, date="2027-03-02")) == ("home_assistant_error", "cannot_connect")
+
+
+async def test_the_action_tells_a_day_s_things_aula_cannot_be_read_for_could_not_be_read(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await _set_up(hass, aula, freezer)
+
+    with patch.object(aula, "get_calendar_events", side_effect=ConnectionError("down")), pytest.raises(HomeAssistantError) as raised:
+        await hass.services.async_call(
+            DOMAIN, "get_packing", {"config_entry_id": _entry_id(hass), "child_id": CHILD.id, "date": "2027-03-02"}, blocking=True, return_response=True
+        )
+    assert raised.value.translation_key == "cannot_connect"
 
 
 @pytest.mark.parametrize("message", [_tick_task, _tick_packed])

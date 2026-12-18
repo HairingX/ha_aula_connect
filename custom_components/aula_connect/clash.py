@@ -311,7 +311,6 @@ ABOUT: dict[str, tuple[str, ...]] = {
     "post/seen": ("post_id",),
     "album/seen": ("album_id",),
     "album/opened": ("album_id",),
-    "media/shown": ("media_id",),
     "notifications/clear": ("kind",),
 }
 """What else than its days each change is about, by the names of its arguments."""
