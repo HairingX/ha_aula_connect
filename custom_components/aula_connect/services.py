@@ -85,7 +85,7 @@ READ_SCHEMA = probatio.Schema(
 AULA_ID = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=1))
 """An id of Aula's: an integer, or a text of one, as a template gives it, at least 1, never a boolean."""
 INDEX = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=0))
-"""A place in a list, 0 the first: a time among a meeting's slot's times, a picture among an album's."""
+"""A time's place among a meeting's slot's times, 0 the first."""
 CHILD_IDS = probatio.All(cv.ensure_list, [AULA_ID], probatio.Length(min=1, max=MAX_CHILDREN))
 """The children one change applies to, by Aula's ids."""
 
@@ -165,10 +165,12 @@ DECLINE_MEETING_SCHEMA = _schema(
 )
 CHECK_CHANGE_SCHEMA = probatio.Schema({probatio.Required("unsettled_id"): cv.string})
 POST_SCHEMA = _schema({probatio.Required("post_id"): AULA_ID})
-ALBUM_SCHEMA = _schema({probatio.Required("album_id"): AULA_ID, probatio.Optional("page", default=0): INDEX})
+ALBUM_PAGE = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=0))
+"""A page of an album's pictures and videos, 0 the first."""
+ALBUM_SCHEMA = _schema({probatio.Required("album_id"): AULA_ID, probatio.Optional("page", default=0): ALBUM_PAGE})
 MEDIA_SCHEMA = _schema({probatio.Required("media_id"): AULA_ID})
 PAGE = probatio.Any(None, probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=0)))
-"""A page of the threads further back than the newest, 1 the first."""
+"""A page of the threads, 0 the newest; None where none is given."""
 THREAD_SCHEMA = _schema({probatio.Required("thread_id"): AULA_ID, probatio.Optional("page"): PAGE})
 THREADS_SCHEMA = _schema({probatio.Optional("page"): PAGE})
 CONTACTS_SCHEMA = _schema({probatio.Optional("contact_group_id"): AULA_ID})

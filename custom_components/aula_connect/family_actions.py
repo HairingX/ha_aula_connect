@@ -1070,11 +1070,23 @@ def _replied_since(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMe
     return Baseline(newest_of(thread), lambda kept: replied(hass, runtime, thread, text, kept))
 
 
-async def prepare_reply(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, thread_id: int, text: str) -> Prepared[str | None]:
-    """Reply in a thread about the child as `_reply` does, and remember it as the child's. It is
+async def prepare_reply(
+    hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, thread_id: int, text: str, page: int | None = None
+) -> Prepared[str | None]:
+    """Reply in a thread about the child as `_reply` does, and remember it as the child's. With
+    `page`, the page of threads it was listed on, it is found as `_find_thread` finds it. It is
     refused (`NotFoundError`) where the thread is not one about the child that can be replied in."""
-    found = await _about(hass, runtime, child, [thread_id])
-    thread = next((thread for thread in found if thread.id == thread_id), None)
+    thread: AulaMessageThread | None
+    if page is None:
+        found = await _about(hass, runtime, child, [thread_id])
+        thread = next((thread for thread in found if thread.id == thread_id), None)
+    else:
+        try:
+            thread = await _find_thread(hass, runtime, thread_id, page)
+        except NotFoundError:
+            thread = None
+        if thread is not None and all(about.profile_id != child.profile_id for about in thread.regarding_children):
+            thread = None
     if thread is None:
         return Prepared(_untold, None, _answering(), refused=_not_repliable(thread_id))
 
@@ -1159,9 +1171,10 @@ async def thread_page(hass: HomeAssistant, runtime: AulaRuntimeData, page: int, 
 
 
 def thread_answer(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMessageThread, unread: bool, readable: bool = True) -> dict[str, Any]:
-    """A thread as it is listed, with the names of the staff in it, those not of the family of any
-    loaded entry; without `unread`, it is read, and without `readable` its newest message is not
-    told. One marked sensitive says so, and nothing of what it holds."""
+    """A thread as it is listed, with the names of the staff in it: those Aula gives the role of an
+    employee, and, where it gives no role, those not of the family of any loaded entry. Without
+    `unread`, it is read, and without `readable` its newest message is not told. One marked
+    sensitive says so, and nothing of what it holds."""
     guardian, children = _own(runtime)
     newest = thread.latest_message
     family = _family(hass)
@@ -1175,7 +1188,11 @@ def thread_answer(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMes
         "child_ids": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
         "started_by": _sender(thread.creator, guardian)["name"],
         "can_reply": _can_reply(thread),
-        "participants": [recipient.full_name for recipient in thread.recipients if recipient.full_name not in family],
+        "participants": [
+            recipient.full_name
+            for recipient in thread.recipients
+            if recipient.role == "employee" or (not recipient.role and recipient.full_name not in family)
+        ],
     }
 
 

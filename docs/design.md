@@ -536,8 +536,8 @@ kept beside the one that replaced it.
   the newest page of its threads as the data coordinator last read them, in Aula's order: each one's subject,
   the time of its newest message, that message's text as Aula's HTML, whether it is read, the
   entry's `child_ids` it is about, who started it (`started_by`), whether it can be replied in
-  (`can_reply`), and the names of the staff in it (`participants`: those of no guardian of a
-  loaded entry) - and `more`, whether Aula's list has more further back, as its page said. A
+  (`can_reply`), and the names of the staff in it (`participants`: those Aula gives the role
+  of an employee, and where it gives no role, those of no guardian of a loaded entry) - and `more`, whether Aula's list has more further back, as its page said. A
   thread marked sensitive says so and holds no text; to a user who may not see what is unread,
   every thread is read. `aula_connect/thread/list` takes an entry and a `page`, 0 the newest, and,
   with the same right, answers with that page of the threads, read from Aula then -
@@ -574,8 +574,9 @@ kept beside the one that replaced it.
   the same, as a reply reads nothing of it, but it is neither marked nor are its notifications
   deleted, which would read it. Where marking fails, the reply is still told sent, so that it is
   never sent again. With a `child_id`, the reply about a child's illness, it is the same reply, in
-  a thread about the child alone, as `aula_connect/child/thread/list` finds them, and remembers it
-  as the child's; null or none is a reply in any thread. Whichever confirms
+  a thread about the child alone, as `aula_connect/child/thread/list` finds them, or, with a
+  `page`, as it is found by that page, and remembers it as the child's; null or none is a reply in
+  any thread. Whichever confirms
   it - Aula's answer, its check as it is sent, or a check made later - the reply is finished
   alike.
 - Whose a login is, and what may be done through it. An entry's options name the `person` its
@@ -945,7 +946,7 @@ nothing, as nothing was sent. `aula_connect/request/get` tells it to the user wh
 
 ### The Store
 
-The list is in one private Store (`aula_connect.unsettled`, version 2, the data `{"changes":
+The list is in one private Store (`aula_connect.unsettled`, version 2.2, the data `{"changes":
 [...], "requests": {...}, "settled": {...}}`), read when the integration is set up, before any
 entry, written at once when a change is listed - atomically, so that a failed write is known - and
 a second after each change of status. A change kept in the form before, without what the lock
@@ -956,7 +957,11 @@ tells `about` anew and works out again what each change is the same as, and tell
 kept as the API answers now - `after_error` in an answer, without the fields that only said it
 was done, a mark's `marked` as `changed` or `notifications_deleted`, the kinds cleared one by one
 with `threads_unread`, and the codes and keys of errors told otherwise now
-(`unsettled.KEPT_ERRORS`). A reply about a child is `thread/reply` with its `child_id`. Removing an entry lists no more
+(`unsettled.KEPT_ERRORS`). A reply about a child is `thread/reply` with its `child_id`. Version
+2.1 kept the commands of the messages, the posts, the pictures and the notifications, and their
+answers, by the names they had before; its migration (`unsettled.renamed`) renames those
+commands, works out again what each touches and is the same as, and tells each outcome kept by
+the names its answer's fields have now. Removing an entry lists no more
 the changes of the login's own sent through it, and writes the list at once; a change of the
 children stays while an entry left has a device of one of them, loaded or not, enabled or not
 (`family_actions.still_held`), as it may have gone all the same. Removing the last entry removes

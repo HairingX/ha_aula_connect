@@ -291,19 +291,19 @@ POST_SEEN_SCHEMA: VolDictType = {
     probatio.Required("entry_id"): str,
     probatio.Required("post_id"): AULA_ID,
 }
+PAGE = probatio.All(int, not_boolean, probatio.Range(min=0))
+"""A page of a list, 0 the first: of an album's pictures and videos, or of the threads, the newest."""
 ALBUM_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/get",
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): AULA_ID,
-    probatio.Optional("page", default=0): INDEX,
+    probatio.Optional("page", default=0): PAGE,
 }
 ALBUM_SEEN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/mark_seen",
     probatio.Required("entry_id"): str,
     probatio.Required("album_id"): AULA_ID,
 }
-PAGE = probatio.All(int, not_boolean, probatio.Range(min=0))
-"""A page of the threads, 0 the newest."""
 LISTED_ON = probatio.Any(None, PAGE)
 """The page of the threads a thread was read on, None where not known."""
 THREAD_SCHEMA: VolDictType = {
@@ -508,7 +508,7 @@ async def _undo_sick(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mappin
 
 async def _reply(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
     if data.get("child_id") is not None:
-        return await family_actions.prepare_reply(hass, runtime, _child(hass, runtime, data), data["thread_id"], data["text"])
+        return await family_actions.prepare_reply(hass, runtime, _child(hass, runtime, data), data["thread_id"], data["text"], data.get("page"))
     return await family_actions.prepare_reply_all(hass, runtime, data["thread_id"], data["text"], data.get("page"))
 
 
@@ -1033,7 +1033,8 @@ async def ws_go_home_with(hass: HomeAssistant, connection: ActiveConnection, msg
 @_websocket_command(ALBUM_SCHEMA)
 @_async_response
 async def ws_album(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with an album of the entry's gallery and its pictures and videos from `index` on."""
+    """Answer with an album of the entry's gallery, how many pictures and videos it has, the `page`th
+    page of them, 0 the first, and whether more follow."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
@@ -1076,7 +1077,7 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
 @_websocket_command(THREAD_PAGE_SCHEMA)
 @_async_response
 async def ws_thread_page(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with a page of the entry's threads further back than the newest, and whether more follow."""
+    """Answer with the `page`th page of the entry's threads, 0 the newest, and whether more follow."""
 
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])

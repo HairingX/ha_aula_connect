@@ -143,6 +143,8 @@ class _Store(Store[_Saved]):
     async def _async_migrate_func(self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]) -> _Saved:
         if old_major_version == 1:
             return cast(_Saved, migrated(old_data))
+        if old_major_version == STORE_VERSION and old_minor_version < STORE_MINOR_VERSION:
+            return cast(_Saved, renamed(old_data))
         # Home Assistant then keeps what another minor version of this major version kept, as it is.
         raise NotImplementedError
 
@@ -370,6 +372,9 @@ REFUSED = "service_validation_error"
 STORE_VERSION = 2
 """The version of the store's layout, which follows the API's names and ranges."""
 
+STORE_MINOR_VERSION = 2
+"""The minor version of the store's layout, which follows the API's names of every command and answer."""
+
 KEPT_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
     ("unknown", "unknown"): ("outcome_unknown", "outcome_unknown"),
     ("not_allowed", "not_allowed"): ("not_allowed", "right_missing"),
@@ -529,6 +534,36 @@ def migrated(saved: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _v22_change(kept: Mapping[str, Any]) -> dict[str, Any]:
+    """A change as version 2.1 kept it, by the name its command has now, with what it touches and
+    does made anew where that name is another."""
+    old: str = kept["command"]
+    command = RENAMED.get(old, old)
+    if command == old:
+        return dict(kept)
+    arguments, day = kept["arguments"], _local_day(kept.get("sent"))
+    return {
+        **kept,
+        "command": command,
+        "touches": touches(command, arguments, {}, kept["children"], day),
+        "same": same_change(command, arguments, day),
+    }
+
+
+def renamed(saved: Mapping[str, Any]) -> dict[str, Any]:
+    """What version 2.1 of the store kept, as version 2.2 keeps it: the changes by their commands'
+    names now, and the outcomes by the names their answers' fields have now."""
+    requests: dict[str, Outcome] = dict(saved.get("requests", {}))
+    return {
+        "changes": [_v22_change(change) for change in saved.get("changes", [])],
+        "requests": {
+            key: cast(Outcome, {**outcome, "result": None if outcome["result"] is None else _v2_result(outcome["result"])})
+            for key, outcome in requests.items()
+        },
+        "settled": dict(saved.get("settled", {})),
+    }
+
+
 def _normalised(kept: Mapping[str, Any]) -> Unsettled:
     """A change as read from the store."""
     return Unsettled(
@@ -576,7 +611,7 @@ class UnsettledChanges:
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
-        self._store = _Store(hass, STORE_VERSION, f"{DOMAIN}.unsettled", private=True, atomic_writes=True)
+        self._store = _Store(hass, STORE_VERSION, f"{DOMAIN}.unsettled", private=True, atomic_writes=True, minor_version=STORE_MINOR_VERSION)
         self._changes: list[Unsettled] = []
         self._requests: dict[str, Outcome] = {}
         self._settled: dict[str, Settled] = {}

@@ -382,6 +382,22 @@ async def test_the_threads_about_a_child_come_in_aula_s_order_with_the_teachers_
     }
 
 
+async def test_the_participants_of_a_thread_are_its_staff_by_their_role_and_others_by_their_name(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    recipients = [
+        AulaThreadRecipient("Jane", "Jane Doe", "", "employee"),
+        AulaThreadRecipient("Pat", "Pat Other", "", "guardian"),
+        AulaThreadRecipient("Kim", "Kim Other", "", "child"),
+        AulaThreadRecipient("Lee", "Lee Roe", "", ""),
+        AulaThreadRecipient(PARENT.name, PARENT.name, "", ""),
+    ]
+    aula.threads = [message_thread(1, "m1", recipients=recipients)]
+    await set_up(hass, freezer)
+    [thread] = (await _result(client, _child(hass, "child/thread/list")))["threads"]
+    assert thread["participants"] == ["Jane Doe", "Lee Roe"]
+
+
 async def test_the_threads_about_a_child_tell_no_text_to_who_may_not_read_the_messages_and_are_read_to_who_may_not_see_what_is_unread(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -1240,6 +1256,17 @@ async def test_a_message_tells_what_is_attached_and_where_it_opens(
     assert answer["messages"][0]["kind"] == "message"
 
 
+async def test_a_message_or_attachment_of_a_kind_aula_adds_later_is_told_as_other(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    unknown: dict[str, Any] = {"name": "Scan", "kind": "scan", "url": "https://files.example/scan"}
+    aula.message_threads = [thread_of(2)]
+    aula.thread_messages = {2: [AulaMessage("m1", "Forwarded", at(26, 8), attachments=[AulaMessageAttachment(**unknown)])]}
+    await set_up(hass, freezer)
+    [message] = (await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2}))["messages"]
+    assert (message["kind"], [attachment["kind"] for attachment in message["attachments"]]) == ("other", ["other"])
+
+
 async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -1420,6 +1447,23 @@ async def test_a_thread_further_back_than_aula_is_searched_is_found_by_the_page_
         for wrong in (-1, "13", True):
             assert (await _error(client, {**page, **command, "page": wrong}))["code"] == "invalid_format"
     assert len(aula.writes) == 4
+
+
+async def test_a_reply_about_a_child_in_a_thread_further_back_than_aula_is_searched_is_found_by_its_page(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2)]
+    aula.older_per_page = 1
+    other = [AulaThreadRegardingChild("Bo", 999, "BO")]
+    aula.older_threads = [*(thread_of(100 + index) for index in range(12)), thread_of(7), thread_of(8, regarding_children=other)]
+    await set_up(hass, freezer)
+    reply = _child(hass, "thread/reply", thread_id=8, text="Tak", page=14)
+    assert (await _error(client, reply))["code"] == "not_found"
+    assert (await _error(client, {**reply, "thread_id": 99}))["code"] == "not_found"
+    assert aula.writes == []
+    assert await _result(client, {**reply, "thread_id": 7, "page": 13}) == {"after_error": False, "read": True}
+    assert aula.writes == [("reply", (7, "Tak")), ("mark_read_to", (7, "r1"))]
+    assert (await _result(client, _child(hass, "child/thread/list")))["remembered"]["thread_id"] == 7
 
 
 def _message_note(thread_id: int, notification_id: str) -> AulaMessageNotification:
