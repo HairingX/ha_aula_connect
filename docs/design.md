@@ -480,7 +480,10 @@ kept beside the one that replaced it.
   `aula_connect/album/mark_opened` takes an album's id, which a client sends when it opens the album,
   and deletes the album's own notifications, that it was shared or had pictures added. Both look
   among the notifications last read, and send nothing where none is found: opening a picture or
-  an album asks Aula nothing more. `aula_connect/album/mark_seen` (Aula's "mark as seen") deletes the
+  an album asks Aula nothing more. They only delete notifications, sent by themselves as a
+  client opens something, so they are sent once and neither listed, nor held back, nor read back
+  (`family_actions.mark_media_seen`, `mark_album_opened`), and take no `request_key`; where Aula
+  gives no good answer, they are `home_assistant_error` (`cannot_connect`). `aula_connect/album/mark_seen` (Aula's "mark as seen") deletes the
   badges of every unseen picture of the album, by the notifications read anew first; a
   notification that the guardian is tagged in a picture names no album, so where there is one,
   the album's pictures are read, 60 at a time, to know whether it is in it. Each answers
@@ -604,8 +607,8 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   it needs, and refuses without it as `not_allowed` with the key `right_missing`, naming the
   right; `read` and `probe_widgets` take `tools`
   alone, no administrator. Without `unread`, nothing is unread to the user. `aula_connect/child/subscribe` sends, for the user subscribing, the children of every loaded
-  entry, their own logins first, each with `own`, `reads` (`day` always, `unread` where they may
-  see it) and `allowed`. An entry from a release before its rights shares `unread` besides the
+  entry, their own logins first, each with `own` and `rights`, the rights the user has through the
+  login, by the names the options give them, in their order. An entry from a release before its rights shares `unread` besides the
   reading ones, so that it keeps the entities it had; the rights a test build chose are not taken
   over (the entry's minor version 5 clears them), and the owner chooses them again.
 
@@ -669,14 +672,15 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   unloaded or its options changed, a person changed - where it differs from what was sent last.
   An entry unloaded ends nothing: a change of a login not loaded is shown as it is kept. See
   [Unsettled changes](#unsettled-changes).
-- `aula_connect/request/get` takes `request`, the key a user's call sent a change with, and `age`,
+- `aula_connect/request/get` takes `request_key`, the key a user's call sent a change with, and `age`,
   the seconds since that call by the client's clock, and answers what became of it for the user asking
   alone, reading nothing (`family_actions.request_answer`), every field sent, null where the
   status has none: `preparing`, `not_sent` where nothing
   is kept of it, `forgotten` where nothing is kept of it and it is older than the 24 hours an
   outcome is kept, so that nothing can be told, `done` with its answer, `failed` with its
   error, or `unsettled` with the listed change it is or that held it back. Every change command
-  takes `request`, optional, up to 64 characters; the actions send none.
+  requires `request_key`, 1 to 64 characters, and is `invalid_format` without it; the actions
+  send none.
 - `aula_connect/opening_hours/get` takes an entry, a child and a period of at most 62 days, `start`
   included and `end` not, and answers with the days the child's institution is closed, by name,
   each from `start` to the day before `end`, and its hours day by day, a day it is closed among
@@ -832,9 +836,9 @@ it is when the answer comes, found by its id (`family_actions.current_runtime`):
 runtime data it was reloaded with, and none where it was removed, so that a removed entry's Store
 stays removed.
 
-Each is listed with an id (a ULID of Aula Connect's); `request`, the sending user's key of the
-call, null for none; its command without `aula_connect/`; its arguments as validated - the
-message's id, type and request left out, the entry's as `entry_id`, dates and times as ISO text
+Each is listed with an id (a ULID of Aula Connect's); `request_key`, the sending user's key of
+the call, null for an action; its command without `aula_connect/`; its arguments as validated - the
+message's id, type and `request_key` left out, the entry's as `entry_id`, dates and times as ISO text
 (`unsettled.as_sent`); when it was sent, in UTC; its status; the Home Assistant user who sent it,
 null for an automation, told to no one; the children it is a change of (`unsettled.children_of`);
 `about`, what it is about, for placing it (`clash.about`), every key kept and null where it does
@@ -900,7 +904,9 @@ user where it could hold back a change of theirs, by the rule the lock holds bac
 the login's own, or one without children, through the login it went through; a change of the
 children through any entry, loaded or not, with an enabled device of one of them, where the user
 has one of those rights through it. What an entry has is read from the device registry
-(`devices.entry_children`). Each change is told with `id`, `command`, `entry_id`, the login it
+(`devices.entry_children`). Each change is told with `id`, `command`, `groups`, those of
+`clash.KINDS` it belongs to, as `aula_connect/info` lists them by command in `change_groups`, so
+that a client tells which changes clash where their groups meet, `entry_id`, the login it
 went through, `status`, `sent`, `about`, `same` - a digest of it, equal for two changes that do the
 same, for a client to find its own - `children`, those the user is shown it for, `found`, their
 parts, and `title`, `comment` and `text`. A thread's subject and a reply's text are told only
@@ -931,14 +937,14 @@ meanwhile answers `unknown`. Arguments kept that no longer make a change read as
 
 ### A call's request
 
-Each change a user's call sends may carry `request`. Aula Connect notes it, by the user and the key, as
+Each change a user's call sends carries `request_key`. Aula Connect notes it, by the user and the key, as
 being made ready the moment the command arrives, in memory (`UnsettledChanges.async_begin`), and
 keeps what became of it 24 hours in the Store (`unsettled.Outcome`): the answer, the error with
 its code, translation key and placeholders, or the listed change it is or that held it back
-(`family_actions.requested`). A change sent again with a `request` kept is answered as before,
+(`family_actions.requested`). A change sent again with a `request_key` kept is answered as before,
 never sent again: its answer, its error raised again, or, where only the listing is kept, as
 Home Assistant stopped before the answer came, `unsettled` with the change it listed. What became of it is kept with a digest of
-the command and its arguments: one sent again with other arguments is refused
+the command and its arguments: one sent again with other arguments, or as another command, is refused
 (`request_conflict`) and sends nothing. One sent again while the first is made ready is refused
 (`in_progress`). A
 request cancelled before it is answered keeps nothing, and is told as never seen where it listed
@@ -946,7 +952,7 @@ nothing, as nothing was sent. `aula_connect/request/get` tells it to the user wh
 
 ### The Store
 
-The list is in one private Store (`aula_connect.unsettled`, version 2.2, the data `{"changes":
+The list is in one private Store (`aula_connect.unsettled`, version 2.3, the data `{"changes":
 [...], "requests": {...}, "settled": {...}}`), read when the integration is set up, before any
 entry, written at once when a change is listed - atomically, so that a failed write is known - and
 a second after each change of status. A change kept in the form before, without what the lock
@@ -961,7 +967,11 @@ with `threads_unread`, and the codes and keys of errors told otherwise now
 2.1 kept the commands of the messages, the posts, the pictures and the notifications, and their
 answers, by the names they had before; its migration (`unsettled.renamed`) renames those
 commands, works out again what each touches and is the same as, and tells each outcome kept by
-the names its answer's fields have now. Removing an entry lists no more
+the names its answer's fields have now. Version 2.2 listed a picture shown and an album opened,
+and kept each change's key as `request`; its migration (`unsettled.unlisted`, run after the
+others for an older Store) lists those marks no more, with their outcomes and what they were
+settled as, and keeps the key as `request_key`. The outcomes need no change, as what became of a
+call is kept by its user and key, and its digest leaves the key out. Removing an entry lists no more
 the changes of the login's own sent through it, and writes the list at once; a change of the
 children stays while an entry left has a device of one of them, loaded or not, enabled or not
 (`family_actions.still_held`), as it may have gone all the same. Removing the last entry removes
