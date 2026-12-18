@@ -148,7 +148,7 @@ async def test_an_installation_of_the_last_release_keeps_every_entity_working_an
         registry.async_get_or_create(domain, DOMAIN, unique_id, suggested_object_id=object_id)
     await set_up(hass, freezer, options={}, minor_version=2)
     entry = _entry(hass)
-    assert (entry.state, entry.version, entry.minor_version) == (ConfigEntryState.LOADED, 2, 8)
+    assert (entry.state, entry.version, entry.minor_version) == (ConfigEntryState.LOADED, 2, 9)
     assert dict(entry.options) == {"shared_rights": ["news_read", "gallery_read", "contacts", "pack_changes", "unread"]}
     for entity_id, unique_id in RELEASED.items():
         entity = registry.async_get(entity_id)

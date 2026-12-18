@@ -68,12 +68,10 @@ own login under different names.
 
 ### Options
 
-Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose what
-to change: **Who uses it and what they may do**, or the family's [**Things to bring**](#things-to-bring).
-
-Under **Who uses it and what they may do**, you choose whose login this is, and what may be done
-through it; the last page, **Help develop Aula Connect**, asks whether to be told when Aula sends
-something new, which is off unless chosen.
+Under **Settings** > **Devices & services** > **Aula Connect** > **Configure**, you choose whose
+login this is, and what may be done through it; the last page, **Help develop Aula Connect**, asks
+whether to be told when Aula sends something new, which is off unless chosen. The family's
+[things to bring](#things-to-bring) are not options: they are changed through Aula Connect's API.
 
 **Person** names the person the login belongs to. Their user - its owner - has the owner's
 rights; everyone else has the shared ones: the other users and an automation,
@@ -101,8 +99,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as Aula's "clear notifications from" does. |
 | Plan coming and going | Planning in Aula's presence module when a child comes and goes, and how it goes home - fetched by someone, deciding itself within an interval, sent home, or going home with another child - for a day or repeating every week or every other week, and ending a repeat; adding and deleting the names of those who may fetch the children; and reading the children a child may go home with, which names other children. Aula lets only a guardian with custody of the child do it. |
 | Answer invitations and book meetings | Answering the guardian's invitations to events in Aula's calendar - attending or not, with how many adults and children come where the invitation asks, for one occurrence or the whole series where Aula lets it - and booking, moving and declining a time of a meeting, such as a school-home meeting, for a child. Declining a meeting declines it for every guardian of the child, and no time can be booked after. Aula's notifications of the invitation are left as Aula leaves them. |
-| Change what is to be packed | Changing what a child brings on some days - [the changes](#things-to-bring) to the things to bring. They are kept in Home Assistant alone; nothing is sent to Aula. |
-| Troubleshooting: read everything in Aula | The actions that read Aula as it answers, to find faults: `read` and `probe_widgets`. They can read everything in Aula, the messages too; the user need not be an administrator. |
+| Change what is to be packed | Changing the family's standard of what to bring, a thing's icon, and what a child brings on some days ([the changes](#things-to-bring)). They are kept in Home Assistant alone; nothing is sent to Aula. |
 
 The owner may do all of it until you take some off. Everyone else, whether the login belongs to
 someone or not, may read the news, the pictures and the contact lists, and change what is to be
@@ -134,8 +131,10 @@ Two logins of the same family - each parent's - each give the children's entitie
 ones you do not want under **Settings > Entities**. To leave a child out, disable its device (see
 [Entities](#entities)).
 
-The login is reloaded when whose it is or its rights change; the things to bring are kept
-without reloading it.
+The login is reloaded when whose it is or its rights change.
+
+The actions that read Aula as it answers, to find faults - `read` and `probe_widgets` - take no
+right: they are an administrator's, as they can read everything in Aula, the messages too.
 
 ### Coming from the Aula integration
 
@@ -403,10 +402,6 @@ The calendars show in Home Assistant's own calendar, as every calendar entity do
 - Whether the family wrote to the teachers yesterday is known only of replies sent through Home
   Assistant, and a school day there is any weekday.
 - Photos are not in Home Assistant's media browser yet.
-- The windows **Things to bring** opens for a thing, a part of it and a rule are labelled in Home
-  Assistant's own language, not the user's, as Home Assistant's frontend translates nothing
-  there. A thing added on the page of the things is offered for what another thing holds only
-  once the page is opened again; until then it is typed.
 - A subject is matched by the Danish school subjects' names and abbreviations Aula Connect knows;
   names a client gives subjects of its own are not known to it.
 
@@ -684,32 +679,30 @@ script's trace.
 
 ## Things to bring
 
-The family's standard of what to bring is kept in Aula Connect's options, under **Configure** >
-**Things to bring**, in two lists, one page each, and saved once the second is done:
+The family's standard of what to bring is a list of rules, each naming where it applies - a
+thing, what it holds (`where` of kind `thing`, with the thing's name); a subject on the timetable
+(`subject`, with its name); or the day itself (`day`, with no name) - the things brought there,
+and the children it is for: every child, only those chosen, or every child but them. A gym bag
+may hold a towel for one child and indoor shoes for another. A thing is known by its name,
+whatever its capitals, and has an icon (`mdi:...`) or none, the same wherever it is brought.
 
-- **Things**: each thing once, by a name no other thing has (whatever its capitals), with an
-  optional icon (`mdi:...`) and text, and what it holds: other things, each for every child, only
-  the children chosen, or every child but them. A gym bag may hold a towel for one child and
-  indoor shoes for another.
-- **Packing rules**: what to bring for a subject on the timetable - the subject, the things, and
-  the children it is for, chosen as above. A thing a rule names that is not among the things is
-  brought as written.
+The standard and its changes are kept in Home Assistant's storage, private to the login, and
+deleted with it; nothing of them is sent to Aula. The standard is changed through Aula Connect's
+websocket API, a change at a time for each child chosen: a thing added, removed or put in place
+of another, where the child brings it, takes the child out of the rules there and puts it in the
+rule bringing just what it then brings, or in one of its own. The changes kept are left as they
+are, so that one until further notice still applies after the standard is changed. Changing the
+standard, and setting a thing's icon wherever it is brought, take the right "Change what is to
+be packed".
 
-The children are chosen from the login's, and the subjects from the timetable as Aula Connect
-read it. What a thing holds is chosen from the things saved before, and a thing added on the same
-page can be typed; a rule's things are chosen from the things as the first page left them. A thing
-or a subject not offered can always be typed. Each list is checked when its page is done, and a
-mistake is named by its list and row: a thing without a name, two things of the same name, an
-icon that is no `mdi:` icon, a part of a thing that names no thing, a rule without a subject or
-without things.
-
-A thing renamed in its place - the only one whose name changed, with no thing added, removed or
-moved - is renamed wherever it is named, whatever its capitals: in what other things hold, in the
-rules, and in the changes kept, so that a change still applies. Moving things, renaming several
-at once or adding one renames nothing.
+A login set up before the standard was kept this way has it moved from its options into its
+storage once, with the icon each change gave the thing it brought; a thing's text is no longer
+kept, and a thing the options named in no rule of what to bring, nor in what a thing holds, is
+not moved.
 
 A child brings, on a day, the things of the rules for each subject on its timetable that day, in
-the order of the lessons, but a lesson whose status says it is cancelled. A subject is matched by
+the order of the lessons, but a lesson whose status says it is cancelled, and then the day's own
+things. A subject is matched by
 its name or its abbreviation, with or without the class, so that a rule for `Idræt` (PE) applies
 to the lessons `IDR` and `3.B IDR` alike, for the Danish school subjects Aula Connect knows. Each
 thing is brought once, with what it holds for the child, one level deep; a thing that holds
@@ -736,7 +729,7 @@ deleting one takes the right "Change what is to be packed", on by default for ev
 
 | Action | What it does |
 |--------|--------------|
-| `aula_connect.add_pack_change` | Keeps a change for `child_ids` from `from` to `to`, both included, or until further notice without `to`: `kind` is `replace`, `add` or `remove`; `where` is `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing` is the thing to bring, for `replace` and `add`; `replaces` the thing taken away, for `replace` and `remove`; `icon`, an `mdi:` icon for a thing brought that the standard has no icon for. Responds with the change, its `id` and its `author`: the user calling, or none for an automation. Each call keeps a change of its own, the same as one kept or not, and the latest decides. |
+| `aula_connect.add_pack_change` | Keeps a change for `child_ids` from `from` to `to`, both included, or until further notice without `to`: `kind` is `replace`, `add` or `remove`; `where` is `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing` is the thing to bring, for `replace` and `add`; `replaces` the thing taken away, for `replace` and `remove`; `icon`, an `mdi:` icon the thing brought is given wherever it is brought. Responds with the change, its `id`, its days from `start` to the day before `end`, none until further notice, and its `author`: the user calling, or none for an automation. Each call keeps a change of its own, the same as one kept or not, and the latest decides. |
 | `aula_connect.delete_pack_change` | Deletes the change `change_id`. A change not kept is deleted already: it is no error, and nothing is saved. |
 
 ```yaml
@@ -765,12 +758,12 @@ whose name tells of a change, such as delete, save, send or report. With `reads`
 the addresses given. It responds with how each step, page and answer is built - host, path,
 status, the names of fields and cookies, a page's title and headings, the scripts' text, and
 each JSON answer by its shape and pseudonymised as the diagnostics pseudonymise Aula's - never a
-value of a token, cookie or field. It posts nothing but each login's own forms. Only a user with the
-right to read Aula as it answers may use it. The diagnostics hold its latest report.
+value of a token, cookie or field. It posts nothing but each login's own forms. Only an
+administrator may use it. The diagnostics hold its latest report.
 
 **Read from Aula** (`aula_connect.read`) reads one method of Aula's API and answers as the
 diagnostics do: every id, name, contact detail and link replaced by another of the same length,
-and no token. Only a user with the right to read Aula as it answers may use it. Use it to see what Aula sends where the
+and no token. Only an administrator may use it. Use it to see what Aula sends where the
 integration does not read it yet. The method is chosen from those known to exist, listed with their
 parameters in the library's [catalog of Aula's methods](https://github.com/HairingX/aula_connect/blob/main/docs/aula-methods.md),
 or typed as Aula spells it; an unlisted one is read where its name starts with `get` or `find`

@@ -68,7 +68,7 @@ from .test_family_entities import message_thread, vacation_request
 from .test_init import DATA
 from .keys import send_keyed
 
-NONE_ALLOWED: dict[str, Any] = {"shared_rights": ["unread", "news_read", "gallery_read", "tools"]}
+NONE_ALLOWED: dict[str, Any] = {"shared_rights": ["unread", "news_read", "gallery_read"]}
 
 
 @pytest.fixture
@@ -698,8 +698,8 @@ def _report() -> WidgetProbeReport:
     return WidgetProbeReport(widgets=())
 
 
-async def test_a_user_who_is_no_administrator_probes_the_widgets_whose_report_is_in_the_diagnostics(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_read_only_user: MockUser
+async def test_an_administrator_probes_the_widgets_whose_report_is_in_the_diagnostics(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_admin_user: MockUser
 ) -> None:
     entry_id = await _entry(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
@@ -708,10 +708,10 @@ async def test_a_user_who_is_no_administrator_probes_the_widgets_whose_report_is
     ):
         assert (await async_get_config_entry_diagnostics(hass, entry))["widget_probe"] is None
         aula.probe = _report()
-        answer = await _call(hass, "probe_widgets", {"config_entry_id": entry_id}, Context(user_id=hass_read_only_user.id))
+        answer = await _call(hass, "probe_widgets", {"config_entry_id": entry_id}, Context(user_id=hass_admin_user.id))
         assert (answer, aula.probe_reads) == (_report().as_dict(), ())
         reads = {"config_entry_id": entry_id, "reads": ["/api/children", "https://foraeldre.tabulex.net/api/fravaer"]}
-        await _call(hass, "probe_widgets", reads, Context(user_id=hass_read_only_user.id))
+        await _call(hass, "probe_widgets", reads, Context(user_id=hass_admin_user.id))
         assert aula.probe_reads == ("/api/children", "https://foraeldre.tabulex.net/api/fravaer")
         assert (await async_get_config_entry_diagnostics(hass, entry))["widget_probe"] == _report().as_dict()
 
@@ -1870,15 +1870,14 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
     await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": ["news_read"], "shared_rights": ["contacts"]}, minor_version=8)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     options: Any = hass.config_entries.options
-    menu = await options.async_init(entry.entry_id)
-    form = await options.async_configure(menu["flow_id"], {"next_step_id": "rights"})
+    form = await options.async_init(entry.entry_id)
     assert {str(key): key.description for key in form["data_schema"].schema} == {"person": {"suggested_value": "person.pat"}}
     owner = await options.async_configure(form["flow_id"], {"person": "person.pat"})
     assert owner["step_id"] == "owner_rights"
     assert {str(key): key.default() for key in owner["data_schema"].schema} == {"owner_rights": ["news_read"]}
     refused = await options.async_configure(form["flow_id"], {"owner_rights": ["news_read", "news_seen"]})
     assert refused["errors"] == {"base": "needs_unread"}
-    sharing = await options.async_configure(form["flow_id"], {"owner_rights": ["news_read", "tools"]})
+    sharing = await options.async_configure(form["flow_id"], {"owner_rights": ["news_read"]})
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}
     refused = await options.async_configure(form["flow_id"], {"shared_rights": ["gallery_seen"]})
     assert refused["errors"] == {"base": "needs_unread"}
@@ -1890,13 +1889,12 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
     await hass.async_block_till_done()
     assert dict(entry.options) == {
         "person": "person.pat",
-        "owner_rights": ["news_read", "tools"],
+        "owner_rights": ["news_read"],
         "shared_rights": ["contacts"],
         "report_new": True,
     }
 
-    menu = await options.async_init(entry.entry_id)
-    form = await options.async_configure(menu["flow_id"], {"next_step_id": "rights"})
+    form = await options.async_init(entry.entry_id)
     sharing = await options.async_configure(form["flow_id"], {})
     assert sharing["step_id"] == "everyone"
     assert {str(key): key.default() for key in sharing["data_schema"].schema} == {"shared_rights": ["contacts"]}

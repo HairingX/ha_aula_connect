@@ -332,15 +332,14 @@ async def test_a_login_is_asked_whose_it_is_the_user_offered_what_its_owner_and_
     assert owner["step_id"] == "owner_rights"
     assert owner["description_placeholders"] == {"person": "Pat"}
     assert {str(key): key.default() for key in owner["data_schema"].schema} == {"owner_rights": RIGHTS}
-    own = [right for right in RIGHTS if right != "tools"]
-    sharing = await flow.async_configure(flow_id, {"owner_rights": own})
+    sharing = await flow.async_configure(flow_id, {"owner_rights": RIGHTS})
     assert sharing["step_id"] == "sharing"
     defaults = {str(key): key.default() for key in sharing["data_schema"].schema}
     assert defaults == {"shared_rights": DEFAULT_SHARED_RIGHTS}
     done = await flow.async_configure(flow_id, {"shared_rights": ["unread", "messages_read"]})
     await hass.async_block_till_done()
     assert done["type"] is FlowResultType.CREATE_ENTRY
-    assert done["options"] == {"person": "person.pat", "owner_rights": own, "shared_rights": ["unread", "messages_read"]}
+    assert done["options"] == {"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["unread", "messages_read"]}
 
 
 async def test_marking_seen_or_clearing_without_seeing_what_is_unread_is_refused_and_kept_to_be_put_right(

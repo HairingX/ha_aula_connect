@@ -49,9 +49,7 @@ SETUP_STEPS = [
     ("config", "owner_rights"),
     ("config", "sharing"),
     ("config", "everyone"),
-    ("options", "rights"),
-    ("options", "packing"),
-    ("options", "rules"),
+    ("options", "init"),
     ("options", "owner_rights"),
     ("options", "sharing"),
     ("options", "everyone"),
@@ -68,7 +66,7 @@ def test_each_page_of_the_setup_says_what_it_asks_in_one_or_two_sentences(langua
 @pytest.mark.parametrize("language", ["en", "da"])
 def test_the_options_ask_as_the_setup_does(language: str) -> None:
     texts = json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))
-    assert texts["options"]["step"]["rights"] == texts["config"]["step"]["owner"]
+    assert texts["options"]["step"]["init"] == texts["config"]["step"]["owner"]
     for step in ("owner_rights", "sharing", "everyone"):
         assert texts["options"]["step"][step] == texts["config"]["step"][step]
 

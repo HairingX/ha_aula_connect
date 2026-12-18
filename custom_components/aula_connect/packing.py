@@ -1,5 +1,5 @@
-"""The family's standard of what to bring - each thing once, and the rules of what to bring for a
-subject - and its changes, worked out into what a child brings on a day."""
+"""The family's standard of what to bring - rules of what a subject, the day or a thing brings, for
+the children they reach - and its dated changes, worked out into what a child brings on a day."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 import re
-from typing import Any, NotRequired, TypedDict, cast
+from typing import Any, TypedDict, cast
 
-from .const import CONF_PACKING, CONF_THINGS
+from homeassistant.util.ulid import ulid_now
 
 REACH_KINDS = ["all", "only", "except"]
-"""Which children something is for: every child, only those named, or every child but those."""
+"""Which children a rule is for: every child, only those named, or every child but those."""
 
 CHANGE_KINDS = ["replace", "add", "remove"]
 """What a change does: put one thing in place of another, add one, or remove one."""
@@ -28,23 +28,14 @@ KEPT_AFTER_END = timedelta(days=14)
 """How long a change is kept after the last day it applies."""
 
 ICON = re.compile(r"^mdi:[a-z0-9-]+$")
-"""An icon a thing or a change may name: one of Material Design Icons."""
-
-Part = TypedDict("Part", {"thing": str, "for": str, "children": list[int]})
-"""A thing held in another, by its name, for the children it is for."""
+"""An icon a thing may have: one of Material Design Icons."""
 
 
 class Thing(TypedDict):
-    """A thing, defined once by a name no other thing has, ignoring case."""
+    """A thing, known by its name ignoring case, with its icon or None."""
 
     name: str
-    icon: NotRequired[str]
-    text: NotRequired[str]
-    contents: list[Part]
-
-
-Rule = TypedDict("Rule", {"subject": str, "items": list[str], "for": str, "children": list[int]})
-"""What to bring when a subject is on the timetable, for the children it is for."""
+    icon: str | None
 
 
 class Used(TypedDict):
@@ -56,10 +47,20 @@ class Used(TypedDict):
 
 
 class Where(TypedDict):
-    """The part of the standard a change changes; `name` is None for the day itself."""
+    """The part of the standard a rule or a change is of; `name` is None for the day itself."""
 
     kind: str
     name: str | None
+
+
+class Rule(TypedDict):
+    """A rule of the standard: the things always brought where it names, for the children it reaches."""
+
+    id: str
+    where: Where
+    things: list[str]
+    reach: str
+    children: list[int]
 
 
 Change = TypedDict(
@@ -73,16 +74,12 @@ Change = TypedDict(
         "where": Where,
         "thing": str | None,
         "replaces": str | None,
-        "icon": NotRequired[str | None],
         "author": str | None,
         "created": str,
-        "request": NotRequired[str],
     },
 )
-"""A change to the standard for some children from one day, to another or until further notice;
-dates as ISO days, `created` as an ISO time, `icon` the icon of the thing it brings where none of
-the standard's things has it, and `request` the key of the request that made it, where one was
-given."""
+"""A change to the standard for some children from one day to another, both included, or until
+further notice; dates as ISO days, `created` as an ISO time."""
 
 
 class Content(TypedDict):
@@ -97,26 +94,9 @@ class PackItem(TypedDict):
 
     name: str
     icon: str | None
-    text: str | None
     subject: str | None
     contents: list[Content]
     changed: bool
-
-
-class StandardError(Exception):
-    """A standard that cannot be kept, naming the list and the row that is wrong.
-
-    Attributes:
-        field: The list, `things` or `packing`.
-        key: The key of the text that tells what is wrong.
-        placeholders: The row, counted from 1, and what else the text names.
-    """
-
-    def __init__(self, field: str, key: str, **placeholders: str) -> None:
-        super().__init__(f"{field}: {key} {placeholders}")
-        self.field = field
-        self.key = key
-        self.placeholders = placeholders
 
 
 def _text(value: object) -> str | None:
@@ -124,7 +104,7 @@ def _text(value: object) -> str | None:
 
 
 def _rows(value: object) -> list[Any]:
-    """The rows of a list a form gives; none where it gives none."""
+    """The rows of a list kept; none where there are none."""
     return cast(list[Any], value) if isinstance(value, list) else []
 
 
@@ -133,102 +113,34 @@ def _reach(row: Mapping[str, Any]) -> tuple[str, list[int]]:
     return _text(row.get("for")) or "all", [int(child) for child in _rows(row.get("children"))]
 
 
-def parse_standard(things: Sequence[Mapping[str, Any]], packing: Sequence[Mapping[str, Any]]) -> tuple[list[Thing], list[Rule]]:
-    """The things and the rules as they are kept, from what a form gives: texts trimmed, children
-    as ids, blanks left out.
-
-    Raises:
-        StandardError: A thing has no name, or one another has, or an icon that is no mdi icon;
-            a part of a thing names no thing; a rule has no subject or names no thing.
-    """
+def standard_from_options(things: Sequence[Mapping[str, Any]], packing: Sequence[Mapping[str, Any]]) -> tuple[list[Thing], list[Rule]]:
+    """The things and the rules of a standard as an entry's options kept it: each thing with its
+    icon, its text left out; what it held as a rule of the thing for each set of children, in the
+    order first named; and each packing rule as a rule of its subject. Rows without a name, a
+    subject or things are left out."""
     kept_things = list[Thing]()
-    named = set[str]()
-    for index, row in enumerate(things, 1):
+    rules = list[Rule]()
+    for row in things:
         name = _text(row.get("name"))
         if name is None:
-            raise StandardError("things", "thing_without_name", row=str(index))
-        if thing_key(name) in named:
-            raise StandardError("things", "thing_named_twice", row=str(index), name=name)
-        named.add(thing_key(name))
-        thing: Thing = {"name": name, "contents": []}
-        icon = _text(row.get("icon"))
-        if icon is not None:
-            if not ICON.match(icon):
-                raise StandardError("things", "thing_icon", row=str(index), name=name)
-            thing["icon"] = icon
-        text = _text(row.get("text"))
-        if text is not None:
-            thing["text"] = text
-        for part_index, part in enumerate(_rows(row.get("contents")), 1):
-            held = _text(part.get("thing"))
-            if held is None:
-                raise StandardError("things", "part_without_thing", row=str(index), name=name, part=str(part_index))
-            reach, children = _reach(part)
-            thing["contents"].append({"thing": held, "for": reach, "children": children})
-        kept_things.append(thing)
-    rules = list[Rule]()
-    for index, row in enumerate(packing, 1):
+            continue
+        kept_things.append({"name": name, "icon": _text(row.get("icon"))})
+        held: dict[tuple[str, tuple[int, ...]], list[str]] = {}
+        for part in _rows(row.get("contents")):
+            if (thing := _text(part.get("thing"))) is not None:
+                reach, children = _reach(part)
+                held.setdefault((reach, tuple(children)), []).append(thing)
+        for (reach, children), items in held.items():
+            held_rule: Rule = {"id": ulid_now(), "where": {"kind": "thing", "name": name}, "things": items, "reach": reach, "children": list(children)}
+            rules.append(held_rule)
+    for row in packing:
         subject = _text(row.get("subject"))
-        if subject is None:
-            raise StandardError("packing", "rule_without_subject", row=str(index))
         items = [item for item in (_text(item) for item in _rows(row.get("items"))) if item is not None]
-        if not items:
-            raise StandardError("packing", "rule_without_items", row=str(index), subject=subject)
-        reach, children = _reach(row)
-        rules.append({"subject": subject, "items": items, "for": reach, "children": children})
+        if subject is not None and items:
+            reach, children = _reach(row)
+            subject_rule: Rule = {"id": ulid_now(), "where": {"kind": "subject", "name": subject}, "things": items, "reach": reach, "children": children}
+            rules.append(subject_rule)
     return kept_things, rules
-
-
-def stored_standard(options: Mapping[str, Any]) -> tuple[list[Thing], list[Rule]]:
-    """The things and the rules an entry's options keep; none where they keep none."""
-    return parse_standard(options.get(CONF_THINGS) or [], options.get(CONF_PACKING) or [])
-
-
-def renamed(saved: Sequence[Thing], submitted: Sequence[Thing]) -> tuple[str, str] | None:
-    """The old name and the new of the one thing renamed in its place from `saved` to
-    `submitted`; None where the things were moved, added or removed, or several renamed.
-
-    As the names saved differ, no other thing submitted then keeps the old name.
-    """
-    if len(saved) != len(submitted):
-        return None
-    changed = [index for index, (before, after) in enumerate(zip(saved, submitted)) if before["name"] != after["name"]]
-    if len(changed) != 1:
-        return None
-    return saved[changed[0]]["name"], submitted[changed[0]]["name"]
-
-
-def _rename(name: str | None, old: str, new: str) -> str | None:
-    return new if name is not None and thing_key(name) == thing_key(old) else name
-
-
-def rename_things(things: Sequence[Thing], old: str, new: str) -> list[Thing]:
-    """`things`, with every part that names `old`, whatever its capitals, naming `new`."""
-    kept_things = list[Thing]()
-    for thing in things:
-        copy = thing.copy()
-        copy["contents"] = [{**part, "thing": _rename(part["thing"], old, new) or ""} for part in thing["contents"]]
-        kept_things.append(copy)
-    return kept_things
-
-
-def rename_rules(rules: Sequence[Rule], old: str, new: str) -> list[Rule]:
-    """`rules`, with every item that names `old`, whatever its capitals, naming `new`."""
-    return [{**rule, "items": [_rename(item, old, new) or "" for item in rule["items"]]} for rule in rules]
-
-
-def rename_changes(changes: Sequence[Change], old: str, new: str) -> list[Change]:
-    """`changes`, with every thing they bring, take away or change what it holds that names
-    `old`, whatever its capitals, naming `new`."""
-    kept_changes = list[Change]()
-    for change in changes:
-        where = change["where"]
-        copy = change.copy()
-        copy["thing"] = _rename(change["thing"], old, new)
-        copy["replaces"] = _rename(change["replaces"], old, new)
-        copy["where"] = {"kind": where["kind"], "name": _rename(where["name"], old, new) if where["kind"] == "thing" else where["name"]}
-        kept_changes.append(copy)
-    return kept_changes
 
 
 def thing_key(name: str) -> str:
@@ -369,27 +281,116 @@ class Lesson:
     status: str | None
 
 
+def _part(where: Where) -> tuple[str, str]:
+    return where["kind"], where_key(where)
+
+
+def _distinct(names: Iterable[str]) -> list[str]:
+    """`names`, each once by its key, in the order first named."""
+    found: dict[str, str] = {}
+    for name in names:
+        found.setdefault(thing_key(name), name)
+    return list(found.values())
+
+
+def _without(rule: Rule, child: int) -> Rule | None:
+    """`rule` no longer for `child`; None where it is then for no child."""
+    if rule["reach"] == "only":
+        children = [other for other in rule["children"] if other != child]
+        return {**rule, "children": children} if children else None
+    return {**rule, "reach": "except", "children": [*rule["children"], child]}
+
+
+def _with(rule: Rule, child: int) -> Rule:
+    """`rule` for `child` too."""
+    if rule["reach"] == "only":
+        return {**rule, "children": [*rule["children"], child]}
+    children = [other for other in rule["children"] if other != child]
+    return {**rule, "reach": "except" if children else "all", "children": children}
+
+
+def standard_applied(rules: Sequence[Rule], child: int, kind: str, where: Where, thing: str | None, replaces: str | None) -> list[Rule]:
+    """`rules`, the standard, with the change `kind` of `where` applied for `child` alone: `thing`
+    added, `replaces` removed, or `replaces` replaced with `thing`.
+
+    Where the things the child brings there change, the child is taken out of the rules of that
+    part reaching it, a rule left for no child deleted, and put in the rule of that part bringing
+    just the things it brings then, or a new rule for it alone; where they do not, `rules` are
+    returned as they are.
+    """
+    part = _part(where)
+    reaching = {index for index, rule in enumerate(rules) if _part(rule["where"]) == part and reaches(rule["reach"], rule["children"], child)}
+    now = _distinct(name for index in sorted(reaching) for name in rules[index]["things"])
+    keys = [thing_key(name) for name in now]
+    if kind == "add":
+        if thing_key(thing or "") in keys:
+            return list(rules)
+        after = [*now, thing or ""]
+    else:
+        if thing_key(replaces or "") not in keys:
+            return list(rules)
+        at = keys.index(thing_key(replaces or ""))
+        after = [*now[:at], *now[at + 1 :]]
+        if kind == "replace" and thing_key(thing or "") not in {thing_key(name) for name in after}:
+            after.insert(at, thing or "")
+    changed = list[Rule]()
+    for index, rule in enumerate(rules):
+        left = _without(rule, child) if index in reaching else rule
+        if left is not None:
+            changed.append(left)
+    if after:
+        wanted = {thing_key(name) for name in after}
+        same = next(
+            (index for index, rule in enumerate(changed) if _part(rule["where"]) == part and {thing_key(name) for name in rule["things"]} == wanted),
+            None,
+        )
+        if same is None:
+            changed.append({"id": ulid_now(), "where": {"kind": where["kind"], "name": where["name"]}, "things": after, "reach": "only", "children": [child]})
+        else:
+            changed[same] = _with(changed[same], child)
+    return changed
+
+
+def named_things(rules: Iterable[Rule], changes: Iterable[Change]) -> set[str]:
+    """The keys of every thing `rules` and `changes` name: brought, taken away or holding others."""
+    found = set[str]()
+    for rule in rules:
+        found.update(thing_key(name) for name in rule["things"])
+        if rule["where"]["kind"] == "thing":
+            found.add(where_key(rule["where"]))
+    for change in changes:
+        found.update(thing_key(name) for name in (change["thing"], change["replaces"]) if name is not None)
+        if change["where"]["kind"] == "thing":
+            found.add(where_key(change["where"]))
+    return found
+
+
+def standard_things(things: Sequence[Thing], rules: Sequence[Rule]) -> list[Thing]:
+    """The things the standard `rules` name, in the order of `things`."""
+    named = named_things(rules, [])
+    return [thing for thing in things if thing_key(thing["name"]) in named]
+
+
 class _Day:
     """Works out what one child brings on one day."""
 
     def __init__(self, things: Sequence[Thing], rules: Sequence[Rule], changes: Sequence[Change], child: int, day: date) -> None:
         self._book = {thing_key(thing["name"]): thing for thing in things}
-        self._rules = [rule for rule in rules if reaches(rule["for"], rule["children"], child)]
-        self._child = child
+        self._holders = [rule for rule in rules if rule["where"]["kind"] == "thing"]
+        self._rules = [rule for rule in rules if reaches(rule["reach"], rule["children"], child)]
         won = dict[tuple[str, str, str], _Dated]()
         for item in _dated(changes):
             if item.covers(child, day) and (item.part not in won or item.order > won[item.part].order):
                 won[item.part] = item
         self._won = won
-        self._icons = {
-            thing_key(item.change["thing"] or ""): icon
-            for item in sorted(won.values(), key=lambda item: item.order)
-            if (icon := item.change.get("icon")) is not None
-        }
         self._added = sorted((item for item in won.values() if item.change["kind"] == "add"), key=lambda item: item.order)
 
+    def _standard(self, kind: str, key: str) -> list[str]:
+        """What the child's rules of the part `kind` and `key` bring, each once."""
+        return _distinct(name for rule in self._rules if _part(rule["where"]) == (kind, key) for name in rule["things"])
+
     def _holds(self, start: str, target: str) -> bool:
-        """Whether the thing `start` is `target` or holds it, however deep."""
+        """Whether the thing `start` is `target` or holds it, however deep, for any child."""
         seen = set[str]()
         queue = [start]
         while queue:
@@ -399,7 +400,7 @@ class _Day:
             if key in seen:
                 continue
             seen.add(key)
-            queue.extend(thing_key(part["thing"]) for part in self._book.get(key, {"contents": list[Part]()})["contents"])
+            queue.extend(thing_key(name) for rule in self._holders if where_key(rule["where"]) == key for name in rule["things"])
         return False
 
     def _name(self, name: str) -> str:
@@ -407,11 +408,8 @@ class _Day:
         return thing["name"] if thing else name.strip()
 
     def _icon(self, name: str) -> str | None:
-        """The icon of the standard's thing `name`, else of the change deciding last that brings it."""
         thing = self._book.get(thing_key(name))
-        if thing is not None and "icon" in thing:
-            return thing["icon"]
-        return self._icons.get(thing_key(name))
+        return thing["icon"] if thing else None
 
     def _added_to(self, kind: str, key: str) -> list[str]:
         return [item.change["thing"] or "" for item in self._added if item.part[:2] == (kind, key)]
@@ -420,7 +418,6 @@ class _Day:
         """What the thing `name` holds for the child, one level deep, with the changes to it, and
         whether a change touched it."""
         key = thing_key(name)
-        thing = self._book.get(key)
         held = dict[str, str]()
         touched = False
 
@@ -429,12 +426,10 @@ class _Day:
             if part_key not in held and not self._holds(part_key, key):
                 held[part_key] = self._name(part)
 
-        for part in thing["contents"] if thing else []:
-            if not reaches(part["for"], part["children"], self._child):
-                continue
-            change = self._won.get(("thing", key, thing_key(part["thing"])))
+        for part in self._standard("thing", key):
+            change = self._won.get(("thing", key, thing_key(part)))
             if change is None or change.change["kind"] == "add":
-                hold(part["thing"])
+                hold(part)
             else:
                 touched = True
                 if change.change["kind"] == "replace":
@@ -445,18 +440,32 @@ class _Day:
                 hold(added)
         return [{"name": name, "icon": self._icon(name)} for name in held.values()], touched
 
-    def _instead(self, subject: str, item: str) -> _Dated | None:
-        """The change that decides `item` of `subject`: the subject's own or the day's, the later."""
+    def _instead(self, subject: str | None, item: str) -> _Dated | None:
+        """The change that decides `item` of `subject`, or of the day itself where None: the
+        subject's own or the day's, the later."""
         found = [
             change
-            for change in (self._won.get(("subject", subject, thing_key(item))), self._won.get(("day", "", thing_key(item))))
+            for change in (
+                None if subject is None else self._won.get(("subject", subject, thing_key(item))),
+                self._won.get(("day", "", thing_key(item))),
+            )
             if change is not None and change.change["kind"] != "add"
         ]
         return max(found, key=lambda change: change.order) if found else None
 
+    def _decided(self, subject: str | None, title: str | None, items: Iterable[str]) -> list[tuple[str | None, str, bool]]:
+        rows = list[tuple[str | None, str, bool]]()
+        for item in items:
+            change = self._instead(subject, item)
+            if change is None:
+                rows.append((title, item, False))
+            elif change.change["kind"] == "replace":
+                rows.append((title, change.change["thing"] or "", True))
+        return rows
+
     def items(self, lessons: Iterable[Lesson]) -> list[PackItem]:
         """What the child brings for the `lessons` held, in their order, and for the day itself;
-        the day's own additions only on a day with lessons held, or where one is made for that
+        the day's own things only on a day with lessons held, or where a change adds one for that
         day alone."""
         held = dict[str, str]()
         for lesson in lessons:
@@ -464,16 +473,10 @@ class _Day:
                 held.setdefault(subject_key(lesson.title), lesson.title)
         rows = list[tuple[str | None, str, bool]]()
         for subject, title in held.items():
-            for rule in self._rules:
-                if subject_key(rule["subject"]) != subject:
-                    continue
-                for item in rule["items"]:
-                    change = self._instead(subject, item)
-                    if change is None:
-                        rows.append((title, item, False))
-                    elif change.change["kind"] == "replace":
-                        rows.append((title, change.change["thing"] or "", True))
+            rows += self._decided(subject, title, self._standard("subject", subject))
             rows.extend((title, added, True) for added in self._added_to("subject", subject))
+        if held:
+            rows += self._decided(None, None, self._standard("day", ""))
         rows.extend(
             (None, item.change["thing"] or "", True) for item in self._added if item.part[0] == "day" and (held or item.start == item.end)
         )
@@ -481,12 +484,10 @@ class _Day:
         for subject, name, changed in rows:
             if thing_key(name) in shown:
                 continue
-            thing = self._book.get(thing_key(name))
             contents, touched = self._contents(name)
             shown[thing_key(name)] = {
                 "name": self._name(name),
                 "icon": self._icon(name),
-                "text": thing.get("text") if thing else None,
                 "subject": subject,
                 "contents": contents,
                 "changed": changed or touched,
@@ -494,29 +495,33 @@ class _Day:
         return list(shown.values())
 
 
-def used_things(things: Sequence[Thing], changes: Sequence[Change], child: int) -> list[Used]:
-    """The things the changes for `child` bring that the standard has not, each once by its last
-    name and icon, with when the last change bringing it was made, the most recently made first."""
-    book = {thing_key(thing["name"]) for thing in things}
+def used_things(things: Sequence[Thing], rules: Sequence[Rule], changes: Sequence[Change], child: int) -> list[Used]:
+    """The things the changes for `child` bring that the standard `rules` name not, each once by
+    its name and icon in `things`, with when the last change bringing it was made, the most
+    recently made first."""
+    book = {thing_key(thing["name"]): thing for thing in things}
+    standard = named_things(rules, [])
     found = dict[str, Used]()
     for change in sorted(changes, key=lambda change: datetime.fromisoformat(change["created"]), reverse=True):
         name = (change["thing"] or "").strip()
         key = thing_key(name)
-        if child in change["children"] and name and key not in book and key not in found:
-            found[key] = {"name": name, "icon": change.get("icon"), "last_used": change["created"]}
+        if child in change["children"] and name and key not in standard and key not in found:
+            thing = book.get(key)
+            found[key] = {"name": thing["name"] if thing else name, "icon": thing["icon"] if thing else None, "last_used": change["created"]}
     return list(found.values())
 
 
 def day_pack(
     things: Sequence[Thing], rules: Sequence[Rule], changes: Sequence[Change], child: int, day: date, lessons: Iterable[Lesson]
 ) -> list[PackItem]:
-    """What `child` brings on `day`: the rules for the subjects of its lessons held, in their
-    order, each thing once with what it holds for the child, and the changes for the child that
-    day applied; what is removed is left out.
+    """What `child` brings on `day`: what the standard's rules reaching it bring for the subjects
+    of its lessons held, in their order, and for the day itself, each thing once, named and shown
+    as `things` have it, with what it holds for the child, and the changes for the child that day
+    applied; what is removed is left out.
 
     Of the changes of one part - a thing's or a subject's thing, or the day's - the one starting
     last wins, and of two starting the same day the one made last. A thing of a subject is
-    decided by the later of the subject's change and the day's. The day's own additions apply on
-    a day with lessons held, or where one is for that day alone.
+    decided by the later of the subject's change and the day's. The day's own things apply on a
+    day with lessons held, or where a change adds one for that day alone.
     """
     return _Day(things, rules, changes, child, day).items(lessons)

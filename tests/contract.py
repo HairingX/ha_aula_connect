@@ -38,18 +38,12 @@ PREFIX = "aula_connect/"
 RECORD = "AULA_CONNECT_RECORD_TRANSCRIPTS"
 """The environment variable that, set to 1, writes the transcripts anew in place of comparing them."""
 
-PENDING: dict[str, str | None] = {
-    "aula_connect/week/subscribe": "aula_connect/week/subscribe",
-    "aula_connect/pack/change/create": "aula_connect/pack/changes/add",
-    "aula_connect/pack/standard/update": None,
-    "aula_connect/pack/thing/update": None,
-    "aula_connect/pack/preview": "aula_connect/pack/preview",
-}
+PENDING: dict[str, str | None] = {}
 """The commands not yet in their final shape, by their name in the contract, each with the name it
 is registered under now, None where it is not there yet. A command leaves this once it is the
 contract's; until then its request, answers and transcripts are not held to it."""
 
-RETIRING = frozenset({"aula_connect/pack/change/icon"})
+RETIRING: frozenset[str] = frozenset()
 """The commands registered now that the contract no longer has."""
 
 PENDING_ACTIONS: dict[str, str | None] = {
@@ -95,12 +89,11 @@ PENDING_ACTIONS: dict[str, str | None] = {
 """The actions not yet in their final shape, by their name in the contract, each with the name it is
 registered under now, None where it is not there yet."""
 
-PENDING_KEYS: dict[str, frozenset[str]] = {"read": frozenset({"right_missing"}), "probe_widgets": frozenset({"right_missing"})}
-"""The keys pending actions raise now that their final shape does not have: the right `tools`, which
-an administrator's own takes the place of."""
+PENDING_KEYS: dict[str, frozenset[str]] = {}
+"""The keys pending actions raise now that their final shape does not have."""
 
 
-RETIRING_RIGHTS = frozenset({"tools"})
+RETIRING_RIGHTS: frozenset[str] = frozenset()
 """The rights a login's options have now that the contract no longer has."""
 
 PENDING_EVENT_DATA = frozenset({"device_id"})

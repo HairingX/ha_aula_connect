@@ -815,8 +815,8 @@
     "pack_change_icon": {
       "message": "The icon must be one of Material Design Icons, such as mdi:bag-personal, and a removal has none."
     },
-    "pack_change_not_found": {
-      "message": "No change to what is packed {change_id} is kept."
+    "thing_not_found": {
+      "message": "No rule of what is brought names {thing}."
     },
     "no_custody": {
       "message": "Aula lets only a guardian with custody of the child change its coming and going or who may fetch it."
@@ -1347,7 +1347,7 @@
         },
         "icon": {
           "name": "Icon",
-          "description": "The icon of the thing to bring, where the standard has no icon of its own for it."
+          "description": "The icon the thing to bring is given, wherever it is brought."
         }
       }
     },
@@ -1669,13 +1669,6 @@
   "options": {
     "step": {
       "init": {
-        "title": "What do you want to change?",
-        "menu_options": {
-          "rights": "Who uses it and what they may do",
-          "packing": "Things to bring"
-        }
-      },
-      "rights": {
         "title": "Who uses this login?",
         "description": "Choose a person to give them their own rights. Without one, what you share applies to everyone.",
         "data": {
@@ -1709,36 +1702,10 @@
         "data": {
           "report_new": "Tell me when Aula sends something new"
         }
-      },
-      "packing": {
-        "title": "Things",
-        "description": "Define each thing once, with what it holds for which children. Then come the packing rules.",
-        "data": {
-          "things": "Things"
-        },
-        "data_description": {
-          "things": "A name, an optional icon and text, and the things it holds, for every child or only some. A thing renamed is renamed where the rules and the changes name it."
-        }
-      },
-      "rules": {
-        "title": "Packing rules",
-        "description": "Say what to bring for a subject on the timetable. A child brings a rule's things on the days the subject is on its timetable.",
-        "data": {
-          "packing": "Packing rules"
-        },
-        "data_description": {
-          "packing": "The subject, the things to bring for it, and the children it is for."
-        }
       }
     },
     "error": {
-      "needs_unread": "Marking seen or read and clearing notifications need \"See what is unread\".",
-      "thing_without_name": "Thing {row} has no name.",
-      "thing_named_twice": "Thing {row}: another thing is already called {name}.",
-      "thing_icon": "Thing {row} ({name}): the icon must be an mdi icon, such as mdi:bag-personal.",
-      "part_without_thing": "Thing {row} ({name}): part {part} of what it holds names no thing.",
-      "rule_without_subject": "Packing rule {row} has no subject.",
-      "rule_without_items": "Packing rule {row} ({subject}) names no thing to bring."
+      "needs_unread": "Marking seen or read and clearing notifications need \"See what is unread\"."
     }
   },
   "selector": {
@@ -1759,8 +1726,7 @@
         "clear_notifications": "Clear notifications",
         "pack_changes": "Change what is to be packed",
         "presence_plans": "Plan coming and going",
-        "event_answers": "Answer invitations and book meetings",
-        "tools": "Troubleshooting: read everything in Aula"
+        "event_answers": "Answer invitations and book meetings"
       }
     },
     "kind": {
@@ -1772,58 +1738,6 @@
         "pictures": "Pictures",
         "documents": "Documents",
         "file_scanning": "File scanning"
-      }
-    },
-    "things": {
-      "fields": {
-        "name": {
-          "name": "Name"
-        },
-        "icon": {
-          "name": "Icon"
-        },
-        "text": {
-          "name": "Text"
-        },
-        "contents": {
-          "name": "What it holds"
-        }
-      }
-    },
-    "parts": {
-      "fields": {
-        "thing": {
-          "name": "Thing"
-        },
-        "for": {
-          "name": "For"
-        },
-        "children": {
-          "name": "Children"
-        }
-      }
-    },
-    "packing": {
-      "fields": {
-        "subject": {
-          "name": "Subject"
-        },
-        "items": {
-          "name": "Things"
-        },
-        "for": {
-          "name": "For"
-        },
-        "children": {
-          "name": "Children"
-        }
-      }
-    },
-    "reach": {
-      "options": {
-        "all": "Every child",
-        "only": "Only the children chosen",
-        "except": "Every child but those chosen"
       }
     },
     "change_kind": {

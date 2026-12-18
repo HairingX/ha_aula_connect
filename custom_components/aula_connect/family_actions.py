@@ -19,7 +19,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from html import unescape
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from aula_connect.api.aula_errors import (
     AulaCredentialError,
@@ -92,6 +92,10 @@ from .notifications import (
     unread_threads,
 )
 from .subscribed_coordinators import SubscribedCoordinator
+
+if TYPE_CHECKING:
+    # Imported for the type check alone, as importing it here would be circular.
+    from .packing_store import Requested
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -808,6 +812,48 @@ async def requested(hass: HomeAssistant, user_id: str, request_key: str, sent: s
     return answer
 
 
+def _kept_at_home(hass: HomeAssistant, key: str) -> Requested | None:
+    """The change of what is brought kept by `key`, a user's key of a call, through a loaded entry;
+    None where none is."""
+    return next((found for entry in loaded_entries(hass) if (found := entry.runtime_data.packing.request(key)) is not None), None)
+
+
+def refuse_kept_at_home(hass: HomeAssistant, user_id: str, request_key: str) -> None:
+    """Refuse the user's call `request_key`, the key `user_id` sends a change to Aula with, where a
+    change of what is brought was kept with it.
+
+    Raises:
+        RequestConflictError: A change of what is brought was kept with the key.
+    """
+    if _kept_at_home(hass, kept_key(user_id, request_key)) is not None:
+        raise RequestConflictError("request_conflict", "This request was sent before with another command or other arguments")
+
+
+async def kept_request(
+    hass: HomeAssistant, user_id: str, request_key: str, sent: str, work: Callable[[tuple[str, str]], dict[str, Any]]
+) -> dict[str, Any]:
+    """What `work` answers for the user's call `request_key`, the key `user_id` sent a change kept
+    at home with, whose command and arguments `digest` made `sent` of; `work` is given the key and
+    `sent` to keep with what it changes, in the same write. A call kept before is answered as it
+    was, and `work` is not done again.
+
+    Raises:
+        InProgressError: A change sent to Aula with the key is being made ready.
+        RequestConflictError: The key was sent before with another command or other arguments.
+        FamilyActionError: As `work` raises.
+    """
+    key = kept_key(user_id, request_key)
+    unsettled = unsettled_of(hass)
+    if unsettled.preparing(key):
+        raise InProgressError("in_progress", "This request is being made ready already")
+    kept = _kept_at_home(hass, key)
+    if unsettled.outcome(key) is not None or (kept is not None and kept["digest"] != sent):
+        raise RequestConflictError("request_conflict", "This request was sent before with another command or other arguments")
+    if kept is not None:
+        return kept["result"]
+    return work((key, sent))
+
+
 def request_answer(hass: HomeAssistant, user_id: str, request_key: str, age: float) -> dict[str, Any]:
     """What became of the call the user `user_id` sent with `request_key` `age` seconds ago, reading
     nothing: `preparing` while it is made ready; `not_sent` where nothing is kept of it, as nothing
@@ -824,6 +870,8 @@ def request_answer(hass: HomeAssistant, user_id: str, request_key: str, age: flo
         return {"status": "preparing", **none}
     kept = unsettled.outcome(key)
     if kept is None:
+        if (at_home := _kept_at_home(hass, key)) is not None:
+            return {**none, "status": "done", "result": at_home["result"]}
         return {"status": "forgotten" if age > OUTCOMES_KEPT.total_seconds() else "not_sent", **none}
     if (listed_id := kept["unsettled_id"]) is not None:
         listed = unsettled.get(listed_id)

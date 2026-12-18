@@ -1,0 +1,106 @@
+{
+  "request_key replayed": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_ids": [
+          11
+        ],
+        "start": "2026-12-28",
+        "end": "2026-12-29",
+        "changes": [
+          {
+            "kind": "replace",
+            "where": {
+              "kind": "subject",
+              "name": "Idræt"
+            },
+            "thing": "Indesko",
+            "replaces": "Idrætstaske"
+          }
+        ],
+        "request_key": "gem-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "changes": [
+              {
+                "id": "<id:1>",
+                "child_ids": [
+                  11
+                ],
+                "start": "2026-12-28",
+                "end": "2026-12-29",
+                "ends": null,
+                "kind": "replace",
+                "where": {
+                  "kind": "subject",
+                  "name": "Idræt"
+                },
+                "thing": "Indesko",
+                "replaces": "Idrætstaske",
+                "icon": null,
+                "author": "Mock User",
+                "created": "2026-12-28T09:00:00+00:00"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_ids": [
+          11
+        ],
+        "start": "2026-12-28",
+        "end": "2026-12-29",
+        "changes": [
+          {
+            "kind": "replace",
+            "where": {
+              "kind": "subject",
+              "name": "Idræt"
+            },
+            "thing": "Indesko",
+            "replaces": "Idrætstaske"
+          }
+        ],
+        "request_key": "gem-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "changes": [
+              {
+                "id": "<id:1>",
+                "child_ids": [
+                  11
+                ],
+                "start": "2026-12-28",
+                "end": "2026-12-29",
+                "ends": null,
+                "kind": "replace",
+                "where": {
+                  "kind": "subject",
+                  "name": "Idræt"
+                },
+                "thing": "Indesko",
+                "replaces": "Idrætstaske",
+                "icon": null,
+                "author": "Mock User",
+                "created": "2026-12-28T09:00:00+00:00"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
