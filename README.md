@@ -1,8 +1,8 @@
 # Aula Connect
 
-**Quick start:** a ready-made dashboard for Aula Connect, with the children's day, week, coming
-and going, news, pictures, messages, contacts and notifications, is available as
-[Aula Connect Card](https://github.com/HairingX/ha_aula_connect_card). Install it through HACS
+**Quick start:** a ready-made dashboard for Aula Connect, with the children's day, what is
+important, the week, coming and going, news, pictures, messages, contacts and notifications, is
+available as [Aula Connect Card](https://github.com/HairingX/ha_aula_connect_card). Install it through HACS
 after this integration, and update both together.
 
 A Home Assistant integration for [Aula](https://www.aula.dk), the platform Danish schools,
@@ -303,16 +303,17 @@ can, and lets Aula's notifications say when to ask for more.
   and once a quarter of an hour while it listens; kept in memory for every subscriber alike, never
   on disk nor in the diagnostics.
 - What is unread is counted from the notifications alone: no list is read to count it.
-- The unread items of a kind (`aula_connect/notifications/items`) read each event they are about
-  alone from Aula, once for each; the rest it tells from the notifications and from
-  what is read already. It never reads a post alone.
+- `aula_connect/notifications/items` reads each event a kind's unread items are about alone from
+  Aula, once for each; the rest it tells from the notifications and from what is read already.
+  It never reads a post alone.
 - Updating any of the entities (`homeassistant.update_entity`) reads everything now. A change
   made in Aula through Aula Connect - a sick report, a post or an album seen, a thread read, a
   reply, a plan, a vacation, a name to fetch a child, an invitation answered, a meeting's time -
   reads again only what it touched, after it has answered: the presence, the notifications, the
   threads, the vacation requests, the plans subscribed to, or the calendar's events, and the
   event the unread items hold is read anew when they are next asked for. `aula_connect/refresh`
-  reads one kind of what is subscribed to now.
+  reads one kind of it again now, by Home Assistant's debouncer; the subscriptions send what it
+  changed.
 
 A single read that fails does not change anything: Aula Connect waits 10 seconds and reads that
 part once more - the login, presence, messages, notifications, or one kind of calendar, such as

@@ -75,7 +75,7 @@
       },
       "owner_rights": {
         "title": "Hvad må {person}?",
-        "description": "Det gælder i Home Assistant og i de handlinger, {person} selv kører.",
+        "description": "Det gælder alt, hvad {person} gør i Home Assistant, også de handlinger, {person} selv kører.",
         "data": {
           "owner_rights": "Rettigheder"
         }
@@ -1029,7 +1029,7 @@
         },
         "thread_id": {
           "name": "Tråd",
-          "description": "Trådens id, som get_threads giver det."
+          "description": "Id'et på en af barnets tråde, som get_threads giver det (dens children nævner barnet)."
         },
         "text": {
           "name": "Tekst",
@@ -1672,7 +1672,7 @@
       },
       "owner_rights": {
         "title": "Hvad må {person}?",
-        "description": "Det gælder i Home Assistant og i de handlinger, {person} selv kører.",
+        "description": "Det gælder alt, hvad {person} gør i Home Assistant, også de handlinger, {person} selv kører.",
         "data": {
           "owner_rights": "Rettigheder"
         }

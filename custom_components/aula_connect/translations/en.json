@@ -75,7 +75,7 @@
       },
       "owner_rights": {
         "title": "What may {person} do?",
-        "description": "This applies in Home Assistant and in the actions {person} runs themselves.",
+        "description": "This applies to everything {person} does in Home Assistant, the actions {person} runs included.",
         "data": {
           "owner_rights": "Rights"
         }
@@ -1029,7 +1029,7 @@
         },
         "thread_id": {
           "name": "Thread",
-          "description": "The thread's id, as get_threads gives it."
+          "description": "The id of one of the child's threads, as get_threads gives it (its children name the child)."
         },
         "text": {
           "name": "Text",
@@ -1672,7 +1672,7 @@
       },
       "owner_rights": {
         "title": "What may {person} do?",
-        "description": "This applies in Home Assistant and in the actions {person} runs themselves.",
+        "description": "This applies to everything {person} does in Home Assistant, the actions {person} runs included.",
         "data": {
           "owner_rights": "Rights"
         }

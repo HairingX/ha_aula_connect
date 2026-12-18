@@ -212,9 +212,9 @@ async def test_the_albums_first_subscribed_to_are_read_only_where_45_minutes_old
     (await albums.async_subscribe(lambda: None))()
     assert aula.reads.count("get_albums") == 1
     await _tick(hass, freezer, 1)
-    hide = await albums.async_subscribe(lambda: None)
+    unsubscribe = await albums.async_subscribe(lambda: None)
     assert aula.reads.count("get_albums") == 2
-    hide()
+    unsubscribe()
     await _tick(hass, freezer, 120)
     assert aula.reads.count("get_albums") == 2
 
@@ -652,14 +652,14 @@ async def test_the_albums_subscribed_to_are_read_again_45_minutes_after_they_wer
     albums = entry.runtime_data.albums_coordinator
     (await albums.async_subscribe(lambda: None))()
     await _tick(hass, freezer, 40)
-    hide = await albums.async_subscribe(lambda: None)
+    unsubscribe = await albums.async_subscribe(lambda: None)
     assert aula.reads.count("get_albums") == 1
     await _tick(hass, freezer, 5)
     assert aula.reads.count("get_albums") == 2
-    hide()
+    unsubscribe()
 
 
-async def test_the_albums_older_than_45_minutes_are_read_again_for_a_second_viewer(
+async def test_the_albums_older_than_45_minutes_are_read_again_for_a_second_subscriber(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.albums = [TRIP]
@@ -674,8 +674,8 @@ async def test_the_albums_older_than_45_minutes_are_read_again_for_a_second_view
     assert albums.data == [TRIP]
     third = await albums.async_subscribe(lambda: None)
     assert aula.reads.count("get_albums") == 2
-    for hide in (first, second, third):
-        hide()
+    for unsubscribe in (first, second, third):
+        unsubscribe()
 
 
 async def test_a_notification_of_a_post_that_comes_while_the_posts_are_read_reads_them_again(
@@ -685,7 +685,7 @@ async def test_a_notification_of_a_post_that_comes_while_the_posts_are_read_read
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     posts = entry.runtime_data.posts_coordinator
-    hide = await posts.async_subscribe(lambda: None)
+    unsubscribe = await posts.async_subscribe(lambda: None)
     read = aula.get_posts
 
     async def notified_meanwhile(*args: Any) -> AulaPosts:
@@ -701,7 +701,7 @@ async def test_a_notification_of_a_post_that_comes_while_the_posts_are_read_read
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert [post.id for post in posts.data.posts] == [2, 1]
-    hide()
+    unsubscribe()
 
 
 async def test_threads_read_apart_from_a_round_count_where_they_do_not_match_the_notifications(

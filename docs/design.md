@@ -119,8 +119,8 @@ more, as Aula's own app has push notifications to say so and the integration non
   thread read, both after a reply, the vacation requests and the notifications after an answer
   to a request - so that the answer to the user does not wait; and the notifications first, where
   they are over a minute old, when a post or an album appears. Notifications read this way that
-  came or went read the threads or the vacation requests too. **Refresh** of the threads or the
-  notifications asks for a round (`async_request_read`), which Home Assistant's debouncer runs at
+  came or went read the threads or the vacation requests too. `aula_connect/refresh` of the threads
+  or the notifications asks for a round (`async_request_read`), which Home Assistant's debouncer runs at
   once and at most once more after 10 seconds.
 - **The calendar coordinator**, every 10 minutes: birthdays, events, weekly plans, EasyIQ plans
   and newsletters, two weeks ahead. It does not log in: the data coordinator, which refreshes
@@ -144,8 +144,8 @@ more, as Aula's own app has push notifications to say so and the integration non
   of a picture comes while they are subscribed to, a new picture in an album already known too; one that comes
   while a read is under way reads again after it, unless what was read holds its post or album.
   The contact groups are read weekly, and each group's contact list is kept in memory and
-  forgotten a week after it was read, on **Refresh** and at an unload: never on disk. **Refresh** is the coordinator's
-  `async_request_refresh`. Where a post or an album appears that the list before did not have, and
+  forgotten a week after it was read, on `aula_connect/refresh` and at an unload: never on disk. A
+  refresh is the coordinator's `async_request_refresh`. Where a post or an album appears that the list before did not have, and
   the notifications are over a minute old, the notifications are read first.
 - **What is unread** (`notifications.py`) is what Aula's notifications say, and nothing else:
   there is no "new", no timer and nothing that "appeared". The notifications of one item - a
@@ -578,7 +578,7 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   read, so that a connection closed meanwhile stops it, and one stopped meanwhile lets go of what
   it followed at once. `aula_connect/refresh` takes an entry and a `kind` - `posts`, `albums`,
   `threads`, `contacts` or `notifications`, each with its right to read, `unread` for the
-  notifications - and reads it as **Refresh** asks, through the coordinator's
+  notifications - and reads it again now, through the coordinator's
   `async_request_refresh` and Home Assistant's debouncer: at once, answering once read, but within
   ten seconds of a read it started it answers at once and reads at the end of those ten seconds.
   The subscriptions send what changed.
