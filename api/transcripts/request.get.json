@@ -1,0 +1,46 @@
+{
+  "request_key replayed": [
+    {
+      "request": {
+        "request_key": "gem-1",
+        "age": 1
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "result": {
+              "changes": [
+                {
+                  "id": "<id:1>",
+                  "child_ids": [
+                    11
+                  ],
+                  "start": "2026-12-28",
+                  "end": "2026-12-29",
+                  "ends": null,
+                  "kind": "replace",
+                  "where": {
+                    "kind": "subject",
+                    "name": "Idræt"
+                  },
+                  "thing": "Indesko",
+                  "replaces": "Idrætstaske",
+                  "icon": null,
+                  "author": "Mock User",
+                  "created": "2026-12-28T09:00:00+00:00"
+                }
+              ]
+            },
+            "error": null,
+            "unsettled_id": null,
+            "same": null,
+            "change": null,
+            "status": "done"
+          }
+        }
+      ]
+    }
+  ]
+}

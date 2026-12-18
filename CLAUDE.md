@@ -64,9 +64,9 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   from what was kept of it, or answers unknown where only it can tell. Deleting a name who fetches and declining a meeting read back
   through their refusal (`Prepared.refused`).
   Nothing is sent without an explicit
-  thread. Reading Aula as it answers and probing the services Aula's widgets log in to take a
-  right of their own, no administrator, and only read: a probe never reads an address
-  whose name tells of a change.
+  thread. Reading Aula as it answers and probing the services Aula's widgets log in to are an
+  administrator's alone, and only read: a probe never reads an address whose name tells of a
+  change.
 - The library does not hold a plan to the institution's hours, its closed days or the child's
   vacations: Aula Connect reads them anew before a plan is saved and refuses a day or a time
   they keep out, as Aula's portal does; the right `presence_plans`, added to an owner's chosen

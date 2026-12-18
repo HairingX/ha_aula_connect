@@ -6,7 +6,9 @@ rules:
       The actions are registered in async_setup, and each checks that its entry is loaded and
       takes the right of the user calling, an automation the shared one. Those that read respond
       with what the websocket API sends; those that change Aula are sent once, on the call only. The
-      changes to what is packed are kept in the entry's own store, and never sent to Aula.
+      changes to what is packed are kept in the entry's own store, and never sent to Aula. Reading
+      Aula as it answers and probing its widgets are an administrator's alone, as Home Assistant's
+      own administrator actions are.
   appropriate-polling:
     status: done
     comment: >-

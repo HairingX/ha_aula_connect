@@ -19,6 +19,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.packing_store import async_move_standard
 from custom_components.aula_connect.unsettled import unsettled_of
 
 from .fake_aula import CHILD, SCHOOL, FakeAula
@@ -485,6 +486,36 @@ async def test_a_request_key_is_kept_across_a_reload_and_forgotten_after_a_day(
     assert again["id"] != made["id"]
 
 
+async def test_a_request_key_is_forgotten_after_a_day_while_home_assistant_keeps_running(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer)
+    command = _change(hass, request_key="gem-1")
+    made = (await _result(client, command))["changes"][0]
+    freezer.tick(timedelta(hours=25))
+    told = await _result(client, {"type": "aula_connect/request/get", "request_key": "gem-1", "age": 25 * 3600})
+    assert (told["status"], told["result"]) == ("forgotten", None)
+    freezer.move_to(at(30, 0))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert (await _saved_after_a_while(hass, freezer, hass_storage))["requests"] == []
+    again = (await _result(client, command))["changes"][0]
+    assert again["id"] != made["id"]
+    assert _packing(hass).changes == [made, again]
+
+
+@pytest.mark.transcript("request_key replayed")
+async def test_a_change_sent_again_with_its_request_key_is_answered_with_the_change_it_kept(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    command = _change(hass, request_key="gem-1")
+    made = await _result(client, command)
+    assert await _result(client, command) == made
+    told = await _result(client, {"type": "aula_connect/request/get", "request_key": "gem-1", "age": 1})
+    assert (told["status"], told["result"]) == ("done", made)
+
+
 async def test_the_same_change_with_another_request_key_is_kept_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -685,7 +716,7 @@ async def test_a_version_1_store_is_brought_up_to_date_each_change_s_icon_given_
     }
 
 
-async def test_an_entry_of_minor_version_8_moves_its_standard_to_its_store_before_its_changes(
+async def test_an_entry_of_minor_version_8_moves_its_standard_to_its_store_before_its_changes_without_the_things_no_rule_names(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
 ) -> None:
     aula.events[SCHOOL.id] = [event(1, "IDR", at(28, 8), at(28, 9), type="lesson")]
@@ -703,7 +734,15 @@ async def test_an_entry_of_minor_version_8_moves_its_standard_to_its_store_befor
         "created": "2026-11-01T08:00:00+00:00",
     }
     towel = {**change, "id": "towel", "thing": "håndklæde", "icon": "mdi:shower"}
-    options = {"person": "person.pat", "owner_rights": [*RIGHTS, "tools"], "shared_rights": ["contacts", "tools"], "things": THINGS, "packing": PACKING, "report_new": True}
+    unused: dict[str, Any] = {"name": "Regntøj", "icon": "mdi:umbrella", "text": "", "contents": []}
+    options: dict[str, Any] = {
+        "person": "person.pat",
+        "owner_rights": [*RIGHTS, "tools"],
+        "shared_rights": ["contacts", "tools"],
+        "things": [*THINGS, unused],
+        "packing": PACKING,
+        "report_new": True,
+    }
     hass_storage["aula_connect.pack.migrated"] = {"version": 1, "minor_version": 1, "key": "aula_connect.pack.migrated", "data": [change, towel]}
     await hass.config.async_set_time_zone("Europe/Copenhagen")
     freezer.move_to(at(28, 10))
@@ -723,6 +762,31 @@ async def test_an_entry_of_minor_version_8_moves_its_standard_to_its_store_befor
     assert [change["id"] for change in packing.changes] == ["made", "towel"]
     [bag] = packing.days(CHILD.id, at(28, 0).date(), at(29, 0).date(), [{"start": at(28, 8).isoformat(), "title": "IDR", "status": None}])["pack"]["2026-12-28"]
     assert bag["contents"] == [{"name": "Håndklæde", "icon": "mdi:shower"}, {"name": "Sæbe", "icon": "mdi:hand-wash"}]
+
+
+async def test_the_standard_is_moved_from_the_options_once_however_often_the_migration_runs(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    await async_move_standard(hass, "twice", THINGS, PACKING)
+    moved = hass_storage["aula_connect.pack.twice"]["data"]
+    await async_move_standard(hass, "twice", THINGS, PACKING)
+    assert hass_storage["aula_connect.pack.twice"]["data"] == moved
+    assert len(moved["rules"]) == 2
+
+
+async def test_a_store_of_an_older_minor_version_of_version_2_is_read_as_it_is(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    await _set_up(hass, aula, freezer, {"shared_rights": RIGHTS})
+    entry_id = _entry_id(hass)
+    rule = {"id": "bag", "start": None, "end": None, "where": {"kind": "subject", "name": "Idræt"}, "things": ["Idrætstaske"], "reach": "all", "children": []}
+    data = {"rules": [rule], "things": [{"name": "Idrætstaske", "icon": "mdi:bag-personal"}], "requests": []}
+    assert await hass.config_entries.async_unload(entry_id)
+    hass_storage[_store_key(hass)] = {"version": 2, "minor_version": 0, "key": _store_key(hass), "data": data}
+    assert await hass.config_entries.async_setup(entry_id)
+    await hass.async_block_till_done()
+    assert _packing(hass).standard == [{"id": "bag", "where": {"kind": "subject", "name": "Idræt"}, "things": ["Idrætstaske"], "reach": "all", "children": []}]
+    assert _packing(hass).things == data["things"]
 
 
 async def test_an_entry_of_minor_version_8_without_a_standard_or_changes_keeps_none(

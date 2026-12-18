@@ -117,7 +117,9 @@ class _Store(Store[_Saved]):
     """The store of an entry's rules, which brings what version 1 kept up to date."""
 
     async def _async_migrate_func(self, old_major_version: int, old_minor_version: int, old_data: Any) -> _Saved:
-        return migrated(cast(list[dict[str, Any]], old_data))
+        if old_major_version == 1:
+            return migrated(cast(list[dict[str, Any]], old_data))
+        return cast(_Saved, old_data)
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> _Store:
@@ -131,9 +133,12 @@ async def async_forget(hass: HomeAssistant, entry_id: str) -> None:
 
 async def async_move_standard(hass: HomeAssistant, entry_id: str, things: Sequence[Mapping[str, Any]], packing: Sequence[Mapping[str, Any]]) -> None:
     """Keep the standard an entry's options kept, `things` and `packing`, in the entry's store,
-    before the changes it holds, each thing with its icon from the options where they give one."""
+    before the changes it holds, each thing with its icon from the options where they give one;
+    where the store holds a standard already, as it does once moved, nothing is moved again."""
     store = _store(hass, entry_id)
     saved: _Saved = await store.async_load() or {"rules": [], "things": [], "requests": []}
+    if any(rule["start"] is None for rule in saved["rules"]):
+        return
     moved, rules = standard_from_options(things, packing)
     held = {thing_key(thing["name"]): thing for thing in saved["things"]}
     book = [{"name": thing["name"], "icon": thing["icon"] or held.get(thing_key(thing["name"]), thing)["icon"]} for thing in moved]
@@ -276,12 +281,15 @@ class PackingStore:
 
     @callback
     def async_follow(self) -> CALLBACK_TYPE:
-        """Leave out the changes ended long enough ago each midnight, until the returned callback."""
+        """Leave out the changes ended long enough ago, and the requests older than they are kept,
+        each midnight, until the returned callback."""
         return async_track_time_change(self._hass, self._async_midnight, hour=0, minute=0, second=0)
 
     def request(self, key: str) -> Requested | None:
-        """The request kept by `key`, the key of a user's call; None where none is."""
-        return next((request for request in self._requests if request["key"] == key), None)
+        """The request kept by `key`, the key of a user's call; None where none is, or where it is
+        older than a request is kept."""
+        oldest = dt_util.utcnow() - OUTCOMES_KEPT
+        return next((request for request in self._requests if request["key"] == key and datetime.fromisoformat(request["at"]) >= oldest), None)
 
     def _tidy(self) -> None:
         """Forget the things no rule names, and the requests older than they are kept."""
@@ -301,10 +309,13 @@ class PackingStore:
     @callback
     def _async_midnight(self, _: datetime) -> None:
         still = kept(self._changes, dt_util.now().date())
-        if len(still) != len(self._changes):
-            self._changes = still
-            self._tidy()
+        ended, requests = len(still) != len(self._changes), len(self._requests)
+        self._changes = still
+        self._tidy()
+        if ended:
             self._save_and_tell()
+        elif len(self._requests) != requests:
+            self._store.async_delay_save(self._data, SAVE_DELAY)
 
     def _tell(self) -> None:
         for listener in list(self._listeners):

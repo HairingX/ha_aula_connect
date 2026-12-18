@@ -99,7 +99,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Clear notifications | Clearing Aula's notifications of a part of Aula, or of all of it, as Aula's "clear notifications from" does. |
 | Plan coming and going | Planning in Aula's presence module when a child comes and goes, and how it goes home - fetched by someone, deciding itself within an interval, sent home, or going home with another child - for a day or repeating every week or every other week, and ending a repeat; adding and deleting the names of those who may fetch the children; and reading the children a child may go home with, which names other children. Aula lets only a guardian with custody of the child do it. |
 | Answer invitations and book meetings | Answering the guardian's invitations to events in Aula's calendar - attending or not, with how many adults and children come where the invitation asks, for one occurrence or the whole series where Aula lets it - and booking, moving and declining a time of a meeting, such as a school-home meeting, for a child. Declining a meeting declines it for every guardian of the child, and no time can be booked after. Aula's notifications of the invitation are left as Aula leaves them. |
-| Change what is to be packed | Changing what a child brings on some days - [the changes](#things-to-bring) to the things to bring. They are kept in Home Assistant alone; nothing is sent to Aula. |
+| Change what is to be packed | Changing the family's standard of what to bring, a thing's icon, and what a child brings on some days ([the changes](#things-to-bring)). They are kept in Home Assistant alone; nothing is sent to Aula. |
 
 The owner may do all of it until you take some off. Everyone else, whether the login belongs to
 someone or not, may read the news, the pictures and the contact lists, and change what is to be
@@ -697,7 +697,8 @@ be packed".
 
 A login set up before the standard was kept this way has it moved from its options into its
 storage once, with the icon each change gave the thing it brought; a thing's text is no longer
-kept.
+kept, and a thing the options named in no rule of what to bring, nor in what a thing holds, is
+not moved.
 
 A child brings, on a day, the things of the rules for each subject on its timetable that day, in
 the order of the lessons, but a lesson whose status says it is cancelled, and then the day's own

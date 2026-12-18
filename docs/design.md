@@ -1051,7 +1051,8 @@ The rules with days win over those without, and of two of one part the latest st
 is its name, known whatever its capitals, and its `icon` or null, in the store's list of things,
 the same wherever it is brought, so a child who cannot read still sees what to pack; a thing no
 rule names any more is forgotten. The store also keeps the keys of the calls that changed it, by
-user, with the digest of what they were sent with and what they answered, for a day.
+user, with the digest of what they were sent with and what they answered, for a day: a key older
+than that answers nothing, and is left out at the next midnight or load.
 
 A change to the standard is applied for each child chosen, in turn, rule by rule in the event
 loop, so nothing comes between reading the rules and saving them (`packing.standard_applied`):
@@ -1065,9 +1066,12 @@ until further notice made before keeps applying, as it is a change to the standa
 An entry of minor version 8 or older kept the standard in its options (`things` and `packing`).
 Its migration to minor version 9 moves it into the store, before the changes kept there, and
 takes it out of the options: what a thing holds becomes rules of that thing, grouped by who they
-are for, and each packing rule a rule of its subject; a thing's text is dropped. Version 1 of the
-store kept the changes alone, each with an `icon`; they become rules with days, and each icon the
-icon of the thing the change brought, the change made last deciding, the options' own icon first.
+are for, and each packing rule a rule of its subject; a thing's text is dropped, and a thing no
+rule names is not moved, as the store keeps only the things its rules name. A store that holds a
+standard already has nothing moved into it again, so a migration run twice moves it once.
+Version 1 of the store kept the changes alone, each with an `icon`; they become rules with days,
+and each icon the icon of the thing the change brought, the change made last deciding, the
+options' own icon first; a store of version 2 is read as it is.
 
 A change is a change to one part of the standard for a child: (where, replaces) for a
 replacement or a removal, (where, thing) for an addition, so that a replacement, an addition and
