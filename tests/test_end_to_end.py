@@ -30,6 +30,7 @@ from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
 
 from .test_login_flow import a_minute_later, run_flow
+from .targets import targeted
 
 
 PSEUDONYM_KEYS = ["5e" * 32, "ff99ae670797bcdd057ad3c3778310d987af37ac4ecbba2d5a6dbfb937d30331"]
@@ -259,12 +260,12 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         state = hass.states.get("binary_sensor.aula_vacation_request_alma_school")
         assert state is not None and state.state == "on" and state.attributes["count"] == 1
         child = {"config_entry_id": entry.entry_id, "child_id": 11}
-        assert await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True) == {"after_error": False, "route": "aula"}
+        assert await hass.services.async_call(DOMAIN, "report_sick", targeted(hass, "report_sick", child), blocking=True, return_response=True) == {"after_error": False, "route": "aula"}
         assert api.presence_statuses == {11: 1}
         await hass.async_block_till_done(wait_background_tasks=True)
         status = hass.states.get("sensor.aula_status_alma_school")
         assert status is not None and status.state == "1"
-        await hass.services.async_call(DOMAIN, "undo_sick", child, blocking=True)
+        await hass.services.async_call(DOMAIN, "undo_sick", targeted(hass, "undo_sick", child), blocking=True)
         assert api.presence_statuses == {11: 0}
 
         options: Any = hass.config_entries.options
@@ -283,23 +284,23 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         [entry] = hass.config_entries.async_entries(DOMAIN)
         assert entry.state is ConfigEntryState.LOADED and entry.options == {"shared_rights": chosen}
         with pytest.raises(ServiceValidationError) as off:
-            await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True)
+            await hass.services.async_call(DOMAIN, "report_sick", targeted(hass, "report_sick", child), blocking=True, return_response=True)
         assert off.value.translation_key == "right_missing" and api.presence_statuses == {11: 0}
 
         start, end = next_monday(6), next_monday(6) + timedelta(days=2)
         await hass.services.async_call(
-            DOMAIN, "add_vacation", {"config_entry_id": entry.entry_id, "child_ids": [11], "start": start.isoformat(), "end": (end + timedelta(days=1)).isoformat(), "comment": "Fri"}, blocking=True
+            DOMAIN, "add_vacation", targeted(hass, "add_vacation", {"config_entry_id": entry.entry_id, "child_ids": [11], "start": start.isoformat(), "end": (end + timedelta(days=1)).isoformat(), "comment": "Fri"}), blocking=True
         )
         [vacation] = api.vacations
         assert (vacation["startDate"], vacation["endDate"], vacation["description"]) == (start.isoformat(), end.isoformat(), "Fri")
-        await hass.services.async_call(DOMAIN, "delete_vacation", {"config_entry_id": entry.entry_id, "vacation_id": vacation["vacationId"]}, blocking=True)
+        await hass.services.async_call(DOMAIN, "delete_vacation", targeted(hass, "delete_vacation", {"config_entry_id": entry.entry_id, "vacation_id": vacation["vacationId"]}), blocking=True)
         assert api.vacations == []
 
         days = [
             {"date": monday.isoformat(), "is_coming": True, "entry": "08:00", "exit": "15:30"},
             {"date": (monday + timedelta(days=1)).isoformat(), "is_coming": False},
         ]
-        await hass.services.async_call(DOMAIN, "answer_vacation_request", {**child, "vacation_request_id": 501, "days": days}, blocking=True)
+        await hass.services.async_call(DOMAIN, "answer_vacation_request", targeted(hass, "answer_vacation_request", {**child, "vacation_request_id": 501, "days": days}), blocking=True)
         # Reading again after a write waits out the coordinator's cooldown; this test does not.
         await entry.runtime_data.data_coordinator.async_read_everything()
         assert api.vacation_answers[501]["days"] == [
@@ -309,7 +310,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         state = hass.states.get("binary_sensor.aula_vacation_request_alma_school")
         assert state is not None and state.state == "off"
 
-        await hass.services.async_call(DOMAIN, "send_message", {**child, "thread_id": 7, "text": "Alma er syg"}, blocking=True)
+        await hass.services.async_call(DOMAIN, "reply_to_thread", targeted(hass, "reply_to_thread", {**child, "thread_id": 7, "text": "Alma er syg"}), blocking=True)
         assert api.messages[7][-1]["text"] == {"html": "<p>Alma er syg</p>"}
         assert entry.runtime_data.memory.thread(11) is not None
 
@@ -335,11 +336,11 @@ async def test_the_threads_further_back_are_read_from_aula_a_page_at_a_time(hass
 
     async with set_up(hass, arrange) as (_, api):
         [entry] = hass.config_entries.async_entries(DOMAIN)
-        newest: Any = await hass.services.async_call(DOMAIN, "get_threads", {"config_entry_id": entry.entry_id}, blocking=True, return_response=True)
+        newest: Any = await hass.services.async_call(DOMAIN, "get_threads", targeted(hass, "get_threads", {"config_entry_id": entry.entry_id}), blocking=True, return_response=True)
         assert ([thread["id"] for thread in newest["threads"]], newest["more"]) == ([1, 2], True)
         reads = api.requests.count("messaging.getThreads")
         pages: list[Any] = [
-            await hass.services.async_call(DOMAIN, "get_threads", {"config_entry_id": entry.entry_id, "page": page}, blocking=True, return_response=True)
+            await hass.services.async_call(DOMAIN, "get_threads", targeted(hass, "get_threads", {"config_entry_id": entry.entry_id, "page": page}), blocking=True, return_response=True)
             for page in (1, 2)
         ]
         assert [([thread["id"] for thread in page["threads"]], page["more"]) for page in pages] == [([3, 4], True), ([5], False)]
@@ -367,8 +368,8 @@ async def test_a_thread_further_back_than_aula_is_searched_is_read_by_the_page_i
         [entry] = hass.config_entries.async_entries(DOMAIN)
         asked = {"config_entry_id": entry.entry_id, "thread_id": 25}
         with pytest.raises(ServiceValidationError):
-            await hass.services.async_call(DOMAIN, "get_thread", asked, blocking=True, return_response=True)
-        found: Any = await hass.services.async_call(DOMAIN, "get_thread", {**asked, "page": 12}, blocking=True, return_response=True)
+            await hass.services.async_call(DOMAIN, "get_thread", targeted(hass, "get_thread", asked), blocking=True, return_response=True)
+        found: Any = await hass.services.async_call(DOMAIN, "get_thread", targeted(hass, "get_thread", {**asked, "page": 12}), blocking=True, return_response=True)
         assert found["thread"]["id"] == 25
 
 
@@ -386,7 +387,7 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
         week = {**child, "start": next_monday(2).isoformat(), "end": next_monday(3).isoformat()}
 
         async def call(service: str, data: dict[str, Any]) -> Any:
-            return await hass.services.async_call(DOMAIN, service, data, blocking=True, return_response=True)
+            return await hass.services.async_call(DOMAIN, service, targeted(hass, service, data), blocking=True, return_response=True)
 
         plans = await call("get_plans", week)
         assert [day["plan"] for day in plans["days"]] == [None] * 7
@@ -478,7 +479,7 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
         child = {"config_entry_id": entry.entry_id, "child_id": 11}
 
         async def call(service: str, data: dict[str, Any]) -> Any:
-            return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
+            return await hass.services.async_call(DOMAIN, service, targeted(hass, service, {"config_entry_id": entry.entry_id, **data}), blocking=True, return_response=True)
 
         invitation = (await call("get_event", {"event_id": 51}))["event"]
         assert (invitation["can_answer"], invitation["participants"]) == (True, {"max": 10, "taken": 7, "free": 3, "adult_count": None, "child_count": None})
@@ -529,7 +530,7 @@ async def test_an_occurrence_starting_near_midnight_is_its_local_day_listed_read
         assert shown["occurrence"] == local.isoformat()
 
         async def call(service: str, data: dict[str, Any]) -> Any:
-            return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
+            return await hass.services.async_call(DOMAIN, service, targeted(hass, service, {"config_entry_id": entry.entry_id, **data}), blocking=True, return_response=True)
 
         invitation = (await call("get_event", {"event_id": 52, "occurrence": shown["occurrence"]}))["event"]
         assert invitation["series"]["occurrence"] == local.isoformat()
@@ -566,7 +567,7 @@ async def test_a_guardian_reads_and_answers_one_occurrence_of_a_repeating_event_
         assert [(event["id"], event["occurrence"]) for event in shown["events"]] == [(51, None), (52, day.isoformat()), (52, later.isoformat())]
 
         async def call(service: str, data: dict[str, Any]) -> Any:
-            return await hass.services.async_call(DOMAIN, service, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True)
+            return await hass.services.async_call(DOMAIN, service, targeted(hass, service, {"config_entry_id": entry.entry_id, **data}), blocking=True, return_response=True)
 
         occurrence = shown["events"][2]["occurrence"]
         invitation = (await call("get_event", {"event_id": 52, "occurrence": occurrence}))["event"]

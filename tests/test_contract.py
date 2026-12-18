@@ -50,7 +50,7 @@ from .fake_aula import CHILD, FakeAula
 from .test_calendars import set_up
 from .test_family_entities import note, photo_and_event
 from .test_read_actions import JULEKLIP
-from .test_readme import README, ROW
+from .test_readme import README, ROW, created_entities
 
 COMMANDS: dict[str, Any] = CONTRACT["commands"]
 ACTIONS: dict[str, Any] = CONTRACT["actions"]
@@ -341,20 +341,21 @@ async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_cont
     await set_up(hass, freezer)
     monkeypatch.setitem(contract.PENDING, "aula_connect/pack/preview", "aula_connect/pack/preview")
     monkeypatch.setitem(CONTRACT["commands"]["aula_connect/pack/preview"], "errors", [])
-    monkeypatch.setitem(CONTRACT["actions"]["report_sick"], "keys", [])
+    monkeypatch.setitem(contract.PENDING_ACTIONS, "delete_vacation", "delete_vacation")
+    monkeypatch.setitem(CONTRACT["actions"]["delete_vacation"], "keys", [])
     [entry] = hass.config_entries.async_entries(DOMAIN)
     for entry_id, child_id, success in ((entry.entry_id, CHILD.id, True), (entry.entry_id, True, False), ("nope", CHILD.id, False)):
         preview = {"type": "aula_connect/pack/preview", "entry_id": entry_id, "child_ids": [child_id], "date": "2026-12-01", "changes": []}
         await client.send_json_auto_id(preview)
         assert (await client.receive_json())["success"] is success
     with pytest.raises(ServiceValidationError):
-        await hass.services.async_call(DOMAIN, "report_sick", {"config_entry_id": "nope", "child_id": CHILD.id}, blocking=True)
+        await hass.services.async_call(DOMAIN, "delete_vacation", {"config_entry_id": "nope", "vacation_id": 1}, blocking=True)
     found = [*answers_held_to_the_contract.problems, *actions_held_to_the_contract]
     answers_held_to_the_contract.problems.clear()
     actions_held_to_the_contract.clear()
     assert found == [
         "aula_connect/pack/preview answered (not_found, entry_not_loaded), which its errors do not list",
-        "report_sick raised entry_not_loaded, which its keys do not list",
+        "delete_vacation raised entry_not_loaded, which its keys do not list",
     ]
     assert "aula_connect/pack/preview" not in answers_held_to_the_contract.transcript()
 
@@ -370,7 +371,7 @@ async def test_every_action_held_to_the_contract_answers_as_the_contract_says(
         return [name for name, spec in ACTIONS.items() if contract.held_action(name) and registered[name].supports_response is not modes[spec["response"]]]
 
     assert differ() == []
-    monkeypatch.delitem(contract.PENDING_ACTIONS, "delete_vacation")
+    monkeypatch.setitem(ACTIONS["delete_vacation"], "response", "only")
     assert differ() == ["delete_vacation"]
 
 
@@ -482,6 +483,14 @@ def test_the_contract_names_the_entities_and_attributes_the_readme_does() -> Non
     assert pending == documented
     data = set(CONTRACT["entities"]["event"]["data"]["properties"])
     assert all(attributes - {"event_type"} == data for name, attributes in listed.items() if name.startswith("event."))
+
+
+@pytest.mark.fresh_install
+async def test_the_contract_names_the_entities_and_attributes_the_integration_creates(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    listed = {entity["entity_id"]: set(entity["attributes"]) for entity in CONTRACT["entities"]["list"]}
+    assert listed == await created_entities(hass, aula, freezer)
 
 
 async def test_the_event_entities_fire_the_event_types_and_data_the_contract_states(

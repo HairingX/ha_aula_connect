@@ -1,6 +1,6 @@
 read:
   fields:
-    config_entry_id:
+    config_entry_id: &entry
       required: true
       selector:
         config_entry:
@@ -85,33 +85,25 @@ read:
         object:
 report_sick:
   fields:
-    config_entry_id: &entry
+    device_id: &child
       required: true
       selector:
-        config_entry:
+        device:
           integration: aula_connect
-    child_id: &child
-      required: true
-      selector:
-        number:
-          min: 1
-          mode: box
 undo_sick:
   fields:
-    config_entry_id: *entry
-    child_id: *child
+    device_id: *child
 check_sick_report:
   fields:
-    config_entry_id: *entry
-    child_id: *child
+    device_id: *child
 add_vacation:
   fields:
-    config_entry_id: *entry
-    child_ids:
+    device_id: &children
       required: true
-      example: "[1234567]"
       selector:
-        object:
+        device:
+          integration: aula_connect
+          multiple: true
     start:
       required: true
       selector:
@@ -135,8 +127,7 @@ delete_vacation:
           mode: box
 answer_vacation_request:
   fields:
-    config_entry_id: *entry
-    child_id: *child
+    device_id: *child
     vacation_request_id:
       required: true
       selector:
@@ -152,11 +143,15 @@ answer_vacation_request:
       selector:
         text:
           multiline: true
-send_message:
+reply_to_thread:
   fields:
     config_entry_id: *entry
-    child_id: *child
-    thread_id:
+    device_id: &about_child
+      required: false
+      selector:
+        device:
+          integration: aula_connect
+    thread_id: &thread
       required: true
       selector:
         number:
@@ -167,6 +162,22 @@ send_message:
       selector:
         text:
           multiline: true
+    page: &listed_on
+      required: false
+      selector:
+        number:
+          min: 0
+          mode: box
+mark_thread_read:
+  fields:
+    config_entry_id: *entry
+    thread_id: *thread
+    page: *listed_on
+mark_thread_unread:
+  fields:
+    config_entry_id: *entry
+    thread_id: *thread
+    page: *listed_on
 probe_widgets:
   fields:
     config_entry_id: *entry
@@ -178,7 +189,16 @@ probe_widgets:
 mark_post_seen:
   fields:
     config_entry_id: *entry
-    post_id:
+    post_id: &post
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+mark_album_seen:
+  fields:
+    config_entry_id: *entry
+    album_id: &album
       required: true
       selector:
         number:
@@ -194,7 +214,7 @@ check_change:
 clear_notifications:
   fields:
     config_entry_id: *entry
-    kind: &kind
+    kind:
       required: false
       selector:
         select:
@@ -210,14 +230,9 @@ clear_notifications:
 get_event:
   fields:
     config_entry_id: *entry
+    device_id: *about_child
     event_id: &event
       required: true
-      selector:
-        number:
-          min: 1
-          mode: box
-    child_id:
-      required: false
       selector:
         number:
           min: 1
@@ -231,24 +246,14 @@ get_posts:
 get_post:
   fields:
     config_entry_id: *entry
-    post_id:
-      required: true
-      selector:
-        number:
-          min: 1
-          mode: box
+    post_id: *post
 get_albums:
   fields:
     config_entry_id: *entry
 get_album:
   fields:
     config_entry_id: *entry
-    album_id:
-      required: true
-      selector:
-        number:
-          min: 1
-          mode: box
+    album_id: *album
     page:
       required: false
       default: 0
@@ -268,97 +273,76 @@ get_media:
 get_threads:
   fields:
     config_entry_id: *entry
-    page:
+    page: *listed_on
+    device_id: *about_child
+    thread_ids:
       required: false
+      example: "[1234567]"
       selector:
-        number:
-          min: 0
-          mode: box
+        object:
 get_thread:
   fields:
     config_entry_id: *entry
-    thread_id:
-      required: true
-      selector:
-        number:
-          min: 1
-          mode: box
-    page:
-      required: false
-      selector:
-        number:
-          min: 0
-          mode: box
-get_contacts:
+    thread_id: *thread
+    page: *listed_on
+get_contact_groups:
+  fields:
+    config_entry_id: *entry
+get_contact_group:
   fields:
     config_entry_id: *entry
     contact_group_id:
-      required: false
+      required: true
       selector:
         number:
           min: 1
           mode: box
 get_opening_hours:
   fields:
-    config_entry_id: *entry
-    child_id: *child
-    start:
+    device_id: *child
+    start: &start
       required: true
       selector:
         date:
-    end:
+    end: &end
       required: true
       selector:
         date:
 get_vacations:
   fields:
-    config_entry_id: *entry
-    child_id: *child
+    device_id: *child
 get_vacation_requests:
   fields:
-    config_entry_id: *entry
-    child_id: *child
+    device_id: *child
 get_notifications:
   fields:
     config_entry_id: *entry
 add_pack_change:
   fields:
+    device_id: *children
+    start: *start
+    end:
+      selector:
+        date:
+    changes: &pack_changes
+      required: true
+      example: '[{"kind": "add", "where": {"kind": "subject", "name": "PE"}, "thing": "Indoor shoes", "icon": "mdi:shoe-sneaker"}]'
+      selector:
+        object:
+update_pack_standard:
+  fields:
+    device_id: *children
+    changes: *pack_changes
+set_pack_thing_icon:
+  fields:
     config_entry_id: *entry
-    child_ids:
-      required: true
-      example: "[1234567]"
-      selector:
-        object:
-    from:
-      required: true
-      selector:
-        date:
-    to:
-      selector:
-        date:
-    kind:
-      required: true
-      selector:
-        select:
-          translation_key: change_kind
-          options:
-            - replace
-            - add
-            - remove
-    where:
-      required: true
-      example: '{"kind": "subject", "name": "Idræt"}'
-      selector:
-        object:
     thing:
+      required: true
       example: Indoor shoes
       selector:
         text:
-    replaces:
-      example: PE bag
-      selector:
-        text:
     icon:
+      required: true
       example: mdi:shoe-sneaker
       selector:
         icon:
@@ -371,32 +355,20 @@ delete_pack_change:
         text:
 get_packing:
   fields:
-    config_entry_id: *entry
-    child_id: *child
-    date:
+    device_id: *child
+    date: &day
       required: true
       selector:
         date:
 get_plans:
   fields:
-    config_entry_id: *entry
-    child_id: *child
-    start:
-      required: true
-      selector:
-        date:
-    end:
-      required: true
-      selector:
-        date:
+    device_id: *child
+    start: *start
+    end: *end
 get_plan_overlap:
   fields:
-    config_entry_id: *entry
-    child_id: *child
-    date:
-      required: true
-      selector:
-        date:
+    device_id: *child
+    date: *day
     repeat: &repeat
       default: never
       selector:
@@ -411,12 +383,8 @@ get_plan_overlap:
         date:
 save_plan:
   fields:
-    config_entry_id: *entry
-    child_id: *child
-    date:
-      required: true
-      selector:
-        date:
+    device_id: *child
+    date: *day
     exit_type:
       selector:
         select:
@@ -456,26 +424,17 @@ save_plan:
     repeat_end: *repeat_end
 delete_plan_repeat:
   fields:
-    config_entry_id: *entry
-    child_id: *child
+    device_id: *child
     plan_id:
       required: true
       selector:
         number:
           min: 1
           mode: box
-    date:
-      required: true
-      selector:
-        date:
+    date: *day
 add_pickup:
   fields:
-    config_entry_id: *entry
-    child_ids:
-      required: true
-      example: "[1234567]"
-      selector:
-        object:
+    device_id: *children
     name:
       required: true
       example: Grandma
@@ -492,8 +451,7 @@ delete_pickup:
           mode: box
 get_go_home_with:
   fields:
-    config_entry_id: *entry
-    child_id: *child
+    device_id: *child
 answer_event:
   fields:
     config_entry_id: *entry
@@ -516,9 +474,8 @@ answer_event:
     child_count: *participants
 book_meeting_time:
   fields:
-    config_entry_id: *entry
+    device_id: *child
     event_id: *event
-    child_id: *child
     slot_id: &slot
       required: true
       selector:
@@ -533,16 +490,14 @@ book_meeting_time:
           mode: box
 move_meeting_time:
   fields:
-    config_entry_id: *entry
+    device_id: *child
     event_id: *event
-    child_id: *child
     slot_id: *slot
     index: *index
 decline_meeting:
   fields:
-    config_entry_id: *entry
+    device_id: *child
     event_id: *event
-    child_id: *child
     slot_id:
       selector:
         number:

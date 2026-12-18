@@ -23,13 +23,14 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 
-from custom_components.aula_connect.services import CHANGING
-from custom_components.aula_connect.websocket_api import change_arguments
+from custom_components.aula_connect.services import ACTIONS, CHANGING
+from custom_components.aula_connect.websocket_api import CHANGES, change_arguments
 from custom_components.aula_connect.const import ANOMALY_HELP, CONTRIBUTING_URL, DOMAIN, RIGHTS
 
 from .fake_aula import FakeAula
 from .test_calendars import ALL_ALLOWED, set_up
 from .test_init import DATA
+from .targets import targeted
 
 
 async def _entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -48,7 +49,7 @@ async def _read(
     return await hass.services.async_call(
         DOMAIN,
         "read",
-        {"config_entry_id": entry_id, "method": method, "params": {"portalrole": "guardian"}},
+        targeted(hass, "read", {"config_entry_id": entry_id, "method": method, "params": {"portalrole": "guardian"}}),
         blocking=True,
         return_response=True,
         context=context,
@@ -73,7 +74,7 @@ async def test_the_action_posts_a_body_for_a_method_aula_asks_by_post(hass: Home
     await hass.services.async_call(
         DOMAIN,
         "read",
-        {"config_entry_id": entry.entry_id, "method": "calendar.getEventsByProfileIdsAndResourceIds", "body": body},
+        targeted(hass, "read", {"config_entry_id": entry.entry_id, "method": "calendar.getEventsByProfileIdsAndResourceIds", "body": body}),
         blocking=True,
         return_response=True,
     )
@@ -88,7 +89,7 @@ async def test_the_action_reveals_the_keys_asked_for_or_the_whole_answer(hass: H
     await hass.services.async_call(
         DOMAIN,
         "read",
-        {"config_entry_id": entry.entry_id, "method": "profiles.getProfileContext", "reveal": reveal},
+        targeted(hass, "read", {"config_entry_id": entry.entry_id, "method": "profiles.getProfileContext", "reveal": reveal}),
         blocking=True,
         return_response=True,
     )
@@ -124,7 +125,7 @@ async def test_a_user_who_is_no_administrator_may_not_read_aula_as_it_answers_no
     entry = await _entry(hass)
     with pytest.raises(Unauthorized):
         await hass.services.async_call(
-            DOMAIN, action, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True, context=Context(user_id=hass_read_only_user.id)
+            DOMAIN, action, targeted(hass, action, {"config_entry_id": entry.entry_id, **data}), blocking=True, return_response=True, context=Context(user_id=hass_read_only_user.id)
         )
     client: Any = entry.runtime_data.client
     client.read.assert_not_called()
@@ -145,7 +146,7 @@ async def test_an_action_called_by_a_user_home_assistant_does_not_know_is_refuse
     entry = await _entry(hass)
     with pytest.raises(UnknownUser):
         await hass.services.async_call(
-            DOMAIN, action, {"config_entry_id": entry.entry_id, **data}, blocking=True, return_response=True, context=Context(user_id="no-such-user")
+            DOMAIN, action, targeted(hass, action, {"config_entry_id": entry.entry_id, **data}), blocking=True, return_response=True, context=Context(user_id="no-such-user")
         )
     client: Any = entry.runtime_data.client
     client.read.assert_not_called()
@@ -313,17 +314,18 @@ FOR_CHILDREN = {
 
 
 def test_every_action_that_sends_a_change_for_children_is_tried_without_one() -> None:
-    assert sorted(service for service, (_, schema, _) in CHANGING.items() if "child_ids" in schema.schema) == sorted(FOR_CHILDREN)
+    assert sorted(service for service, command in CHANGING.items() if "child_ids" in CHANGES[command].schema) == sorted(FOR_CHILDREN)
 
 
 @pytest.mark.parametrize("service", sorted(FOR_CHILDREN))
 def test_a_change_for_children_is_refused_without_one_by_the_action_and_the_websocket_alike(service: str) -> None:
-    command, schema, _ = CHANGING[service]
+    command = CHANGING[service]
+    schema = ACTIONS[service].schema
     fields = FOR_CHILDREN[service]
-    schema({"config_entry_id": "entry", "child_ids": [11], **fields})
+    schema({"device_id": ["device"], **fields})
     change_arguments(command, {"entry_id": "entry", "child_ids": [11], **fields})
     with pytest.raises(probatio.Invalid):
-        schema({"config_entry_id": "entry", "child_ids": [], **fields})
+        schema({"device_id": [], **fields})
     with pytest.raises(probatio.Invalid):
         change_arguments(command, {"entry_id": "entry", "child_ids": [], **fields})
 

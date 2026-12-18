@@ -32,6 +32,7 @@ from .fake_aula import CHILD, PARENT, FakeAula
 from .test_calendars import NOW, set_up
 from .test_family_entities import message_thread
 from .test_unsettled import STORE, started_with
+from .targets import targeted
 from .keys import send_keyed
 
 NOTHING_SHARED: dict[str, Any] = {"shared_rights": ["unread"]}
@@ -72,7 +73,7 @@ def _told(error: dict[str, Any]) -> tuple[str, str, dict[str, str]]:
 
 
 async def _call(hass: HomeAssistant, service: str, data: dict[str, Any]) -> None:
-    await hass.services.async_call(DOMAIN, service, {"config_entry_id": _entry_id(hass), **data}, blocking=True)
+    await hass.services.async_call(DOMAIN, service, targeted(hass, service, {"config_entry_id": _entry_id(hass), **data}), blocking=True)
 
 
 VACATION = {"child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16"}
@@ -262,18 +263,19 @@ SPARE_TIME = {"start": "14:00", "end": "15:00", "comment": "x" * (PLAN_COMMENT_M
     ("service", "fields"),
     [
         ("add_vacation", {**VACATION, "comment": "x" * (VACATION_COMMENT_MAX_LENGTH + 1)}),
-        ("add_vacation", {**VACATION, "child_ids": list(range(1, MAX_CHILDREN + 2))}),
+        ("add_vacation", {"start": "2027-02-15", "end": "2027-02-16", "device_id": ["a device"] * (MAX_CHILDREN + 1)}),
         ("answer_vacation_request", {"child_id": CHILD.id, "request_id": 1, "days": []}),
         ("answer_vacation_request", {"child_id": CHILD.id, "request_id": 1, "days": TOO_MANY_DAYS}),
-        ("send_message", {"child_id": CHILD.id, "thread_id": 1, "text": " \n "}),
-        ("send_message", {"child_id": CHILD.id, "thread_id": 1, "text": "x" * (MESSAGE_MAX_LENGTH + 1)}),
+        ("reply_to_thread", {"child_id": CHILD.id, "thread_id": 1, "text": " \n "}),
+        ("reply_to_thread", {"thread_id": 1, "text": "x" * (MESSAGE_MAX_LENGTH + 1)}),
         ("save_plan", {"child_id": CHILD.id, "date": "2027-01-06", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}),
         ("save_plan", {"child_id": CHILD.id, "date": "2027-01-06", "spare_time": SPARE_TIME}),
         ("add_pickup", {"child_ids": [CHILD.id], "name": " L "}),
         ("add_pickup", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
         ("delete_vacation", {"vacation_id": 0}),
         ("delete_vacation", {"vacation_id": True}),
-        ("report_sick", {"child_id": True}),
+        ("report_sick", {"device_id": ["a device"]}),
+        ("add_pickup", {"device_id": [], "name": "Liv"}),
         ("book_meeting_time", {"child_id": CHILD.id, "event_id": 3, "slot_id": 4, "index": True}),
         ("answer_event", {"event_id": 5, "answer": "accepted", "adults": True}),
     ],
@@ -289,8 +291,8 @@ async def test_an_action_beyond_the_librarys_limits_is_refused_by_the_schema_its
 
 async def test_an_action_takes_an_id_given_as_the_text_a_template_renders(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
     await set_up(hass, freezer)
-    await _call(hass, "report_sick", {"child_id": str(CHILD.id)})
-    assert [method for method, _ in aula.writes] == ["report_sick"]
+    await _call(hass, "book_meeting_time", {"child_id": CHILD.id, "event_id": "3", "slot_id": "4", "index": "0"})
+    assert [method for method, _ in aula.writes] == ["book_meeting_time"]
 
 
 async def test_a_name_to_fetch_is_saved_without_the_spaces_around_it(

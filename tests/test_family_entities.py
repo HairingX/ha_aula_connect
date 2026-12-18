@@ -551,7 +551,7 @@ async def test_the_events_of_new_messages_posts_photos_and_events_are_gone(
     assert [registry.async_get(f"event.aula_new_{key}") for key in ("message", "post", "photo", "event")] == [None] * 4
 
 
-async def test_notifications_without_their_ids_fire_with_none_and_those_not_known_with_no_event(
+async def test_notifications_without_their_ids_fire_with_none_of_a_type_not_known_as_other_and_of_an_area_not_known_with_no_event(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
@@ -577,6 +577,7 @@ async def test_notifications_without_their_ids_fire_with_none_and_those_not_know
     assert [_told(state, "album_id", "media_ids", "thread_id", "response_id") for state in fired] == [
         ("event.aula_messages", "new_message_private_inbox", None, [], None, None),
         ("event.aula_pictures", "media_added_to_album", None, [], None, None),
+        ("event.aula_pictures", "other", None, [], None, None),
         ("event.aula_presence", "vacation_response_required", None, [], None, None),
     ]
 

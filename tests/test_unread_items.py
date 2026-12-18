@@ -35,6 +35,7 @@ from .test_family_actions import TRIP, album_note, tagged_note
 from .test_family_entities import invitation, message_thread, note, vacation_request
 from .test_websocket_api import event_detail
 from .keys import send_keyed
+from .targets import targeted
 
 
 @pytest.fixture
@@ -223,7 +224,7 @@ async def test_the_unread_items_and_clearing_take_their_rights(
     assert await _code(client, hass, "notification/list", kind="posts") == "not_allowed"
     assert await _code(client, hass, "notification/clear") == "not_allowed"
     with pytest.raises(ServiceValidationError) as refused:
-        await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
+        await hass.services.async_call(DOMAIN, "clear_notifications", targeted(hass, "clear_notifications", {"config_entry_id": _entry_id(hass)}), blocking=True, return_response=True)
     assert refused.value.translation_key == "right_missing"
     assert aula.writes == []
 
@@ -280,7 +281,7 @@ async def test_clearing_everything_sends_only_the_parts_of_aula_with_something_u
 ) -> None:
     aula.notifications = [invitation("5"), _post(2), _request(1), invitation("6", badge=False)]
     await set_up(hass, freezer)
-    answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
+    answer = await hass.services.async_call(DOMAIN, "clear_notifications", targeted(hass, "clear_notifications", {"config_entry_id": _entry_id(hass)}), blocking=True, return_response=True)
     assert answer == {
         "after_error": False,
         "cleared": [{"kind": "calendar", "count": 1}, {"kind": "presence", "count": 1}, {"kind": "posts", "count": 1}],
@@ -288,7 +289,7 @@ async def test_clearing_everything_sends_only_the_parts_of_aula_with_something_u
     }
     assert aula.writes == [("clear_notifications", (["calendar", "overview", "presence"],))]
     await hass.async_block_till_done()
-    answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass), "kind": None}, blocking=True, return_response=True)
+    answer = await hass.services.async_call(DOMAIN, "clear_notifications", targeted(hass, "clear_notifications", {"config_entry_id": _entry_id(hass), "kind": None}), blocking=True, return_response=True)
     assert answer == {"after_error": False, "cleared": [], "threads_unread": None}
     assert len(aula.writes) == 1
 
@@ -298,7 +299,7 @@ async def test_clearing_everything_clears_galleri_where_only_new_pictures_are_un
 ) -> None:
     aula.notifications = [album_note(7, 71), album_note(7, 72)]
     await set_up(hass, freezer)
-    answer = await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
+    answer = await hass.services.async_call(DOMAIN, "clear_notifications", targeted(hass, "clear_notifications", {"config_entry_id": _entry_id(hass)}), blocking=True, return_response=True)
     assert answer == {"after_error": False, "cleared": [{"kind": "pictures", "count": 1}], "threads_unread": None}
     assert aula.writes == [("clear_notifications", (["gallery"],))]
 
@@ -392,7 +393,7 @@ async def test_clearing_by_an_automation_takes_the_shared_rights(
     aula.notifications = [invitation("5")]
     await set_up(hass, freezer, options={"shared_rights": ["unread", "clear_notifications"]})
     answer = await hass.services.async_call(
-        DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass), "kind": "calendar"}, blocking=True, return_response=True, context=Context()
+        DOMAIN, "clear_notifications", targeted(hass, "clear_notifications", {"config_entry_id": _entry_id(hass), "kind": "calendar"}), blocking=True, return_response=True, context=Context()
     )
     assert answer == {"after_error": False, "cleared": [{"kind": "calendar", "count": 1}], "threads_unread": None}
     assert aula.writes == [("clear_notifications", (["calendar"],))]
