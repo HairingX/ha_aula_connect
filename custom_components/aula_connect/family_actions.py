@@ -80,7 +80,7 @@ from .notifications import (
     unread_posts,
     unread_threads,
 )
-from .shown_coordinators import ShownCoordinator
+from .subscribed_coordinators import SubscribedCoordinator
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -226,8 +226,8 @@ class Prepared[T]:
 @dataclass(frozen=True)
 class Sending:
     """A change about to be sent: its command without "aula_connect/", its own arguments as its
-    schema validated them, the user sending it, None for none, and their key of the tap that sent
-    it, None for none."""
+    schema validated them, the user sending it, None for none, and the key they sent it with, None
+    for none."""
 
     command: str
     arguments: Mapping[str, Any]
@@ -730,8 +730,8 @@ def _replayed(kept: Outcome) -> dict[str, Any]:
 
 
 async def requested(hass: HomeAssistant, user_id: str, request: str | None, work: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
-    """What `work`, sending a change, answers for the request `request`, the key `user_id` gave
-    their tap, None for none: noted as made ready from now until it answers, and what it answers
+    """What `work`, sending a change, answers for the request `request`, the key `user_id` sent
+    the change with, None for none: noted as made ready from now until it answers, and what it answers
     kept, as `request_answer` tells it. A request already answered is answered as before, and
     `work` is not done again.
 
@@ -1069,7 +1069,7 @@ def _own(runtime: AulaRuntimeData) -> tuple[set[int], dict[int, int]]:
 
 
 def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[str, Any]:
-    """Who wrote, as the cards show it: their name and role, and whether it was the guardian."""
+    """Who wrote: their name and role, and whether it was the guardian."""
     if recipient is None:
         return {"name": None, "role": "", "own": False}
     own = recipient.institution_profile_id in guardian
@@ -1327,8 +1327,8 @@ def posts(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
     return {"posts": [_post(post, unread_ids) for post in found.posts]}
 
 
-async def fresh[T](coordinator: ShownCoordinator[T]) -> T:
-    """What a coordinator of what is shown holds, read first where showing it would read it.
+async def fresh[T](coordinator: SubscribedCoordinator[T]) -> T:
+    """What a coordinator of what is subscribed to holds, read first where a subscription would read it.
 
     Raises:
         AulaError: Nothing has been read, and it could not be.
@@ -1344,7 +1344,7 @@ async def fresh[T](coordinator: ShownCoordinator[T]) -> T:
 
 
 async def fresh_posts(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
-    """The newest posts of the entry's news feed, read where showing them would read them; as `posts`."""
+    """The newest posts of the entry's news feed, read where a subscription would read them; as `posts`."""
     await fresh(runtime.posts_coordinator)
     return posts(runtime, unread)
 
@@ -1406,7 +1406,7 @@ def albums(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
 
 
 async def fresh_albums(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
-    """The newest albums of the entry's gallery, read where showing them would read them; as `albums`."""
+    """The newest albums of the entry's gallery, read where a subscription would read them; as `albums`."""
     await fresh(runtime.albums_coordinator)
     return albums(runtime, unread)
 
@@ -2101,7 +2101,7 @@ def contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
 
 
 async def fresh_contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
-    """The groups the entry's children are in, read where showing them would read them; as `contact_groups`."""
+    """The groups the entry's children are in, read where a subscription would read them; as `contact_groups`."""
     await fresh(runtime.contacts_coordinator)
     return contact_groups(runtime)
 
@@ -2345,7 +2345,7 @@ async def event(
 
 
 def _event_read(runtime: AulaRuntimeData, event_id: int) -> Callable[[Changed[Any]], None]:
-    """What forgets the event `event_id` kept for the overview, so that it is read anew, and reads
+    """What forgets the event `event_id` kept for the unread items, so that it is read anew, and reads
     the calendar's events and the notifications again, in the background."""
 
     def after(_: Changed[Any]) -> None:

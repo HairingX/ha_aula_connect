@@ -94,7 +94,7 @@ def _ids(sent: dict[str, Any], kind: str) -> list[tuple[int, Any]]:
     return [(item["id"], item[flag]) for item in sent[kind]]
 
 
-async def test_the_posts_are_read_when_first_shown_and_sent_to_every_viewer_from_that_read(
+async def test_the_posts_are_read_when_first_subscribed_to_and_sent_to_every_subscriber_from_that_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_ws_client: WebSocketGenerator
 ) -> None:
     aula.posts = ALL_POSTS
@@ -108,7 +108,7 @@ async def test_the_posts_are_read_when_first_shown_and_sent_to_every_viewer_from
     assert aula.reads.count("get_posts") == 1
 
 
-async def test_the_posts_are_never_read_at_an_interval_while_shown(
+async def test_the_posts_are_never_read_at_an_interval_while_subscribed_to(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.posts = ALL_POSTS
@@ -118,7 +118,7 @@ async def test_the_posts_are_never_read_at_an_interval_while_shown(
     assert aula.reads.count("get_posts") == 1
 
 
-async def test_the_posts_are_read_again_when_shown_anew(
+async def test_the_posts_are_read_again_when_subscribed_to_anew(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.posts = ALL_POSTS
@@ -129,7 +129,7 @@ async def test_the_posts_are_read_again_when_shown_anew(
     assert aula.reads.count("get_posts") == 2
 
 
-async def test_a_notification_of_a_post_that_comes_while_shown_reads_the_posts_and_sends_them(
+async def test_a_notification_of_a_post_that_comes_while_subscribed_to_reads_the_posts_and_sends_them(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.posts = OLDER_POSTS
@@ -188,7 +188,7 @@ async def test_a_post_that_appears_within_a_minute_of_the_notifications_reads_no
     assert aula.reads == ["get_posts"]
 
 
-async def test_the_albums_are_read_again_at_45_minutes_while_shown(
+async def test_the_albums_are_read_again_at_45_minutes_while_subscribed_to(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.albums = [TRIP]
@@ -201,25 +201,25 @@ async def test_the_albums_are_read_again_at_45_minutes_while_shown(
     assert aula.reads.count("get_albums") == 2
 
 
-async def test_the_albums_first_shown_are_read_only_where_45_minutes_old(
+async def test_the_albums_first_subscribed_to_are_read_only_where_45_minutes_old(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     albums = entry.runtime_data.albums_coordinator
-    (await albums.async_show(lambda: None))()
+    (await albums.async_subscribe(lambda: None))()
     await _tick(hass, freezer, 44)
-    (await albums.async_show(lambda: None))()
+    (await albums.async_subscribe(lambda: None))()
     assert aula.reads.count("get_albums") == 1
     await _tick(hass, freezer, 1)
-    hide = await albums.async_show(lambda: None)
+    unsubscribe = await albums.async_subscribe(lambda: None)
     assert aula.reads.count("get_albums") == 2
-    hide()
+    unsubscribe()
     await _tick(hass, freezer, 120)
     assert aula.reads.count("get_albums") == 2
 
 
-async def test_a_new_picture_in_an_album_already_shown_reads_the_albums_again(
+async def test_a_new_picture_in_an_album_already_subscribed_to_reads_the_albums_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.albums = [TRIP]
@@ -237,7 +237,7 @@ async def test_a_new_picture_in_an_album_already_shown_reads_the_albums_again(
     assert aula.reads.count("get_albums") == 2
 
 
-async def test_what_is_shown_that_cannot_be_read_is_refused_without_its_token(
+async def test_a_subscription_to_what_cannot_be_read_is_refused_without_its_token(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, caplog: pytest.LogCaptureFixture
 ) -> None:
     await set_up(hass, freezer)
@@ -273,7 +273,7 @@ async def test_the_threads_unread_are_sent_in_aula_s_order(
     assert [found["thread_id"] for found in sent["unread"]["messages"]] == [4, 3]
 
 
-async def test_what_is_shown_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
+async def test_a_subscription_whose_login_aula_no_longer_accepts_asks_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
@@ -285,7 +285,7 @@ async def test_what_is_shown_whose_login_aula_no_longer_accepts_asks_to_log_in_a
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
 
 
-async def test_what_is_shown_and_read_again_but_cannot_be_keeps_what_was_sent(
+async def test_what_is_subscribed_to_and_read_again_but_cannot_be_keeps_what_was_sent(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.albums = [TRIP]
@@ -311,7 +311,7 @@ def _album_sent() -> dict[str, Any]:
     }
 
 
-async def test_the_threads_shown_are_read_when_a_quarter_old_and_hourly_when_not(
+async def test_the_threads_subscribed_to_are_read_when_a_quarter_old_and_hourly_when_not(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [thread("Trip", id=2, read=False)]
@@ -343,7 +343,7 @@ async def test_a_thread_marked_read_is_read_again_and_sent_without_waiting_for_i
     assert (sent["id"], _ids(sent["event"], "threads")) == (watch, [(2, True)])
 
 
-async def test_the_threads_are_read_again_now_on_a_tap_of_refresh(
+async def test_the_threads_are_read_again_now_on_a_refresh(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
@@ -378,11 +378,11 @@ async def test_the_vacation_requests_a_quarter_old_are_read_at_once_when_a_day_i
     [entry] = hass.config_entries.async_entries(DOMAIN)
     coordinator = entry.runtime_data.data_coordinator
     reads = aula.reads.count("get_vacation_requests")
-    coordinator.async_show("vacation requests")()
+    coordinator.async_subscribe("vacation requests")()
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.reads.count("get_vacation_requests") == reads
     freezer.tick(timedelta(minutes=15))
-    coordinator.async_show("vacation requests")()
+    coordinator.async_subscribe("vacation requests")()
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.reads.count("get_vacation_requests") == reads + 1
 
@@ -559,7 +559,7 @@ async def test_a_subscription_whose_entry_is_unloaded_while_it_is_read_is_refuse
     with patch.object(aula, "get_posts", unloading):
         answer = await _ask(client, {"type": "aula_connect/posts/subscribe", "entry_id": entry_id})
     assert answer["error"]["code"] == "not_found"
-    assert not posts.shown
+    assert not posts.subscribed
 
 
 async def test_a_subscription_whose_connection_closes_while_it_is_read_leaves_nothing_behind(
@@ -590,7 +590,7 @@ async def test_a_subscription_whose_connection_closes_while_it_is_read_leaves_no
         await closed.wait()
         release.set()
         await hass.async_block_till_done(wait_background_tasks=True)
-    assert not entry.runtime_data.posts_coordinator.shown
+    assert not entry.runtime_data.posts_coordinator.subscribed
     aula.notifications = [post_note(2)]
     await entry.runtime_data.data_coordinator.async_read("notifications")
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -644,38 +644,38 @@ async def test_a_new_album_reads_the_notifications_first(
     assert aula.reads == ["get_albums", "get_notifications"]
 
 
-async def test_the_albums_shown_are_read_again_45_minutes_after_they_were_read_not_after_shown(
+async def test_the_albums_subscribed_to_are_read_again_45_minutes_after_they_were_read_not_after_subscribing(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     albums = entry.runtime_data.albums_coordinator
-    (await albums.async_show(lambda: None))()
+    (await albums.async_subscribe(lambda: None))()
     await _tick(hass, freezer, 40)
-    hide = await albums.async_show(lambda: None)
+    unsubscribe = await albums.async_subscribe(lambda: None)
     assert aula.reads.count("get_albums") == 1
     await _tick(hass, freezer, 5)
     assert aula.reads.count("get_albums") == 2
-    hide()
+    unsubscribe()
 
 
-async def test_the_albums_older_than_45_minutes_are_read_again_for_a_second_viewer(
+async def test_the_albums_older_than_45_minutes_are_read_again_for_a_second_subscriber(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.albums = [TRIP]
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     albums = entry.runtime_data.albums_coordinator
-    first = await albums.async_show(lambda: None)
+    first = await albums.async_subscribe(lambda: None)
     with patch.object(aula, "get_albums", side_effect=ConnectionError("down")):
         await _tick(hass, freezer, 50)
         # What was read before is kept and shown where it cannot be read again.
-        second = await albums.async_show(lambda: None)
+        second = await albums.async_subscribe(lambda: None)
     assert albums.data == [TRIP]
-    third = await albums.async_show(lambda: None)
+    third = await albums.async_subscribe(lambda: None)
     assert aula.reads.count("get_albums") == 2
-    for hide in (first, second, third):
-        hide()
+    for unsubscribe in (first, second, third):
+        unsubscribe()
 
 
 async def test_a_notification_of_a_post_that_comes_while_the_posts_are_read_reads_them_again(
@@ -685,7 +685,7 @@ async def test_a_notification_of_a_post_that_comes_while_the_posts_are_read_read
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     posts = entry.runtime_data.posts_coordinator
-    hide = await posts.async_show(lambda: None)
+    unsubscribe = await posts.async_subscribe(lambda: None)
     read = aula.get_posts
 
     async def notified_meanwhile(*args: Any) -> AulaPosts:
@@ -701,7 +701,7 @@ async def test_a_notification_of_a_post_that_comes_while_the_posts_are_read_read
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert [post.id for post in posts.data.posts] == [2, 1]
-    hide()
+    unsubscribe()
 
 
 async def test_threads_read_apart_from_a_round_count_where_they_do_not_match_the_notifications(

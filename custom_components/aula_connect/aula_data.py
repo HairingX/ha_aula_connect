@@ -15,7 +15,7 @@ from .family import FamilyMemory
 from .notification_events import NotificationEvents
 from .picture_links import Pictures
 from .presence_plans import PresencePlans
-from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
+from .subscribed_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 
 if TYPE_CHECKING:
     # Imported for the type check alone, as importing it here would be circular.
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 @dataclass
 class AulaRuntimeData:
     """The Aula client of an entry, the coordinators that read Aula with it, those that read it only
-    while it is shown, what it remembers, what Aula notified of anew, the family's standard of what
+    while it is subscribed to, what it remembers, what Aula notified of anew, the family's standard of what
     to bring with its changes, the children's planned coming and going, and the events of what is
     unread as Aula told them alone; the id of its entry, and whether the entry is loaded with it still."""
 

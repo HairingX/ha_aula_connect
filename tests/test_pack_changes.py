@@ -1,5 +1,5 @@
 """Tests of what a child brings each day: the standard with its changes, sent with the child's days,
-changed from the cards and by the actions, and kept by the entry."""
+changed through the websocket API and by the actions, and kept by the entry."""
 
 from __future__ import annotations
 

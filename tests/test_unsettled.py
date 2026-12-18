@@ -1348,14 +1348,14 @@ async def test_a_request_answered_is_told_to_its_user_alone_and_answered_again_w
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, reader: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    sick = _sick(hass, request="tap-1")
+    sick = _sick(hass, request="key-1")
     assert (await _ask(client, sick))["result"] == {"route": "aula"}
     writes = len(aula.writes)
     assert (await _ask(client, sick))["result"] == {"route": "aula"}
     assert len(aula.writes) == writes
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "tap-1", "age": 1}))["result"] == {"status": "done", "result": {"route": "aula"}}
-    assert (await _ask(reader, {"type": "aula_connect/request", "request": "tap-1", "age": 1}))["result"] == {"status": "unknown"}
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "tap-2", "age": 1}))["result"] == {"status": "unknown"}
+    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-1", "age": 1}))["result"] == {"status": "done", "result": {"route": "aula"}}
+    assert (await _ask(reader, {"type": "aula_connect/request", "request": "key-1", "age": 1}))["result"] == {"status": "unknown"}
+    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": 1}))["result"] == {"status": "unknown"}
     assert (await _ask(client, {"type": "aula_connect/request", "request": "", "age": 1}))["error"]["code"] == "invalid_format"
 
 
@@ -1363,12 +1363,12 @@ async def test_a_request_older_than_what_is_kept_is_told_forgotten_where_nothing
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    assert (await _ask(client, _sick(hass, request="tap-1")))["result"] == {"route": "aula"}
+    assert (await _ask(client, _sick(hass, request="key-1")))["result"] == {"route": "aula"}
     day = 24 * 60 * 60
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "tap-1", "age": day + 1}))["result"]["status"] == "done"
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "tap-2", "age": day}))["result"] == {"status": "unknown"}
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "tap-2", "age": day + 0.5}))["result"] == {"status": "forgotten"}
-    assert (await _ask(client, {"type": "aula_connect/request", "request": "tap-2", "age": -1}))["error"]["code"] == "invalid_format"
+    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-1", "age": day + 1}))["result"]["status"] == "done"
+    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": day}))["result"] == {"status": "unknown"}
+    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": day + 0.5}))["result"] == {"status": "forgotten"}
+    assert (await _ask(client, {"type": "aula_connect/request", "request": "key-2", "age": -1}))["error"]["code"] == "invalid_format"
 
 
 async def test_a_request_that_failed_surely_is_told_so_and_not_sent_again(
@@ -1376,13 +1376,13 @@ async def test_a_request_that_failed_surely_is_told_so_and_not_sent_again(
 ) -> None:
     await set_up(hass, freezer)
     aula.error = ConnectionError("down")
-    sick = _sick(hass, request="tap-1")
+    sick = _sick(hass, request="key-1")
     failed = (await _ask(client, sick))["error"]
     aula.error = None
     writes = len(aula.writes)
     assert (await _ask(client, sick))["error"] == failed
     assert len(aula.writes) == writes
-    told = await _ask(client, {"type": "aula_connect/request", "request": "tap-1", "age": 1})
+    told = await _ask(client, {"type": "aula_connect/request", "request": "key-1", "age": 1})
     assert told["result"] == {
         "status": "failed",
         "error": {
@@ -1398,22 +1398,22 @@ async def test_a_request_whose_change_is_listed_or_held_back_is_told_by_that_cha
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    listed = await _listed_unknown(hass, aula, client, _sick(hass, request="tap-1"), "report_sick")
-    held = (await _ask(client, _sick(hass, "sick/undo", request="tap-2")))["error"]
+    listed = await _listed_unknown(hass, aula, client, _sick(hass, request="key-1"), "report_sick")
+    held = (await _ask(client, _sick(hass, "sick/undo", request="key-2")))["error"]
     assert held["translation_placeholders"] == {"unsettled_id": listed, "same": "false"}
 
     async def told(request: str) -> dict[str, Any]:
         return (await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1}))["result"]
 
-    assert await told("tap-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "unknown"}
-    assert await told("tap-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "unknown"}
+    assert await told("key-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "unknown"}
+    assert await told("key-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "unknown"}
     writes = len(aula.writes)
-    assert (await _ask(client, _sick(hass, request="tap-1")))["error"]["code"] == "unknown"
+    assert (await _ask(client, _sick(hass, request="key-1")))["error"]["code"] == "unknown"
     assert len(aula.writes) == writes
     assert (await _check(client, listed))["result"]["result"] == "not_done"
-    assert await told("tap-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "not_done"}
+    assert await told("key-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "not_done"}
     await _a_minute_later(hass, freezer)
-    assert await told("tap-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "not_done"}
+    assert await told("key-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "not_done"}
 
 
 async def test_a_request_held_back_by_a_change_sent_meanwhile_is_told_what_aula_answered_it(
@@ -1425,21 +1425,21 @@ async def test_a_request_held_back_by_a_change_sent_meanwhile_is_told_what_aula_
         return (await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1}))["result"]
 
     gate = _held(aula, "report_sick")
-    await _out(hass, watcher, _sick(hass, request="tap-1"))
-    held = (await _ask(client, _sick(hass, request="tap-2")))["error"]
+    await _out(hass, watcher, _sick(hass, request="key-1"))
+    held = (await _ask(client, _sick(hass, request="key-2")))["error"]
     listed = held["translation_placeholders"]["unsettled_id"]
     gate.set()
     assert (await watcher.receive_json())["success"]
     assert unsettled_of(hass).changes == []
-    assert await told("tap-2") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "done"}
+    assert await told("key-2") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "done"}
 
     gate = _held(aula, "undo_sick")
-    await _out(hass, watcher, _sick(hass, "sick/undo", request="tap-3"))
-    held = (await _ask(client, _sick(hass, "sick/undo", request="tap-4")))["error"]
+    await _out(hass, watcher, _sick(hass, "sick/undo", request="key-3"))
+    held = (await _ask(client, _sick(hass, "sick/undo", request="key-4")))["error"]
     aula.error = ConnectionError("down")
     gate.set()
     assert not (await watcher.receive_json())["success"]
-    told_again = await told("tap-4")
+    told_again = await told("key-4")
     assert (told_again["unsettled_id"], told_again["change"]) == (held["translation_placeholders"]["unsettled_id"], "not_done")
 
 
@@ -1449,10 +1449,10 @@ async def test_a_request_being_made_ready_is_told_so_and_refused_a_second_send(
     aula.threads = [message_thread(1, "m1")]
     await set_up(hass, freezer)
     gate = _held(aula, "threads_about")
-    reply = {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej", "request": "tap-1"}
+    reply = {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej", "request": "key-1"}
     await watcher.send_json_auto_id(reply)
     await _spin()
-    assert (await _ask(watcher, {"type": "aula_connect/request", "request": "tap-1", "age": 1}))["result"] == {"status": "preparing"}
+    assert (await _ask(watcher, {"type": "aula_connect/request", "request": "key-1", "age": 1}))["result"] == {"status": "preparing"}
     again = (await _ask(client, reply))["error"]
     assert (again["code"], again["translation_key"]) == ("invalid_format", "request_preparing")
     gate.set()
@@ -1613,8 +1613,8 @@ async def test_a_request_cancelled_before_it_answers_is_told_by_what_it_listed_o
         raise asyncio.CancelledError
 
     with pytest.raises(asyncio.CancelledError):
-        await family_actions.requested(hass, "user", "tap-1", cancelled)
-    assert family_actions.request_answer(hass, "user", "tap-1", 1) == {"status": "unknown"}
+        await family_actions.requested(hass, "user", "key-1", cancelled)
+    assert family_actions.request_answer(hass, "user", "key-1", 1) == {"status": "unknown"}
 
 
 async def test_a_change_staying_its_minute_goes_with_the_login_it_went_through_or_with_the_last_login(

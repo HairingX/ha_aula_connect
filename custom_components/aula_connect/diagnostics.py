@@ -20,7 +20,8 @@ from .const import DOMAIN
 from .redact import error_text
 
 READ_DAYS = 21
-"""The days from the start of this week that the answers cover: three weeks, as the cards show."""
+"""The days from the start of this week that the answers cover: three weeks, the longest period
+the week's subscription takes."""
 
 
 _KEY_LOCK: HassKey[asyncio.Lock] = HassKey(f"{DOMAIN}.pseudonym_key_lock")

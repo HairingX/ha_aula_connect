@@ -49,8 +49,8 @@ THREADS_INTERVAL = timedelta(hours=1)
 """How often the threads are read at the least; a notification of a message read them sooner."""
 VACATION_REQUESTS_INTERVAL = timedelta(hours=1)
 """How often the vacation requests are read at the least; a notification of one reads them sooner."""
-SHOWN_INTERVAL = timedelta(minutes=15)
-"""How old the threads and the vacation requests may be while they are shown."""
+SUBSCRIBED_INTERVAL = timedelta(minutes=15)
+"""How old the threads and the vacation requests may be while they are subscribed to."""
 
 UPDATE_TIMEOUT = timedelta(minutes=4)
 """How long one refresh may take, each part read twice at the most."""
@@ -162,7 +162,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         # A read works on a copy, kept only once its data is: a read thrown away leaves no trace.
         self._book = _Bookkeeping()
         self._asked = set[str]()
-        self._shown = dict[str, int]()
+        self._subscribed = dict[str, int]()
         # A round and a read of parts apart from it each build on what the other read.
         self._lock = asyncio.Lock()
         self.failures = ReadFailures()
@@ -288,17 +288,17 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         return part in self._book.read_at
 
     @callback
-    def async_show(self, what: str) -> CALLBACK_TYPE:
-        """Count the threads or the vacation requests as shown until the returned callback is
-        called; while shown, they are read once older than SHOWN_INTERVAL, and now where they are."""
-        self._shown[what] = self._shown.get(what, 0) + 1
-        self.async_read_soon(what, older_than=SHOWN_INTERVAL)
+    def async_subscribe(self, what: str) -> CALLBACK_TYPE:
+        """Count the threads or the vacation requests as subscribed to until the returned callback is
+        called; while subscribed to, they are read once older than SUBSCRIBED_INTERVAL, and now where they are."""
+        self._subscribed[what] = self._subscribed.get(what, 0) + 1
+        self.async_read_soon(what, older_than=SUBSCRIBED_INTERVAL)
 
         @callback
-        def hide() -> None:
-            self._shown[what] -= 1
+        def unsubscribe() -> None:
+            self._subscribed[what] -= 1
 
-        return hide
+        return unsubscribe
 
     @callback
     def async_read_soon(self, *parts: str, older_than: timedelta = timedelta(0)) -> None:
@@ -458,8 +458,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             # Read where asked, where it is not yet, where its interval passed, or where the
             # notifications of it changed: one came, or one went as it was seen in Aula.
             read_at = book.read_at.get(what)
-            if self._shown.get(what):
-                interval = min(interval, SHOWN_INTERVAL)
+            if self._subscribed.get(what):
+                interval = min(interval, SUBSCRIBED_INTERVAL)
             return (
                 forced or what in asked or read_at is None or now - read_at >= interval or book.notified.get(what) != notified
             )

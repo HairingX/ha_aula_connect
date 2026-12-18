@@ -55,9 +55,9 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect import family_actions, overview
+from custom_components.aula_connect import family_actions, unread_items
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
-from custom_components.aula_connect.websocket_api import CARD_CHANGES
+from custom_components.aula_connect.websocket_api import LISTED_CHANGES
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
 from custom_components.aula_connect.family import FamilyMemory, previous_school_day, school_year_start
 from custom_components.aula_connect.unsettled import unsettled_of
@@ -551,7 +551,7 @@ async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context
     )
 
 
-async def test_the_actions_do_what_the_cards_do(
+async def test_the_actions_do_what_the_websocket_commands_do(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_read_only_user: MockUser
 ) -> None:
     aula.threads = [message_thread(1, "m1")]
@@ -749,7 +749,7 @@ async def test_a_second_entry_of_the_same_family_counts_its_guardian_as_family(
         ("messages_reply", "send_message", {"type": "aula_connect/message/reply", "thread_id": 1, "text": "Hej"}, "not_allowed"),
     ],
 )
-async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_the_card_alike(
+async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_the_websocket_command_alike(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
     option: str, service: str, command: dict[str, Any], key: str,
 ) -> None:
@@ -1536,7 +1536,7 @@ async def test_a_group_two_children_are_in_is_listed_once_with_both(
 
 
 EVERY_READ = ["day", "unread", "news", "gallery", "messages", "contacts"]
-EVERY_CHANGE = list(CARD_CHANGES.values())
+EVERY_CHANGE = list(LISTED_CHANGES.values())
 READING = ["day", "news", "gallery", "contacts"]
 """What everyone may read through a login until its options say otherwise."""
 
@@ -1942,7 +1942,7 @@ def _functions(module: ModuleType) -> dict[str, ast.FunctionDef | ast.AsyncFunct
 def test_nothing_a_change_or_its_check_reaches_takes_an_entry_or_reads_its_runtime_data() -> None:
     """A change and its check are given the entry's runtime data, taken once; the entry as it is
     now is found by its id alone (`current_runtime`)."""
-    modules = {"family_actions": family_actions, "overview": overview}
+    modules = {"family_actions": family_actions, "unread_items": unread_items}
     functions = {(name, function): node for name, module in modules.items() for function, node in _functions(module).items()}
     roots = [key for key in functions if key[1] in ("run", "check_listed", "requested") or key[1].startswith("prepare_")]
     reached = set[tuple[str, str]]()
@@ -1963,7 +1963,7 @@ def test_nothing_a_change_or_its_check_reaches_takes_an_entry_or_reads_its_runti
     assert {
         ("family_actions", "vacation_deleted"),
         ("family_actions", "_read_event"),
-        ("overview", "cleared"),
+        ("unread_items", "cleared"),
         ("family_actions", "_check_listed"),
         ("family_actions", "_part"),
         ("family_actions", "readers"),

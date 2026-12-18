@@ -75,7 +75,7 @@
       },
       "owner_rights": {
         "title": "Hvad må {person}?",
-        "description": "Det gælder på dashboardet og i de handlinger, {person} selv kører.",
+        "description": "Det gælder alt, hvad {person} gør i Home Assistant, også de handlinger, {person} selv kører.",
         "data": {
           "owner_rights": "Rettigheder"
         }
@@ -870,7 +870,7 @@
       "message": "Intet vist barn har en ferie med id'et {vacation_id}."
     },
     "request_preparing": {
-      "message": "Dette tryk er allerede ved at blive sendt."
+      "message": "Denne ændring er allerede ved at blive sendt."
     },
     "unconfirmed": {
       "message": "Aula bekræftede det ikke."
@@ -985,7 +985,7 @@
         },
         "vacation_id": {
           "name": "Ferie",
-          "description": "Feriens id, som kortet viser det."
+          "description": "Feriens id, som get_vacations giver det."
         }
       }
     },
@@ -1003,7 +1003,7 @@
         },
         "request_id": {
           "name": "Anmodning",
-          "description": "Anmodningens id, som kortet viser det."
+          "description": "Anmodningens id, som get_vacation_requests giver det."
         },
         "days": {
           "name": "Dage",
@@ -1029,7 +1029,7 @@
         },
         "thread_id": {
           "name": "Tråd",
-          "description": "Trådens id, som kortet viser barnets tråde."
+          "description": "Id'et på en af barnets tråde, som get_threads giver det (dens children nævner barnet)."
         },
         "text": {
           "name": "Tekst",
@@ -1075,13 +1075,13 @@
         },
         "post_id": {
           "name": "Opslag",
-          "description": "Opslagets id, som kortet viser det."
+          "description": "Opslagets id, som get_posts giver det."
         }
       }
     },
     "check_change": {
       "name": "Tjek en ændring",
-      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som kortenes Tjek igen gør, hvor ændringen vises for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
+      "description": "Sender intet: læser tilbage, om en ændring sendt til Aula blev gjort, efter den svarede ukendt, som websocket-kommandoen aula_connect/check gør, hvor ændringen er listet for dig. Svarer med result: done, not_done, sending, eller unknown, hvor det ikke kan læses, og found: hvad der blev fundet for hvert af dine børn.",
       "fields": {
         "unsettled_id": {
           "name": "Ændring",
@@ -1127,7 +1127,7 @@
     },
     "get_posts": {
       "name": "Hent opslag",
-      "description": "Svarer med de nyeste opslag fra nyhederne, som nyhedskortet viser dem.",
+      "description": "Svarer med de nyeste opslag fra nyhederne, som websocket-abonnementet sender dem.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1151,7 +1151,7 @@
     },
     "get_albums": {
       "name": "Hent album",
-      "description": "Svarer med de nyeste album i galleriet, som billedkortet viser dem.",
+      "description": "Svarer med de nyeste album i galleriet, som websocket-abonnementet sender dem.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1193,7 +1193,7 @@
     },
     "get_threads": {
       "name": "Hent tråde",
-      "description": "Svarer med de nyeste beskedtråde, som beskedkortet viser dem, eller en side af de ældre, læst fra Aula når der spørges; en følsom tråd uden sin tekst. Fortæller om Aula har flere ældre.",
+      "description": "Svarer med de nyeste beskedtråde, som websocket-abonnementet sender dem, eller en side af de ældre, læst fra Aula når der spørges; en følsom tråd uden sin tekst. Fortæller om Aula har flere ældre.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1672,7 +1672,7 @@
       },
       "owner_rights": {
         "title": "Hvad må {person}?",
-        "description": "Det gælder på dashboardet og i de handlinger, {person} selv kører.",
+        "description": "Det gælder alt, hvad {person} gør i Home Assistant, også de handlinger, {person} selv kører.",
         "data": {
           "owner_rights": "Rettigheder"
         }

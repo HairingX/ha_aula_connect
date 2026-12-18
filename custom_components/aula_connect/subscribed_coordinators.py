@@ -1,8 +1,8 @@
 """Coordinators that read the news, the albums and the groups of the contact lists from Aula only
-while they are shown, and keep each group's contact list in memory a week.
+while they are subscribed to, and keep each group's contact list in memory a week.
 
 Nothing of it is written to disk: after a restart or a reload it is read anew when it is first
-shown.
+subscribed to.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ ALBUMS = 20
 """How many of the gallery's newest albums are read."""
 
 ALBUMS_INTERVAL = timedelta(minutes=45)
-"""How old the albums may be while they are shown; Aula's links to their pictures expire within
+"""How old the albums may be while they are subscribed to; Aula's links to their pictures expire within
 the hour."""
 
 CONTACTS_INTERVAL = timedelta(weeks=1)
@@ -53,12 +53,12 @@ CONTACT_LIST = "contact list"
 """What reading a group's contact list is called among the reads that failed."""
 
 
-class ShownCoordinator[T](DataUpdateCoordinator[T]):
-    """Reads one kind of what is read of Aula only while it is shown.
+class SubscribedCoordinator[T](DataUpdateCoordinator[T]):
+    """Reads one kind of what is read of Aula only while it is subscribed to.
 
-    Showing it reads it where nothing is read or what is read is older than the interval, or,
-    where the kind has none, where no one shows it yet. While it is shown, it is read again an
-    interval after it was read.
+    A subscription reads it where nothing is read or what is read is older than the interval, or,
+    where the kind has none, where no one is subscribed to it yet. While it is subscribed to, it is
+    read again an interval after it was read.
     """
 
     def __init__(
@@ -67,7 +67,7 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
         super().__init__(hass, _LOGGER, name=name, config_entry=entry, update_interval=interval, always_update=False)
         self._client = client
         self._data = data
-        self._viewers = 0
+        self._subscribers = 0
         self._first = asyncio.Lock()
         self._read_at: datetime | None = None
         self._reading = False
@@ -81,34 +81,34 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
         return self._read_at
 
     @property
-    def shown(self) -> bool:
-        """Whether anyone shows it now."""
-        return self._viewers > 0
+    def subscribed(self) -> bool:
+        """Whether anyone is subscribed to it now."""
+        return self._subscribers > 0
 
-    async def async_show(self, update_callback: CALLBACK_TYPE) -> CALLBACK_TYPE:
+    async def async_subscribe(self, update_callback: CALLBACK_TYPE) -> CALLBACK_TYPE:
         """Call `update_callback` at each read until the returned callback is called, read first
-        where it is not fresh. Where that read fails, what was read before is kept and shown.
+        where it is not fresh. Where that read fails, what was read before is kept and sent.
 
         Raises:
             UpdateFailed: Nothing has been read, and it could not be.
         """
         async with self._first:
             await self._async_read_where_due()
-            self._viewers += 1
+            self._subscribers += 1
             remove = self.async_add_listener(update_callback)
             self._async_read_when_due()
 
         @callback
-        def hide() -> None:
-            self._viewers -= 1
+        def unsubscribe() -> None:
+            self._subscribers -= 1
             remove()
-            if not self.shown:
+            if not self.subscribed:
                 self._async_cancel_due()
 
-        return hide
+        return unsubscribe
 
     async def async_fresh(self) -> T:
-        """What is read, read first where showing it would read it; it is not shown by this.
+        """What is read, read first where a subscription would read it; it is not subscribed to by this.
 
         Raises:
             UpdateFailed: Nothing has been read, and it could not be.
@@ -118,7 +118,7 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
         return self.data
 
     async def _async_read_where_due(self) -> None:
-        if self._read_at is None or (self._old() and (self.update_interval is not None or not self.shown)):
+        if self._read_at is None or (self._old() and (self.update_interval is not None or not self.subscribed)):
             await self.async_refresh()
             if self._read_at is None:
                 raise UpdateFailed(
@@ -188,15 +188,15 @@ class ShownCoordinator[T](DataUpdateCoordinator[T]):
         """Read it from Aula."""
 
     async def _async_after_read(self, found: T) -> None:
-        """Do what reading `found` calls for, before it is shown."""
+        """Do what reading `found` calls for, before it is sent."""
 
 
-class NotifiedCoordinator[T](ShownCoordinator[T]):
-    """Reads one kind of what is read of Aula only while it is shown, and again when a notification
-    of the kind comes while it is shown."""
+class NotifiedCoordinator[T](SubscribedCoordinator[T]):
+    """Reads one kind of what is read of Aula only while it is subscribed to, and again when a notification
+    of the kind comes while it is subscribed to."""
 
     notified: Kind
-    """The kind of notification that reads it again when one comes while it is shown."""
+    """The kind of notification that reads it again when one comes while it is subscribed to."""
 
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator, name: str, interval: timedelta | None
@@ -207,7 +207,7 @@ class NotifiedCoordinator[T](ShownCoordinator[T]):
 
     @callback
     def async_follow(self) -> CALLBACK_TYPE:
-        """Read it again when a notification of its kind comes while it is shown; returns how to stop."""
+        """Read it again when a notification of its kind comes while it is subscribed to; returns how to stop."""
         self._notified = self._notifications()
         return self._data.async_add_listener(self._async_notifications_read)
 
@@ -218,7 +218,7 @@ class NotifiedCoordinator[T](ShownCoordinator[T]):
     @callback
     def _async_notifications_read(self) -> None:
         before, self._notified = self._notified, self._notifications()
-        if before is None or self._notified is None or not self.shown:
+        if before is None or self._notified is None or not self.subscribed:
             return
         came = self._notified - before
         if self._reading:
@@ -258,8 +258,8 @@ class NotifiedCoordinator[T](ShownCoordinator[T]):
 
 
 class AulaPostsCoordinator(NotifiedCoordinator[AulaPosts]):
-    """The news feed's newest posts, read when first shown and when a notification of a post comes
-    while shown, never at an interval: reading the feed moves Aula's mark of when the posts were
+    """The news feed's newest posts, read when first subscribed to and when a notification of a post comes
+    while subscribed to, never at an interval: reading the feed moves Aula's mark of when the posts were
     last seen."""
 
     notified = Kind.POSTS
@@ -278,8 +278,8 @@ class AulaPostsCoordinator(NotifiedCoordinator[AulaPosts]):
 
 
 class AulaAlbumsCoordinator(NotifiedCoordinator[list[AulaAlbum]]):
-    """The gallery's newest albums, read when first shown and older than ALBUMS_INTERVAL, at that
-    interval while shown, and when a notification of a picture comes while shown."""
+    """The gallery's newest albums, read when first subscribed to and older than ALBUMS_INTERVAL, at that
+    interval while subscribed to, and when a notification of a picture comes while subscribed to."""
 
     notified = Kind.PICTURES
 
@@ -296,8 +296,8 @@ class AulaAlbumsCoordinator(NotifiedCoordinator[list[AulaAlbum]]):
         return ids_of(notes).album_id in {album.id for album in found}
 
 
-class AulaContactsCoordinator(ShownCoordinator[dict[int, list[AulaGroup]]]):
-    """The groups of the children, by the child's id, read when first shown and a week old; and the
+class AulaContactsCoordinator(SubscribedCoordinator[dict[int, list[AulaGroup]]]):
+    """The groups of the children, by the child's id, read when first subscribed to and a week old; and the
     contact list of each group asked for, kept in memory a week after it was read and forgotten
     then, or when it stops."""
 

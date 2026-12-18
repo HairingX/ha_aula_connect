@@ -319,7 +319,7 @@ async def test_a_childs_device_disabled_leaves_it_out_at_once_before_aula_is_rea
     hass_ws_client: WebSocketGenerator,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A card lists the children again as soon as its subscription ends, before the read the
+    """The child's subscriptions end, and the children are listed without it, before the read the
     disabling asked for has answered."""
     client = await hass_ws_client(hass)
     _with_children(aula, CHILD, ALMA_AT_KINDERGARTEN)

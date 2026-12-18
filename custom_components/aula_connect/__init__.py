@@ -34,7 +34,7 @@ from .unsettled import async_forget_own as async_forget_own_unsettled, async_set
 from .pictures import AulaPictureView
 from .presence_plans import PresencePlans
 from .notifications import Kind
-from .shown_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
+from .subscribed_coordinators import AulaAlbumsCoordinator, AulaContactsCoordinator, AulaPostsCoordinator
 from .rights import shares
 from .const import (
     CONF_ACCESS_TOKEN,

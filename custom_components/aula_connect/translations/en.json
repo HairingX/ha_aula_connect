@@ -75,7 +75,7 @@
       },
       "owner_rights": {
         "title": "What may {person} do?",
-        "description": "This applies on the dashboard and in the actions {person} runs themselves.",
+        "description": "This applies to everything {person} does in Home Assistant, the actions {person} runs included.",
         "data": {
           "owner_rights": "Rights"
         }
@@ -870,7 +870,7 @@
       "message": "No child shown has a vacation with the id {vacation_id}."
     },
     "request_preparing": {
-      "message": "This tap is already being sent."
+      "message": "This change is already being sent."
     },
     "unconfirmed": {
       "message": "Aula did not confirm it."
@@ -985,7 +985,7 @@
         },
         "vacation_id": {
           "name": "Vacation",
-          "description": "The vacation's id, as the card lists it."
+          "description": "The vacation's id, as get_vacations gives it."
         }
       }
     },
@@ -1003,7 +1003,7 @@
         },
         "request_id": {
           "name": "Request",
-          "description": "The request's id, as the card lists it."
+          "description": "The request's id, as get_vacation_requests gives it."
         },
         "days": {
           "name": "Days",
@@ -1029,7 +1029,7 @@
         },
         "thread_id": {
           "name": "Thread",
-          "description": "The thread's id, as the card lists the child's threads."
+          "description": "The id of one of the child's threads, as get_threads gives it (its children name the child)."
         },
         "text": {
           "name": "Text",
@@ -1075,13 +1075,13 @@
         },
         "post_id": {
           "name": "Post",
-          "description": "The post's id, as the card lists it."
+          "description": "The post's id, as get_posts gives it."
         }
       }
     },
     "check_change": {
       "name": "Check a change",
-      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the cards' Check again does, where the change is shown to you. Answers with result: done, not_done, sending, or unknown where that cannot be read, and found: what was found for each of your children.",
+      "description": "Sends nothing: reads back whether a change sent to Aula was done, after it answered unknown, as the websocket command aula_connect/check does, where the change is listed for you. Answers with result: done, not_done, sending, or unknown where that cannot be read, and found: what was found for each of your children.",
       "fields": {
         "unsettled_id": {
           "name": "Change",
@@ -1127,7 +1127,7 @@
     },
     "get_posts": {
       "name": "Get posts",
-      "description": "Responds with the newest posts of the news feed, as the news card shows them.",
+      "description": "Responds with the newest posts of the news feed, as the websocket subscription sends them.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1151,7 +1151,7 @@
     },
     "get_albums": {
       "name": "Get albums",
-      "description": "Responds with the newest albums of the gallery, as the pictures card shows them.",
+      "description": "Responds with the newest albums of the gallery, as the websocket subscription sends them.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1193,7 +1193,7 @@
     },
     "get_threads": {
       "name": "Get threads",
-      "description": "Responds with the newest message threads, as the messages card shows them, or a page of those further back, read from Aula when asked; a sensitive one without its text. Says whether Aula has more further back.",
+      "description": "Responds with the newest message threads, as the websocket subscription sends them, or a page of those further back, read from Aula when asked; a sensitive one without its text. Says whether Aula has more further back.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1672,7 +1672,7 @@
       },
       "owner_rights": {
         "title": "What may {person} do?",
-        "description": "This applies on the dashboard and in the actions {person} runs themselves.",
+        "description": "This applies to everything {person} does in Home Assistant, the actions {person} runs included.",
         "data": {
           "owner_rights": "Rights"
         }

@@ -1,4 +1,4 @@
-"""Tests of the children's planned coming and going: read while shown, planned on a tap."""
+"""Tests of the children's planned coming and going: read while subscribed to, planned on a user's call."""
 
 from __future__ import annotations
 
@@ -344,7 +344,7 @@ async def test_a_guardian_without_custody_is_told_so_and_may_not_plan(
     assert aula.writes == []
 
 
-async def test_the_plans_are_read_once_a_quarter_of_an_hour_while_shown_and_shared_by_every_screen(
+async def test_the_plans_are_read_once_a_quarter_of_an_hour_while_subscribed_to_and_shared_by_every_subscriber(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_ws_client: WebSocketGenerator
 ) -> None:
     phone = await hass_ws_client(hass)
@@ -368,7 +368,7 @@ async def test_the_plans_are_read_once_a_quarter_of_an_hour_while_shown_and_shar
     assert _read(aula, "get_presence_plans") == 3
 
 
-async def test_a_week_no_longer_shown_is_read_again_when_shown_after_a_quarter_of_an_hour(
+async def test_a_week_no_longer_subscribed_to_is_read_again_when_subscribed_to_after_a_quarter_of_an_hour(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
@@ -912,7 +912,7 @@ async def test_the_plans_action_answers_after_one_read_and_reads_again_what_a_ch
     assert (_read(aula, "get_presence_configurations"), _read(aula, "get_presence_plans")) == (2, 2)
 
 
-async def test_the_actions_do_what_the_cards_do(
+async def test_the_actions_do_what_the_websocket_commands_do(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_read_only_user: MockUser
 ) -> None:
     aula.presence_plans = [PLAN]

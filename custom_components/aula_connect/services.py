@@ -1,5 +1,5 @@
 """The integration's actions: read one method of Aula's API, with who someone is replaced; what the
-cards read - an event, the news, the pictures, the messages, the contact lists, the opening hours,
+websocket API reads - an event, the news, the pictures, the messages, the contact lists, the opening hours,
 the vacations and vacation requests and what is unread - answered as the user calling may see it;
 the children's planned coming and going and who may fetch them; what a guardian does in Aula -
 report a child sick, register a vacation, answer a vacation request, plan when a child comes and

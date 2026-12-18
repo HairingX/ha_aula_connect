@@ -54,7 +54,7 @@ from homeassistant.util import dt as dt_util
 from . import access, family_actions, listing, pictures
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS
-from .shown_coordinators import ShownCoordinator
+from .subscribed_coordinators import SubscribedCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import DOMAIN
 from .devices import child_identifier
@@ -73,7 +73,7 @@ from .family import FamilyMemory
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, thing_key
 from .presence_plans import PLAN_TYPES, REPEATS, weeks_of
 from .unsettled import declared, unsettled_of
-from . import overview
+from . import unread_items
 
 MAX_DAYS = 21
 """The most days one subscription covers."""
@@ -369,7 +369,7 @@ PLAN_FIELDS: VolDictType = {
     probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
     probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
 }
-"""A day's plan as the cards send it, beside its day."""
+"""A day's plan as a client sends it, beside its day."""
 PLAN_SAVE_SCHEMA: VolDictType = {**_child_schema("aula_connect/plan/save", date=cv.date), **PLAN_FIELDS}
 PLAN_OVERLAP_SCHEMA: VolDictType = {
     **_child_schema("aula_connect/plan/overlap", date=cv.date),
@@ -536,7 +536,7 @@ async def _media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapp
 
 
 async def _clear(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await overview.prepare_clear(hass, runtime, Kind(data["kind"]) if data.get("kind") is not None else None)
+    return await unread_items.prepare_clear(hass, runtime, Kind(data["kind"]) if data.get("kind") is not None else None)
 
 
 CHANGES: dict[str, Change] = {
@@ -567,7 +567,7 @@ CHANGES: dict[str, Change] = {
 
 CHECK_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/check", probatio.Required("unsettled_id"): str}
 REQUEST = probatio.All(str, probatio.Length(min=1, max=64))
-"""A card's key of the tap that sends a change."""
+"""A client's key of the user's call that sends a change."""
 REQUEST_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/request",
     probatio.Required("request"): REQUEST,
@@ -575,11 +575,11 @@ REQUEST_SCHEMA: VolDictType = {
 }
 
 
-CARD_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
-"""What may be read through an entry, by the cards' names, by the right that lets it; the
-children's days, `day`, may always be."""
+LISTED_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
+"""What may be read through an entry, by its name in the children's `reads`, by the right that
+lets it; the children's days, `day`, may always be."""
 
-CARD_CHANGES = {
+LISTED_CHANGES = {
     "sick_reports": "sick_reports",
     "vacations": "vacations",
     "vacation_requests": "vacation_requests",
@@ -592,8 +592,8 @@ CARD_CHANGES = {
     "presence_plans": "presence_plans",
     "event_answers": "event_answers",
 }
-"""What may be changed through an entry - in Aula, and what is to be packed - by the cards' names,
-by the right that lets it."""
+"""What may be changed through an entry - in Aula, and what is to be packed - by its name in the
+children's `allowed`, by the right that lets it."""
 
 
 @_websocket_command(CHILDREN_SCHEMA)
@@ -611,8 +611,8 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
         guardian = data.profiles[0].name if data.profiles else entry.title
         own = access.is_own(hass, entry, user)
         rights = access.rights(hass, entry, user)
-        reads = ["day", *(read for right, read in CARD_READS.items() if right in rights)]
-        changes = [change for right, change in CARD_CHANGES.items() if right in rights]
+        reads = ["day", *(read for right, read in LISTED_READS.items() if right in rights)]
+        changes = [change for right, change in LISTED_CHANGES.items() if right in rights]
         for child in family_actions.enabled_children(hass, entry.runtime_data):
             children.append({
                 "entry_id": entry.entry_id,
@@ -649,7 +649,7 @@ async def send_change(
     hass: HomeAssistant, entry: AulaConfigEntry, command: str, given: Mapping[str, Any], user_id: str | None, request: str | None = None
 ) -> dict[str, Any]:
     """Send the change `command` names once, with its own arguments `given`, as its schema
-    validated them, for the user `user_id`, None for none, and their key of the tap, `request`,
+    validated them, for the user `user_id`, None for none, and the key they sent it with, `request`,
     None for none; what it answers. See `family_actions.run`."""
     runtime = entry.runtime_data
     sending = Sending(command, given, user_id, request)
@@ -697,8 +697,8 @@ async def check_unsettled(hass: HomeAssistant, user: User | None, unsettled_id: 
 
 
 def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
-    """The command that sends `change` once, where the user asking has its right, its tap's key
-    `request` noted."""
+    """The command that sends `change` once, where the user asking has its right, the key it is
+    sent with, `request`, noted."""
 
     async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         user = connection.user
@@ -944,7 +944,7 @@ async def ws_notification_items(hass: HomeAssistant, connection: ActiveConnectio
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "unread")
-        return await overview.items(hass, entry, Kind(msg["kind"]), access.rights(hass, entry, connection.user))
+        return await unread_items.items(hass, entry, Kind(msg["kind"]), access.rights(hass, entry, connection.user))
 
     await _respond(connection, msg, work)
 
@@ -1055,15 +1055,15 @@ async def _async_subscribe(
     msg: dict[str, Any],
     right: str,
     payload: Callable[[AulaConfigEntry, bool], dict[str, Any]],
-    coordinator: Callable[[AulaConfigEntry], ShownCoordinator[Any]] | None = None,
+    coordinator: Callable[[AulaConfigEntry], SubscribedCoordinator[Any]] | None = None,
     part: str | None = None,
     reads: tuple[str, ...] = (),
 ) -> None:
     """Subscribe the connection to what `payload` makes of an entry's data, as a user with or without
-    the right to see what is unread is shown it, where they have `right`.
+    the right to see what is unread is sent it, where they have `right`.
 
-    Where the data comes from a `coordinator` of what is read only while shown, it is read first
-    where it is not fresh; a `part` of the data coordinator's is counted as shown. Where it comes
+    Where the data comes from a `coordinator` of what is read only while subscribed to, it is read
+    first where it is not fresh; a `part` of the data coordinator's is counted as subscribed to. Where it comes
     from the data coordinator's parts `reads`, those never read are read first, together. Any of
     them that cannot be read is an error.
     """
@@ -1083,7 +1083,7 @@ async def _async_subscribe(
     data_coordinator = entry.runtime_data.data_coordinator
     if coordinator is not None:
         try:
-            subscription.async_follow(await coordinator(entry).async_show(subscription.async_send))
+            subscription.async_follow(await coordinator(entry).async_subscribe(subscription.async_send))
         except UpdateFailed as err:
             subscription.async_unsubscribe()
             if connection.subscriptions.pop(msg["id"], None) is not None:
@@ -1102,7 +1102,7 @@ async def _async_subscribe(
             connection.send_error(msg["id"], ERR_NOT_FOUND, "The Aula Connect entry is not loaded")
         return
     if part is not None:
-        subscription.async_follow(data_coordinator.async_show(part))
+        subscription.async_follow(data_coordinator.async_subscribe(part))
     # What is unread follows the notifications, which the data coordinator reads.
     subscription.async_follow(data_coordinator.async_add_listener(subscription.async_send))
     subscription.async_answer()
@@ -1300,7 +1300,7 @@ async def ws_subscribe_plans(hass: HomeAssistant, connection: ActiveConnection, 
     subscription = _PlansSubscription(hass, connection, msg["id"], entry, child, (start, end))
     # Before the first read, so that a connection closed meanwhile stops it.
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
-    subscription.async_follow(store.async_show(child.id, weeks, subscription.async_send))
+    subscription.async_follow(store.async_subscribe(child.id, weeks, subscription.async_send))
     try:
         await store.async_fresh(child, weeks)
     except UpdateFailed as err:
@@ -1430,7 +1430,7 @@ class _TodaySubscription(_ChildSubscription):
         self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, child: AulaChildProfile
     ) -> None:
         super().__init__(hass, connection, msg_id, entry, child)
-        self._remove_listeners.append(entry.runtime_data.data_coordinator.async_show(VACATION_REQUESTS))
+        self._remove_listeners.append(entry.runtime_data.data_coordinator.async_subscribe(VACATION_REQUESTS))
 
     @callback
     def _async_data_updated(self) -> None:
@@ -1576,7 +1576,7 @@ async def _sources[T](
         try:
             items = await read_period(_midnight(part[0]), _midnight(part[1]))
         except ConfigEntryAuthFailed:
-            # Logging in again is asked for already; the card shows what there is meanwhile.
+            # Logging in again is asked for already; what there is meanwhile is sent.
             items = list[T]()
         sources.append((part, items))
     return sources
