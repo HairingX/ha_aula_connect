@@ -244,7 +244,7 @@ DANISH_SUBJECTS = (
     "Håndværk og design,HÅN,HD,H&D,HDÅ;Klassens tid,KLT,KT,KLA;Understøttende undervisning,UUV,UU;"
     "Valgfag,VAL;Børnehaveklasse,BHK;Lektiecafé,LEK;Teknologiforståelse,TEK;2 lærere,2Lær"
 )
-"""Danish school subjects, each with the abbreviations Aula uses for it, as the cards know them."""
+"""Danish school subjects, each with the abbreviations Aula uses for it."""
 
 # A class marker standing alone at the start or end of a title: "3.B", "3b", "0A", "(6.A)".
 _CLASS_MARKER = re.compile(r"^\(?\d{1,2}\.?\s?[a-zæøå]\)?\s+|\s+\(?\d{1,2}\.?\s?[a-zæøå]\)?$", re.IGNORECASE)

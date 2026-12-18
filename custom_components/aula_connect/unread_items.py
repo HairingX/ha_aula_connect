@@ -1,5 +1,6 @@
-"""The overview of what Aula's notifications leave unread: a kind's unread items one by one, each
-with what is needed to list it and open it, and clearing the notifications of a part of Aula.
+"""What Aula's notifications leave unread, item by item: a kind's unread items in Aula's order,
+each with Aula's ids of what it is about and, expanded inline, the event, the thread or the
+vacation request it refers to; and clearing the notifications of a part of Aula.
 
 An item is told from its notifications and from what the entry already holds; an event alone is
 read from Aula, by the id its notification names. A post is never read alone here, as reading one

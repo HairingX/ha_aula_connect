@@ -156,7 +156,7 @@ async def _diagnostics(hass: HomeAssistant, aula: FakeAula) -> Any:
 @pytest.mark.parametrize(
     ("kind", "method", "read"), [("posts", "get_posts", "posts"), ("albums", "get_albums", "albums"), ("contact_groups", "get_groups", "contact groups")]
 )
-async def test_the_diagnostics_say_when_what_is_read_only_while_shown_last_failed_and_why_without_its_token(
+async def test_the_diagnostics_say_when_what_is_read_only_while_subscribed_to_last_failed_and_why_without_its_token(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, kind: str, method: str, read: str
 ) -> None:
     await set_up(hass, freezer)

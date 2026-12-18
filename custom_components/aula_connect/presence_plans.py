@@ -1,8 +1,8 @@
 """A child's planned coming and going in Aula's presence module, who may fetch it, and what keeps
-a day from being planned, read from Aula only while shown and kept in memory alone.
+a day from being planned, read from Aula only while subscribed to and kept in memory alone.
 
-What is kept of a child is read when it is first shown and older than PLANS_INTERVAL, every
-PLANS_INTERVAL while it is shown, and again after a change made through Aula Connect. Of it, only
+What is kept of a child is read when it is first subscribed to and older than PLANS_INTERVAL,
+every PLANS_INTERVAL while it is subscribed to, and again after a change made through Aula Connect. Of it, only
 the times and the name who fetches the child that each day read was planned with are written to
 disk, by the family's memory, to tell those used most.
 """
@@ -48,10 +48,10 @@ PLAN_DAYS = 21
 """The most days the plans are asked for at once."""
 
 PLANS_INTERVAL = timedelta(minutes=15)
-"""How old what is kept of a child's coming and going may be while it is shown."""
+"""How old what is kept of a child's coming and going may be while it is subscribed to."""
 
 PLAN_TYPES = {kind.name.lower(): kind for kind in AulaPresenceActivityType}
-"""Each way home a plan can name, by the cards' name of it."""
+"""Each way home a plan can name, by its name in the websocket API."""
 
 REPEATS = [pattern.value for pattern in AulaRepeatPattern]
 """How a plan can repeat, by Aula's names."""
@@ -116,7 +116,7 @@ def _clock(value: time | None) -> str | None:
 
 
 def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
-    """A day's plan as the cards are sent it."""
+    """A day's plan as the websocket API sends it."""
     spare = plan.spare_time_activity
     return {
         "id": plan.id,
@@ -128,7 +128,7 @@ def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
         "self_decider_end": _clock(plan.self_decider_end),
         "comment": plan.comment,
         "spare_time": None if spare is None else {"start": _clock(spare.start_time), "end": _clock(spare.end_time), "comment": spare.comment},
-        # A repeat this library does not know is shown as none, so that no series is offered to change.
+        # A repeat this library does not know is sent as none, so that no series is offered to change.
         "repeat": (plan.repeat_pattern or AulaRepeatPattern.NEVER).value,
         "repeat_from": None if plan.repeat_from is None else plan.repeat_from.isoformat(),
         "repeat_to": None if plan.repeat_to is None else plan.repeat_to.isoformat(),
@@ -183,19 +183,19 @@ class _Child:
     vacations: list[AulaVacation] = field(default_factory=lambda: list[AulaVacation]())
     closed: list[AulaClosedDay] = field(default_factory=lambda: list[AulaClosedDay]())
     weeks: dict[date, _Week] = field(default_factory=lambda: dict[date, _Week]())
-    shown: dict[date, int] = field(default_factory=lambda: dict[date, int]())
-    """How many show each week, by its Monday."""
+    subscribed: dict[date, int] = field(default_factory=lambda: dict[date, int]())
+    """How many subscriptions there are to each week, by its Monday."""
     listeners: list[CALLBACK_TYPE] = field(default_factory=lambda: list[CALLBACK_TYPE]())
     changes: int = 0
     """How many changes made through Aula Connect have touched the child."""
 
-    def shown_weeks(self) -> list[date]:
-        return [monday for monday, viewers in self.shown.items() if viewers]
+    def subscribed_weeks(self) -> list[date]:
+        return [monday for monday, subscribers in self.subscribed.items() if subscribers]
 
 
 class PresencePlans:
     """The children's planned coming and going, who may fetch them, and what keeps a day from
-    being planned, read from Aula while shown and kept in memory."""
+    being planned, read from Aula while subscribed to and kept in memory."""
 
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator, memory: FamilyMemory
@@ -264,23 +264,23 @@ class PresencePlans:
         )
 
     @callback
-    def async_show(self, child_id: int, weeks: Iterable[date], update: CALLBACK_TYPE) -> CALLBACK_TYPE:
-        """Count the child's `weeks` as shown, and call `update` when what is kept of the child
+    def async_subscribe(self, child_id: int, weeks: Iterable[date], update: CALLBACK_TYPE) -> CALLBACK_TYPE:
+        """Count the child's `weeks` as subscribed to, and call `update` when what is kept of the child
         changes, until the returned callback is called."""
         kept = self._children.setdefault(child_id, _Child())
-        shown = list(weeks)
-        for monday in shown:
-            kept.shown[monday] = kept.shown.get(monday, 0) + 1
+        subscribed = list(weeks)
+        for monday in subscribed:
+            kept.subscribed[monday] = kept.subscribed.get(monday, 0) + 1
         kept.listeners.append(update)
 
         @callback
-        def hide() -> None:
-            for monday in shown:
-                kept.shown[monday] -= 1
+        def unsubscribe() -> None:
+            for monday in subscribed:
+                kept.subscribed[monday] -= 1
             kept.listeners.remove(update)
             self._async_schedule()
 
-        return hide
+        return unsubscribe
 
     async def async_fresh(self, child: AulaChildProfile, weeks: Sequence[date]) -> None:
         """Read what of the child and its `weeks` is not read or older than PLANS_INTERVAL.
@@ -295,7 +295,7 @@ class PresencePlans:
 
     @callback
     def async_follow(self) -> CALLBACK_TYPE:
-        """Read what is shown of the children at an interval, by the children the data coordinator
+        """Read what is subscribed to of the children at an interval, by the children the data coordinator
         last read, until the returned callback is called."""
         stop_listening = self._data.async_add_listener(self._async_schedule)
 
@@ -308,22 +308,22 @@ class PresencePlans:
 
     @callback
     def async_changed(self, child_ids: Iterable[int]) -> None:
-        """Forget what is kept of the children, and read what of it is shown again, in the
-        background, as a change made through Aula Connect touched it."""
+        """Forget what is kept of the children, and read what of it is subscribed to again,
+        in the background, as a change made through Aula Connect touched it."""
         for child_id in child_ids:
             kept = self._children.get(child_id)
             if kept is None:
                 continue
             kept.changes += 1
-            shown = kept.shown_weeks()
-            kept.weeks = {monday: week for monday, week in kept.weeks.items() if monday in shown}
+            subscribed = kept.subscribed_weeks()
+            kept.weeks = {monday: week for monday, week in kept.weeks.items() if monday in subscribed}
             child = next((found for found in self._data.data.children if found.id == child_id), None)
-            if not shown or child is None:
+            if not subscribed or child is None:
                 kept.read_at = None
                 kept.weeks.clear()
                 continue
             self._entry.async_create_background_task(
-                self._hass, self._async_read(child, shown, timedelta(0)), "aula_connect presence plans", eager_start=False
+                self._hass, self._async_read(child, subscribed, timedelta(0)), "aula_connect presence plans", eager_start=False
             )
 
     @callback
@@ -340,9 +340,9 @@ class PresencePlans:
             kept = self._children.setdefault(child.id, _Child())
             changes = kept.changes
             now = dt_util.utcnow()
-            # What is no longer shown is kept only while it would not be read again.
+            # What is no longer subscribed to is kept only while it would not be read again.
             kept.weeks = {
-                monday: week for monday, week in kept.weeks.items() if kept.shown.get(monday) or now - week.read_at < PLANS_INTERVAL
+                monday: week for monday, week in kept.weeks.items() if kept.subscribed.get(monday) or now - week.read_at < PLANS_INTERVAL
             }
             parts: tuple[list[AulaPresenceConfiguration], list[AulaPickupResponsibles], list[AulaVacation], list[AulaClosedDay]] | None = None
             read = dict[date, tuple[list[AulaPresencePlan], list[AulaOpeningDay]]]()
@@ -402,11 +402,11 @@ class PresencePlans:
         self._async_schedule()
 
     def _next_read(self, kept: _Child) -> datetime | None:
-        """When what is shown of a child is next due; None where nothing is shown."""
-        shown = kept.shown_weeks()
-        if not shown:
+        """When what is subscribed to of a child is next due; None where nothing is."""
+        subscribed = kept.subscribed_weeks()
+        if not subscribed:
             return None
-        read = [kept.read_at, *(kept.weeks[monday].read_at if monday in kept.weeks else None for monday in shown)]
+        read = [kept.read_at, *(kept.weeks[monday].read_at if monday in kept.weeks else None for monday in subscribed)]
         oldest = min((at for at in read if at is not None), default=None)
         due = dt_util.utcnow() if oldest is None or None in read else oldest + PLANS_INTERVAL
         # A read that failed is not tried again before the interval, so that an Aula out of reach is not asked on and on.
@@ -414,7 +414,7 @@ class PresencePlans:
 
     @callback
     def _async_schedule(self) -> None:
-        """Read again when what is shown is next due."""
+        """Read again when what is subscribed to is next due."""
         self.async_stop()
         listed = {child.id for child in self._data.data.children}
         due = [at for child_id, kept in self._children.items() if child_id in listed and (at := self._next_read(kept)) is not None]
@@ -434,7 +434,7 @@ class PresencePlans:
                 continue
             started = True
             self._entry.async_create_background_task(
-                self._hass, self._async_read(child, kept.shown_weeks(), PLANS_INTERVAL), "aula_connect presence plans", eager_start=False
+                self._hass, self._async_read(child, kept.subscribed_weeks(), PLANS_INTERVAL), "aula_connect presence plans", eager_start=False
             )
         # Each read sets the timer again when it ends; a timer that fired early is set again here.
         if not started:

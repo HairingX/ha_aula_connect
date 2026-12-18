@@ -310,7 +310,7 @@ def test_every_change_sent_to_aula_is_read_back() -> None:
     assert sorted(change.command for change in CHANGES) == sorted(REGISTERED)
 
 
-def test_every_action_that_changes_aula_sends_a_change_of_the_cards() -> None:
+def test_every_action_that_changes_aula_sends_a_change_of_the_websocket_api() -> None:
     assert {command for command, _, _ in CHANGING.values()} <= set(REGISTERED)
 
 

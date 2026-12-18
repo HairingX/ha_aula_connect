@@ -1,5 +1,5 @@
-"""Tests of the overview of what is unread, of clearing Aula's notifications, and of the pictures
-marked seen as they are shown."""
+"""Tests of the unread items, of clearing Aula's notifications, and of the pictures marked seen as
+they are opened."""
 
 from __future__ import annotations
 
@@ -203,7 +203,7 @@ async def test_a_vacation_request_and_a_thread_are_told_from_what_was_read(
     assert (thread["thread"]["subject"], thread["thread"]["read"]) == ("Thread 3", False)
 
 
-async def test_the_overview_and_clearing_take_their_rights(
+async def test_the_unread_items_and_clearing_take_their_rights(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.notifications = [_post(2)]
@@ -297,7 +297,7 @@ async def test_the_unread_threads_are_listed_in_aula_s_order(
     assert [item["id"] for item in listed["items"]] == [4, 3]
 
 
-async def test_a_picture_shown_has_only_its_own_badges_deleted_once(
+async def test_a_picture_opened_has_only_its_own_badges_deleted_once(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.notifications = [album_note(7, 71), album_note(7, 71, "Alert"), album_note(7, 72)]
@@ -323,7 +323,7 @@ async def test_an_album_opened_has_its_own_notifications_deleted_not_its_picture
     assert len(aula.writes) == 1
 
 
-async def test_pictures_are_marked_seen_as_shown_only_with_the_right_to(
+async def test_pictures_are_marked_seen_as_opened_only_with_the_right_to(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.notifications = [album_note(7, 71), _added(7)]

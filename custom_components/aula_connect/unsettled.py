@@ -34,7 +34,7 @@ SAVE_DELAY = 1.0
 """Seconds a change of status waits before it is written, so that several are written at once."""
 
 SETTLED_STAY = 60.0
-"""Seconds a settled change stays listed, done or not done, so that every screen can say it."""
+"""Seconds a settled change stays listed, done or not done, so that every subscriber is told the outcome."""
 
 OUTCOMES_KEPT = timedelta(hours=24)
 """How long what became of a request, and of a change settled, is kept."""

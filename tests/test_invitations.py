@@ -229,7 +229,7 @@ async def test_an_invitation_is_answered_and_a_meeting_s_time_booked_moved_and_d
     ]
 
 
-async def test_the_actions_answer_book_move_and_decline_as_the_card_does(
+async def test_the_actions_answer_book_move_and_decline_as_the_websocket_commands_do(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.event_details[3] = _meeting()
@@ -349,7 +349,7 @@ async def test_an_answer_aula_s_portal_would_not_send_is_refused_before_anything
         ("decline_meeting", "meeting/decline", {"event_id": 3, "child_id": CHILD.id}),
     ],
 )
-async def test_answering_and_booking_the_options_do_not_allow_is_refused_by_the_action_and_the_card_alike(
+async def test_answering_and_booking_the_options_do_not_allow_is_refused_by_the_action_and_the_websocket_command_alike(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
     service: str, command: str, fields: dict[str, Any],
 ) -> None:
@@ -381,7 +381,7 @@ async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again
     assert aula.reads.count("get_event") == 1
 
 
-async def test_the_overview_reads_and_tells_the_occurrence_an_invitation_s_notification_names(
+async def test_the_unread_items_read_and_tell_the_occurrence_an_invitation_s_notification_names(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.event_details[5] = _party(id=5)
@@ -394,7 +394,7 @@ async def test_the_overview_reads_and_tells_the_occurrence_an_invitation_s_notif
     assert aula.occurrences == [date(2026, 12, 29)]
 
 
-async def test_the_overview_reads_each_occurrence_of_a_series_its_invitations_name_apart(
+async def test_the_unread_items_read_each_occurrence_of_a_series_its_invitations_name_apart(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.event_details[5] = _party(id=5)

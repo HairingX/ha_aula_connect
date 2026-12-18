@@ -1,4 +1,4 @@
-"""Tests of the actions that answer with what the cards read, as the user calling may see it."""
+"""Tests of the actions that answer with what the websocket API sends, as the user calling may see it."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ JULEKLIP = AulaPost(2, "Juleklip", "<p>Fredag</p>", at(27, 8), None, None, None,
 PICTURE = AulaMedia(71, False, "Skoven", None, at(24, 9), "https://media.example/71/m.jpg", None, None, [CHILD.id, 99], "Karen Lund", "employee", ["Alma Example"])
 
 
-async def test_the_actions_answer_with_what_the_cards_read(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
+async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
     aula.posts = AulaPosts([JULEKLIP], None, False)
     aula.post = {2: JULEKLIP}
     aula.albums = [TRIP]
@@ -106,10 +106,10 @@ async def test_the_actions_answer_with_what_the_cards_read(hass: HomeAssistant, 
     assert aula.writes == []
 
 
-async def test_reading_the_news_or_albums_by_action_reads_them_as_showing_them_would(
+async def test_reading_the_news_or_albums_by_action_reads_them_as_a_subscription_would(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_ws_client: WebSocketGenerator
 ) -> None:
-    """The news, which has no interval, is read again unless a card shows it; the albums once 45 minutes old."""
+    """The news, which has no interval, is read again unless it is subscribed to; the albums once 45 minutes old."""
     aula.posts = AulaPosts([JULEKLIP], None, False)
     aula.albums = [TRIP]
     client = await hass_ws_client(hass)
