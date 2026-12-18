@@ -1804,16 +1804,23 @@ async def test_a_store_of_version_2_1_keeps_its_changes_and_answers_by_the_comma
     hass_admin_user: MockUser,
 ) -> None:
     aula.threads = [message_thread(1, "m1", read=True)]
-    [marked, cleared] = migrated(
-        {"changes": [_kept("a", "thread/mark_read", {"thread_id": 1}, "unknown"), _kept("b", "notification/clear", {"kind": "posts"}, "unknown")]}
+    [marked, cleared, seen] = migrated(
+        {
+            "changes": [
+                _kept("a", "thread/mark_read", {"thread_id": 1}, "unknown"),
+                _kept("b", "notification/clear", {"kind": "posts"}, "unknown"),
+                _kept("c", "post/mark_seen", {"post_id": 3}, "unknown"),
+            ]
+        }
     )["changes"]
-    kept = [{**marked, "command": "thread/read", "same": "old"}, {**cleared, "command": "notifications/clear", "same": "old"}]
+    kept = [{**marked, "command": "thread/read", "same": "old"}, {**cleared, "command": "notifications/clear", "same": "old"}, seen]
     key = family_actions.request_key(hass_admin_user.id, "tap")
     outcome = {"at": SENT, "result": {"after_error": False, "cleared": {"posts": 2}}, "error": None, "unsettled_id": None, "same": False}
     await started_with(hass, freezer, hass_storage, kept, version=(2, 1), requests={key: outcome})
     told = {change["id"]: change for change in unsettled_of(hass).changes}
     assert (told["a"]["command"], told["b"]["command"]) == ("thread/mark_read", "notification/clear")
     assert told["a"]["same"] == same_change("thread/mark_read", told["a"]["arguments"], NOW.date())
+    assert (told["c"]["command"], told["c"]["same"], told["c"]["touches"]) == ("post/mark_seen", seen["same"], seen["touches"])
     assert (await _check(client, "a"))["result"]["result"] == "done"
     answer = await _ask(client, {"type": "aula_connect/request/get", "request": "tap", "age": 1})
     assert answer["result"]["result"] == {"after_error": False, "cleared": [{"kind": "posts", "count": 2}], "threads_unread": None}
