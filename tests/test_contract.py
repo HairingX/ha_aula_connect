@@ -24,6 +24,7 @@ from aula_connect.api.aula_proxy_client import (
 from aula_connect.api.models.aula_notification_models import AulaPostSharedWithMeNotification
 from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaPosts
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.auth.models import User
 from homeassistant.components.event import ATTR_EVENT_TYPE, ATTR_EVENT_TYPES
 from homeassistant.components.websocket_api.const import DOMAIN as WEBSOCKET_API
 from homeassistant.const import ATTR_FRIENDLY_NAME, EVENT_STATE_CHANGED
@@ -262,11 +263,15 @@ async def test_a_command_held_to_the_contract_is_caught_answering_otherwise(
     monkeypatch: pytest.MonkeyPatch,
     answers_held_to_the_contract: contract.Exchanges,
 ) -> None:
-    """The children are sent with what the user reads and may change apart, which the contract
-    tells as one list of rights."""
     client = await hass_ws_client(hass)
     await set_up(hass, freezer)
-    monkeypatch.delitem(PENDING, "aula_connect/child/subscribe")
+    told = websocket_api.children_for
+
+    def renamed(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
+        answer = told(hass, user)
+        return {"children": [{"allowed" if name == "rights" else name: value for name, value in child.items()} for child in answer["children"]]}
+
+    monkeypatch.setattr(websocket_api, "children_for", renamed)
     await client.send_json_auto_id({"type": "aula_connect/child/subscribe"})
     assert (await client.receive_json())["success"]
     assert (await client.receive_json())["type"] == "event"

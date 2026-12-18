@@ -39,7 +39,6 @@ RECORD = "AULA_CONNECT_RECORD_TRANSCRIPTS"
 """The environment variable that, set to 1, writes the transcripts anew in place of comparing them."""
 
 PENDING: dict[str, str | None] = {
-    "aula_connect/child/subscribe": "aula_connect/child/subscribe",
     "aula_connect/week/subscribe": "aula_connect/week/subscribe",
     "aula_connect/plan/save": "aula_connect/plan/save",
     "aula_connect/plan/repeat/delete": "aula_connect/plan/repeat/delete",

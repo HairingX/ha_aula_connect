@@ -35,7 +35,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.websocket_api import all_day_dates
 
 from .fake_aula import CHILD, PARENT, PARENT_AT_SCHOOL, SCHOOL, FakeAula
@@ -146,21 +146,20 @@ async def test_the_children_of_every_loaded_entry_are_listed(
 
     listed = await _children(client)
     alma: dict[str, Any] = {"child_id": 11, "first_name": "Alma", "name": "Alma Example", "institution_name": "School", "guardian": "Pat Example", "own": True}
-    every = ["sick_reports", "vacations", "vacation_requests", "messages", "read_messages", "news_seen", "gallery_seen", "clear_notifications", "pack_changes", "presence_plans", "event_answers"]
-    reads = ["day", "unread", "news", "gallery", "messages", "contacts"]
+    every = [right for right in RIGHTS if right != "tools"]
     # The second is from before its rights, and shares what is unread besides the reading, and
     # changing what is packed.
-    before = ["day", "unread", "news", "gallery", "contacts"]
+    before = ["unread", "news_read", "gallery_read", "contacts", "pack_changes"]
     assert listed == {
         "children": [
-            {"entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "reads": reads, "allowed": every},
-            {"entry_id": second.entry_id, **alma, "picture_entity": "image.aula_2_picture_alma_school", "reads": before, "allowed": ["pack_changes"]},
+            {"entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "rights": every},
+            {"entry_id": second.entry_id, **alma, "picture_entity": "image.aula_2_picture_alma_school", "rights": before},
         ]
     }
 
     assert await hass.config_entries.async_unload(second.entry_id)
     assert await _children(client) == {
-        "children": [{"entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "reads": reads, "allowed": every}]
+        "children": [{"entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "rights": every}]
     }
 
 

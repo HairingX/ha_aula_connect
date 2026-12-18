@@ -634,25 +634,9 @@ REQUEST_SCHEMA: VolDictType = {
 }
 
 
-LISTED_READS = {"unread": "unread", "news_read": "news", "gallery_read": "gallery", "messages_read": "messages", "contacts": "contacts"}
-"""What may be read through an entry, by its name in the children's `reads`, by the right that
-lets it; the children's days, `day`, may always be."""
-
-LISTED_CHANGES = {
-    "sick_reports": "sick_reports",
-    "vacations": "vacations",
-    "vacation_requests": "vacation_requests",
-    "messages_reply": "messages",
-    "messages_mark_read": "read_messages",
-    "news_seen": "news_seen",
-    "gallery_seen": "gallery_seen",
-    "clear_notifications": "clear_notifications",
-    "pack_changes": "pack_changes",
-    "presence_plans": "presence_plans",
-    "event_answers": "event_answers",
-}
-"""What may be changed through an entry - in Aula, and what is to be packed - by its name in the
-children's `allowed`, by the right that lets it."""
+UNLISTED_RIGHTS = frozenset({"tools"})
+"""The rights that tell nothing of what may be done through a login with its children: reading
+Aula as it answers, to find faults."""
 
 
 @_websocket_command(INFO_SCHEMA)
@@ -671,8 +655,8 @@ async def ws_info(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
 
 def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
     """The children of every loaded entry the user may do anything through, the user's own logins
-    first: each with its picture, the entry's guardian, what the user may read through it and what
-    they may change."""
+    first: each with its picture, the entry's guardian, whether the login is the user's own, and
+    `rights`, what the user may do through it by the options' names of the rights."""
     registry = er.async_get(hass)
     entries = sorted(_loaded_entries(hass), key=lambda entry: not access.is_own(hass, entry, user))
     children = list[dict[str, Any]]()
@@ -681,9 +665,7 @@ def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
         data = coordinator.data
         guardian = data.profiles[0].name if data.profiles else entry.title
         own = access.is_own(hass, entry, user)
-        rights = access.rights(hass, entry, user)
-        reads = ["day", *(read for right, read in LISTED_READS.items() if right in rights)]
-        changes = [change for right, change in LISTED_CHANGES.items() if right in rights]
+        rights = [right for right in access.rights(hass, entry, user) if right not in UNLISTED_RIGHTS]
         for child in family_actions.enabled_children(hass, entry.runtime_data):
             children.append({
                 "entry_id": entry.entry_id,
@@ -694,8 +676,7 @@ def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
                 "picture_entity": registry.async_get_entity_id("image", DOMAIN, child_unique_id(coordinator, "picture", child)),
                 "guardian": guardian,
                 "own": own,
-                "reads": reads,
-                "allowed": changes,
+                "rights": rights,
             })
     return {"children": children}
 
