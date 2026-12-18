@@ -307,9 +307,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         assert entry is not None
         entry.async_create_background_task(self.hass, self.async_read(*parts, older_than=older_than), "aula_connect read", eager_start=False)
 
-    async def async_read(self, *parts: str, older_than: timedelta = timedelta(0)) -> None:
+    async def async_read(self, *parts: str, older_than: timedelta = timedelta(0)) -> bool:
         """Read now those of `parts` read longer than `older_than` ago, apart from a round and
-        without its login check, and what notifications that came or went have read.
+        without its login check, and what notifications that came or went have read; whether Aula
+        accepted the login.
 
         A part that cannot be read keeps what was read of it before; a login Aula no longer
         accepts is asked for again. It never raises.
@@ -319,7 +320,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             now = dt_util.now()
             due = {part for part in parts if (read_at := self._book.read_at.get(part)) is None or now - read_at >= older_than}
             if not due:
-                return
+                return True
             book = self._book.copy()
             try:
                 found = await self._read_parts(book, data, due, now)
@@ -327,10 +328,11 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                 entry = self.config_entry
                 assert entry is not None
                 entry.async_start_reauth(self.hass)
-                return
+                return False
             self._book = book
             self.data = replace(data, **found)
         self.async_update_listeners()
+        return True
 
     async def _read_parts(self, book: _Bookkeeping, data: AulaDataCoordinatorData, parts: set[str], now: datetime) -> dict[str, Any]:
         """The fields of `data` read anew of `parts`, and of what the notifications read have made due."""

@@ -249,6 +249,19 @@ change Aula say so below. Any user may call them, as a client's users need not b
 administrators, each with the right it takes; they send no token, no MitID user ID and no
 UNI-login.
 
+Every error is sent translated (`websocket_api._send_error`), with Home Assistant's codes where
+they fit: `not_found`; `invalid_format` for a request its schema or a check of the same kind
+refuses, a period too long among them (`invalid_period`); `not_allowed`, imported from Home
+Assistant, with the key `right_missing` and the right as the placeholder `right`; `not_supported`;
+`service_validation_error`, sent explicitly, where the library or Aula Connect refuses a change by
+Aula's rules before sending it (`invalid_request` with the library's reason, or a key of its own
+such as `no_custody` or `event_not_answerable`), as an action raises `ServiceValidationError`;
+and `home_assistant_error` where Aula cannot be reached or read. A change has codes of its own:
+`not_sent`, `not_done`, `outcome_unknown`, `unsettled`, `slot_taken`, and for a call's request
+`in_progress` and `request_conflict`. An id of Aula's is a JSON integer of at least 1 and never a
+boolean (`websocket_api.AULA_ID`), as Python takes `True` for 1; the limits of a comment, a name
+who fetches and a reply are the library's own constants.
+
 A list is sent by a subscription, Home Assistant's own pattern (as
 `todo/item/subscribe`): it answers, sends the data at once, and then only when it differs from
 what it sent last, shaped by the rights of the user subscribing, which are checked anew at each
@@ -354,7 +367,8 @@ kept beside the one that replaced it.
   `deleted`, the child it is for found in what is kept or else read; `aula_connect/go_home_with`
   takes the child and answers `children`, each `name` and `group`
   (`presence.getGoHomeWithList`), read when asked and kept nowhere, as it names other children.
-  All take `presence_plans`; each change is sent once, refused as `not_allowed` where Aula says
+  All take `presence_plans`; each change is sent once, refused as `service_validation_error`
+  (`no_custody`) where Aula says
   the guardian has no custody of a child it is for, and reads the plans subscribed to again after,
   without waiting.
 - `aula_connect/event` takes an entry, an event's id and, where the client knows it, a child, reads
@@ -391,8 +405,10 @@ kept beside the one that replaced it.
   meeting for the child and every guardian of it
   (`calendar.removeBlockingOrResponseToTimeSlot`), answering `declined`: where a time is named,
   the meeting is read first and the time must be the one booked for the child, or it is
-  `invalid_format` and nothing is sent. All take `event_answers`. The library reads the event
-  before each and refuses, before sending, what Aula's portal would not send (`invalid_format`);
+  `service_validation_error` (`meeting_time_not_booked`) and nothing is sent. All take
+  `event_answers`. The library reads the event before each and refuses, before sending, what
+  Aula's portal would not send (`service_validation_error`, `event_not_answerable` for an answer
+  and `invalid_request` otherwise);
   a time taken, as read or as Aula answers 409, is `slot_taken`. Each is sent once; after it, the
   event kept for the unread items is forgotten, and the calendar's events (`async_read_events_soon`,
   which makes them due) and the notifications are read again in the background. No notification
@@ -550,7 +566,8 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   `unread` is refused (`needs_unread`).
   The setup asks whose the login is, the user setting it up offered, then the owner's rights
   where it is someone's, then the shared ones. Each websocket command and action takes the right
-  it needs, and refuses without it as `not_allowed`; `read` and `probe_widgets` take `tools`
+  it needs, and refuses without it as `not_allowed` with the key `right_missing`, naming the
+  right; `read` and `probe_widgets` take `tools`
   alone, no administrator. Without `unread`, nothing is unread to the user. `aula_connect/children` lists, for the user asking, the children of every loaded
   entry, their own logins first, each with `own`, `reads` (`day` always, `unread` where they may
   see it) and `allowed`. An entry from a release before its rights shares `unread` besides the
@@ -606,7 +623,7 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   [Unsettled changes](#unsettled-changes). It answers `result`, `done`, `not_done`, `sending`
   where the change is still out, which it does not read, or `unknown`, and `found`, the part
   found of each child the user is shown it for. The action `aula_connect.check_change` takes the
-  same id, which the `unknown` error gives as its placeholder `unsettled_id`, and answers the
+  same id, which the `outcome_unknown` error gives as its placeholder `unsettled_id`, and answers the
   same. Every change is one entry of one registry (`websocket_api.CHANGES`): its schema and how
   it is made ready; its right is declared with it (`unsettled.DECLARED`). Its websocket command,
   the read back of it and the action that sends it are all built from them.
@@ -662,14 +679,14 @@ read at once (`family_actions.read_back`), and the change answers with what was 
 - Found done, the change answers as it does without an error, with `"after_error": true` added.
 - Found not done, it is `not_done`: it may be sent again, on the user's call.
 - Where that cannot be read - Aula does not answer, or Tabulex cannot be read for the child's
-  absence, or what the change touched is gone - it is `unknown`. Nothing is guessed:
+  absence, or what the change touched is gone - it is `outcome_unknown`. Nothing is guessed:
   `aula_connect/check` and the action `aula_connect.check_change`, which only read, ask again
   by the change's id, which the error gives as its placeholder `unsettled_id`.
 
 A change refused before or as it was sent - one that never reached Aula (the connection could
 not be made, or timed out while it was being made), or that Aula refused with a client error
-(4xx) - was not done, and nothing is read back: it is `not_sent` in an action, and
-`home_assistant_error` saying "It was not done" in the websocket API. Only a change that went out
+(4xx) - was not done, and nothing is read back: it is `not_sent`, in an action and in the
+websocket API alike. Only a change that went out
 without a good answer is read back.
 
 The check a change made ready when it was sent reads it back as it is sent. Later,
@@ -714,7 +731,7 @@ newest message; the request's days as answering it sends them, the times only of
 comes where the request asks for times; and for a thread read or unread, a post, an album or a
 picture seen, and notifications cleared, the thread's own read mark or Aula's badges, read anew -
 for an album's pictures seen, only the badges of the pictures sent; for notifications cleared,
-only the badges of the parts of Aula cleared, and none made after the change. A refusal before sending, such as `invalid_format` or
+only the badges of the parts of Aula cleared, and none made after the change. A refusal before sending, such as `service_validation_error` or
 `slot_taken`, is no error of Aula's and reads nothing back.
 
 Whenever a change is found done - Aula answered it well, reading it back after an error found it,
@@ -750,9 +767,9 @@ ready is raised, and the change is listed (`UnsettledChanges.async_add`), so tha
 meanwhile can pass the lock before it is listed; it is written before it is sent, so that a
 restart after the send still knows it, and where that write fails it is refused (`not_written`)
 and not sent, as Home Assistant's Store only logs a failed write (`unsettled.WriteFailedError`).
-Its status is `sending` while the call is out, `unknown` once it ends `unknown`, and `checking`
-while a check reads it back. Aula's good answer, and a refusal for sure (any error of the change
-but `unknown`), list it no more at once, keeping by its id for 24 hours that it was `done` or
+Its status is `sending` while the call is out, `unknown` once it ends `outcome_unknown`, and
+`checking` while a check reads it back. Aula's good answer, and a refusal for sure (any error of
+the change but `outcome_unknown`), list it no more at once, keeping by its id for 24 hours that it was `done` or
 `not_done`, so that a request it held back as the same is told what became of it. A read back that finds it done or not done - at the send,
 after an error, or by a check - settles it: `done` or `not_done`, it stays listed a minute
 (`unsettled.SETTLED_STAY`), so that every subscriber is told the outcome, then goes; the time it was settled is
@@ -876,8 +893,10 @@ keeps what became of it 24 hours in the Store (`unsettled.Outcome`): the answer,
 its code, translation key and placeholders, or the listed change it is or that held it back
 (`family_actions.requested`). A change sent again with a `request` kept is answered as before,
 never sent again: its answer, its error raised again, or, where only the listing is kept, as
-Home Assistant stopped before the answer came, `unsettled` with the change it listed. One sent
-again while the first is made ready is refused (`invalid_format`, `request_preparing`). A
+Home Assistant stopped before the answer came, `unsettled` with the change it listed. What became of it is kept with a digest of
+the command and its arguments: one sent again with other arguments is refused
+(`request_conflict`) and sends nothing. One sent again while the first is made ready is refused
+(`in_progress`). A
 request cancelled before it is answered keeps nothing, and is told as never seen where it listed
 nothing, as nothing was sent. `aula_connect/request` tells it to the user who sent it alone.
 
@@ -935,7 +954,8 @@ institution's hours that day, where it tells them (`general_opening_hours`,
 `specific_opening_hours`): the entry time, and the exit time or a self-decider's interval. The
 library checks the rest - custody, the way home offered, the times in order, the comments' length
 - but not these, so before a plan is saved, the day's hours, the closed days, the vacations and
-the configuration are read anew, and a day or a time they refuse is not sent (`invalid_format`).
+the configuration are read anew, and a day or a time they refuse is not sent
+(`service_validation_error`, a `plan_day_` key or `plan_outside_hours`).
 That a repeat overwrites the plans its overlap names is Aula's text, not yet tried on a real
 account.
 

@@ -2322,6 +2322,10 @@
           "right_missing"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "not_sent",
           "not_sent"
         ],
@@ -3619,6 +3623,10 @@
           "meeting_time_not_booked"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "not_sent",
           "not_sent"
         ],
@@ -3827,6 +3835,10 @@
           "meeting_time_not_booked"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "not_sent",
           "not_sent"
         ],
@@ -3991,6 +4003,10 @@
         [
           "service_validation_error",
           "meeting_time_not_booked"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
         ],
         [
           "not_sent",
@@ -4198,6 +4214,10 @@
         [
           "not_allowed",
           "right_missing"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
         ],
         [
           "not_supported",
@@ -5573,7 +5593,7 @@
         ],
         [
           "service_validation_error",
-          "pickup_name_taken"
+          "invalid_request"
         ],
         [
           "not_sent",
@@ -5692,6 +5712,14 @@
         [
           "not_allowed",
           "right_missing"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
+          "service_validation_error",
+          "no_custody"
         ],
         [
           "not_found",
@@ -5997,6 +6025,10 @@
           "plan_day_vacation"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "not_sent",
           "not_sent"
         ],
@@ -6203,7 +6235,8 @@
                         "type": "null"
                       },
                       {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 250
                       }
                     ]
                   }
@@ -6294,6 +6327,10 @@
         [
           "service_validation_error",
           "plan_outside_hours"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
         ],
         [
           "not_found",
@@ -6958,6 +6995,10 @@
           "right_missing"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "not_sent",
           "not_sent"
         ],
@@ -7393,6 +7434,10 @@
           "right_missing"
         ],
         [
+          "service_validation_error",
+          "sick_report_unprepared"
+        ],
+        [
           "home_assistant_error",
           "cannot_connect"
         ],
@@ -7494,6 +7539,10 @@
         [
           "service_validation_error",
           "sick_report_unprepared"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
         ],
         [
           "not_sent",
@@ -7626,6 +7675,10 @@
         [
           "service_validation_error",
           "sick_report_final"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
         ],
         [
           "not_sent",
@@ -8186,8 +8239,16 @@
           "right_missing"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "not_found",
           "thread_not_found"
+        ],
+        [
+          "not_supported",
+          "thread_sensitive"
         ],
         [
           "not_sent",
@@ -8326,8 +8387,16 @@
           "right_missing"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "not_found",
           "thread_not_found"
+        ],
+        [
+          "not_supported",
+          "thread_sensitive"
         ],
         [
           "not_sent",
@@ -8494,10 +8563,6 @@
         [
           "service_validation_error",
           "message_too_long"
-        ],
-        [
-          "service_validation_error",
-          "message_empty"
         ],
         [
           "not_sent",
@@ -9184,6 +9249,10 @@
           "right_missing"
         ],
         [
+          "service_validation_error",
+          "invalid_request"
+        ],
+        [
           "invalid_format",
           "invalid_period"
         ],
@@ -9307,6 +9376,10 @@
         [
           "not_allowed",
           "right_missing"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
         ],
         [
           "not_found",
@@ -9604,6 +9677,10 @@
         [
           "not_allowed",
           "right_missing"
+        ],
+        [
+          "service_validation_error",
+          "invalid_request"
         ],
         [
           "not_found",
@@ -10488,13 +10565,13 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "no_custody",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "pickup_name_taken",
         "right_missing",
         "unsettled"
       ]
@@ -10545,6 +10622,7 @@
         "child_not_found",
         "entry_not_loaded",
         "invalid_period",
+        "invalid_request",
         "login_expired",
         "not_done",
         "not_sent",
@@ -10716,7 +10794,8 @@
         "outcome_unknown",
         "vacation_request_not_found",
         "right_missing",
-        "unsettled"
+        "unsettled",
+        "invalid_request"
       ]
     },
     "book_meeting_time": {
@@ -10759,6 +10838,7 @@
         "child_not_found",
         "entry_not_loaded",
         "event_not_found",
+        "invalid_request",
         "login_expired",
         "meeting_time_not_booked",
         "not_done",
@@ -10824,7 +10904,8 @@
         "child_not_found",
         "entry_not_loaded",
         "login_expired",
-        "right_missing"
+        "right_missing",
+        "sick_report_unprepared"
       ]
     },
     "clear_notifications": {
@@ -10862,6 +10943,7 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "not_cleared",
         "not_done",
@@ -10924,6 +11006,7 @@
         "child_not_found",
         "entry_not_loaded",
         "event_not_found",
+        "invalid_request",
         "login_expired",
         "meeting_time_not_booked",
         "not_done",
@@ -10995,7 +11078,9 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
+        "no_custody",
         "not_done",
         "not_sent",
         "not_written",
@@ -11039,6 +11124,7 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "no_custody",
         "not_done",
@@ -11083,6 +11169,7 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "not_done",
         "not_sent",
@@ -11827,6 +11914,7 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "not_done",
         "not_sent",
@@ -11865,6 +11953,7 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "not_done",
         "not_sent",
@@ -11915,6 +12004,7 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "not_done",
         "not_sent",
@@ -11922,6 +12012,7 @@
         "outcome_unknown",
         "right_missing",
         "thread_not_found",
+        "thread_sensitive",
         "unsettled"
       ]
     },
@@ -11966,6 +12057,7 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "not_done",
         "not_sent",
@@ -11973,6 +12065,7 @@
         "outcome_unknown",
         "right_missing",
         "thread_not_found",
+        "thread_sensitive",
         "unsettled"
       ]
     },
@@ -12016,6 +12109,7 @@
         "child_not_found",
         "entry_not_loaded",
         "event_not_found",
+        "invalid_request",
         "login_expired",
         "meeting_time_not_booked",
         "not_done",
@@ -12170,7 +12264,6 @@
         "child_not_found",
         "entry_not_loaded",
         "login_expired",
-        "message_empty",
         "message_too_long",
         "not_done",
         "not_sent",
@@ -12207,6 +12300,7 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "no_sick_route",
         "not_done",
@@ -12325,7 +12419,8 @@
                         "type": "null"
                       },
                       {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 250
                       }
                     ]
                   }
@@ -12367,6 +12462,7 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "no_custody",
         "not_done",
@@ -12458,6 +12554,7 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
+        "invalid_request",
         "login_expired",
         "not_done",
         "not_sent",

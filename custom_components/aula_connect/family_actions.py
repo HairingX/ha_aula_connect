@@ -9,6 +9,8 @@ done, or not known where that cannot be read.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 
@@ -49,6 +51,14 @@ from aula_connect.api.models.module import (
     AulaSickReportRoute,
     AulaVacationDay,
     EVENT_ANSWERS,
+)
+from homeassistant.components.websocket_api.const import (
+    ERR_HOME_ASSISTANT_ERROR,
+    ERR_INVALID_FORMAT,
+    ERR_NOT_ALLOWED,
+    ERR_NOT_FOUND,
+    ERR_NOT_SUPPORTED,
+    ERR_SERVICE_VALIDATION_ERROR,
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
@@ -113,7 +123,11 @@ class NotFoundError(FamilyActionError):
 
 
 class InvalidError(FamilyActionError):
-    """What was asked breaks one of Aula's rules, and was not sent."""
+    """What was asked is malformed in a way its schema cannot tell, and was not sent."""
+
+
+class RefusedError(FamilyActionError):
+    """What was asked is well formed, and Aula's rules, or Aula Connect's, refuse it: it was not sent."""
 
 
 class NotSupportedError(FamilyActionError):
@@ -129,7 +143,11 @@ class AulaSideError(FamilyActionError):
 
 
 class AulaError(AulaSideError):
-    """Aula refused, or could not be reached."""
+    """Aula could not be reached or read, or no longer accepts the login."""
+
+
+class NotSentError(AulaSideError):
+    """A change was not done: Aula could not be reached or refused it, or it could not be noted first."""
 
 
 class SlotTakenError(FamilyActionError):
@@ -147,6 +165,14 @@ class UnknownError(AulaSideError):
 class UnsettledError(FamilyActionError):
     """The same change was sent before, and whether it was done is not yet known: it was not sent
     again."""
+
+
+class InProgressError(FamilyActionError):
+    """The change a request key was first sent with is still being made ready: nothing more is sent."""
+
+
+class RequestConflictError(FamilyActionError):
+    """A request key was sent before with another command or other arguments: nothing is sent."""
 
 
 class Result(StrEnum):
@@ -221,18 +247,23 @@ class Prepared[T]:
     name, a vacation's days."""
     title: str | None = None
     """What Aula calls what it changes, where making it ready read that."""
+    refusal: str = "invalid_request"
+    """The key of the error that tells the library refused the change by Aula's rules before
+    sending it."""
 
 
 @dataclass(frozen=True)
 class Sending:
     """A change about to be sent: its command without "aula_connect/", its own arguments as its
-    schema validated them, the user sending it, None for none, and the key they sent it with, None
-    for none."""
+    schema validated them, the user sending it, None for none, the key they sent it with, None
+    for none, and what tells the command and the arguments the key was sent with apart, as
+    `digest` makes it, None for none."""
 
     command: str
     arguments: Mapping[str, Any]
     user_id: str | None
     request: str | None = None
+    digest: str | None = None
 
 
 async def _untold() -> None:
@@ -275,16 +306,15 @@ def entry_child(hass: HomeAssistant, runtime: AulaRuntimeData, child_id: int) ->
     raise NotFoundError("child_not_found", "No such child", {"child_id": str(child_id)})
 
 
-async def _aula[T](hass: HomeAssistant, runtime: AulaRuntimeData, call: Callable[[], Awaitable[T]]) -> T:
+async def _aula[T](hass: HomeAssistant, runtime: AulaRuntimeData, call: Callable[[], Awaitable[T]], refusal: str = "invalid_request") -> T:
     """What `call` gives, its errors told as the actions tell them.
 
     Raises:
-        InvalidError: The library refused it before sending anything.
-        NotSupportedError: Aula offers no way to report the child sick, or its report cannot be
-            taken back.
+        RefusedError: The library refused it by Aula's rules before sending anything, told by the
+            key `refusal` with the library's reason; or Aula offers no way to report the child
+            sick, its report cannot be taken back, or Tabulex could not be read for it.
         SlotTakenError: The meeting time chosen is taken, as read or as Aula answered.
-        AulaError: Aula or Tabulex could not be reached or read, or refused it, or the login, for
-            which a login is asked.
+        AulaError: Aula could not be reached or read, or the login, for which a login is asked.
         _Unconfirmed: A write went out, and no answer came, or one telling the server failed.
     """
     try:
@@ -293,21 +323,21 @@ async def _aula[T](hass: HomeAssistant, runtime: AulaRuntimeData, call: Callable
         text = error_text(err)
         raise _Unconfirmed("unconfirmed", f"Aula did not confirm it: {text}") from None
     except SickReportFinalError as err:
-        raise NotSupportedError("sick_report_final", f"The child is reported sick through {err.route}, which takes no report back") from None
+        raise RefusedError("sick_report_final", f"The child is reported sick through {err.route}, which takes no report back") from None
     except TabulexError as err:
         # What Tabulex answered is for the log: a user knows the report only as Aula's.
         text = error_text(err)
         _LOGGER.warning("Reading or reporting through IST's Tabulex failed: %s", text)
-        raise AulaError("sick_report_unprepared", f"Tabulex could not be read: {text}") from None
+        raise RefusedError("sick_report_unprepared", f"Tabulex could not be read: {text}") from None
     except NoSickReportRouteError:
-        raise NotSupportedError("no_sick_route", "Aula offers no way to report the child sick") from None
+        raise RefusedError("no_sick_route", "Aula offers no way to report the child sick") from None
     except TimeSlotTakenError:
         raise SlotTakenError("slot_taken", "The time is taken, and was not booked; choose another") from None
     except AulaCredentialError:
         _reauth(hass, runtime)
         raise AulaError("login_expired", "The login to Aula has expired. Log in with MitID again.") from None
     except ValueError as err:
-        raise InvalidError("invalid_request", f"Not sent: {error_text(err)}", {"reason": error_text(err)}) from None
+        raise RefusedError(refusal, f"Not sent: {error_text(err)}", {"reason": error_text(err)}) from None
     except Exception as err:
         # Not chained: the error's own text can hold the access token, which a traceback would log.
         text = error_text(err)
@@ -524,33 +554,34 @@ async def _part(runtime: AulaRuntimeData, listed: Unsettled, children: list[int]
 
 
 async def _change[T](
-    hass: HomeAssistant, runtime: AulaRuntimeData, send: Callable[[], Awaitable[T]], check: Check[T], listed: str
+    hass: HomeAssistant, runtime: AulaRuntimeData, prepared: Prepared[T], send: Callable[[], Awaitable[T]], listed: str
 ) -> Changed[T]:
-    """Send a change once, listed as `listed`: Aula's answer; or, where it went out without a good
-    answer and `check` finds it done, what the check found. Where the entry is no longer loaded
-    with `runtime` once it went out without a good answer, it is not read back.
+    """Send the change `prepared` once by `send`, listed as `listed`: Aula's answer; or, where it
+    went out without a good answer and its check finds it done, what the check found. Where the
+    entry is no longer loaded with `runtime` once it went out without a good answer, it is not
+    read back.
 
     Raises:
-        NotDoneError: It went out without a good answer, and `check` finds it not done.
-        UnknownError: It went out without a good answer, and `check` cannot tell, or is not asked;
-            its placeholder `unsettled_id` is `listed`.
-        AulaError: It could not be sent, or Aula refused it: it was not done.
-        FamilyActionError: As `_aula` raises.
+        NotDoneError: It went out without a good answer, and its check finds it not done.
+        UnknownError: It went out without a good answer, and its check cannot tell, or is not
+            asked; its placeholder `unsettled_id` is `listed`.
+        NotSentError: Aula could not be reached, or refused it: it was not done.
+        FamilyActionError: As `_aula` raises, the library's refusal told by `prepared.refusal`.
     """
     try:
-        return Changed(await _aula(hass, runtime, send))
+        return Changed(await _aula(hass, runtime, send, prepared.refusal))
     except _Unconfirmed as err:
         _LOGGER.warning("A change went out without a good answer; reading back whether it was done: %s", err)
     except AulaError as err:
         if err.translation_key != "cannot_connect":
             raise
         text = err.placeholders["error"]
-        raise AulaError("not_sent", f"It was not done: {text}", {"error": text}) from None
-    found, value = (Result.UNKNOWN, None) if not runtime.loaded else await read_back(check)
+        raise NotSentError("not_sent", f"It was not done: {text}", {"error": text}) from None
+    found, value = (Result.UNKNOWN, None) if not runtime.loaded else await read_back(prepared.check)
     if found is Result.NOT_DONE:
         raise NotDoneError("not_done", "It went out without a good answer, and it was not done")
     if found is Result.UNKNOWN:
-        raise UnknownError("unknown", "Aula is not answering now, so whether it was done cannot be seen", {"unsettled_id": listed})
+        raise UnknownError("outcome_unknown", "Aula is not answering now, so whether it was done cannot be seen", {"unsettled_id": listed})
     return Changed(value, after_error=True)
 
 
@@ -605,7 +636,7 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
         NotFoundError: The entry was unloaded while it was made ready; nothing is sent.
         UnsettledError: A listed change holds it back; nothing is sent. Its placeholders name that
             change, `unsettled_id`, and whether it is the same, `same`, "true" or "false".
-        AulaError: It could not be written first; nothing is sent.
+        NotSentError: It could not be written first; nothing is sent.
         UnknownError: It went out without a good answer, and whether it was done cannot be read;
             its placeholder `unsettled_id` names it as listed.
         FamilyActionError: The change is refused, or as `_change` raises.
@@ -640,15 +671,16 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
         touches=touched,
         same=same,
         baseline=baseline,
+        digest=sending.digest,
     )
     gone = False
     try:
         try:
             await unsettled.async_write()
         except WriteFailedError as err:
-            raise AulaError("not_written", f"It could not be written down before it was sent, so it was not sent: {err}", {"error": str(err)}) from None
+            raise NotSentError("not_written", f"It could not be written down before it was sent, so it was not sent: {err}", {"error": str(err)}) from None
         gone = True
-        changed = await _change(hass, runtime, prepared.send, prepared.check, listed)
+        changed = await _change(hass, runtime, prepared, prepared.send, listed)
     except NotDoneError:
         unsettled.async_settle(listed, Status.NOT_DONE)
         raise
@@ -688,30 +720,36 @@ class KeptError(FamilyActionError):
 
 
 ERRORS: list[tuple[type[FamilyActionError], str]] = [
-    (NotFoundError, "not_found"),
-    (InvalidError, "invalid_format"),
-    (NotSupportedError, "not_supported"),
-    (NotAllowedError, "not_allowed"),
+    (NotFoundError, ERR_NOT_FOUND),
+    (InvalidError, ERR_INVALID_FORMAT),
+    (RefusedError, ERR_SERVICE_VALIDATION_ERROR),
+    (NotSupportedError, ERR_NOT_SUPPORTED),
+    (NotAllowedError, ERR_NOT_ALLOWED),
+    (NotSentError, "not_sent"),
     (SlotTakenError, "slot_taken"),
     (NotDoneError, "not_done"),
-    (UnknownError, "unknown"),
+    (UnknownError, "outcome_unknown"),
     (UnsettledError, "unsettled"),
+    (InProgressError, "in_progress"),
+    (RequestConflictError, "request_conflict"),
 ]
-"""The websocket error code of each error of a change; any other is `home_assistant_error`."""
+"""The websocket error code of each error of an action; any other is `home_assistant_error`."""
 
 
 def code_of(err: FamilyActionError) -> str:
     """The websocket error code `err` is answered with."""
     if isinstance(err, KeptError):
         return err.code
-    return next((code for kind, code in ERRORS if isinstance(err, kind)), "home_assistant_error")
+    return next((code for kind, code in ERRORS if isinstance(err, kind)), ERR_HOME_ASSISTANT_ERROR)
 
 
-def _failed(err: FamilyActionError) -> Outcome:
-    """What became of a request answered with `err`, with the listed change it is or that refused it."""
+def _failed(err: FamilyActionError, sent: str) -> Outcome:
+    """What became of a request sent as the digest `sent` tells and answered with `err`, with the
+    listed change it is or that refused it."""
     listed = err.placeholders.get("unsettled_id")
     error = {"code": code_of(err), "message": str(err), "translation_key": err.translation_key, "placeholders": err.placeholders}
-    return Outcome(at=dt_util.utcnow().isoformat(), result=None, error=error, unsettled_id=listed, same=err.placeholders.get("same", "true") == "true")
+    same = err.placeholders.get("same", "true") == "true"
+    return Outcome(at=dt_util.utcnow().isoformat(), result=None, error=error, unsettled_id=listed, same=same, digest=sent)
 
 
 def _replayed(kept: Outcome) -> dict[str, Any]:
@@ -729,14 +767,22 @@ def _replayed(kept: Outcome) -> dict[str, Any]:
     raise UnsettledError("unsettled", "Not sent again: it was sent before", {"unsettled_id": str(kept["unsettled_id"]), "same": "true"})
 
 
-async def requested(hass: HomeAssistant, user_id: str, request: str | None, work: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
-    """What `work`, sending a change, answers for the request `request`, the key `user_id` sent
-    the change with, None for none: noted as made ready from now until it answers, and what it answers
-    kept, as `request_answer` tells it. A request already answered is answered as before, and
-    `work` is not done again.
+def digest(arguments: Mapping[str, Any]) -> str:
+    """What tells a change's command and arguments, `arguments` as its schema validated them with
+    its `type`, apart from any other's, whatever the order of their fields."""
+    return hashlib.sha256(json.dumps(arguments, sort_keys=True, default=str).encode()).hexdigest()
+
+
+async def requested(hass: HomeAssistant, user_id: str, request: str | None, sent: str, work: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
+    """What `work`, sending the change whose command and arguments `digest` made `sent` of, answers for the
+    request `request`, the key `user_id` sent the change with, None for none: noted as made ready
+    from now until it answers, and what it answers kept, with what it was sent with, as
+    `request_answer` tells it. A request already answered is answered as before, and `work` is not
+    done again.
 
     Raises:
-        InvalidError: The request is being made ready already.
+        InProgressError: The request is being made ready already.
+        RequestConflictError: The request was sent before with another command or other arguments.
         FamilyActionError: As `work` raises, or as the request was answered before.
     """
     if request is None:
@@ -744,19 +790,22 @@ async def requested(hass: HomeAssistant, user_id: str, request: str | None, work
     unsettled = unsettled_of(hass)
     key = request_key(user_id, request)
     if unsettled.preparing(key):
-        raise InvalidError("request_preparing", "This request is being made ready already")
+        raise InProgressError("in_progress", "This request is being made ready already")
     if (kept := unsettled.outcome(key)) is not None:
+        # An outcome kept without a digest tells nothing of what it was sent with.
+        if kept.get("digest", sent) != sent:
+            raise RequestConflictError("request_conflict", "This request was sent before with another command or other arguments")
         return _replayed(kept)
     unsettled.async_begin(key)
     try:
         answer = await work()
     except FamilyActionError as err:
-        unsettled.async_end(key, _failed(err))
+        unsettled.async_end(key, _failed(err, sent))
         raise
     except BaseException:
         unsettled.async_end(key, None)
         raise
-    unsettled.async_end(key, Outcome(at=dt_util.utcnow().isoformat(), result=answer, error=None, unsettled_id=None, same=False))
+    unsettled.async_end(key, Outcome(at=dt_util.utcnow().isoformat(), result=answer, error=None, unsettled_id=None, same=False, digest=sent))
     return answer
 
 
@@ -921,7 +970,9 @@ def _reply(
 ) -> Prepared[str | None]:
     """Reply to everyone in `thread`, once, and mark it read to the reply, but a sensitive thread,
     which is left as Aula has it; it answers whether it was marked. Once it is done, `wrote` is
-    called. It is refused (`NotFoundError`) where the thread cannot be replied in."""
+    called. It is refused (`NotFoundError`) where the thread cannot be replied in, and
+    (`message_too_long`) where the library finds the text, as Aula counts it, longer than Aula takes.
+    """
 
     async def finish(changed: Changed[str | None]) -> dict[str, Any]:
         wrote()
@@ -935,6 +986,7 @@ def _reply(
         baseline=_replied_since(hass, runtime, thread, text),
         after=_replied_read(runtime, thread),
         title=thread.subject,
+        refusal="message_too_long",
     )
 
 
@@ -1336,11 +1388,21 @@ async def fresh[T](coordinator: SubscribedCoordinator[T]) -> T:
     try:
         return await coordinator.async_fresh()
     except UpdateFailed:
-        failed = coordinator.last_exception
-        if isinstance(failed, ConfigEntryAuthFailed):
-            raise AulaError("login_expired", "The login to Aula has expired. Log in with MitID again.") from None
-        text = (failed.translation_placeholders or {}).get("error", "") if isinstance(failed, UpdateFailed) else ""
-        raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
+        raise read_error(coordinator.last_exception) from None
+
+
+def read_error(failed: BaseException | None) -> AulaError:
+    """What tells why a coordinator's read failed, from its last exception, `failed`: the login
+    Aula no longer accepts, or Aula not read."""
+    if isinstance(failed, ConfigEntryAuthFailed):
+        return AulaError("login_expired", "The login to Aula has expired. Log in with MitID again.")
+    text = (failed.translation_placeholders or {}).get("error", "") if isinstance(failed, UpdateFailed) else ""
+    return AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text})
+
+
+def update_error(err: UpdateFailed) -> AulaError:
+    """What tells why a read that failed with `err`, translated, failed."""
+    return AulaError(err.translation_key or "cannot_connect", str(err), err.translation_placeholders or {})
 
 
 async def fresh_posts(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
@@ -1774,7 +1836,7 @@ async def prepare_answer_vacation_request(
     missing = None
     read: dict[str, Any] = {}
     if detail is None or detail.child_id != child.id:
-        missing = NotFoundError("request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
+        missing = NotFoundError("vacation_request_not_found", "The child has no vacation request with that id", {"request_id": str(response_id)})
     else:
         read = {"start": detail.start_date.isoformat(), "end": detail.end_date.isoformat()}
     known = runtime.data_coordinator.data.vacation_requests
@@ -1821,15 +1883,15 @@ async def plans(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, 
     try:
         await store.async_fresh(child, weeks_of(start, end))
     except UpdateFailed as err:
-        raise AulaError(err.translation_key or "cannot_connect", str(err), err.translation_placeholders or {}) from None
+        raise update_error(err) from None
     return store.answer(child, start, end)
 
 
-def _no_custody(children: Iterable[AulaChildProfile]) -> NotAllowedError | None:
+def _no_custody(children: Iterable[AulaChildProfile]) -> RefusedError | None:
     """Why a change to the children's coming and going is refused where Aula says the guardian has
     no custody of one of them, nor extended access to it; None where it is not."""
     if any(child.has_custody_or_extended_access is False for child in children):
-        return NotAllowedError("no_custody", "Aula lets only a guardian with custody of the child plan its coming and going")
+        return RefusedError("no_custody", "Aula lets only a guardian with custody of the child change its coming and going or who may fetch it")
     return None
 
 
@@ -1870,13 +1932,12 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
 
     The child's institution's hours and closed days, the child's vacations, and its plan that day,
     for the plan it was part of, are read first, as the library does not hold the day to them. It is refused where the guardian has no custody of
-    the child (`NotAllowedError`), the day cannot be planned, Aula tells nothing of how the child
-    comes and goes, or a time the guardian may set is outside the institution's hours that day
-    (`InvalidError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
+    the child, the day cannot be planned, Aula tells nothing of how the child comes and goes, or a
+    time the guardian may set is outside the institution's hours that day (`RefusedError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
     back.
 
     Raises:
-        InvalidError: The plan breaks another of Aula's rules.
+        RefusedError: The plan breaks another of Aula's rules.
     """
     client = runtime.client
     day = change.day
@@ -1900,14 +1961,14 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     configuration = next((found for found in configurations if found.child_id == child.id), None)
     refused = _no_custody([child])
     if refused is None and locked is not None:
-        refused = InvalidError(f"plan_day_{locked}", f"Not sent: {day.isoformat()} cannot be planned ({locked})", {"date": day.isoformat()})
+        refused = RefusedError(f"plan_day_{locked}", f"Not sent: {day.isoformat()} cannot be planned ({locked})", {"date": day.isoformat()})
     after = _plans_read(runtime, [child.id])
     if configuration is None:
-        missing = InvalidError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
+        missing = RefusedError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
         return Prepared(_untold, None, _answering(saved=True), refused=refused or missing, after=after, read=read)
     if refused is None and held is not None and _outside(held, change, fields_of(configuration)):
         first, last = (at.strftime("%H:%M") for at in held)
-        refused = InvalidError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
+        refused = RefusedError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
 
     return Prepared(
         plan_saved(hass, runtime, child, change, configuration),
@@ -1939,10 +2000,10 @@ async def prepare_delete_plan_repeat(hass: HomeAssistant, runtime: AulaRuntimeDa
     "remove this repetition" does; the child's plans that day are read first, for how the series
     repeats, and again after, in the background.
 
-    It is refused where the guardian has no custody of the child (`NotAllowedError`).
+    It is refused where the guardian has no custody of the child (`RefusedError`).
 
     Raises:
-        InvalidError: The day has passed, or the child's plan that day is not a repeating plan of the id.
+        RefusedError: The day has passed, or the child's plan that day is not a repeating plan of the id.
     """
     plans = await _aula(hass, runtime, lambda: runtime.client.get_presence_plans([child], day, day))
     series = next((plan for plan in plans if plan.id == plan_id and plan.child_id == child.id), None)
@@ -1973,10 +2034,10 @@ async def prepare_add_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, chil
     """Save `name` as one who may fetch the children, once; who may fetch them is read again
     after, in the background.
 
-    It is refused where the guardian has no custody of one of the children (`NotAllowedError`).
+    It is refused where the guardian has no custody of one of the children (`RefusedError`).
 
     Raises:
-        InvalidError: The name is shorter than 2 characters or longer than 100.
+        RefusedError: The name is shorter than 2 characters or longer than 100.
     """
     return Prepared(
         pickup_added(hass, runtime, children, name),
@@ -2010,7 +2071,7 @@ async def prepare_delete_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, p
     background. The people Aula relates to a child are never deleted.
 
     It is refused where no name saved for a child of the entry whose device is enabled has the
-    id (`NotFoundError`), or the guardian has no custody of its child (`NotAllowedError`).
+    id (`NotFoundError`), or the guardian has no custody of its child (`RefusedError`).
     """
     store = runtime.plans
     client = runtime.client
@@ -2123,7 +2184,7 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, group_id: int)
             raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text})
     group = next((group for group in contact_groups(runtime)["groups"] if group["id"] == group_id), None)
     if group is None:
-        raise NotFoundError("group_not_found", "None of the children is in that group", {"group_id": str(group_id)})
+        raise NotFoundError("contact_group_not_found", "None of the children is in that group", {"group_id": str(group_id)})
     found = await _aula(hass, runtime, lambda: coordinator.async_contacts(group_id))
     own = {child.id for each in loaded_entries(hass) for child in each.runtime_data.data_coordinator.data.children}
     return {
@@ -2371,13 +2432,15 @@ async def prepare_answer_event(
     adults and children come where it asks.
 
     Raises:
-        InvalidError: The event cannot be answered so, as Aula's portal holds it; nothing was sent.
+        RefusedError: The event cannot be answered so, as Aula's portal holds it
+            (`event_not_answerable`); nothing was sent.
     """
     return Prepared(
         event_answered(hass, runtime, event_id, answer, occurrence, adults, children),
         lambda: runtime.client.answer_event(event_id, answer, occurrence, adults, children),
         _answering(answered=True),
         after=_event_read(runtime, event_id),
+        refusal="event_not_answerable",
     )
 
 
@@ -2430,7 +2493,7 @@ async def prepare_book_meeting_time(
     """Book the time `index` of the slot `slot_id` of the meeting `event_id` for the child, once.
 
     Raises:
-        InvalidError: The time cannot be booked for the child, as Aula's portal holds it.
+        RefusedError: The time cannot be booked for the child, as Aula's portal holds it.
         SlotTakenError: The time is taken.
     """
     return Prepared(
@@ -2448,7 +2511,7 @@ async def prepare_move_meeting_time(
     `slot_id`, once.
 
     Raises:
-        InvalidError: The child has no time booked, or the time cannot be booked, as Aula's portal holds it.
+        RefusedError: The child has no time booked, or the time cannot be booked, as Aula's portal holds it.
         SlotTakenError: The time is taken.
     """
     return Prepared(
@@ -2466,7 +2529,7 @@ async def prepare_decline_meeting(
     portal's "decline the meeting for my child" does: for every guardian of the child, after which
     no time can be booked. Where `slot_id` or `index` is given, the meeting is read first, and it is
     refused where Aula has no such event (`NotFoundError`), or they do not name the time booked
-    (`InvalidError`).
+    (`RefusedError`).
     """
     check = meeting_declined(hass, runtime, child, event_id)
     finish = _answering(declined=True)
@@ -2479,6 +2542,6 @@ async def prepare_decline_meeting(
         booked = detail.booked_time(child.id)
         named = booked is not None and slot_id in (None, booked[0].id) and index in (None, booked[1].index)
         if not named:
-            other = InvalidError("meeting_time_not_booked", "Not sent: the time named is not the one booked for the child")
+            other = RefusedError("meeting_time_not_booked", "Not sent: the time named is not the one booked for the child")
             return Prepared(check, None, finish, refused=other, after=after)
     return Prepared(check, lambda: runtime.client.decline_meeting(event_id, child), finish, after=after)

@@ -428,7 +428,7 @@ without a good answer is read back, as Aula may have done it all the same: where
 read at once; found done, it answers as done, with `after_error` true in the websocket answer,
 and in the action's response where it has one; found not done, the error says so (`not_done`),
 and it can be sent again; where that cannot be read, the error says Aula is not answering, so it
-cannot be seen whether it went through (`unknown`, with the change's id as the placeholder
+cannot be seen whether it went through (`outcome_unknown`, with the change's id as the placeholder
 `unsettled_id`). Then `aula_connect/check`, and the action `aula_connect.check_change`, read it
 again later by that id, sending nothing, and what a change found done
 touched is read again in the background, as after a change Aula answered well; a reply,
@@ -438,6 +438,15 @@ were sent, kept with the change while it is listed unsettled, so without it they
 given a vacation or closed since, the guardian's custody, a request, a thread, an event or a name
 gone, a time no longer booked - never keeps it from being read back: it answers what Aula shows,
 and `unknown` where what it would be held to is gone.
+
+Every error is translated, in English and Danish, with a key telling why. A change Aula's rules
+refuse before anything is sent - a day that cannot be planned, a deadline passed, a reply too
+long - is `service_validation_error`, as an action raises it; a field of the wrong kind, such as an
+id that is no positive whole number, a text too long or too many children, is refused by the
+schema the command and its action share, `invalid_format` on the websocket;
+a right the login's options do not give the user is `not_allowed` with the key `right_missing`,
+naming the right; an entry, child or item not there is `not_found`; and Aula not reachable or
+not readable is `home_assistant_error`.
 
 Aula Connect keeps every change sent to Aula that is not yet settled, so that a reload or
 another client knows of a change that may have gone, and none is sent twice. A change is
@@ -551,8 +560,8 @@ unloaded meanwhile; one that went out without a good answer after its login was 
 Every change sent from the websocket API may carry `request`, a key of the user's call that sent
 it, up to 64 characters; the actions send none. Aula Connect notes it the moment the change arrives, and
 keeps what became of it 24 hours, in its storage. A change sent again with a `request` already
-answered is answered as before, never sent again, and one sent again while the first is made ready
-is refused (`invalid_format`, `request_preparing`). `aula_connect/request` with `request` and `age` answers,
+answered is answered as before, never sent again, one sent again with other arguments is refused
+(`request_conflict`), and one sent again while the first is made ready is refused (`in_progress`). `aula_connect/request` with `request` and `age` answers,
 reading nothing and only for the user who sent it: `{"status": "preparing"}` while it is made
 ready; `{"status": "unknown"}` where nothing is kept of it, so nothing was sent; `{"status":
 "forgotten"}` where nothing is kept of it and `age`, the seconds since the call as its client
@@ -589,7 +598,7 @@ shared ones.
 | `aula_connect.book_meeting_time` | Books the time `index` of the slot `slot_id` of the meeting `event_id` for the child, as `get_event` with `child_id` lists them in `meeting.times`. A time with no room left is refused before anything is sent; one taken meanwhile is refused by Aula, and the error says to choose another. Responds with `booked`. |
 | `aula_connect.move_meeting_time` | Moves the child's time booked in the meeting `event_id` to the time `index` of the slot `slot_id`, as `book_meeting_time` books it. Responds with `moved`. |
 | `aula_connect.decline_meeting` | Declines the meeting `event_id` for the child, as Aula's "decline the meeting for my child" does: for every guardian of the child, after which no time can be booked for it. With `slot_id` and `index`, they must name the time booked for the child, or nothing is sent. Responds with `declined`. |
-| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `unknown`, as `aula_connect/check` does. `unsettled_id` is the change's id, which the `unknown` error gives as its placeholder `unsettled_id`; the change must be one shown to the user. Responds with `result` - `done`, `not_done`, `sending` for a change still out, or `unknown` where that cannot be read - and `found`, what was found for each of the user's children of the change. |
+| `aula_connect.check_change` | Sends nothing: reads back whether a change was done, after it answered `outcome_unknown`, as `aula_connect/check` does. `unsettled_id` is the change's id, which the `outcome_unknown` error gives as its placeholder `unsettled_id`; the change must be one shown to the user. Responds with `result` - `done`, `not_done`, `sending` for a change still out, or `unknown` where that cannot be read - and `found`, what was found for each of the user's children of the change. |
 | `aula_connect.clear_notifications` | Clears the guardian's notifications of the part of Aula `kind` is in, or of every part without one, as Aula's "clear notifications from" does: `calendar`, `presence`, `messages`, `documents`, `posts` with `file_scanning` (Aula's overview), or `pictures` (Aula's gallery, the notifications of new pictures in an album included). Without `kind`, only the parts with something unread are cleared, and nothing is sent where none has. Clearing the messages clears their notifications, but a thread marked unread in Aula stays unread; the response says how many (`threads_unread`). Afterwards it cannot be seen what was unread there. Responds with how many unread items of each kind it cleared. It takes the right to clear notifications. |
 
 Each takes `config_entry_id`, the entry of the guardian it is done as, and the child's id,

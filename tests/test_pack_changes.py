@@ -343,7 +343,7 @@ async def test_a_change_is_made_and_deleted_only_with_the_right_to_change_what_i
     assert await _error(client, delete) == "not_allowed"
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "delete_pack_change", {"change_id": "x"})
-    assert refused.value.translation_key == "not_allowed"
+    assert refused.value.translation_key == "right_missing"
 
 
 async def test_a_change_not_kept_is_deleted_without_error_saving_and_telling_nothing(

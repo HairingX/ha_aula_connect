@@ -212,7 +212,7 @@ async def test_the_unread_items_and_clearing_take_their_rights(
     assert await _code(client, hass, "notifications/clear") == "not_allowed"
     with pytest.raises(ServiceValidationError) as refused:
         await hass.services.async_call(DOMAIN, "clear_notifications", {"config_entry_id": _entry_id(hass)}, blocking=True, return_response=True)
-    assert refused.value.translation_key == "not_allowed"
+    assert refused.value.translation_key == "right_missing"
     assert aula.writes == []
 
 

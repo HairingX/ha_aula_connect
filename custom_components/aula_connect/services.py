@@ -32,7 +32,20 @@ from .redact import error_text
 from .packing import CHANGE_KINDS, WHERE_KINDS
 from .presence_plans import PLAN_TYPES, REPEATS
 from .unsettled import declared
-from .websocket_api import KINDS, async_child_lessons, check_unsettled, packed_days, send_change
+from .websocket_api import (
+    KINDS,
+    MAX_ANSWERED_DAYS,
+    MAX_CHILDREN,
+    PICKUP_NAME,
+    PLAN_COMMENT,
+    REPLY_TEXT,
+    VACATION_COMMENT,
+    async_child_lessons,
+    check_unsettled,
+    not_boolean,
+    packed_days,
+    send_change,
+)
 
 SERVICE_READ = "read"
 SERVICE_REPORT_SICK = "report_sick"
@@ -68,54 +81,65 @@ READ_SCHEMA = probatio.Schema(
 )
 
 
+AULA_ID = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=1))
+"""An id of Aula's: an integer, or a text of one, as a template gives it, at least 1, never a boolean."""
+INDEX = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=0))
+"""A place in a list, 0 the first: a time among a meeting's slot's times, a picture among an album's."""
+CHILD_IDS = probatio.All(cv.ensure_list, [AULA_ID], probatio.Length(min=1, max=MAX_CHILDREN))
+"""The children one change applies to, by Aula's ids."""
+
+
 def _schema(fields: VolDictType) -> probatio.Schema:
     """The schema of an action of an entry, with its further fields."""
     return probatio.Schema({probatio.Required("config_entry_id"): cv.string, **fields})
 
 
-CHILD_SCHEMA = _schema({probatio.Required("child_id"): cv.positive_int})
+CHILD_SCHEMA = _schema({probatio.Required("child_id"): AULA_ID})
 ADD_VACATION_SCHEMA = _schema(
     {
-        probatio.Required("child_ids"): probatio.All(cv.ensure_list, [cv.positive_int], probatio.Length(min=1)),
+        probatio.Required("child_ids"): CHILD_IDS,
         probatio.Required("start"): cv.date,
         probatio.Required("end"): cv.date,
-        probatio.Optional("comment", default=""): cv.string,
+        probatio.Optional("comment", default=""): probatio.All(cv.string, VACATION_COMMENT),
     }
 )
-DELETE_VACATION_SCHEMA = _schema({probatio.Required("vacation_id"): cv.positive_int})
-MARK_POST_SEEN_SCHEMA = _schema({probatio.Required("post_id"): cv.positive_int})
+DELETE_VACATION_SCHEMA = _schema({probatio.Required("vacation_id"): AULA_ID})
+MARK_POST_SEEN_SCHEMA = _schema({probatio.Required("post_id"): AULA_ID})
 ANSWER_VACATION_REQUEST_SCHEMA = _schema(
     {
-        probatio.Required("child_id"): cv.positive_int,
-        probatio.Required("request_id"): cv.positive_int,
-        probatio.Required("days"): [
-            {
-                probatio.Required("date"): cv.date,
-                probatio.Required("is_coming"): cv.boolean,
-                probatio.Optional("entry_time"): cv.time,
-                probatio.Optional("exit_time"): cv.time,
-            }
-        ],
+        probatio.Required("child_id"): AULA_ID,
+        probatio.Required("request_id"): AULA_ID,
+        probatio.Required("days"): probatio.All(
+            [
+                {
+                    probatio.Required("date"): cv.date,
+                    probatio.Required("is_coming"): cv.boolean,
+                    probatio.Optional("entry_time"): cv.time,
+                    probatio.Optional("exit_time"): cv.time,
+                }
+            ],
+            probatio.Length(min=1, max=MAX_ANSWERED_DAYS),
+        ),
         probatio.Optional("comment", default=""): cv.string,
     }
 )
 SEND_MESSAGE_SCHEMA = _schema(
     {
-        probatio.Required("child_id"): cv.positive_int,
-        probatio.Required("thread_id"): cv.positive_int,
-        probatio.Required("text"): cv.string,
+        probatio.Required("child_id"): AULA_ID,
+        probatio.Required("thread_id"): AULA_ID,
+        probatio.Required("text"): probatio.All(cv.string, REPLY_TEXT),
     }
 )
 PROBE_SCHEMA = _schema({probatio.Optional("reads", default=list): [cv.string]})
 ENTRY_SCHEMA = _schema({})
 EVENT_SCHEMA = _schema(
-    {probatio.Required("event_id"): cv.positive_int, probatio.Optional("child_id"): cv.positive_int, probatio.Optional("occurrence"): cv.date}
+    {probatio.Required("event_id"): AULA_ID, probatio.Optional("child_id"): AULA_ID, probatio.Optional("occurrence"): cv.date}
 )
-PARTICIPANTS = probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=PARTICIPANTS_MAX))
+PARTICIPANTS = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=0, max=PARTICIPANTS_MAX))
 """How many adults, or children, an answer says come."""
 ANSWER_EVENT_SCHEMA = _schema(
     {
-        probatio.Required("event_id"): cv.positive_int,
+        probatio.Required("event_id"): AULA_ID,
         probatio.Required("answer"): probatio.In(list(EVENT_ANSWERS)),
         probatio.Optional("occurrence"): cv.date,
         probatio.Optional("adults"): PARTICIPANTS,
@@ -124,36 +148,36 @@ ANSWER_EVENT_SCHEMA = _schema(
 )
 MEETING_TIME_SCHEMA = _schema(
     {
-        probatio.Required("event_id"): cv.positive_int,
-        probatio.Required("child_id"): cv.positive_int,
-        probatio.Required("slot_id"): cv.positive_int,
-        probatio.Required("index"): cv.positive_int,
+        probatio.Required("event_id"): AULA_ID,
+        probatio.Required("child_id"): AULA_ID,
+        probatio.Required("slot_id"): AULA_ID,
+        probatio.Required("index"): INDEX,
     }
 )
 DECLINE_MEETING_SCHEMA = _schema(
     {
-        probatio.Required("event_id"): cv.positive_int,
-        probatio.Required("child_id"): cv.positive_int,
-        probatio.Optional("slot_id"): cv.positive_int,
-        probatio.Optional("index"): cv.positive_int,
+        probatio.Required("event_id"): AULA_ID,
+        probatio.Required("child_id"): AULA_ID,
+        probatio.Optional("slot_id"): AULA_ID,
+        probatio.Optional("index"): INDEX,
     }
 )
 CHECK_CHANGE_SCHEMA = probatio.Schema({probatio.Required("unsettled_id"): cv.string})
-POST_SCHEMA = _schema({probatio.Required("post_id"): cv.positive_int})
-ALBUM_SCHEMA = _schema({probatio.Required("album_id"): cv.positive_int, probatio.Optional("index", default=0): cv.positive_int})
-MEDIA_SCHEMA = _schema({probatio.Required("media_id"): cv.positive_int})
-PAGE = probatio.All(cv.positive_int, probatio.Range(min=1))
+POST_SCHEMA = _schema({probatio.Required("post_id"): AULA_ID})
+ALBUM_SCHEMA = _schema({probatio.Required("album_id"): AULA_ID, probatio.Optional("index", default=0): INDEX})
+MEDIA_SCHEMA = _schema({probatio.Required("media_id"): AULA_ID})
+PAGE = probatio.All(not_boolean, probatio.Coerce(int), probatio.Range(min=1))
 """A page of the threads further back than the newest, 1 the first."""
-THREAD_SCHEMA = _schema({probatio.Required("thread_id"): cv.positive_int, probatio.Optional("page"): PAGE})
+THREAD_SCHEMA = _schema({probatio.Required("thread_id"): AULA_ID, probatio.Optional("page"): PAGE})
 THREADS_SCHEMA = _schema({probatio.Optional("page"): PAGE})
-CONTACTS_SCHEMA = _schema({probatio.Optional("group_id"): cv.positive_int})
+CONTACTS_SCHEMA = _schema({probatio.Optional("group_id"): AULA_ID})
 OPENING_HOURS_SCHEMA = _schema(
-    {probatio.Required("child_id"): cv.positive_int, probatio.Required("start"): cv.date, probatio.Required("end"): cv.date}
+    {probatio.Required("child_id"): AULA_ID, probatio.Required("start"): cv.date, probatio.Required("end"): cv.date}
 )
 CLEAR_SCHEMA = _schema({probatio.Optional("kind"): probatio.In(KINDS)})
 ADD_PACK_CHANGE_SCHEMA = _schema(
     {
-        probatio.Required("child_ids"): probatio.All(cv.ensure_list, [cv.positive_int], probatio.Length(min=1)),
+        probatio.Required("child_ids"): CHILD_IDS,
         probatio.Required("from"): cv.date,
         probatio.Optional("to"): probatio.Any(None, cv.date),
         probatio.Required("kind"): probatio.In(CHANGE_KINDS),
@@ -167,19 +191,21 @@ ADD_PACK_CHANGE_SCHEMA = _schema(
     }
 )
 DELETE_PACK_CHANGE_SCHEMA = _schema({probatio.Required("change_id"): cv.string})
-PACKING_SCHEMA = _schema({probatio.Required("child_id"): cv.positive_int, probatio.Required("date"): cv.date})
+PACKING_SCHEMA = _schema({probatio.Required("child_id"): AULA_ID, probatio.Required("date"): cv.date})
 PLANS_SCHEMA = OPENING_HOURS_SCHEMA
 CLOCK = probatio.Any(None, cv.time)
 """A time of day, or none."""
 TEXT = probatio.Any(None, cv.string)
 """A text, or none."""
+PLAN_TEXT = probatio.Any(None, probatio.All(cv.string, PLAN_COMMENT))
+"""A comment of a day's plan, or of its spare time activity, or none."""
 REPEAT: VolDictType = {
     probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
     probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
 }
 SAVE_PLAN_SCHEMA = _schema(
     {
-        probatio.Required("child_id"): cv.positive_int,
+        probatio.Required("child_id"): AULA_ID,
         probatio.Required("date"): cv.date,
         probatio.Optional("exit_type"): probatio.Any(None, probatio.In(list(PLAN_TYPES))),
         probatio.Optional("entry"): CLOCK,
@@ -187,24 +213,24 @@ SAVE_PLAN_SCHEMA = _schema(
         probatio.Optional("exit_with"): TEXT,
         probatio.Optional("self_decider_start"): CLOCK,
         probatio.Optional("self_decider_end"): CLOCK,
-        probatio.Optional("comment"): TEXT,
+        probatio.Optional("comment"): PLAN_TEXT,
         probatio.Optional("spare_time"): probatio.Any(
-            None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): TEXT}
+            None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): PLAN_TEXT}
         ),
         **REPEAT,
     }
 )
-PLAN_OVERLAP_SCHEMA = _schema({probatio.Required("child_id"): cv.positive_int, probatio.Required("date"): cv.date, **REPEAT})
+PLAN_OVERLAP_SCHEMA = _schema({probatio.Required("child_id"): AULA_ID, probatio.Required("date"): cv.date, **REPEAT})
 DELETE_PLAN_REPEAT_SCHEMA = _schema(
-    {probatio.Required("child_id"): cv.positive_int, probatio.Required("plan_id"): cv.positive_int, probatio.Required("date"): cv.date}
+    {probatio.Required("child_id"): AULA_ID, probatio.Required("plan_id"): AULA_ID, probatio.Required("date"): cv.date}
 )
 ADD_PICKUP_SCHEMA = _schema(
     {
-        probatio.Required("child_ids"): probatio.All(cv.ensure_list, [cv.positive_int], probatio.Length(min=1)),
-        probatio.Required("name"): cv.string,
+        probatio.Required("child_ids"): CHILD_IDS,
+        probatio.Required("name"): probatio.All(cv.string, PICKUP_NAME),
     }
 )
-DELETE_PICKUP_SCHEMA = _schema({probatio.Required("pickup_id"): cv.positive_int})
+DELETE_PICKUP_SCHEMA = _schema({probatio.Required("pickup_id"): AULA_ID})
 
 
 CHANGING: dict[str, tuple[str, probatio.Schema, SupportsResponse]] = {

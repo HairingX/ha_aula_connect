@@ -755,7 +755,7 @@
     "thread_not_found": {
       "message": "Der kan ikke svares i nogen tråd {thread_id} om barnet. Vælg en af barnets tråde."
     },
-    "request_not_found": {
+    "vacation_request_not_found": {
       "message": "Barnet har ingen ferieanmodning {request_id}."
     },
     "invalid_request": {
@@ -776,14 +776,14 @@
     "sick_report_unprepared": {
       "message": "Barnet kan ikke meldes syg herfra. Meld syg i Aula."
     },
-    "group_not_found": {
+    "contact_group_not_found": {
       "message": "Ingen af børnene er i den gruppe."
     },
     "thread_sensitive": {
       "message": "Tråden er markeret følsom. Læs den i Aula."
     },
-    "not_allowed": {
-      "message": "Dette logins indstillinger lader dig ikke gøre det. Gør det som den person, loginet tilhører, eller ændr det, der deles."
+    "right_missing": {
+      "message": "Dette logins indstillinger giver dig ikke retten {right}. Gør det som den person, loginet tilhører, eller ændr det, der deles."
     },
     "event_not_found": {
       "message": "Aula har ingen begivenhed {event_id}."
@@ -819,7 +819,7 @@
       "message": "Der gemmes ingen ændring af det, der pakkes, med id {change_id}."
     },
     "no_custody": {
-      "message": "Aula lader kun en forælder med forældremyndighed planlægge barnets komme/gå."
+      "message": "Aula lader kun en forælder med forældremyndighed ændre barnets komme/gå eller hvem der må hente det."
     },
     "plan_day_past": {
       "message": "Intet blev sendt til Aula: {date} er gået."
@@ -851,7 +851,7 @@
     "not_written": {
       "message": "Den kunne ikke skrives ned, før den blev sendt, så den blev ikke sendt: {error}"
     },
-    "unknown": {
+    "outcome_unknown": {
       "message": "Aula svarer ikke lige nu, så vi kan ikke se, om det gik igennem. Tjek det igen senere med ændringens id: {unsettled_id}."
     },
     "unsettled": {
@@ -869,11 +869,20 @@
     "vacation_not_found": {
       "message": "Intet vist barn har en ferie med id'et {vacation_id}."
     },
-    "request_preparing": {
+    "in_progress": {
       "message": "Denne ændring er allerede ved at blive sendt."
     },
     "unconfirmed": {
       "message": "Aula bekræftede det ikke."
+    },
+    "request_conflict": {
+      "message": "Denne ændrings nøgle blev sendt før med en anden ændring. Intet blev sendt."
+    },
+    "event_not_answerable": {
+      "message": "Intet blev sendt til Aula: invitationen kan ikke besvares sådan. {reason}"
+    },
+    "message_too_long": {
+      "message": "Intet blev sendt til Aula: beskeden er længere, end Aula tager imod."
     }
   },
   "issues": {

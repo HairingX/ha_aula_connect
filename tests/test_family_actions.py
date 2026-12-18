@@ -285,7 +285,7 @@ async def test_the_overviews_kept_from_before_midnight_are_not_today_s_until_a_r
 @pytest.mark.parametrize(
     ("route", "code", "message"),
     [
-        (AulaSickReportRoute.NONE, "not_supported", "Aula offers no way to report the child sick"),
+        (AulaSickReportRoute.NONE, "service_validation_error", "Aula offers no way to report the child sick"),
     ],
 )
 async def test_a_child_reported_sick_another_way_is_not_reported(
@@ -308,9 +308,9 @@ async def test_a_write_aula_fails_that_cannot_be_read_back_is_unknown_and_logged
     error = await _error(client, _child(hass, "sick/report"))
     [listed] = unsettled_of(hass).changes
     assert error == {
-        "code": "unknown",
+        "code": "outcome_unknown",
         "message": "Aula is not answering now, so whether it was done cannot be seen",
-        "translation_key": "unknown",
+        "translation_key": "outcome_unknown",
         "translation_domain": DOMAIN,
         "translation_placeholders": {"unsettled_id": listed["id"]},
     }
@@ -321,7 +321,7 @@ async def test_a_write_aula_fails_that_cannot_be_read_back_is_unknown_and_logged
     assert error["message"] == "Aula could not be read: url: /api?access_token=REDACTED"
     aula.error = ValueError("The vacation starts before today, 2026-12-28")
     error = await _error(client, {"type": "aula_connect/vacation/add", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2026-12-01", "end": "2026-12-02"})
-    assert (error["code"], error["message"]) == ("invalid_format", "Not sent: The vacation starts before today, 2026-12-28")
+    assert (error["code"], error["message"]) == ("service_validation_error", "Not sent: The vacation starts before today, 2026-12-28")
 
 
 async def test_a_write_aula_refuses_the_login_for_asks_to_log_in_again(
@@ -594,16 +594,15 @@ async def test_an_action_that_cannot_be_done_says_why_in_the_users_language(
     with pytest.raises(ServiceValidationError) as final:
         await _call(hass, "undo_sick", child)
     assert (final.value.translation_key, final.value.translation_placeholders) == ("sick_report_final", {})
-    for service, data in (("report_sick", child), ("probe_widgets", {"config_entry_id": entry_id})):
-        aula.error = TabulexError("Tabulex answered HTTP 500 for the children")
-        with pytest.raises(HomeAssistantError) as tabulex:
-            await _call(hass, service, data)
-        assert not isinstance(tabulex.value, ServiceValidationError)
-        assert (tabulex.value.translation_key, tabulex.value.translation_placeholders) == ("sick_report_unprepared", {})
+    aula.error = TabulexError("Tabulex answered HTTP 500 for the children")
+    with pytest.raises(HomeAssistantError) as tabulex:
+        await _call(hass, "report_sick", child)
+    assert isinstance(tabulex.value, ServiceValidationError)
+    assert (tabulex.value.translation_key, tabulex.value.translation_placeholders) == ("sick_report_unprepared", {})
     aula.error = WriteUnconfirmedError("Tabulex gave no answer to the sick report")
     with pytest.raises(HomeAssistantError) as unconfirmed:
         await _call(hass, "report_sick", child)
-    assert unconfirmed.value.translation_key == "unknown"
+    assert unconfirmed.value.translation_key == "outcome_unknown"
     placeholders = unconfirmed.value.translation_placeholders or {}
     aula.error = None
     aula.routes = {}
@@ -744,9 +743,9 @@ async def test_a_second_entry_of_the_same_family_counts_its_guardian_as_family(
 @pytest.mark.parametrize(
     ("option", "service", "command", "key"),
     [
-        ("sick_reports", "report_sick", {"type": "aula_connect/sick/report"}, "not_allowed"),
-        ("sick_reports", "undo_sick", {"type": "aula_connect/sick/undo"}, "not_allowed"),
-        ("messages_reply", "send_message", {"type": "aula_connect/message/reply", "thread_id": 1, "text": "Hej"}, "not_allowed"),
+        ("sick_reports", "report_sick", {"type": "aula_connect/sick/report"}, "right_missing"),
+        ("sick_reports", "undo_sick", {"type": "aula_connect/sick/undo"}, "right_missing"),
+        ("messages_reply", "send_message", {"type": "aula_connect/message/reply", "thread_id": 1, "text": "Hej"}, "right_missing"),
     ],
 )
 async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_the_websocket_command_alike(
@@ -772,9 +771,13 @@ async def test_vacations_and_answers_to_requests_the_options_do_not_allow_are_re
     await set_up(hass, freezer, options=NONE_ALLOWED)
     entry_id = _entry_id(hass)
     calls: list[tuple[str, dict[str, Any], str]] = [
-        ("add_vacation", {"config_entry_id": entry_id, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16"}, "not_allowed"),
-        ("delete_vacation", {"config_entry_id": entry_id, "vacation_id": 5}, "not_allowed"),
-        ("answer_vacation_request", {"config_entry_id": entry_id, "child_id": CHILD.id, "request_id": 1, "days": list[Any]()}, "not_allowed"),
+        ("add_vacation", {"config_entry_id": entry_id, "child_ids": [CHILD.id], "start": "2027-02-15", "end": "2027-02-16"}, "right_missing"),
+        ("delete_vacation", {"config_entry_id": entry_id, "vacation_id": 5}, "right_missing"),
+        (
+            "answer_vacation_request",
+            {"config_entry_id": entry_id, "child_id": CHILD.id, "request_id": 1, "days": [{"date": "2027-02-15", "is_coming": False}]},
+            "right_missing",
+        ),
     ]
     for service, data, key in calls:
         with pytest.raises(ServiceValidationError) as refused:
@@ -808,7 +811,7 @@ async def test_checking_a_sick_report_takes_the_right_to_report_sick(
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
     with pytest.raises(ServiceValidationError) as refused:
         await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
-    assert refused.value.translation_key == "not_allowed"
+    assert refused.value.translation_key == "right_missing"
     assert (await _error(client, _child(hass, "sick/check")))["code"] == "not_allowed"
 
 
@@ -899,7 +902,7 @@ async def test_marking_a_post_seen_is_refused_where_the_options_do_not_allow_it(
     await set_up(hass, freezer, options=NONE_ALLOWED)
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2})
-    assert refused.value.translation_key == "not_allowed"
+    assert refused.value.translation_key == "right_missing"
     await client.send_json_auto_id({"type": "aula_connect/post/seen", "entry_id": _entry_id(hass), "post_id": 2})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
@@ -1609,7 +1612,7 @@ async def test_a_login_is_its_persons_and_everyone_else_has_what_it_shares(
     for context in (Context(user_id=hass_read_only_user.id), Context()):
         with pytest.raises(ServiceValidationError) as refused:
             await _call(hass, "report_sick", child, context)
-        assert refused.value.translation_key == "not_allowed"
+        assert refused.value.translation_key == "right_missing"
     await _call(hass, "report_sick", child, Context(user_id=hass_admin_user.id))
     assert [method for method, _ in aula.writes] == ["report_sick"]
 
@@ -1815,7 +1818,7 @@ async def test_a_sick_report_through_tabulex_whose_absence_cannot_be_read_back_i
     unread = AulaSickReportCheck(AulaSickReportRoute.TABULEX, True, None, "PUT /x", True)
     with patch.object(aula, "check_sick_report", AsyncMock(return_value=unread)):
         error = await _error(client, _child(hass, "sick/report"))
-        assert error["code"] == "unknown"
+        assert error["code"] == "outcome_unknown"
         check = {"type": "aula_connect/check", **error["translation_placeholders"]}
         assert await _result(client, check) == {"result": "unknown", "found": {}}
     assert await _result(client, check) == {"result": "not_done", "found": {str(CHILD.id): "not_done"}}
@@ -1846,7 +1849,7 @@ async def test_a_reply_into_a_thread_that_tells_no_newest_message_cannot_be_told
     aula.failing = {"reply": False}
     await set_up(hass, freezer)
     answer = await _error(client, {"type": "aula_connect/message/reply", "entry_id": _entry_id(hass), "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
-    assert answer["code"] == "unknown"
+    assert answer["code"] == "outcome_unknown"
     assert "get_messages" not in aula.reads
 
 
@@ -1929,7 +1932,7 @@ async def test_checking_a_change_by_the_action_takes_the_id_its_unknown_error_gi
     assert missing.value.translation_key == "unsettled_not_found"
     with pytest.raises(HomeAssistantError) as unknown:
         await _call(hass, "send_message", {"config_entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"})
-    assert unknown.value.translation_key == "unknown"
+    assert unknown.value.translation_key == "outcome_unknown"
     assert await check(unknown.value.translation_placeholders or {}) == {"result": "unknown", "found": {}}
     assert [method for method, _ in aula.writes] == ["reply"]
 

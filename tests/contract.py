@@ -25,6 +25,8 @@ from probatio.codecs.jsonschema import to_json_schema
 from referencing import Registry, Resource
 from referencing.exceptions import Unresolvable
 
+from custom_components.aula_connect.websocket_api import not_boolean
+
 ROOT = Path(__file__).parents[1]
 API = ROOT / "api"
 CONTRACT_PATH = API / "aula_connect.api.json"
@@ -88,10 +90,8 @@ PENDING: dict[str, str | None] = {
     "aula_connect/pack/change/create": "aula_connect/pack/changes/add",
     "aula_connect/pack/standard/update": None,
     "aula_connect/pack/thing/update": None,
-    "aula_connect/pack/change/delete": "aula_connect/pack/change/delete",
     "aula_connect/pack/preview": "aula_connect/pack/preview",
     "aula_connect/task/tick": "aula_connect/task/tick",
-    "aula_connect/pack/tick": "aula_connect/pack/tick",
 }
 """The commands not yet in their final shape, by their name in the contract, each with the name it
 is registered under now, None where it is not there yet. A command leaves this once it is the
@@ -150,6 +150,31 @@ PENDING_ACTIONS: dict[str, str | None] = {
 """The actions not yet in their final shape, by their name in the contract, each with the name it is
 registered under now, None where it is not there yet."""
 
+LISTED_ERRORS = frozenset(
+    {
+        ("not_sent", "not_sent"),
+        ("not_sent", "not_written"),
+        ("not_done", "not_done"),
+        ("outcome_unknown", "outcome_unknown"),
+        ("unsettled", "unsettled"),
+        ("request_conflict", "request_conflict"),
+        ("in_progress", "in_progress"),
+    }
+)
+"""The errors of a change listed and read back."""
+
+PENDING_ERRORS: dict[str, frozenset[tuple[str, str]]] = {
+    "aula_connect/album/mark_opened": LISTED_ERRORS,
+    "aula_connect/media/mark_seen": LISTED_ERRORS,
+}
+"""The errors pending commands answer with now that their final shape does not have: the marks of
+an album opened and a picture shown are listed and read back until they are not."""
+
+PENDING_KEYS: dict[str, frozenset[str]] = {"read": frozenset({"right_missing"}), "probe_widgets": frozenset({"right_missing"})}
+"""The keys pending actions raise now that their final shape does not have: the right `tools`, which
+an administrator's own takes the place of."""
+
+
 RETIRING_RIGHTS = frozenset({"tools"})
 """The rights a login's options have now that the contract no longer has."""
 
@@ -159,8 +184,13 @@ PENDING_EVENT_DATA = frozenset({"device_id"})
 PENDING_EVENT_TYPES = frozenset({"other"})
 """The event types the contract has that the event entities do not fire yet."""
 
-CONVERTED: dict[Any, dict[str, Any]] = {cv.date: {"$ref": "#/$defs/day"}, cv.time: {"$ref": "#/$defs/time_of_day_request"}}
-"""The JSON Schema of each validator probatio's converter cannot express."""
+CONVERTED: dict[Any, dict[str, Any]] = {
+    cv.date: {"$ref": "#/$defs/day"},
+    cv.time: {"$ref": "#/$defs/time_of_day_request"},
+    not_boolean: {},
+}
+"""The JSON Schema of each validator probatio's converter cannot express; `not_boolean` adds nothing
+to an integer, which JSON Schema never takes as a boolean."""
 
 TARGETS = frozenset({"config_entry_id", "device_id"})
 """The fields that name an action's login or child, which its command names otherwise."""
@@ -196,6 +226,18 @@ def held(command: str) -> bool:
 def held_action(service: str) -> bool:
     """Whether the action `service` is held to the contract."""
     return service in CONTRACT["actions"] and service not in PENDING_ACTIONS
+
+
+def refusals_of(command: str) -> str | None:
+    """The contract's name of the registered command `command` whose errors alone are held to the
+    contract, as it is pending; None where it is held whole, or not the contract's."""
+    return next((name for name, registered in PENDING.items() if registered == command), None)
+
+
+def action_refusals_of(service: str) -> str | None:
+    """The contract's name of the action `service` whose errors alone are held to the contract, as
+    it is pending; None where it is held whole, or not the contract's."""
+    return next((name for name, registered in PENDING_ACTIONS.items() if registered == service), None)
 
 
 def expected_commands() -> set[str]:
@@ -289,12 +331,15 @@ def _errors(validator: Validator, instance: Any) -> Iterable[ValidationError]:
     return validator.iter_errors(instance)
 
 
-def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[str, Any] | None = None) -> list[str]:
+def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[str, Any] | None = None, refusals_only: bool = False) -> list[str]:
     """Why a message the integration sent for `command` breaks the contract: a result, an event or
-    an error; none where it keeps it. An error without a translation answering `request`, where
-    the contract takes it, is the integration's own, which always has one."""
+    an error, or with `refusals_only` an error the integration translated alone; none where it
+    keeps it. An error without a translation answering `request`, where the contract takes it, is
+    the integration's own, which always has one."""
     spec = CONTRACT["commands"][command]
     at = f"/commands/{escaped(command)}"
+    if refusals_only and (message["type"] == "event" or message["success"] or "translation_key" not in message["error"]):
+        return []
     if message["type"] == "event":
         event = message["event"]
         if event == {"ended": True}:
@@ -309,6 +354,8 @@ def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[s
             found.append(f"{command} refused a request its contract takes with {error.get('code')} and no translation")
         return found
     found = problems("/$defs/error", error)
+    if refusals_only and (error["code"], error["translation_key"]) in PENDING_ERRORS.get(command, frozenset()):
+        return found
     if [error["code"], error["translation_key"]] not in spec["errors"]:
         found.append(f"{command} answered ({error['code']}, {error['translation_key']}), which its errors do not list")
     return found
@@ -330,7 +377,7 @@ def action_error_problems(service: str, translation_key: str | None) -> list[str
     the integration's it has, or None, breaks the contract."""
     if translation_key is None:
         return [f"{service} raised an error without a translation of the integration's"]
-    if translation_key in CONTRACT["actions"][service]["keys"]:
+    if translation_key in CONTRACT["actions"][service]["keys"] or translation_key in PENDING_KEYS.get(service, frozenset()):
         return []
     return [f"{service} raised {translation_key}, which its keys do not list"]
 
@@ -371,6 +418,8 @@ class Exchange:
     command: str
     request: dict[str, Any]
     answers: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    pending: bool = False
+    """Whether only its errors are held to the contract, as the command is pending."""
 
 
 @dataclass
@@ -382,13 +431,17 @@ class Exchanges:
     problems: list[str] = field(default_factory=list[str])
 
     def ask(self, connection: object, message: object) -> None:
-        """Note a message a client sent on `connection`, where it is a command held to the contract."""
+        """Note a message a client sent on `connection`, where it is a command held to the contract,
+        or one pending, whose errors alone are."""
         if isinstance(message, dict):
             sent = cast(dict[str, Any], message)
             command, iden = sent.get("type"), sent.get("id")
-            if isinstance(command, str) and isinstance(iden, int) and held(command):
+            if isinstance(command, str) and isinstance(iden, int):
                 request = {name: value for name, value in sent.items() if name not in ("id", "type")}
-                self.asked[id(connection), iden] = Exchange(command, request)
+                if held(command):
+                    self.asked[id(connection), iden] = Exchange(command, request)
+                elif (named := refusals_of(command)) is not None:
+                    self.asked[id(connection), iden] = Exchange(named, request, pending=True)
 
     def answer(self, connection: object, message: bytes | str | dict[str, Any]) -> None:
         """Note a message the integration sent on `connection`, as the client reads it, and what in
@@ -398,7 +451,7 @@ class Exchanges:
         if exchange is None:
             return
         exchange.answers.append({name: value for name, value in sent.items() if name != "id"})
-        self.problems += answer_problems(exchange.command, sent, exchange.request)
+        self.problems += answer_problems(exchange.command, sent, exchange.request, exchange.pending)
 
     def transcript(self) -> dict[str, list[dict[str, Any]]]:
         """The exchanges by command, each request and what was sent for it, with the ids made anew
@@ -406,6 +459,8 @@ class Exchanges:
         ids: dict[str, str] = {}
         found: dict[str, list[dict[str, Any]]] = {}
         for exchange in self.asked.values():
+            if exchange.pending:
+                continue
             found.setdefault(exchange.command, []).append(stable({"request": exchange.request, "answers": exchange.answers}, ids))
         return found
 

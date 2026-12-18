@@ -57,4 +57,4 @@ def require(hass: HomeAssistant, entry: AulaConfigEntry, user: User | None, righ
         NotAllowedError: The entry's options do not let them.
     """
     if right not in rights(hass, entry, user):
-        raise NotAllowedError("not_allowed", f"The login's options do not allow {right.replace('_', ' ')} for this user")
+        raise NotAllowedError("right_missing", f"The login's options do not allow {right.replace('_', ' ')} for this user", {"right": right})

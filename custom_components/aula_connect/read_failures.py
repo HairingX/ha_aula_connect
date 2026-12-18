@@ -35,6 +35,11 @@ class ReadFailures:
         self._latest[(what, key)] = _Failure(what, text, dt_util.utcnow())
         return text
 
+    def error(self, what: str, key: object = None) -> str | None:
+        """The text of the error reading `what` last failed with, None where it did not."""
+        failure = self._latest.get((what, key))
+        return None if failure is None else failure.error
+
     def read(self, what: str, key: object = None) -> None:
         """Note that `what` was read."""
         self._latest.pop((what, key), None)

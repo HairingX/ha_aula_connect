@@ -27,7 +27,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.event import ATTR_EVENT_TYPE, ATTR_EVENT_TYPES
 from homeassistant.components.websocket_api.const import DOMAIN as WEBSOCKET_API
 from homeassistant.const import ATTR_FRIENDLY_NAME, EVENT_STATE_CHANGED
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from jsonschema import Draft202012Validator
 from pytest_homeassistant.typing import WebSocketGenerator
@@ -305,6 +305,51 @@ async def test_every_action_registered_is_the_contracts_or_pending(hass: HomeAss
     assert set(hass.services.async_services_for_domain(DOMAIN)) == contract.expected_actions()
     assert set(contract.PENDING_ACTIONS) <= set(ACTIONS)
     assert set(SERVICES) == contract.expected_actions()
+
+
+async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_contract_does_not_list(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    monkeypatch: pytest.MonkeyPatch,
+    answers_held_to_the_contract: contract.Exchanges,
+    actions_held_to_the_contract: list[str],
+) -> None:
+    """Only its translated errors are held to the contract, by the name it has there."""
+    client = await hass_ws_client(hass)
+    await set_up(hass, freezer)
+    monkeypatch.setitem(CONTRACT["commands"]["aula_connect/sick/report"], "errors", [])
+    monkeypatch.setitem(CONTRACT["actions"]["report_sick"], "keys", [])
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    for entry_id, child_id, success in ((entry.entry_id, CHILD.id, True), (entry.entry_id, True, False), ("nope", CHILD.id, False)):
+        await client.send_json_auto_id({"type": "aula_connect/sick/report", "entry_id": entry_id, "child_id": child_id})
+        assert (await client.receive_json())["success"] is success
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "report_sick", {"config_entry_id": "nope", "child_id": CHILD.id}, blocking=True)
+    found = [*answers_held_to_the_contract.problems, *actions_held_to_the_contract]
+    answers_held_to_the_contract.problems.clear()
+    actions_held_to_the_contract.clear()
+    assert found == [
+        "aula_connect/sick/report answered (not_found, entry_not_loaded), which its errors do not list",
+        "report_sick raised entry_not_loaded, which its keys do not list",
+    ]
+    assert "aula_connect/sick/report" not in answers_held_to_the_contract.transcript()
+
+
+async def test_every_action_held_to_the_contract_answers_as_the_contract_says(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await set_up(hass, freezer)
+    modes = {"optional": SupportsResponse.OPTIONAL, "only": SupportsResponse.ONLY}
+    registered = hass.services.async_services_for_domain(DOMAIN)
+
+    def differ() -> list[str]:
+        return [name for name, spec in ACTIONS.items() if contract.held_action(name) and registered[name].supports_response is not modes[spec["response"]]]
+
+    assert differ() == []
+    monkeypatch.delitem(contract.PENDING_ACTIONS, "delete_vacation")
+    assert differ() == ["delete_vacation"]
 
 
 def test_every_action_held_to_the_contract_offers_the_fields_it_states() -> None:

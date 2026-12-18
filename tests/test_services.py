@@ -157,7 +157,7 @@ async def test_aula_is_read_as_it_answers_only_where_the_login_lets_its_tools_be
     await hass.async_block_till_done()
     with pytest.raises(ServiceValidationError) as refused:
         await _read(hass, entry.entry_id, context=Context(user_id=hass_admin_user.id))
-    assert refused.value.translation_key == "not_allowed"
+    assert refused.value.translation_key == "right_missing"
     client: Any = entry.runtime_data.client
     client.read.assert_not_called()
 
