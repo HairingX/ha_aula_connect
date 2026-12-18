@@ -40,7 +40,7 @@ SETTLED_STAY = 60.0
 OUTCOMES_KEPT = timedelta(hours=24)
 """How long what became of a request, and of a change settled, is kept."""
 
-_NOT_ARGUMENTS = frozenset({"id", "type", "entry_id", "config_entry_id", "change", "request"})
+_NOT_ARGUMENTS = frozenset({"id", "type", "entry_id", "config_entry_id", "change", "request_key"})
 
 
 class Status(StrEnum):
@@ -66,8 +66,8 @@ class Unsettled(TypedDict):
     """A change sent to Aula and listed until it is settled.
 
     `command` is its command without "aula_connect/"; `arguments` those it was sent with but the
-    message's id, type and request, with the entry's; `request` the sending user's key of it, None
-    for none; `children` those it is a change of in Aula, none for a change of the login's own;
+    message's id, type and key of the user's call, with the entry's; `request_key` the key of the
+    user's call that sent it, as `kept_key` makes it, None for none; `children` those it is a change of in Aula, none for a change of the login's own;
     `about` what it is about, for placing it; `title` what Aula calls what it changes, where making
     it ready read that, else None; `touches` what it alters in Aula; `same` what it does, equal for
     two changes that do the same; `baseline` what its check holds to that was read before it was
@@ -76,7 +76,7 @@ class Unsettled(TypedDict):
     """
 
     id: str
-    request: str | None
+    request_key: str | None
     command: str
     arguments: dict[str, Any]
     user_id: str | None
@@ -142,9 +142,9 @@ class _Store(Store[_Saved]):
 
     async def _async_migrate_func(self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]) -> _Saved:
         if old_major_version == 1:
-            return cast(_Saved, migrated(old_data))
+            return cast(_Saved, unlisted(migrated(old_data)))
         if old_major_version == STORE_VERSION and old_minor_version < STORE_MINOR_VERSION:
-            return cast(_Saved, renamed(old_data))
+            return cast(_Saved, unlisted(renamed(old_data) if old_minor_version < 2 else old_data))
         # Home Assistant then keeps what another minor version of this major version kept, as it is.
         raise NotImplementedError
 
@@ -178,10 +178,10 @@ async def async_forget_own(hass: HomeAssistant, entry_id: str) -> None:
     await Store[_Saved](hass, 1, f"{DOMAIN}.unsettled.{entry_id}", private=True).async_remove()
 
 
-def request_key(user_id: str, request: str) -> str:
-    """What a request is kept by: the user sending it and their key of it, as a user's keys are
+def kept_key(user_id: str, request_key: str) -> str:
+    """What a user's call is kept by: the user sending it and their key of it, as a user's keys are
     their own."""
-    return f"{user_id}\n{request}"
+    return f"{user_id}\n{request_key}"
 
 
 type _Same = Callable[[str, dict[str, Any], date], list[Any]]
@@ -301,8 +301,6 @@ DECLARED: dict[str, Declared] = {
     "event/answer": Declared(False, _event_answer, "event_answers"),
     "post/mark_seen": Declared(False, _seen, "news_seen"),
     "album/mark_seen": Declared(False, _seen, "gallery_seen"),
-    "album/mark_opened": Declared(False, _arguments, "gallery_seen"),
-    "media/mark_seen": Declared(False, _arguments, "gallery_seen"),
     "notification/clear": Declared(False, _clear, "clear_notifications"),
 }
 """Each change sent to Aula, by its command without "aula_connect/"."""
@@ -352,8 +350,8 @@ def same_change(command: str, arguments: Mapping[str, Any], day: date) -> str:
 
 def as_sent(entry_id: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
     """A change's arguments as kept: as validated, with the entry's, without the message's id,
-    type and request, dates and times as ISO text."""
-    given = {name: value for name, value in arguments.items() if name not in ("id", "type", "config_entry_id", "request")}
+    type and key of the user's call, dates and times as ISO text."""
+    given = {name: value for name, value in arguments.items() if name not in ("id", "type", "config_entry_id", "request_key")}
     return json.loads(json.dumps({**given, "entry_id": entry_id}, default=str))
 
 
@@ -372,8 +370,9 @@ REFUSED = "service_validation_error"
 STORE_VERSION = 2
 """The version of the store's layout, which follows the API's names and ranges."""
 
-STORE_MINOR_VERSION = 2
-"""The minor version of the store's layout, which follows the API's names of every command and answer."""
+STORE_MINOR_VERSION = 3
+"""The minor version of the store's layout, which follows the API's names of every command and
+answer, and lists only the changes the API lists."""
 
 KEPT_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
     ("unknown", "unknown"): ("outcome_unknown", "outcome_unknown"),
@@ -526,7 +525,7 @@ def _v2_change(kept: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def migrated(saved: Mapping[str, Any]) -> dict[str, Any]:
-    """What version 1 of the store kept, as version 2 keeps it."""
+    """What version 1 of the store kept, as version 2.2 kept it."""
     return {
         "changes": [_v2_change(change) for change in saved.get("changes", [])],
         "requests": {key: _v2_outcome(outcome) for key, outcome in saved.get("requests", {}).items()},
@@ -551,7 +550,7 @@ def _v22_change(kept: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def renamed(saved: Mapping[str, Any]) -> dict[str, Any]:
-    """What version 2.1 of the store kept, as version 2.2 keeps it: the changes by their commands'
+    """What version 2.1 of the store kept, as version 2.2 kept it: the changes by their commands'
     names now, and the outcomes by the names their answers' fields have now."""
     requests: dict[str, Outcome] = dict(saved.get("requests", {}))
     return {
@@ -564,11 +563,34 @@ def renamed(saved: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+UNLISTED = frozenset({"album/mark_opened", "media/mark_seen"})
+"""The changes version 2.2 listed that only delete notifications, which are listed no more."""
+
+
+def unlisted(saved: Mapping[str, Any]) -> dict[str, Any]:
+    """What version 2.2 of the store kept, as version 2.3 keeps it: without the changes UNLISTED,
+    what became of the requests that listed them and what they were settled as; and each change's
+    key of the user's call that sent it as `request_key`."""
+    kept: list[dict[str, Any]] = list(saved.get("changes", []))
+    dropped = {change["id"] for change in kept if change["command"] in UNLISTED}
+    requests: dict[str, Outcome] = dict(saved.get("requests", {}))
+    settled: dict[str, Settled] = dict(saved.get("settled", {}))
+    return {
+        "changes": [
+            {**{name: value for name, value in change.items() if name != "request"}, "request_key": change.get("request")}
+            for change in kept
+            if change["id"] not in dropped
+        ],
+        "requests": {key: outcome for key, outcome in requests.items() if outcome["unsettled_id"] not in dropped},
+        "settled": {key: value for key, value in settled.items() if key not in dropped},
+    }
+
+
 def _normalised(kept: Mapping[str, Any]) -> Unsettled:
     """A change as read from the store."""
     return Unsettled(
         id=kept["id"],
-        request=kept.get("request"),
+        request_key=kept.get("request_key"),
         command=kept["command"],
         arguments=dict(kept["arguments"]),
         user_id=kept.get("user_id"),
@@ -719,7 +741,7 @@ class UnsettledChanges:
         user_id: str | None,
         children: list[int],
         *,
-        request: str | None,
+        request_key: str | None,
         about: dict[str, Any],
         title: str | None,
         touches: list[Touch],
@@ -727,11 +749,12 @@ class UnsettledChanges:
         baseline: dict[str, Any] | None,
         digest: str | None = None,
     ) -> str:
-        """List a change as it is sent, and the request `request` names, a key of `request_key`,
-        as having listed it, sent with what `digest` tells, where told; its id. Not yet written."""
+        """List a change as it is sent, and the user's call `request_key` names, a key of
+        `kept_key`, as having listed it, sent with what `digest` tells, where told; its id. Not yet
+        written."""
         change = Unsettled(
             id=ulid_now(),
-            request=request,
+            request_key=request_key,
             command=command,
             arguments=arguments,
             user_id=user_id,
@@ -747,11 +770,11 @@ class UnsettledChanges:
             settled=None,
         )
         self._changes.append(change)
-        if request is not None:
+        if request_key is not None:
             outcome = Outcome(at=change["sent"], result=None, error=None, unsettled_id=change["id"], same=True)
             if digest is not None:
                 outcome["digest"] = digest
-            self._requests[request] = outcome
+            self._requests[request_key] = outcome
         self._tell()
         return change["id"]
 
@@ -817,6 +840,7 @@ class UnsettledChanges:
         self._changes = []
         self._requests = {}
         self._settled = {}
+        self._preparing = set()
         for leave in self._leaving.values():
             leave()
         self._leaving.clear()
@@ -840,7 +864,10 @@ class UnsettledChanges:
     @callback
     def async_end(self, key: str, outcome: Outcome | None) -> None:
         """Note the request `key` no longer made ready, and keep `outcome` as what became of it;
-        None keeps what was kept, such as the change it listed."""
+        None keeps what was kept, such as the change it listed. A request made ready before
+        everything was removed keeps nothing."""
+        if key not in self._preparing:
+            return
         self._preparing.discard(key)
         if outcome is not None:
             self._requests[key] = outcome

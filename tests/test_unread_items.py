@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from aula_connect.api.aula_errors import WriteUnconfirmedError
 from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation
 from aula_connect.api.models.aula_notification_models import (
     AulaAlbumSharedNotification,
@@ -26,12 +27,14 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.unsettled import unsettled_of
 
 from .fake_aula import CHILD, FakeAula
 from .test_calendars import at, set_up, without
 from .test_family_actions import TRIP, album_note, tagged_note
 from .test_family_entities import invitation, message_thread, note, vacation_request
 from .test_websocket_api import event_detail
+from .keys import send_keyed
 
 
 @pytest.fixture
@@ -46,7 +49,7 @@ def _entry_id(hass: HomeAssistant) -> str:
 
 
 async def _ask(client: MockHAClientWebSocket, hass: HomeAssistant, command: str, **fields: Any) -> dict[str, Any]:
-    await client.send_json_auto_id({"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), **fields})
+    await send_keyed(client, {"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), **fields})
     return await client.receive_json()
 
 
@@ -329,11 +332,11 @@ async def test_a_picture_opened_has_only_its_own_badges_deleted_once(
 ) -> None:
     aula.notifications = [album_note(7, 71), album_note(7, 71, "Alert"), album_note(7, 72)]
     await set_up(hass, freezer)
-    assert await _result(client, hass, "media/mark_seen", media_id=71) == {"after_error": False, "notifications_deleted": 1}
+    assert await _result(client, hass, "media/mark_seen", media_id=71) == {"notifications_deleted": 1}
     assert aula.writes == [("mark_media_shown", ([71],))]
     await hass.async_block_till_done()
     assert [item["media_ids"] for item in (await _result(client, hass, "notification/list", kind="pictures"))["notifications"]] == [[72]]
-    assert await _result(client, hass, "media/mark_seen", media_id=71) == {"after_error": False, "notifications_deleted": 0}
+    assert await _result(client, hass, "media/mark_seen", media_id=71) == {"notifications_deleted": 0}
     assert len(aula.writes) == 1
 
 
@@ -344,10 +347,30 @@ async def test_an_album_opened_has_its_own_notifications_deleted_not_its_picture
     other = note(AulaGalleryNotification, "MediaAddedToAlbum", "Gallery", "8", album_id=8)
     aula.notifications = [_added(7), shared, other, album_note(7, 71)]
     await set_up(hass, freezer)
-    assert await _result(client, hass, "album/mark_opened", album_id=7) == {"after_error": False, "notifications_deleted": 2}
+    assert await _result(client, hass, "album/mark_opened", album_id=7) == {"notifications_deleted": 2}
     assert aula.writes == [("mark_album_opened", (7,))]
-    assert await _result(client, hass, "album/mark_opened", album_id=9) == {"after_error": False, "notifications_deleted": 0}
+    assert await _result(client, hass, "album/mark_opened", album_id=9) == {"notifications_deleted": 0}
     assert len(aula.writes) == 1
+
+
+@pytest.mark.parametrize(("command", "fields", "method"), [("media/mark_seen", {"media_id": 71}, "mark_media_shown"), ("album/mark_opened", {"album_id": 7}, "mark_album_opened")])
+async def test_a_picture_or_an_album_opened_is_sent_once_unlisted_and_not_read_back(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, command: str, fields: dict[str, Any], method: str
+) -> None:
+    aula.notifications = [album_note(7, 71), _added(7)]
+    await set_up(hass, freezer)
+    keyed = await _ask(client, hass, command, request_key="call-1", **fields)
+    assert keyed["error"]["code"] == "invalid_format"
+
+    async def unanswered(*_: Any) -> None:
+        raise WriteUnconfirmedError("Aula gave no answer")
+
+    setattr(aula, method, unanswered)
+    reads = len(aula.reads)
+    answer = await _ask(client, hass, command, **fields)
+    assert (answer["error"]["code"], answer["error"]["translation_key"]) == ("home_assistant_error", "cannot_connect")
+    assert unsettled_of(hass).changes == []
+    assert len(aula.reads) == reads
 
 
 async def test_pictures_are_marked_seen_as_opened_only_with_the_right_to(

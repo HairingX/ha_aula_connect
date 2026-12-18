@@ -28,6 +28,7 @@ from .test_entities import thread
 from .test_family_actions import AT_HOME, TRIP, album_note, post_note, tagged_note
 from .test_family_entities import vacation_request
 from .test_fetching import message_note, request_note
+from .keys import send_keyed
 
 ALL_POSTS = AulaPosts(
     [
@@ -52,7 +53,7 @@ def _entry_id(hass: HomeAssistant) -> str:
 
 
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
-    await client.send_json_auto_id(message)
+    await send_keyed(client, message)
     return await client.receive_json()
 
 
@@ -82,7 +83,7 @@ async def _round(hass: HomeAssistant, freezer: FrozenDateTimeFactory, minutes: i
     [entry] = hass.config_entries.async_entries(DOMAIN)
     await entry.runtime_data.data_coordinator.async_refresh()
     await hass.async_block_till_done(wait_background_tasks=True)
-    await client.send_json_auto_id({"type": "ping"})
+    await send_keyed(client, {"type": "ping"})
     sent = list[dict[str, Any]]()
     while (message := await client.receive_json())["type"] != "pong":
         sent.append(message)
@@ -169,7 +170,7 @@ async def test_a_post_that_appears_reads_the_notifications_first_where_they_are_
     aula.notifications = [post_note(2)]
     freezer.tick(timedelta(minutes=2))
     aula.reads.clear()
-    await client.send_json_auto_id({"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "post"})
+    await send_keyed(client, {"type": "aula_connect/refresh", "entry_id": _entry_id(hass), "kind": "post"})
     sent, answered = await client.receive_json(), await client.receive_json()
     assert answered["success"]
     assert aula.reads == ["get_posts", "get_notifications"]
@@ -584,7 +585,7 @@ async def test_a_subscription_whose_connection_closes_while_it_is_read_leaves_no
         return await read(*args)
 
     with patch.object(aula, "get_posts", waiting):
-        await client.send_json_auto_id({"type": "aula_connect/post/subscribe", "entry_id": entry.entry_id})
+        await send_keyed(client, {"type": "aula_connect/post/subscribe", "entry_id": entry.entry_id})
         await reading.wait()
         await client.close()
         await closed.wait()

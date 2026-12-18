@@ -225,8 +225,6 @@ ROWS: list[tuple[str, Sent, Sent, str]] = [
         _change("pickup/create", {"child_ids": [1], "name": "Farmor"}),
         "apart",
     ),
-    ("an album opened clashes with nothing", _change("album/mark_opened", {"album_id": 2}), _change("album/mark_seen", {"album_id": 2}), "apart"),
-    ("a picture shown clashes with nothing", _change("media/mark_seen", {"media_id": 2}), _change("media/mark_seen", {"media_id": 3}), "apart"),
 ]
 
 
@@ -242,7 +240,6 @@ def test_every_change_declared_has_a_row_of_what_it_touches() -> None:
 def test_the_commands_that_can_clash_share_a_kind_of_thing_touched() -> None:
     assert clashing("thread/mark_read") == {"thread/reply", "thread/reply", "thread/mark_read", "thread/mark_unread"}
     assert clashing("pickup/create") == {"pickup/create", "pickup/delete", "plan/save"}
-    assert clashing("album/mark_opened") == set()
     assert clashing("not/a/change") == set()
 
 

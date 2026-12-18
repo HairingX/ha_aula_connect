@@ -66,6 +66,7 @@ from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
 from .test_calendars import without, TZ, at, set_up
 from .test_family_entities import message_thread, vacation_request
 from .test_init import DATA
+from .keys import send_keyed
 
 NONE_ALLOWED: dict[str, Any] = {"shared_rights": ["unread", "news_read", "gallery_read", "tools"]}
 
@@ -82,7 +83,7 @@ def _entry_id(hass: HomeAssistant) -> str:
 
 
 async def _ask(client: MockHAClientWebSocket, message: dict[str, Any]) -> dict[str, Any]:
-    await client.send_json_auto_id(message)
+    await send_keyed(client, message)
     return await client.receive_json()
 
 
@@ -97,7 +98,7 @@ async def _shown(client: MockHAClientWebSocket, message: dict[str, Any]) -> Any:
     subscribed = await _result(client, message)
     assert subscribed is None
     sent = await client.receive_json()
-    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": sent["id"]})
+    await send_keyed(client, {"type": "unsubscribe_events", "subscription": sent["id"]})
     assert (await client.receive_json())["success"]
     return sent["event"]
 
@@ -831,7 +832,7 @@ async def test_a_change_the_options_do_not_allow_is_refused_by_the_action_and_th
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, service, data)
     assert refused.value.translation_key == key
-    await client.send_json_auto_id({**command, "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    await send_keyed(client, {**command, "entry_id": _entry_id(hass), "child_id": CHILD.id})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
     assert aula.writes == []
@@ -872,7 +873,7 @@ async def test_checking_a_sick_report_sends_nothing(
     answer = await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
     assert answer == {"route": route.value, "child_found": found, "same_institution": found, "sick_today": False}
     assert aula.writes == []
-    await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    await send_keyed(client, {"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
     assert (await client.receive_json())["result"] == answer
 
 
@@ -975,7 +976,7 @@ async def test_marking_a_post_seen_is_refused_where_the_options_do_not_allow_it(
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "mark_post_seen", {"config_entry_id": _entry_id(hass), "post_id": 2})
     assert refused.value.translation_key == "right_missing"
-    await client.send_json_auto_id({"type": "aula_connect/post/mark_seen", "entry_id": _entry_id(hass), "post_id": 2})
+    await send_keyed(client, {"type": "aula_connect/post/mark_seen", "entry_id": _entry_id(hass), "post_id": 2})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
     assert aula.writes == []
@@ -1142,7 +1143,7 @@ async def test_marking_an_album_seen_is_refused_where_the_options_do_not_allow_i
 ) -> None:
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer, options=NONE_ALLOWED)
-    await client.send_json_auto_id({"type": "aula_connect/album/mark_seen", "entry_id": _entry_id(hass), "album_id": 7})
+    await send_keyed(client, {"type": "aula_connect/album/mark_seen", "entry_id": _entry_id(hass), "album_id": 7})
     answer = await client.receive_json()
     assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
     assert aula.writes == []
@@ -1278,7 +1279,7 @@ async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
     assert answer["thread"]["id"] == 7
     assert [message["html"] for message in answer["messages"]] == ["<p>Før</p>"]
     for thread_id, code in ((8, "not_supported"), (9, "not_found")):
-        await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        await send_keyed(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
         assert (await client.receive_json())["error"]["code"] == code
     assert aula.reads.count("get_messages") == 1
     assert aula.writes == []
@@ -1356,7 +1357,7 @@ async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_re
     assert nothing == {"after_error": False, "changed": False}
     assert aula.writes == [("mark_thread_read", (2,)), ("mark_thread_read", (4,))]
     for thread_id, code in ((3, "not_supported"), (9, "not_found")):
-        await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        await send_keyed(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
         answer = await client.receive_json()
         assert (answer["success"], answer["error"]["code"]) == (False, code)
     assert aula.reads.count("get_messages") == 0
@@ -1533,7 +1534,7 @@ async def test_messages_are_neither_read_nor_marked_where_the_options_do_not_all
         {"type": "aula_connect/thread/mark_read", "thread_id": 2},
         {"type": "aula_connect/thread/mark_unread", "thread_id": 2},
     ):
-        await client.send_json_auto_id({**message, "entry_id": _entry_id(hass)})
+        await send_keyed(client, {**message, "entry_id": _entry_id(hass)})
         answer = await client.receive_json()
         assert (answer["success"], answer["error"]["code"]) == (False, "not_allowed")
     assert aula.writes == []

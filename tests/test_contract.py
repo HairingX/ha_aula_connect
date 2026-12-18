@@ -163,11 +163,11 @@ async def test_every_command_held_to_the_contract_takes_what_it_states(hass: Hom
 async def test_a_request_that_takes_otherwise_than_its_contract_is_told_apart(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A sick report is registered taking `request`, which the contract names `request_key`."""
+    """A change of what is brought is registered taking `request`, which the contract names `request_key`."""
     await set_up(hass, freezer)
-    registered = contract.request_of(_handlers(hass)["aula_connect/sick/report"][1])
+    registered = contract.request_of(_handlers(hass)["aula_connect/pack/changes/add"][1])
     assert "request" in registered["properties"]
-    assert contract.normalized(registered) != contract.normalized(COMMANDS["aula_connect/sick/report"]["request"])
+    assert contract.normalized(registered) != contract.normalized(COMMANDS["aula_connect/pack/change/create"]["request"])
     renamed = {**registered, "properties": {("request_key" if name == "request" else name): value for name, value in registered["properties"].items()}}
     assert contract.normalized(renamed) != contract.normalized(registered)
     assert contract.request_of(False) == {"type": "object", "properties": {}, "additionalProperties": False}
@@ -333,11 +333,12 @@ async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_cont
     """Only its translated errors are held to the contract, by the name it has there."""
     client = await hass_ws_client(hass)
     await set_up(hass, freezer)
-    monkeypatch.setitem(CONTRACT["commands"]["aula_connect/sick/report"], "errors", [])
+    monkeypatch.setitem(CONTRACT["commands"]["aula_connect/pack/preview"], "errors", [])
     monkeypatch.setitem(CONTRACT["actions"]["report_sick"], "keys", [])
     [entry] = hass.config_entries.async_entries(DOMAIN)
     for entry_id, child_id, success in ((entry.entry_id, CHILD.id, True), (entry.entry_id, True, False), ("nope", CHILD.id, False)):
-        await client.send_json_auto_id({"type": "aula_connect/sick/report", "entry_id": entry_id, "child_id": child_id})
+        preview = {"type": "aula_connect/pack/preview", "entry_id": entry_id, "child_ids": [child_id], "date": "2026-12-01", "changes": []}
+        await client.send_json_auto_id(preview)
         assert (await client.receive_json())["success"] is success
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "report_sick", {"config_entry_id": "nope", "child_id": CHILD.id}, blocking=True)
@@ -345,10 +346,10 @@ async def test_a_pending_command_or_action_is_caught_refusing_with_what_its_cont
     answers_held_to_the_contract.problems.clear()
     actions_held_to_the_contract.clear()
     assert found == [
-        "aula_connect/sick/report answered (not_found, entry_not_loaded), which its errors do not list",
+        "aula_connect/pack/preview answered (not_found, entry_not_loaded), which its errors do not list",
         "report_sick raised entry_not_loaded, which its keys do not list",
     ]
-    assert "aula_connect/sick/report" not in answers_held_to_the_contract.transcript()
+    assert "aula_connect/pack/preview" not in answers_held_to_the_contract.transcript()
 
 
 async def test_every_action_held_to_the_contract_answers_as_the_contract_says(

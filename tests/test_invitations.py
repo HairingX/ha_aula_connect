@@ -24,6 +24,7 @@ from .fake_aula import CHILD, PARENT_AT_SCHOOL, FakeAula
 from .test_calendars import at, set_up, without
 from .test_family_entities import invitation, note
 from .test_websocket_api import event_detail
+from .keys import send_keyed
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def _entry_id(hass: HomeAssistant) -> str:
 
 
 async def _ask(client: MockHAClientWebSocket, hass: HomeAssistant, command: str, **fields: Any) -> dict[str, Any]:
-    await client.send_json_auto_id({"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), **fields})
+    await send_keyed(client, {"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), **fields})
     return await client.receive_json()
 
 
