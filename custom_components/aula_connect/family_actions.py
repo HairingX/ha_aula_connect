@@ -322,7 +322,7 @@ async def _aula[T](hass: HomeAssistant, runtime: AulaRuntimeData, call: Callable
         return await call()
     except WriteUnconfirmedError as err:
         text = error_text(err)
-        raise _Unconfirmed("unconfirmed", f"Aula did not confirm it: {text}") from None
+        raise _Unconfirmed("unconfirmed", f"Aula did not confirm it: {text}", {"error": text}) from None
     except SickReportFinalError as err:
         raise RefusedError("sick_report_final", f"The child is reported sick through {err.route}, which takes no report back") from None
     except TabulexError as err:
@@ -1641,7 +1641,7 @@ def album_seen(hass: HomeAssistant, runtime: AulaRuntimeData, shown: Iterable[in
 async def _unlisted(hass: HomeAssistant, runtime: AulaRuntimeData, send: Callable[[], Awaitable[list[AulaNotification]]]) -> dict[str, Any]:
     """Send a change that only deletes notifications once, neither listed nor read back, as one
     lost does no harm: `notifications_deleted`, how many went, as Aula told it. The entry reads its
-    notifications again after one went.
+    notifications again after one went, or where Aula did not confirm it.
 
     Raises:
         AulaError: Aula could not be reached, did not confirm it, or no longer accepts the login.
@@ -1649,7 +1649,10 @@ async def _unlisted(hass: HomeAssistant, runtime: AulaRuntimeData, send: Callabl
     try:
         went = await _aula(hass, runtime, send)
     except _Unconfirmed as err:
-        raise AulaError("cannot_connect", f"Aula could not be read: {err}", {"error": str(err)}) from None
+        if runtime.loaded:
+            runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
+        text = err.placeholders["error"]
+        raise AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}) from None
     if went and runtime.loaded:
         runtime.data_coordinator.async_read_soon(NOTIFICATIONS)
     return {"notifications_deleted": len(went)}

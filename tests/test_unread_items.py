@@ -369,8 +369,11 @@ async def test_a_picture_or_an_album_opened_is_sent_once_unlisted_and_not_read_b
     reads = len(aula.reads)
     answer = await _ask(client, hass, command, **fields)
     assert (answer["error"]["code"], answer["error"]["translation_key"]) == ("home_assistant_error", "cannot_connect")
+    assert answer["error"]["translation_placeholders"] == {"error": "Aula gave no answer"}
+    assert answer["error"]["message"] == "Aula could not be read: Aula gave no answer"
     assert unsettled_of(hass).changes == []
-    assert len(aula.reads) == reads
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert aula.reads[reads:] == ["get_notifications"]
 
 
 async def test_pictures_are_marked_seen_as_opened_only_with_the_right_to(

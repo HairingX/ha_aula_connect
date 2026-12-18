@@ -422,8 +422,9 @@ by a script or an automation, or a command a client sends through the websocket 
 explicit action. The one exception is the pictures: as in Aula, a picture a client opens is
 marked seen (`aula_connect/media/mark_seen`), and an album opened has its own notifications - that it was shared, or had pictures added -
 deleted (`aula_connect/album/mark_opened`), with the right to mark pictures seen. These two only
-delete notifications: they are sent once, answer `notifications_deleted`, how many went, and are
-neither listed nor read back. Nothing is sent by the regular reads. Each is sent once and never again by itself.
+delete notifications: they take no `request_key`, are sent once, answer `notifications_deleted`,
+how many went, and are neither listed nor read back; where Aula cannot be reached or does not
+confirm them, they answer `home_assistant_error` with the key `cannot_connect`. Nothing is sent by the regular reads. Each is sent once and never again by itself.
 A change refused before or as it was sent - Aula could not be reached, or refused it - was not
 done, the error says so (`not_sent`), and nothing is read back. Only a change that went out
 without a good answer is read back, as Aula may have done it all the same: where it would show is
@@ -559,9 +560,10 @@ nothing is sent or listed; a change Aula answered is told as Aula answered it th
 unloaded meanwhile; one that went out without a good answer after its login was unloaded is
 `unknown`, unread, and stays listed.
 
-Every change sent from the websocket API carries `request_key`, a key of the user's call that sent
-it, 1 to 64 characters, new for each call; one without it is `invalid_format`, and the actions
-send none. Aula Connect notes it the moment the change arrives, bound to the command and its
+Every change listed - every change sent to Aula from the websocket API but
+`aula_connect/album/mark_opened` and `aula_connect/media/mark_seen`, which are not - carries
+`request_key`, a key of the user's call that sent it, 1 to 64 characters, new for each call; one
+without it is `invalid_format`, and the actions send none. Aula Connect notes it the moment the change arrives, bound to the command and its
 arguments, by the user and the key, and keeps what became of it 24 hours, in its storage. A change
 sent again with a `request_key` already answered is answered as before, never sent again, one sent
 again with other arguments or as another command is refused (`request_conflict`), and one sent

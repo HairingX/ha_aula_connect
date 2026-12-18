@@ -98,7 +98,7 @@ async def _shown(client: MockHAClientWebSocket, message: dict[str, Any]) -> Any:
     subscribed = await _result(client, message)
     assert subscribed is None
     sent = await client.receive_json()
-    await send_keyed(client, {"type": "unsubscribe_events", "subscription": sent["id"]})
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": sent["id"]})
     assert (await client.receive_json())["success"]
     return sent["event"]
 
@@ -873,7 +873,7 @@ async def test_checking_a_sick_report_sends_nothing(
     answer = await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
     assert answer == {"route": route.value, "child_found": found, "same_institution": found, "sick_today": False}
     assert aula.writes == []
-    await send_keyed(client, {"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
     assert (await client.receive_json())["result"] == answer
 
 
@@ -1279,7 +1279,7 @@ async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
     assert answer["thread"]["id"] == 7
     assert [message["html"] for message in answer["messages"]] == ["<p>Før</p>"]
     for thread_id, code in ((8, "not_supported"), (9, "not_found")):
-        await send_keyed(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
         assert (await client.receive_json())["error"]["code"] == code
     assert aula.reads.count("get_messages") == 1
     assert aula.writes == []
@@ -1357,7 +1357,7 @@ async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_re
     assert nothing == {"after_error": False, "changed": False}
     assert aula.writes == [("mark_thread_read", (2,)), ("mark_thread_read", (4,))]
     for thread_id, code in ((3, "not_supported"), (9, "not_found")):
-        await send_keyed(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
         answer = await client.receive_json()
         assert (answer["success"], answer["error"]["code"]) == (False, code)
     assert aula.reads.count("get_messages") == 0

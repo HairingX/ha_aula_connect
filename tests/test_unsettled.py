@@ -537,8 +537,8 @@ async def test_two_checks_of_one_listed_change_read_it_once_and_both_answer_what
     listed = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     gate = _held(aula, "check_sick_report")
     reads = aula.reads.count("check_sick_report")
-    await send_keyed(watcher, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
-    await send_keyed(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
+    await watcher.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
+    await client.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
     await _spin()
     gate.set()
     told = {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}
@@ -792,7 +792,7 @@ async def test_a_check_whose_entry_is_unloaded_while_it_is_made_ready_cannot_tel
     reply = {"type": "aula_connect/thread/reply", "entry_id": entry_id, "child_id": CHILD.id, "thread_id": 1, "text": "Hej"}
     listed = await _listed_unknown(hass, aula, client, reply, "reply")
     gate = _held(aula, "threads_about")
-    await send_keyed(watcher, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
+    await watcher.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
     await _spin()
     assert await hass.config_entries.async_unload(entry_id)
     gate.set()
@@ -902,7 +902,7 @@ async def test_a_change_of_the_child_s_listed_through_a_login_not_loaded_is_not_
     assert answer["error"]["code"] == "unsettled"
     assert len(aula.writes) == writes
     await hass.async_block_till_done()
-    await send_keyed(client, {"type": "ping"})
+    await client.send_json_auto_id({"type": "ping"})
     assert (await client.receive_json())["type"] == "pong"
 
 
@@ -1063,7 +1063,7 @@ async def test_a_check_reads_each_child_through_the_sending_login_first_and_else
     other = await _second_login(hass)
     _, listed = await _vacation_unanswered(hass, aula, client, first)
     gate = _held(aula, "get_vacations")
-    await send_keyed(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})
+    await client.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": listed})
     await _spin()
     assert await hass.config_entries.async_unload(first)
     gate.set()
@@ -1257,7 +1257,7 @@ async def test_a_user_is_shown_a_child_s_change_through_any_login_with_its_right
     [shown] = await _subscribe(reader)
     assert (shown["id"], shown["entry_id"], shown["child_ids"]) == (sick, first, [CHILD.id])
     assert (await _check(reader, own))["error"]["code"] == "not_found"
-    await send_keyed(reader, {"type": "aula_connect/unsettled/check", "unsettled_id": sick})
+    await reader.send_json_auto_id({"type": "aula_connect/unsettled/check", "unsettled_id": sick})
     while (checked := await reader.receive_json())["type"] == "event":
         pass
     assert checked["result"] == {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}]}

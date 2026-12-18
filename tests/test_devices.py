@@ -258,11 +258,11 @@ async def test_a_new_installation_names_the_entity_ids_after_the_login_the_child
 
 
 async def _children_listed(hass: HomeAssistant, client: Any) -> list[int]:
-    await send_keyed(client, {"type": "aula_connect/child/subscribe"})
+    await client.send_json_auto_id({"type": "aula_connect/child/subscribe"})
     result = await client.receive_json()
     assert result["success"], result
     sent = await client.receive_json()
-    await send_keyed(client, {"type": "unsubscribe_events", "subscription": result["id"]})
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": result["id"]})
     assert (await client.receive_json())["success"]
     return [child["child_id"] for child in sent["event"]["children"]]
 
@@ -339,7 +339,7 @@ async def test_a_childs_device_disabled_leaves_it_out_at_once_before_aula_is_rea
     assert [child.id for child in entry.runtime_data.data_coordinator.data.children] == [CHILD.id, 12]
     assert await _children_listed(hass, client) == [CHILD.id]
     for kind, extra in (("week/subscribe", {"start": "2026-10-26", "end": "2026-11-02"}), ("today/subscribe", {})):
-        await send_keyed(client, {"type": f"aula_connect/{kind}", "entry_id": entry.entry_id, "child_id": 12, **extra})
+        await client.send_json_auto_id({"type": f"aula_connect/{kind}", "entry_id": entry.entry_id, "child_id": 12, **extra})
         assert (await client.receive_json())["error"]["code"] == "not_found"
 
 

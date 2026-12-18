@@ -132,7 +132,7 @@ async def _subscribe(client: MockHAClientWebSocket, hass: HomeAssistant, **days:
 
 
 async def _unsubscribe(client: MockHAClientWebSocket, subscription: int) -> None:
-    await send_keyed(client, {"type": "unsubscribe_events", "subscription": subscription})
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": subscription})
     assert (await client.receive_json())["success"]
 
 
@@ -151,7 +151,7 @@ async def _round(hass: HomeAssistant, freezer: FrozenDateTimeFactory, minutes: i
     await _later(hass, freezer, minutes)
     sent = list[list[dict[str, Any]]]()
     for client in clients:
-        await send_keyed(client, {"type": "ping"})
+        await client.send_json_auto_id({"type": "ping"})
         sent.append([])
         while (message := await client.receive_json())["type"] != "pong":
             sent[-1].append(message)
@@ -760,7 +760,7 @@ async def test_a_name_found_saved_after_an_error_is_held_to_its_words_not_its_sp
 async def _sent_meanwhile(hass: HomeAssistant, client: MockHAClientWebSocket) -> list[dict[str, Any]]:
     """What `client` was sent once the background tasks are done, up to the answer to a ping."""
     await hass.async_block_till_done(wait_background_tasks=True)
-    await send_keyed(client, {"type": "ping"})
+    await client.send_json_auto_id({"type": "ping"})
     sent = list[dict[str, Any]]()
     while (message := await client.receive_json())["type"] != "pong":
         sent.append(message)

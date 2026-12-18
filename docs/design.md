@@ -273,8 +273,8 @@ kept beside the one that replaced it.
 
 - `aula_connect/info` answers what a client needs to know of the API before it uses it: `api`,
   the contract's major version, `revision`, the additions since, `version`, the integration's,
-  `change_groups`, which kinds of change each command's change can clash with, by the command
-  without `aula_connect/` as a listed change names it, and `deprecated`,
+  `change_groups`, the groups each command's change belongs to, two changes clashing where their
+  groups meet, by the command without `aula_connect/` as a listed change names it, and `deprecated`,
   the commands still answered that a later version drops.
 - `aula_connect/child/subscribe` answers, then sends `children`, the children of every loaded
   entry but those whose device is disabled, each with its entry's id and the id its calendars are
@@ -608,7 +608,8 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   right; `read` and `probe_widgets` take `tools`
   alone, no administrator. Without `unread`, nothing is unread to the user. `aula_connect/child/subscribe` sends, for the user subscribing, the children of every loaded
   entry, their own logins first, each with `own` and `rights`, the rights the user has through the
-  login, by the names the options give them, in their order. An entry from a release before its rights shares `unread` besides the
+  login, by the names the options give them, in their order, but `tools`, which reading Aula as it
+  answers takes and no client acts on. An entry from a release before its rights shares `unread` besides the
   reading ones, so that it keeps the entities it had; the rights a test build chose are not taken
   over (the entry's minor version 5 clears them), and the owner chooses them again.
 
@@ -969,8 +970,10 @@ answers, by the names they had before; its migration (`unsettled.renamed`) renam
 commands, works out again what each touches and is the same as, and tells each outcome kept by
 the names its answer's fields have now. Version 2.2 listed a picture shown and an album opened,
 and kept each change's key as `request`; its migration (`unsettled.unlisted`, run after the
-others for an older Store) lists those marks no more, with their outcomes and what they were
-settled as, and keeps the key as `request_key`. The outcomes need no change, as what became of a
+others for an older Store) lists those marks still listed no more, with their outcomes and what
+they were settled as, and keeps the key as `request_key`. A mark settled before and no longer
+listed cannot be told apart, as what it was settled as names no command: its outcome is forgotten
+with the others within 24 hours. The outcomes need no change, as what became of a
 call is kept by its user and key, and its digest leaves the key out. Removing an entry lists no more
 the changes of the login's own sent through it, and writes the list at once; a change of the
 children stays while an entry left has a device of one of them, loaded or not, enabled or not
