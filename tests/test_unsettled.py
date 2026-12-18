@@ -122,7 +122,7 @@ async def _listed_unknown(hass: HomeAssistant, aula: FakeAula, client: MockHACli
     original = getattr(aula, method)
     _unanswered(aula, method)
     answer = await _ask(client, message)
-    assert answer["error"]["code"] == "unknown", answer
+    assert answer["error"]["code"] == "outcome_unknown", answer
     aula.error = None
     setattr(aula, method, original)
     return answer["error"]["translation_placeholders"]["unsettled_id"]
@@ -302,7 +302,7 @@ async def test_a_change_not_known_done_stays_listed_until_a_check_tells_and_then
     assert await _subscribe(watcher) == []
     aula.error = WriteUnconfirmedError("Aula gave no answer")
     error = (await _ask(client, _sick(hass)))["error"]
-    assert error["code"] == "unknown"
+    assert error["code"] == "outcome_unknown"
     assert _statuses(await _next(watcher)) == ["sending"]
     [unknown] = await _next(watcher)
     assert (unknown["id"], unknown["status"]) == (error["translation_placeholders"]["unsettled_id"], "unknown")
@@ -325,7 +325,7 @@ async def test_a_change_not_known_done_stays_listed_until_a_check_tells_and_then
 
 @pytest.mark.parametrize(
     ("error", "failing", "code", "stays"),
-    [(None, None, None, None), (None, True, None, "done"), (None, False, "not_done", "not_done"), (ConnectionError("down"), None, "home_assistant_error", None)],
+    [(None, None, None, None), (None, True, None, "done"), (None, False, "not_done", "not_done"), (ConnectionError("down"), None, "not_sent", None)],
     ids=["done", "done_after_an_error", "not_done", "not_sent"],
 )
 async def test_a_change_settled_as_it_is_sent_is_listed_no_more_or_a_minute_where_it_was_read_back(
@@ -409,7 +409,7 @@ async def test_an_action_s_change_is_kept_with_its_user_and_checked_by_the_id_it
     aula.error = WriteUnconfirmedError("Aula gave no answer")
     with pytest.raises(HomeAssistantError) as unknown:
         await hass.services.async_call(DOMAIN, "report_sick", data, blocking=True, context=context)
-    assert unknown.value.translation_key == "unknown"
+    assert unknown.value.translation_key == "outcome_unknown"
     placeholders = unknown.value.translation_placeholders or {}
     [shown] = await _subscribe(client)
     assert (shown["id"], shown["status"]) == (placeholders["unsettled_id"], "unknown")
@@ -439,7 +439,7 @@ async def test_a_change_that_cannot_be_written_down_before_it_is_sent_is_not_sen
     writes = len(aula.writes)
     with patch("homeassistant.helpers.storage._FileStoreIO.async_write", side_effect=WriteError("The disk is full")):
         answer = await _ask(client, _sick(hass))
-    assert (answer["error"]["code"], answer["error"]["translation_key"]) == ("home_assistant_error", "not_written")
+    assert (answer["error"]["code"], answer["error"]["translation_key"]) == ("not_sent", "not_written")
     assert len(aula.writes) == writes
     assert unsettled_of(hass).changes == []
 
@@ -460,7 +460,7 @@ async def test_a_change_listed_is_kept_on_disk_before_it_is_sent_and_the_list_re
     assert on_disk == ["sending"]
     await _a_minute_later(hass, freezer)
     _unanswered(aula, "report_sick")
-    assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
+    assert (await _ask(client, _sick(hass)))["error"]["code"] == "outcome_unknown"
     assert await hass.config_entries.async_remove(entry_id)
     await hass.async_block_till_done()
     assert STORE not in hass_storage
@@ -506,7 +506,7 @@ async def test_a_sick_report_whose_answer_fails_after_midnight_cannot_be_told_do
         raise WriteUnconfirmedError("Aula gave no answer")
 
     setattr(aula, "report_sick", past_midnight)
-    assert (await _ask(client, _sick(hass)))["error"]["code"] == "unknown"
+    assert (await _ask(client, _sick(hass)))["error"]["code"] == "outcome_unknown"
 
 
 async def test_two_checks_of_one_listed_change_read_it_once_and_both_answer_what_was_found(
@@ -640,7 +640,7 @@ async def test_a_sick_report_taken_back_and_found_done_by_a_check_is_forgotten_a
     assert memory.was_sick(CHILD.id, NOW.date())
     _taken_without_an_answer(aula, "undo_sick")
     error = (await _ask(client, _sick(hass, "sick/undo")))["error"]
-    assert error["code"] == "unknown"
+    assert error["code"] == "outcome_unknown"
     aula.error = None
     assert (await _check(client, error["translation_placeholders"]["unsettled_id"]))["result"]["result"] == "done"
     assert not memory.was_sick(CHILD.id, NOW.date())
@@ -660,7 +660,7 @@ async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_rememb
     if command == "message/reply":
         reply["child_id"] = CHILD.id
     error = (await _ask(client, reply))["error"]
-    assert error["code"] == "unknown"
+    assert error["code"] == "outcome_unknown"
     aula.error = None
     assert (await _check(client, error["translation_placeholders"]["unsettled_id"]))["result"]["result"] == "done"
     await hass.async_block_till_done()
@@ -799,7 +799,7 @@ async def test_a_change_out_without_an_answer_after_its_entry_is_unloaded_is_tol
     assert await hass.config_entries.async_unload(_entry_id(hass))
     await hass.async_block_till_done()
     gate.set()
-    assert (await client.receive_json())["error"]["code"] == "unknown"
+    assert (await client.receive_json())["error"]["code"] == "outcome_unknown"
     assert _statuses(unsettled_of(hass).changes) == ["unknown"]
 
 
@@ -1011,7 +1011,7 @@ async def test_a_name_deleted_without_an_answer_is_settled_by_a_check_once_it_is
 
     setattr(aula, "delete_pickup_suggestion", gone_unanswered)
     answer = await _ask(client, {"type": "aula_connect/pickup/delete", "entry_id": _entry_id(hass), "pickup_id": 31})
-    assert answer["error"]["code"] == "unknown"
+    assert answer["error"]["code"] == "outcome_unknown"
     aula.error = None
     [listed] = unsettled_of(hass).changes
     assert listed["children"] == [CHILD.id]
@@ -1386,7 +1386,7 @@ async def test_a_request_that_failed_surely_is_told_so_and_not_sent_again(
     assert told["result"] == {
         "status": "failed",
         "error": {
-            "code": "home_assistant_error",
+            "code": "not_sent",
             "message": failed["message"],
             "translation_key": failed["translation_key"],
             "translation_placeholders": failed.get("translation_placeholders", {}),
@@ -1408,7 +1408,7 @@ async def test_a_request_whose_change_is_listed_or_held_back_is_told_by_that_cha
     assert await told("key-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "unknown"}
     assert await told("key-2") == {"status": "unsettled", "unsettled_id": listed, "same": False, "change": "unknown"}
     writes = len(aula.writes)
-    assert (await _ask(client, _sick(hass, request="key-1")))["error"]["code"] == "unknown"
+    assert (await _ask(client, _sick(hass, request="key-1")))["error"]["code"] == "outcome_unknown"
     assert len(aula.writes) == writes
     assert (await _check(client, listed))["result"]["result"] == "not_done"
     assert await told("key-1") == {"status": "unsettled", "unsettled_id": listed, "same": True, "change": "not_done"}
@@ -1454,7 +1454,7 @@ async def test_a_request_being_made_ready_is_told_so_and_refused_a_second_send(
     await _spin()
     assert (await _ask(watcher, {"type": "aula_connect/request", "request": "key-1", "age": 1}))["result"] == {"status": "preparing"}
     again = (await _ask(client, reply))["error"]
-    assert (again["code"], again["translation_key"]) == ("invalid_format", "request_preparing")
+    assert (again["code"], again["translation_key"]) == ("in_progress", "in_progress")
     gate.set()
     assert (await watcher.receive_json())["success"]
     assert [write for write, _ in aula.writes].count("reply") == 1
@@ -1613,7 +1613,7 @@ async def test_a_request_cancelled_before_it_answers_is_told_by_what_it_listed_o
         raise asyncio.CancelledError
 
     with pytest.raises(asyncio.CancelledError):
-        await family_actions.requested(hass, "user", "key-1", cancelled)
+        await family_actions.requested(hass, "user", "key-1", {}, cancelled)
     assert family_actions.request_answer(hass, "user", "key-1", 1) == {"status": "unknown"}
 
 

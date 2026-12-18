@@ -93,14 +93,17 @@ class Unsettled(TypedDict):
 
 class Outcome(TypedDict):
     """What became of a request: when; what it answered, where it was done; the error it answered,
-    where it was not, with its websocket code, text, translation key and placeholders; and the
-    listed change it is, or that refused it, with whether that one is the same change."""
+    where it was not, with its websocket code, text, translation key and placeholders; the listed
+    change it is, or that refused it, with whether that one is the same change; and what it was
+    sent with."""
 
     at: str
     result: dict[str, Any] | None
     error: dict[str, Any] | None
     unsettled_id: str | None
     same: bool
+    digest: NotRequired[str]
+    """What tells the command and the arguments the request was sent with apart."""
 
 
 class Settled(TypedDict):

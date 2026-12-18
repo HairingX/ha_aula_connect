@@ -292,7 +292,7 @@ async def test_a_change_aula_answers_with_an_error_is_read_back_and_checked_agai
         if mode:
             assert answer["result"] == {**change.answer, "after_error": True}
         else:
-            assert answer["error"]["code"] == found
+            assert answer["error"]["code"] == {"unknown": "outcome_unknown"}.get(found, found)
         assert api.requests.count(change.method) == sent + 1
         [listed] = unsettled_of(hass).changes
         assert _plain(listed)
@@ -364,7 +364,7 @@ async def test_a_change_aula_refuses_says_it_was_not_done_and_reads_nothing_back
         fields = {"entry_id": entry.entry_id, **change.fields, **change.later(api)}
         api.answers[change.method] = _refusing(api)
         answer = await _ask(client, {"type": f"aula_connect/{change.command}", **fields})
-        assert answer["error"]["code"] == "home_assistant_error"
+        assert answer["error"]["code"] == "not_sent"
         assert answer["error"]["message"].startswith("It was not done: ")
         await hass.async_block_till_done(wait_background_tasks=True)
         assert change.reads not in api.requests[api.requests.index(change.method) :]
@@ -410,7 +410,7 @@ async def test_a_change_whose_subject_is_gone_from_aula_after_an_error_cannot_be
         client = await hass_ws_client(hass)
         api.answers[method] = _gone(api, remove)
         answer = await _ask(client, {"type": f"aula_connect/{command}", "entry_id": entry.entry_id, **fields})
-        assert answer["error"]["code"] == "unknown"
+        assert answer["error"]["code"] == "outcome_unknown"
         await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -513,7 +513,7 @@ async def test_a_change_not_told_done_or_not_is_checked_with_what_was_read_when_
         api.answers["notifications.deleteBadgeNotificationByModule"] = cleared_then_failed
         fields = {"entry_id": entry.entry_id, "kind": "posts"}
         answer = await _ask(client, {"type": "aula_connect/notifications/clear", **fields})
-        assert answer["error"]["code"] == "unknown"
+        assert answer["error"]["code"] == "outcome_unknown"
         del api.answers[NOTIFICATIONS]
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
@@ -618,13 +618,13 @@ class Locked:
 
 
 LOCKED = [
-    Locked("plan/save", _vacation_that_day, "done", "invalid_format"),
-    Locked("plan/save", _no_custody, "done", "not_allowed", custody=False),
-    Locked("plan/save", _later_opening, "done", "invalid_format"),
-    Locked("plan/save", _no_configuration, "unknown", "invalid_format"),
-    Locked("plan/delete_repeat", _no_custody, "done", "not_allowed", custody=False),
-    Locked("pickup/add", _no_custody, "done", "not_allowed", custody=False),
-    Locked("pickup/delete", _no_custody, "not_done", "not_allowed", sent=False, custody=False),
+    Locked("plan/save", _vacation_that_day, "done", "service_validation_error"),
+    Locked("plan/save", _no_custody, "done", "service_validation_error", custody=False),
+    Locked("plan/save", _later_opening, "done", "service_validation_error"),
+    Locked("plan/save", _no_configuration, "unknown", "service_validation_error"),
+    Locked("plan/delete_repeat", _no_custody, "done", "service_validation_error", custody=False),
+    Locked("pickup/add", _no_custody, "done", "service_validation_error", custody=False),
+    Locked("pickup/delete", _no_custody, "not_done", "service_validation_error", sent=False, custody=False),
     Locked("vacation_request/answer", _request_gone, "unknown", "not_found"),
     Locked("vacation_request/answer", _another_child_s_request, "unknown", "not_found"),
     Locked("message/reply", _thread_gone, "unknown", "not_found"),
@@ -690,6 +690,6 @@ async def test_a_series_saved_is_still_read_back_once_its_first_day_has_passed(
         checked = await _ask(client, {"type": "aula_connect/check", "unsettled_id": listed})
         assert checked["result"]["result"] == "done", checked
         answer = await _ask(client, {"type": "aula_connect/plan/save", **fields})
-        assert answer["error"]["code"] == "invalid_format"
+        assert answer["error"]["code"] == "service_validation_error"
         assert api.requests.count("presence.updatePresenceTemplate") == sent
         await hass.async_block_till_done(wait_background_tasks=True)

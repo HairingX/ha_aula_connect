@@ -755,7 +755,7 @@
     "thread_not_found": {
       "message": "No thread {thread_id} about the child can be replied in. Choose one of the child's threads."
     },
-    "request_not_found": {
+    "vacation_request_not_found": {
       "message": "The child has no vacation request {request_id}."
     },
     "invalid_request": {
@@ -776,14 +776,14 @@
     "sick_report_unprepared": {
       "message": "The child cannot be reported sick from here. Report sick in Aula."
     },
-    "group_not_found": {
+    "contact_group_not_found": {
       "message": "None of the children is in that group."
     },
     "thread_sensitive": {
       "message": "The thread is marked sensitive. Read it in Aula."
     },
-    "not_allowed": {
-      "message": "This login's options do not let you do it. Do it as the person the login belongs to, or change what it shares."
+    "right_missing": {
+      "message": "This login's options do not give you the right {right}. Do it as the person the login belongs to, or change what it shares."
     },
     "event_not_found": {
       "message": "Aula has no event {event_id}."
@@ -851,7 +851,7 @@
     "not_written": {
       "message": "It could not be written down before it was sent, so it was not sent: {error}"
     },
-    "unknown": {
+    "outcome_unknown": {
       "message": "Aula is not answering right now, so we cannot see whether it went through. Check it again later with the change's id: {unsettled_id}."
     },
     "unsettled": {
@@ -869,11 +869,20 @@
     "vacation_not_found": {
       "message": "No child shown has a vacation with the id {vacation_id}."
     },
-    "request_preparing": {
+    "in_progress": {
       "message": "This change is already being sent."
     },
     "unconfirmed": {
       "message": "Aula did not confirm it."
+    },
+    "request_conflict": {
+      "message": "This change's key was sent before with another change. Nothing was sent."
+    },
+    "event_not_answerable": {
+      "message": "Nothing was sent to Aula: the invitation cannot be answered so. {reason}"
+    },
+    "message_too_long": {
+      "message": "Nothing was sent to Aula: the message is longer than Aula takes."
     }
   },
   "issues": {

@@ -18,6 +18,13 @@ from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 import probatio
+from aula_connect.api.aula_proxy_client import (
+    MESSAGE_MAX_LENGTH,
+    PICKUP_NAME_MAX_LENGTH,
+    PICKUP_NAME_MIN_LENGTH,
+    PLAN_COMMENT_MAX_LENGTH,
+    VACATION_COMMENT_MAX_LENGTH,
+)
 from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyPlanTaskType
 from aula_connect.api.models.module import (
     AulaCalendarEvent,
@@ -31,12 +38,7 @@ from aula_connect.api.models.module import (
 )
 from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.components.websocket_api.const import (
-    ERR_HOME_ASSISTANT_ERROR,
-    ERR_INVALID_FORMAT,
-    ERR_NOT_FOUND,
-    WebSocketCommandHandler,
-)
+from homeassistant.components.websocket_api.const import WebSocketCommandHandler
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange, ConfigEntryState
 from homeassistant.auth.models import User
@@ -62,7 +64,6 @@ from .entity import child_unique_id
 from .family_actions import (
     FamilyActionError,
     InvalidError,
-    NotAllowedError,
     NotFoundError,
     Prepared,
     Sending,
@@ -78,6 +79,33 @@ from . import unread_items
 MAX_DAYS = 21
 """The most days one subscription covers."""
 
+MAX_CHILDREN = 20
+"""The most children one command names."""
+
+MAX_THREADS = 10
+"""The most threads further back one command asks to be found."""
+
+MAX_ANSWERED_DAYS = 62
+"""The most days one answer to a vacation request answers."""
+
+
+def not_boolean(value: int) -> int:
+    """`value`, where it is no boolean, which an integer's check takes for one.
+
+    Raises:
+        probatio.Invalid: It is true or false.
+    """
+    if isinstance(value, bool):
+        raise probatio.Invalid("expected an integer, not a boolean")
+    return value
+
+
+AULA_ID = probatio.All(int, not_boolean, probatio.Range(min=1))
+"""An id of Aula's: an integer, at least 1, never a boolean."""
+
+CHILD_IDS = probatio.All([AULA_ID], probatio.Length(min=1, max=MAX_CHILDREN))
+"""The children one change applies to, by Aula's ids."""
+
 type Days = tuple[date, date]
 """A first day and the day after the last."""
 
@@ -90,8 +118,6 @@ _async_register_command: Callable[[HomeAssistant, WebSocketCommandHandler], None
     websocket_api, "async_register_command"
 )
 
-ERR_NOT_ALLOWED = "not_allowed"
-"""The error of a change in Aula the entry's options do not allow."""
 _async_response: Callable[
     [Callable[[HomeAssistant, ActiveConnection, dict[str, Any]], Awaitable[None]]], WebSocketCommandHandler
 ] = getattr(websocket_api, "async_response")
@@ -144,7 +170,7 @@ CHILDREN_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/childre
 WEEK_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/week/subscribe",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_id"): int,
+    probatio.Required("child_id"): AULA_ID,
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
 }
@@ -152,16 +178,20 @@ WEEK_SCHEMA: VolDictType = {
 EVENT_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/event",
     probatio.Required("entry_id"): str,
-    probatio.Optional("child_id"): int,
-    probatio.Required("event_id"): int,
+    probatio.Optional("child_id"): AULA_ID,
+    probatio.Required("event_id"): AULA_ID,
     probatio.Optional("occurrence"): probatio.Any(None, cv.date),
 }
-PARTICIPANTS = probatio.Any(None, probatio.All(int, probatio.Range(min=0, max=PARTICIPANTS_MAX)))
+REPLY_TEXT = probatio.All(str, probatio.Strip, probatio.Length(min=1, max=MESSAGE_MAX_LENGTH))
+"""A reply's text, bounded coarsely: the library counts it as Aula does, once escaped."""
+INDEX = probatio.All(int, not_boolean, probatio.Range(min=0))
+"""A time's place among a meeting's slot's times, 0 the first."""
+PARTICIPANTS = probatio.Any(None, probatio.All(int, not_boolean, probatio.Range(min=0, max=PARTICIPANTS_MAX)))
 """How many adults, or children, an answer says come, or none."""
 EVENT_ANSWER_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/event/answer",
     probatio.Required("entry_id"): str,
-    probatio.Required("event_id"): int,
+    probatio.Required("event_id"): AULA_ID,
     probatio.Required("answer"): probatio.In(list(EVENT_ANSWERS)),
     probatio.Optional("occurrence"): probatio.Any(None, cv.date),
     probatio.Optional("adults"): PARTICIPANTS,
@@ -174,7 +204,7 @@ def _child_schema(command: str, **fields: Any) -> VolDictType:
     return {
         probatio.Required("type"): command,
         probatio.Required("entry_id"): str,
-        probatio.Required("child_id"): int,
+        probatio.Required("child_id"): AULA_ID,
         **{probatio.Required(name): value for name, value in fields.items()},
     }
 
@@ -185,18 +215,18 @@ UNDO_SICK_SCHEMA = _child_schema("aula_connect/sick/undo")
 CHECK_SICK_SCHEMA = _child_schema("aula_connect/sick/check")
 THREADS_SCHEMA: VolDictType = {
     **_child_schema("aula_connect/threads"),
-    probatio.Optional("thread_ids", default=[]): [int],
+    probatio.Optional("thread_ids", default=[]): probatio.All([AULA_ID], probatio.Length(max=MAX_THREADS)),
 }
-REPLY_SCHEMA = _child_schema("aula_connect/message/reply", thread_id=int, text=str)
+REPLY_SCHEMA = _child_schema("aula_connect/message/reply", thread_id=AULA_ID, text=REPLY_TEXT)
 VACATIONS_SCHEMA = _child_schema("aula_connect/vacations")
 OPENING_HOURS_SCHEMA = _child_schema("aula_connect/opening_hours", start=cv.date, end=cv.date)
 ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/vacation/add",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
-    probatio.Optional("comment", default=""): str,
+    probatio.Optional("comment", default=""): probatio.All(str, probatio.Length(max=VACATION_COMMENT_MAX_LENGTH)),
 }
 PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("kind"): probatio.In(CHANGE_KINDS),
@@ -211,7 +241,7 @@ PACK_CHANGE_SCHEMA: VolDictType = {
 PACK_CHANGES_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/changes/add",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("from"): cv.date,
     probatio.Optional("to"): probatio.Any(None, cv.date),
     probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=1, max=MAX_PACK_CHANGES)),
@@ -220,7 +250,7 @@ PACK_CHANGES_SCHEMA: VolDictType = {
 PACK_PREVIEW_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/preview",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
+    probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("date"): cv.date,
     probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(max=MAX_PACK_CHANGES)),
 }
@@ -241,41 +271,41 @@ TICK_PACKED_SCHEMA = _child_schema("aula_connect/pack/tick", date=cv.date, thing
 DELETE_VACATION_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/vacation/delete",
     probatio.Required("entry_id"): str,
-    probatio.Required("vacation_id"): int,
+    probatio.Required("vacation_id"): AULA_ID,
 }
 POST_SEEN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/post/seen",
     probatio.Required("entry_id"): str,
-    probatio.Required("post_id"): int,
+    probatio.Required("post_id"): AULA_ID,
 }
 ALBUM_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album",
     probatio.Required("entry_id"): str,
-    probatio.Required("album_id"): int,
-    probatio.Optional("index", default=0): probatio.All(int, probatio.Range(min=0)),
+    probatio.Required("album_id"): AULA_ID,
+    probatio.Optional("index", default=0): INDEX,
 }
 ALBUM_SEEN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/seen",
     probatio.Required("entry_id"): str,
-    probatio.Required("album_id"): int,
+    probatio.Required("album_id"): AULA_ID,
 }
-PAGE = probatio.All(int, probatio.Range(min=1))
+PAGE = probatio.All(int, not_boolean, probatio.Range(min=1))
 """A page of the threads further back than the newest, 1 the first."""
 THREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread",
     probatio.Required("entry_id"): str,
-    probatio.Required("thread_id"): int,
+    probatio.Required("thread_id"): AULA_ID,
     probatio.Optional("page"): PAGE,
 }
 MEDIA_SHOWN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/media/shown",
     probatio.Required("entry_id"): str,
-    probatio.Required("media_id"): int,
+    probatio.Required("media_id"): AULA_ID,
 }
 ALBUM_OPENED_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/opened",
     probatio.Required("entry_id"): str,
-    probatio.Required("album_id"): int,
+    probatio.Required("album_id"): AULA_ID,
 }
 KINDS = [kind.value for kind in Kind]
 """The kinds of what Aula notifies of, by their names."""
@@ -310,7 +340,7 @@ UNSETTLED_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsett
 CONTACTS_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/contacts",
     probatio.Required("entry_id"): str,
-    probatio.Required("group_id"): int,
+    probatio.Required("group_id"): AULA_ID,
 }
 THREAD_PAGE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/threads/page",
@@ -320,20 +350,20 @@ THREAD_PAGE_SCHEMA: VolDictType = {
 THREAD_READ_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/read",
     probatio.Required("entry_id"): str,
-    probatio.Required("thread_id"): int,
+    probatio.Required("thread_id"): AULA_ID,
     probatio.Optional("page"): PAGE,
 }
 THREAD_UNREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/unread",
     probatio.Required("entry_id"): str,
-    probatio.Required("thread_id"): int,
+    probatio.Required("thread_id"): AULA_ID,
     probatio.Optional("page"): PAGE,
 }
 THREAD_REPLY_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/reply",
     probatio.Required("entry_id"): str,
-    probatio.Required("thread_id"): int,
-    probatio.Required("text"): str,
+    probatio.Required("thread_id"): AULA_ID,
+    probatio.Required("text"): REPLY_TEXT,
     probatio.Optional("page"): PAGE,
 }
 VACATION_REQUESTS_SCHEMA = _child_schema("aula_connect/vacation_requests")
@@ -344,7 +374,11 @@ DAY_SCHEMA: VolDictType = {
     probatio.Optional("exit_time"): probatio.Any(None, cv.time),
 }
 ANSWER_VACATION_REQUEST_SCHEMA: VolDictType = {
-    **_child_schema("aula_connect/vacation_request/answer", request_id=int, days=[DAY_SCHEMA]),
+    **_child_schema(
+        "aula_connect/vacation_request/answer",
+        request_id=AULA_ID,
+        days=probatio.All([DAY_SCHEMA], probatio.Length(min=1, max=MAX_ANSWERED_DAYS)),
+    ),
     probatio.Optional("comment", default=""): str,
 }
 
@@ -362,7 +396,7 @@ PLAN_FIELDS: VolDictType = {
     probatio.Optional("exit_with"): TEXT,
     probatio.Optional("self_decider_start"): CLOCK,
     probatio.Optional("self_decider_end"): CLOCK,
-    probatio.Optional("comment"): TEXT,
+    probatio.Optional("comment"): probatio.Any(None, probatio.All(str, probatio.Length(max=PLAN_COMMENT_MAX_LENGTH))),
     probatio.Optional("spare_time"): probatio.Any(
         None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): TEXT}
     ),
@@ -376,25 +410,25 @@ PLAN_OVERLAP_SCHEMA: VolDictType = {
     probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
     probatio.Optional("repeat_to"): probatio.Any(None, cv.date),
 }
-PLAN_DELETE_REPEAT_SCHEMA = _child_schema("aula_connect/plan/delete_repeat", plan_id=int, date=cv.date)
+PLAN_DELETE_REPEAT_SCHEMA = _child_schema("aula_connect/plan/delete_repeat", plan_id=AULA_ID, date=cv.date)
 PICKUP_ADD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pickup/add",
     probatio.Required("entry_id"): str,
-    probatio.Required("child_ids"): probatio.All([int], probatio.Length(min=1)),
-    probatio.Required("name"): str,
+    probatio.Required("child_ids"): CHILD_IDS,
+    probatio.Required("name"): probatio.All(str, probatio.Strip, probatio.Length(min=PICKUP_NAME_MIN_LENGTH, max=PICKUP_NAME_MAX_LENGTH)),
 }
 PICKUP_DELETE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pickup/delete",
     probatio.Required("entry_id"): str,
-    probatio.Required("pickup_id"): int,
+    probatio.Required("pickup_id"): AULA_ID,
 }
 GO_HOME_WITH_SCHEMA = _child_schema("aula_connect/go_home_with")
-MEETING_BOOK_SCHEMA = _child_schema("aula_connect/meeting/book", event_id=int, slot_id=int, index=int)
-MEETING_MOVE_SCHEMA = _child_schema("aula_connect/meeting/move", event_id=int, slot_id=int, index=int)
+MEETING_BOOK_SCHEMA = _child_schema("aula_connect/meeting/book", event_id=AULA_ID, slot_id=AULA_ID, index=INDEX)
+MEETING_MOVE_SCHEMA = _child_schema("aula_connect/meeting/move", event_id=AULA_ID, slot_id=AULA_ID, index=INDEX)
 MEETING_DECLINE_SCHEMA: VolDictType = {
-    **_child_schema("aula_connect/meeting/decline", event_id=int),
-    probatio.Optional("slot_id"): probatio.Any(None, int),
-    probatio.Optional("index"): probatio.Any(None, int),
+    **_child_schema("aula_connect/meeting/decline", event_id=AULA_ID),
+    probatio.Optional("slot_id"): probatio.Any(None, AULA_ID),
+    probatio.Optional("index"): probatio.Any(None, INDEX),
 }
 
 
@@ -629,13 +663,18 @@ def ws_children(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
     connection.send_result(msg["id"], {"children": children})
 
 
+def _send_error(connection: ActiveConnection, msg_id: int, err: FamilyActionError) -> None:
+    """Answer the message `msg_id` with `err`, its code, translation and placeholders."""
+    connection.send_error(msg_id, family_actions.code_of(err), str(err), err.translation_key, DOMAIN, err.placeholders)
+
+
 async def _respond(connection: ActiveConnection, msg: dict[str, Any], work: Callable[[], Awaitable[dict[str, Any]]]) -> None:
     """Answer with what `work` gives, or with the error that tells why it could not be done, with
     its translation and placeholders."""
     try:
         result = await work()
     except FamilyActionError as err:
-        connection.send_error(msg["id"], family_actions.code_of(err), str(err), err.translation_key, DOMAIN, err.placeholders)
+        _send_error(connection, msg["id"], err)
     else:
         connection.send_result(msg["id"], result)
 
@@ -698,18 +737,19 @@ async def check_unsettled(hass: HomeAssistant, user: User | None, unsettled_id: 
 
 def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
     """The command that sends `change` once, where the user asking has its right, the key it is
-    sent with, `request`, noted."""
+    sent with, `request`, noted with the command and the arguments it was sent with."""
 
     async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         user = connection.user
         request: str | None = msg.get("request")
+        arguments = {name: value for name, value in msg.items() if name not in ("id", "request")}
 
         async def work() -> dict[str, Any]:
             entry = family_actions.loaded_entry(hass, msg["entry_id"])
             access.require(hass, entry, user, declared(command).right)
             return await send_change(hass, entry, command, msg, user.id, request)
 
-        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request, work))
+        await _respond(connection, msg, lambda: family_actions.requested(hass, user.id, request, arguments, work))
 
     return _websocket_command({**change.schema, probatio.Optional("request"): REQUEST})(_async_response(handle))
 
@@ -1070,11 +1110,8 @@ async def _async_subscribe(
     try:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, right)
-    except NotFoundError as err:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, str(err))
-        return
-    except NotAllowedError as err:
-        connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
+    except FamilyActionError as err:
+        _send_error(connection, msg["id"], err)
         return
     unread = access.sees_unread(hass, entry, connection.user)
     subscription = _EntrySubscription(hass, connection, msg["id"], entry, lambda: payload(entry, unread))
@@ -1082,24 +1119,26 @@ async def _async_subscribe(
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
     data_coordinator = entry.runtime_data.data_coordinator
     if coordinator is not None:
+        read = coordinator(entry)
         try:
-            subscription.async_follow(await coordinator(entry).async_subscribe(subscription.async_send))
-        except UpdateFailed as err:
+            subscription.async_follow(await read.async_subscribe(subscription.async_send))
+        except UpdateFailed:
             subscription.async_unsubscribe()
             if connection.subscriptions.pop(msg["id"], None) is not None:
-                connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
+                _send_error(connection, msg["id"], family_actions.read_error(read.last_exception))
             return
     if missing := [read for read in reads if not data_coordinator.has_read(read)]:
         await data_coordinator.async_read(*missing)
-        if not all(data_coordinator.has_read(read) for read in missing):
+        if unread_parts := [read for read in missing if not data_coordinator.has_read(read)]:
             subscription.async_unsubscribe()
             if connection.subscriptions.pop(msg["id"], None) is not None:
-                connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, "Aula could not be read")
+                text = f"{', '.join(unread_parts)} not read"
+                _send_error(connection, msg["id"], family_actions.AulaError("cannot_connect", f"Aula could not be read: {text}", {"error": text}))
             return
     if subscription.ended:
         # A closed connection has forgotten its subscriptions; one still open is told.
         if connection.subscriptions.pop(msg["id"], None) is not None:
-            connection.send_error(msg["id"], ERR_NOT_FOUND, "The Aula Connect entry is not loaded")
+            _send_error(connection, msg["id"], NotFoundError("entry_not_loaded", "The Aula Connect entry is not loaded"))
         return
     if part is not None:
         subscription.async_follow(data_coordinator.async_subscribe(part))
@@ -1250,8 +1289,8 @@ def ws_subscribe_today(hass: HomeAssistant, connection: ActiveConnection, msg: d
     """Send the child's day today, and again each time the entry's data is read anew."""
     try:
         entry, child = _entry_and_child(hass, msg)
-    except FamilyActionError:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
+    except FamilyActionError as err:
+        _send_error(connection, msg["id"], err)
         return
     subscription = _TodaySubscription(hass, connection, msg["id"], entry, child)
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
@@ -1259,20 +1298,28 @@ def ws_subscribe_today(hass: HomeAssistant, connection: ActiveConnection, msg: d
     subscription.async_send()
 
 
+def _check_period(start: date, end: date) -> None:
+    """Refuse a period that does not run forward, or is longer than one subscription covers.
+
+    Raises:
+        InvalidError: It is so.
+    """
+    if not start < end <= start + timedelta(days=MAX_DAYS):
+        raise InvalidError("invalid_period", f"The period must run forward and be at most {MAX_DAYS} days", {"days": str(MAX_DAYS)})
+
+
 @_websocket_command(WEEK_SCHEMA)
 @callback
 def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the child's days from `start` to the day before `end`, and again when Aula is read anew for the child."""
+    try:
+        _check_period(msg["start"], msg["end"])
+        entry, child = _entry_and_child(hass, msg)
+    except FamilyActionError as err:
+        _send_error(connection, msg["id"], err)
+        return
     start: date = msg["start"]
     end: date = msg["end"]
-    if not start < end <= start + timedelta(days=MAX_DAYS):
-        connection.send_error(msg["id"], ERR_INVALID_FORMAT, f"end must be after start, by at most {MAX_DAYS} days")
-        return
-    entry = next((entry for entry in _loaded_entries(hass) if entry.entry_id == msg["entry_id"]), None)
-    child = None if entry is None else next((child for child in family_actions.enabled_children(hass, entry.runtime_data) if child.id == msg["child_id"]), None)
-    if entry is None or child is None:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
-        return
 
     subscription = _WeekSubscription(hass, connection, msg["id"], entry, child, (start, end))
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
@@ -1285,16 +1332,14 @@ def ws_subscribe_week(hass: HomeAssistant, connection: ActiveConnection, msg: di
 async def ws_subscribe_plans(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the child's weekdays from `start` to the day before `end`, each with its plan, and who
     may fetch it, and again when they change; what is older than a quarter of an hour is read first."""
+    try:
+        _check_period(msg["start"], msg["end"])
+        entry, child = _entry_and_child(hass, msg)
+    except FamilyActionError as err:
+        _send_error(connection, msg["id"], err)
+        return
     start: date = msg["start"]
     end: date = msg["end"]
-    if not start < end <= start + timedelta(days=MAX_DAYS):
-        connection.send_error(msg["id"], ERR_INVALID_FORMAT, f"end must be after start, by at most {MAX_DAYS} days")
-        return
-    try:
-        entry, child = _entry_and_child(hass, msg)
-    except FamilyActionError:
-        connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
-        return
     weeks = weeks_of(start, end)
     store = entry.runtime_data.plans
     subscription = _PlansSubscription(hass, connection, msg["id"], entry, child, (start, end))
@@ -1306,12 +1351,12 @@ async def ws_subscribe_plans(hass: HomeAssistant, connection: ActiveConnection, 
     except UpdateFailed as err:
         subscription.async_unsubscribe()
         if connection.subscriptions.pop(msg["id"], None) is not None:
-            connection.send_error(msg["id"], ERR_HOME_ASSISTANT_ERROR, str(err))
+            _send_error(connection, msg["id"], family_actions.update_error(err))
         return
     if subscription.ended:
         # A closed connection has forgotten its subscriptions; one still open is told.
         if connection.subscriptions.pop(msg["id"], None) is not None:
-            connection.send_error(msg["id"], ERR_NOT_FOUND, "No such child")
+            _send_error(connection, msg["id"], NotFoundError("child_not_found", "No such child", {"child_id": str(child.id)}))
         return
     subscription.async_answer()
 

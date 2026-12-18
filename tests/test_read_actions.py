@@ -206,7 +206,7 @@ async def test_the_actions_take_the_rights_of_the_user_calling_and_an_automation
         for action in ("get_threads", "get_notifications", "get_albums", "get_contacts", "clear_notifications"):
             with pytest.raises(ServiceValidationError) as refused:
                 await _get(hass, action, context=context)
-            assert refused.value.translation_key == "not_allowed", action
+            assert refused.value.translation_key == "right_missing", action
     assert [post["unread"] for post in (await _get(hass, "get_posts", context=owner))["posts"]] == [True]
     assert [thread["read"] for thread in (await _get(hass, "get_threads", context=owner))["threads"]] == [False]
     assert aula.writes == []

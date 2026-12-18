@@ -237,6 +237,7 @@ A change, since revision 1. It takes the right `gallery_seen`. The action `mark_
 | --- | --- |
 | `not_found` | `entry_not_loaded` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -682,6 +683,7 @@ A change, since revision 1. It takes the right `event_answers`. The action `book
 | `not_found` | `event_not_found` |
 | `slot_taken` | `slot_taken` |
 | `service_validation_error` | `meeting_time_not_booked` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -731,6 +733,7 @@ A change, since revision 1. It takes the right `event_answers`. The action `decl
 | `not_found` | `event_not_found` |
 | `slot_taken` | `slot_taken` |
 | `service_validation_error` | `meeting_time_not_booked` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -780,6 +783,7 @@ A change, since revision 1. It takes the right `event_answers`. The action `move
 | `not_found` | `event_not_found` |
 | `slot_taken` | `slot_taken` |
 | `service_validation_error` | `meeting_time_not_booked` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -826,6 +830,7 @@ A change, since revision 1. It takes the right `clear_notifications`. The action
 | --- | --- |
 | `not_found` | `entry_not_loaded` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `not_supported` | `not_cleared` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -1207,6 +1212,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `add
 | `not_allowed` | `right_missing` |
 | `service_validation_error` | `no_custody` |
 | `service_validation_error` | `pickup_name_taken` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -1249,6 +1255,8 @@ A change, since revision 1. It takes the right `presence_plans`. The action `del
 | --- | --- |
 | `not_found` | `entry_not_loaded` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
+| `service_validation_error` | `no_custody` |
 | `not_found` | `pickup_not_found` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -1342,6 +1350,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `del
 | `service_validation_error` | `plan_day_too_far` |
 | `service_validation_error` | `plan_day_closed` |
 | `service_validation_error` | `plan_day_vacation` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -1406,6 +1415,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `service_validation_error` | `plan_day_closed` |
 | `service_validation_error` | `plan_day_vacation` |
 | `service_validation_error` | `plan_outside_hours` |
+| `service_validation_error` | `invalid_request` |
 | `not_found` | `pickup_not_found` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -1543,6 +1553,7 @@ A change, since revision 1. It takes the right `news_seen`. The action `mark_pos
 | --- | --- |
 | `not_found` | `entry_not_loaded` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -1696,6 +1707,7 @@ A command, since revision 1. It takes the right `sick_reports`. The action `chec
 | `not_found` | `entry_not_loaded` |
 | `not_found` | `child_not_found` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `sick_report_unprepared` |
 | `home_assistant_error` | `cannot_connect` |
 | `home_assistant_error` | `login_expired` |
 
@@ -1735,6 +1747,7 @@ A change, since revision 1. It takes the right `sick_reports`. The action `repor
 | `not_allowed` | `right_missing` |
 | `service_validation_error` | `no_sick_route` |
 | `service_validation_error` | `sick_report_unprepared` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -1780,6 +1793,7 @@ A change, since revision 1. It takes the right `sick_reports`. The action `undo_
 | `not_found` | `child_not_found` |
 | `not_allowed` | `right_missing` |
 | `service_validation_error` | `sick_report_final` |
+| `service_validation_error` | `invalid_request` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
 | `not_done` | `not_done` |
@@ -1949,6 +1963,7 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 | --- | --- |
 | `not_found` | `entry_not_loaded` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `not_found` | `thread_not_found` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -1994,6 +2009,7 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 | --- | --- |
 | `not_found` | `entry_not_loaded` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `not_found` | `thread_not_found` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -2291,6 +2307,7 @@ A change, since revision 1. It takes the right `vacations`. The action `add_vaca
 | `not_found` | `entry_not_loaded` |
 | `not_found` | `child_not_found` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `invalid_format` | `invalid_period` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -2334,6 +2351,7 @@ A change, since revision 1. It takes the right `vacations`. The action `delete_v
 | --- | --- |
 | `not_found` | `entry_not_loaded` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `not_found` | `vacation_not_found` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -2424,6 +2442,7 @@ A change, since revision 1. It takes the right `vacation_requests`. The action `
 | `not_found` | `entry_not_loaded` |
 | `not_found` | `child_not_found` |
 | `not_allowed` | `right_missing` |
+| `service_validation_error` | `invalid_request` |
 | `not_found` | `vacation_request_not_found` |
 | `not_sent` | `not_sent` |
 | `not_sent` | `not_written` |
@@ -3158,7 +3177,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/pickup/create` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_name_taken`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_name_taken`, `right_missing`, `unsettled`.
 
 ### `aula_connect.add_vacation`
 
@@ -3179,7 +3198,7 @@ It answers where asked to. It takes the right `vacations`. It does what `aula_co
 
 as `aula_connect/vacation/create` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_period`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_period`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.answer_event`
 
@@ -3227,7 +3246,7 @@ It answers where asked to. It takes the right `vacation_requests`. It does what 
 
 as `aula_connect/vacation_request/answer` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `vacation_request_not_found`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `vacation_request_not_found`, `right_missing`, `unsettled`, `invalid_request`.
 
 ### `aula_connect.book_meeting_time`
 
@@ -3248,7 +3267,7 @@ It answers where asked to. It takes the right `event_answers`. It does what `aul
 
 as `aula_connect/meeting/book` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
 
 ### `aula_connect.check_change`
 
@@ -3284,7 +3303,7 @@ It only answers. It takes the right `sick_reports`. It does what `aula_connect/s
 
 as `aula_connect/sick/check` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `right_missing`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `right_missing`, `sick_report_unprepared`.
 
 ### `aula_connect.clear_notifications`
 
@@ -3303,7 +3322,7 @@ It answers where asked to. It takes the right `clear_notifications`. It does wha
 
 as `aula_connect/notification/clear` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `not_cleared`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_cleared`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.decline_meeting`
 
@@ -3324,7 +3343,7 @@ It answers where asked to. It takes the right `event_answers`. It does what `aul
 
 as `aula_connect/meeting/decline` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
 
 ### `aula_connect.delete_pack_change`
 
@@ -3362,7 +3381,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/pickup/delete` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `right_missing`, `unsettled`.
 
 ### `aula_connect.delete_plan_repeat`
 
@@ -3382,7 +3401,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/plan/repeat/delete` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_vacation`, `plan_day_weekend`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_vacation`, `plan_day_weekend`, `right_missing`, `unsettled`.
 
 ### `aula_connect.delete_vacation`
 
@@ -3401,7 +3420,7 @@ It answers where asked to. It takes the right `vacations`. It does what `aula_co
 
 as `aula_connect/vacation/delete` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`, `vacation_not_found`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`, `vacation_not_found`.
 
 ### `aula_connect.get_album`
 
@@ -3773,7 +3792,7 @@ It answers where asked to. It takes the right `gallery_seen`. It does what `aula
 
 as `aula_connect/album/mark_seen` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.mark_post_seen`
 
@@ -3792,7 +3811,7 @@ It answers where asked to. It takes the right `news_seen`. It does what `aula_co
 
 as `aula_connect/post/mark_seen` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.mark_thread_read`
 
@@ -3812,7 +3831,7 @@ It answers where asked to. It takes the right `messages_mark_read`. It does what
 
 as `aula_connect/thread/mark_read` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
 
 ### `aula_connect.mark_thread_unread`
 
@@ -3832,7 +3851,7 @@ It answers where asked to. It takes the right `messages_mark_read`. It does what
 
 as `aula_connect/thread/mark_unread` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `thread_not_found`, `unsettled`.
 
 ### `aula_connect.move_meeting_time`
 
@@ -3853,7 +3872,7 @@ It answers where asked to. It takes the right `event_answers`. It does what `aul
 
 as `aula_connect/meeting/move` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `event_not_found`, `invalid_request`, `login_expired`, `meeting_time_not_booked`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `slot_taken`, `unsettled`.
 
 ### `aula_connect.probe_widgets`
 
@@ -3934,7 +3953,7 @@ It answers where asked to. It takes the right `sick_reports`. It does what `aula
 
 as `aula_connect/sick/report` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `no_sick_route`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_unprepared`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_sick_route`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_unprepared`, `unsettled`.
 
 ### `aula_connect.save_plan`
 
@@ -3966,7 +3985,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 
 as `aula_connect/plan/save` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_vacation`, `plan_day_weekend`, `plan_outside_hours`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_vacation`, `plan_day_weekend`, `plan_outside_hours`, `right_missing`, `unsettled`.
 
 ### `aula_connect.set_pack_thing_icon`
 
@@ -4004,7 +4023,7 @@ It answers where asked to. It takes the right `sick_reports`. It does what `aula
 
 as `aula_connect/sick/undo` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_final`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_final`, `unsettled`.
 
 ### `aula_connect.update_pack_standard`
 

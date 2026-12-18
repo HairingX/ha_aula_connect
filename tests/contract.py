@@ -25,6 +25,8 @@ from probatio.codecs.jsonschema import to_json_schema
 from referencing import Registry, Resource
 from referencing.exceptions import Unresolvable
 
+from custom_components.aula_connect.websocket_api import not_boolean
+
 ROOT = Path(__file__).parents[1]
 API = ROOT / "api"
 CONTRACT_PATH = API / "aula_connect.api.json"
@@ -88,10 +90,8 @@ PENDING: dict[str, str | None] = {
     "aula_connect/pack/change/create": "aula_connect/pack/changes/add",
     "aula_connect/pack/standard/update": None,
     "aula_connect/pack/thing/update": None,
-    "aula_connect/pack/change/delete": "aula_connect/pack/change/delete",
     "aula_connect/pack/preview": "aula_connect/pack/preview",
     "aula_connect/task/tick": "aula_connect/task/tick",
-    "aula_connect/pack/tick": "aula_connect/pack/tick",
 }
 """The commands not yet in their final shape, by their name in the contract, each with the name it
 is registered under now, None where it is not there yet. A command leaves this once it is the
@@ -111,10 +111,8 @@ PENDING_ACTIONS: dict[str, str | None] = {
     "check_sick_report": "check_sick_report",
     "clear_notifications": "clear_notifications",
     "decline_meeting": "decline_meeting",
-    "delete_pack_change": "delete_pack_change",
     "delete_pickup": "delete_pickup",
     "delete_plan_repeat": "delete_plan_repeat",
-    "delete_vacation": "delete_vacation",
     "get_album": "get_album",
     "get_albums": "get_albums",
     "get_contact_group": None,
@@ -159,8 +157,13 @@ PENDING_EVENT_DATA = frozenset({"device_id"})
 PENDING_EVENT_TYPES = frozenset({"other"})
 """The event types the contract has that the event entities do not fire yet."""
 
-CONVERTED: dict[Any, dict[str, Any]] = {cv.date: {"$ref": "#/$defs/day"}, cv.time: {"$ref": "#/$defs/time_of_day_request"}}
-"""The JSON Schema of each validator probatio's converter cannot express."""
+CONVERTED: dict[Any, dict[str, Any]] = {
+    cv.date: {"$ref": "#/$defs/day"},
+    cv.time: {"$ref": "#/$defs/time_of_day_request"},
+    not_boolean: {},
+}
+"""The JSON Schema of each validator probatio's converter cannot express; `not_boolean` adds nothing
+to an integer, which JSON Schema never takes as a boolean."""
 
 TARGETS = frozenset({"config_entry_id", "device_id"})
 """The fields that name an action's login or child, which its command names otherwise."""

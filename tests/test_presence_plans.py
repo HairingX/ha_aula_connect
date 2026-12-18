@@ -340,7 +340,7 @@ async def test_a_guardian_without_custody_is_told_so_and_may_not_plan(
         {"type": "aula_connect/pickup/add", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "name": "Farmor"},
         {"type": "aula_connect/pickup/delete", "entry_id": _entry_id(hass), "pickup_id": 31},
     ):
-        assert (await _error(client, message))["code"] == "not_allowed"
+        assert (await _error(client, message))["code"] == "service_validation_error"
     assert aula.writes == []
 
 
@@ -538,7 +538,7 @@ async def test_a_plan_for_a_child_aula_tells_nothing_of_how_it_comes_and_goes_is
     aula.presence_configurations = []
     await set_up(hass, freezer)
     error = await _error(client, _child(hass, "plan/save", **SAVE))
-    assert error["code"] == "invalid_format"
+    assert error["code"] == "service_validation_error"
     assert aula.writes == []
 
 
@@ -553,7 +553,7 @@ async def test_a_day_that_cannot_be_planned_is_not_sent(
     aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 1, 1), date(2027, 1, 1), None, True)]
     await set_up(hass, freezer)
     error = await _error(client, _child(hass, "plan/save", **{**SAVE, "date": day}))
-    assert error["code"] == "invalid_format"
+    assert error["code"] == "service_validation_error"
     assert reason in error["message"]
     assert aula.writes == []
 
@@ -573,7 +573,7 @@ async def test_a_time_outside_the_institutions_hours_is_not_sent(
     aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17))]
     await set_up(hass, freezer)
     error = await _error(client, _child(hass, "plan/save", **{**SAVE, **plan}))
-    assert error["code"] == "invalid_format"
+    assert error["code"] == "service_validation_error"
     assert "06:30 to 17:00" in error["message"]
     assert aula.writes == []
 
@@ -622,7 +622,7 @@ async def test_a_plan_the_library_refuses_is_not_sent_and_one_aula_answers_with_
     await set_up(hass, freezer)
     with patch.object(aula, "save_presence_plan", side_effect=ValueError("The plan needs its exit time")):
         refused = await _error(client, _child(hass, "plan/save", **SAVE))
-    assert (refused["code"], refused["message"]) == ("invalid_format", "Not sent: The plan needs its exit time")
+    assert (refused["code"], refused["message"]) == ("service_validation_error", "Not sent: The plan needs its exit time")
     aula.failing = {"save_presence_plan": False}
     assert (await _error(client, _child(hass, "plan/save", **SAVE)))["code"] == "not_done"
     aula.failing = {"save_presence_plan": True}
@@ -744,7 +744,7 @@ async def test_a_name_whose_delete_a_check_finds_done_is_gone_from_the_plans_sho
     aula.failing = {"delete_pickup_suggestion": True}
     with patch.object(aula, "get_pickup_responsibles", failing_once(aula.get_pickup_responsibles)):
         error = await _error(client, {"type": "aula_connect/pickup/delete", **_delete_kim(hass)})
-    assert error["code"] == "unknown"
+    assert error["code"] == "outcome_unknown"
     assert await _sent_meanwhile(hass, client) == []
     checked = await _result(client, {"type": "aula_connect/check", "unsettled_id": error["translation_placeholders"]["unsettled_id"]})
     assert checked["result"] == "done"
@@ -962,7 +962,7 @@ async def test_the_changing_actions_take_the_right_to_plan_coming_and_going(
     ):
         with pytest.raises(ServiceValidationError) as refused:
             await _call(hass, service, data)
-        assert refused.value.translation_key == "not_allowed"
+        assert refused.value.translation_key == "right_missing"
     assert aula.writes == []
 
 

@@ -255,8 +255,8 @@ async def test_the_actions_answer_book_move_and_decline_as_the_websocket_command
 @pytest.mark.parametrize(
     ("named", "code"),
     [
-        ({"slot_id": 4, "index": 1}, "invalid_format"),
-        ({"slot_id": 5}, "invalid_format"),
+        ({"slot_id": 4, "index": 1}, "service_validation_error"),
+        ({"slot_id": 5}, "service_validation_error"),
         ({"slot_id": 4}, None),
     ],
 )
@@ -282,7 +282,7 @@ async def test_a_meeting_not_booked_for_the_child_or_not_there_is_not_declined_b
     detail.time_slots[0].times[0].booked_for = []
     aula.event_details[3] = detail
     await set_up(hass, freezer)
-    assert (await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, slot_id=4, index=0))["code"] == "invalid_format"
+    assert (await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, slot_id=4, index=0))["code"] == "service_validation_error"
     assert (await _error(client, hass, "meeting/decline", event_id=8, child_id=CHILD.id, slot_id=4, index=0))["code"] == "not_found"
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "decline_meeting", {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 0})
@@ -303,7 +303,7 @@ async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_say
     assert taken.value.translation_key == "slot_taken"
     aula.error = ValueError("The deadline has passed")
     late = await _error(client, hass, "event/answer", event_id=5, answer="accepted")
-    assert (late["code"], late["message"]) == ("invalid_format", "Not sent: The deadline has passed")
+    assert (late["code"], late["message"]) == ("service_validation_error", "Not sent: The deadline has passed")
     aula.error = ConnectionError("down")
     reads = len(aula.reads)
     with pytest.raises(HomeAssistantError) as unreached:
@@ -313,13 +313,13 @@ async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_say
     aula.error = WriteUnconfirmedError("down")
     error = await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id)
     [declined] = unsettled_of(hass).changes
-    assert (error["code"], error["message"]) == ("unknown", "Aula is not answering now, so whether it was done cannot be seen")
+    assert (error["code"], error["message"]) == ("outcome_unknown", "Aula is not answering now, so whether it was done cannot be seen")
     assert error["translation_placeholders"] == {"unsettled_id": declined["id"]}
     with pytest.raises(HomeAssistantError) as failed:
         await _call(hass, "answer_event", {"event_id": 5, "answer": "declined"})
     assert not isinstance(failed.value, ServiceValidationError)
     [_, answered] = unsettled_of(hass).changes
-    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("unknown", {"unsettled_id": answered["id"]})
+    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("outcome_unknown", {"unsettled_id": answered["id"]})
     assert [method for method, _ in aula.writes] == ["book_meeting_time", "move_meeting_time", "answer_event", "answer_event", "decline_meeting", "answer_event"]
 
 
@@ -356,7 +356,7 @@ async def test_answering_and_booking_the_options_do_not_allow_is_refused_by_the_
     await set_up(hass, freezer, options=without("event_answers"))
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, service, fields)
-    assert refused.value.translation_key == "not_allowed"
+    assert refused.value.translation_key == "right_missing"
     assert (await _error(client, hass, command, **fields))["code"] == "not_allowed"
     assert aula.writes == []
 

@@ -285,7 +285,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         assert entry.state is ConfigEntryState.LOADED and entry.options == {"shared_rights": chosen}
         with pytest.raises(ServiceValidationError) as off:
             await hass.services.async_call(DOMAIN, "report_sick", child, blocking=True, return_response=True)
-        assert off.value.translation_key == "not_allowed" and api.presence_statuses == {11: 0}
+        assert off.value.translation_key == "right_missing" and api.presence_statuses == {11: 0}
 
         start, end = next_monday(6), next_monday(6) + timedelta(days=2)
         await hass.services.async_call(
