@@ -18,6 +18,8 @@ ROOT = Path(__file__).parents[1]
 CONTRACT = ROOT / "api" / "aula_connect.api.json"
 OUTPUT = ROOT / "docs" / "websocket-api.md"
 DEFS = "#/$defs/"
+ENDINGS = {"entry_unloaded": "when the login is unloaded", "device_disabled": "when the child's device is disabled"}
+"""Each reason a subscription ends for, in words."""
 
 INTRODUCTION = """\
 Every client of Aula Connect - a frontend, a script, another integration - uses the same API: the
@@ -32,7 +34,8 @@ integration to; the contract is the authority, and this page says the same in wo
 - A **command** answers once with its result. A **subscription** answers with a `null` result
   once it is set up, then sends its data as events: at once, then only when it changed, never the
   same twice. Where a subscription ends, it sends `{"ended": true}` once, when the login is
-  unloaded, and nothing after; the client subscribes again.
+  unloaded, or for a subscription about a child when the child's device is disabled, and nothing
+  after; the client subscribes again.
 - A **change** acts in Aula, or in what Aula Connect keeps, on a user's explicit act. It takes
   `request_key`, a key of the client's own, new for every act; a change sent again with the same
   key is not sent twice. A change Aula answered with an error is read back: found done, it answers
@@ -166,8 +169,8 @@ def _command(name: str, spec: dict[str, Any]) -> list[str]:
     lines += [" ".join(facts), "", "**Request**", "", *_fields(spec["request"])]
     if spec["kind"] == "subscription":
         lines += ["**Answer**: `null`, then the events.", "", "**Event**", "", *_fields(spec["event"], "Always")]
-        if spec["ends"]:
-            lines += ['It ends with `{"ended": true}` when the login is unloaded.', ""]
+        if ends := cast(list[str], spec["ends"]):
+            lines += ['It ends with `{"ended": true}` ' + ", or ".join(ENDINGS[reason] for reason in ends) + ".", ""]
         else:
             lines += ["It never ends.", ""]
     else:
@@ -200,6 +203,8 @@ def _action(name: str, spec: dict[str, Any]) -> list[str]:
         facts.append("For an administrator.")
     if spec["right"]:
         facts.append(f"It takes the right `{spec['right']}`.")
+    for field, right in cast(dict[str, str], spec.get("right_by_field", {})).items():
+        facts.append(f"Given `{field}`, it takes the right `{right}` in its place.")
     if spec["command"]:
         facts.append(f"It does what `aula_connect/{spec['command']}` does.")
     lines += [" ".join(facts), "", "**Fields**", "", *_fields(spec["fields"])]
@@ -228,6 +233,8 @@ def render(contract: dict[str, Any]) -> str:
         "",
         INTRODUCTION,
         "## Limits",
+        "",
+        "A limit whose name ends in `_min` is the least a request may give; every other is the most.",
         "",
         "| Limit | Value |",
         "| --- | --- |",
@@ -260,6 +267,8 @@ def render(contract: dict[str, Any]) -> str:
     lines += ["## Actions", "", "| Action | Response | Right |", "| --- | --- | --- |"]
     for name, spec in actions.items():
         right = "administrator" if spec["admin"] else f"`{spec['right']}`" if spec["right"] else ""
+        if spec.get("right_by_field"):
+            right += " or by field"
         lines.append(f"| `aula_connect.{name}` | {spec['response']} | {right} |")
     lines.append("")
     for name, spec in actions.items():

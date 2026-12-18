@@ -6,13 +6,17 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import Any, cast
 
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.json import json_bytes
+from homeassistant.util.json import json_loads
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import ValidationError
 from jsonschema.protocols import Validator
@@ -152,6 +156,9 @@ RETIRING_RIGHTS = frozenset({"tools"})
 PENDING_EVENT_DATA = frozenset({"device_id"})
 """The fields of the event entities' data the contract has that they do not send yet."""
 
+PENDING_EVENT_TYPES = frozenset({"other"})
+"""The event types the contract has that the event entities do not fire yet."""
+
 CONVERTED: dict[Any, dict[str, Any]] = {cv.date: {"$ref": "#/$defs/day"}, cv.time: {"$ref": "#/$defs/time_of_day_request"}}
 """The JSON Schema of each validator probatio's converter cannot express."""
 
@@ -160,6 +167,15 @@ TARGETS = frozenset({"config_entry_id", "device_id"})
 
 CORE_CODES = frozenset(CONTRACT["$defs"]["core_error"]["properties"]["code"]["enum"])
 """The codes Home Assistant sends errors with by itself, without a translation."""
+
+UNTRANSLATED = frozenset({"unauthorized", "timeout", "unknown_error"})
+"""The codes Home Assistant may refuse a request its schema takes with, without a translation."""
+
+DATA = frozenset({"const", "default", "enum", "examples"})
+"""The keywords of a schema whose value is data, not a schema."""
+
+ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
+"""An id made anew at every run: a config entry's, a listed change's, a change of what is brought."""
 
 
 def escaped(name: str) -> str:
@@ -222,7 +238,8 @@ def request_of(ws_schema: Any) -> dict[str, Any]:
 
 def normalized(schema: Any) -> Any:
     """`schema` with every reference to the contract's own definitions written out, and without
-    the words that only document it, so that two schemas that take the same compare equal."""
+    the words that only document it, so that two schemas that take the same compare equal; a
+    field named as such a word is kept."""
     if isinstance(schema, list):
         return [normalized(item) for item in cast(list[Any], schema)]
     if not isinstance(schema, dict):
@@ -231,7 +248,16 @@ def normalized(schema: Any) -> Any:
     if isinstance(reference := node.get("$ref"), str) and reference.startswith("#/$defs/"):
         rest = {name: value for name, value in node.items() if name != "$ref"}
         return normalized({**CONTRACT["$defs"][reference.removeprefix("#/$defs/")], **rest})
-    out = {name: normalized(value) for name, value in node.items() if name not in ("description", "title")}
+    out: dict[str, Any] = {}
+    for name, value in node.items():
+        if name in ("description", "title"):
+            continue
+        if name in DATA:
+            out[name] = value
+        elif name in ("properties", "$defs") and isinstance(value, dict):
+            out[name] = {field: normalized(inner) for field, inner in cast(dict[str, Any], value).items()}
+        else:
+            out[name] = normalized(value)
     if isinstance(required := out.get("required"), list):
         out["required"] = sorted(cast(list[str], required))
     return out
@@ -263,9 +289,10 @@ def _errors(validator: Validator, instance: Any) -> Iterable[ValidationError]:
     return validator.iter_errors(instance)
 
 
-def answer_problems(command: str, message: Mapping[str, Any]) -> list[str]:
+def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[str, Any] | None = None) -> list[str]:
     """Why a message the integration sent for `command` breaks the contract: a result, an event or
-    an error; none where it keeps it."""
+    an error; none where it keeps it. An error without a translation answering `request`, where
+    the contract takes it, is the integration's own, which always has one."""
     spec = CONTRACT["commands"][command]
     at = f"/commands/{escaped(command)}"
     if message["type"] == "event":
@@ -277,7 +304,10 @@ def answer_problems(command: str, message: Mapping[str, Any]) -> list[str]:
         return problems(f"{at}/result", message["result"])
     error = cast(dict[str, Any], message["error"])
     if "translation_key" not in error:
-        return problems("/$defs/core_error", error)
+        found = problems("/$defs/core_error", error)
+        if request is not None and error.get("code") not in UNTRANSLATED and not problems(f"{at}/request", request):
+            found.append(f"{command} refused a request its contract takes with {error.get('code')} and no translation")
+        return found
     found = problems("/$defs/error", error)
     if [error["code"], error["translation_key"]] not in spec["errors"]:
         found.append(f"{command} answered ({error['code']}, {error['translation_key']}), which its errors do not list")
@@ -289,11 +319,49 @@ def action_problems(service: str, response: Any) -> list[str]:
     return problems(f"/actions/{escaped(service)}/result", response)
 
 
+def raised_by_core(err: HomeAssistantError) -> bool:
+    """Whether Home Assistant raised `err` by itself: its permission system, or one of its own
+    translated errors, such as a device or a config entry not found."""
+    return isinstance(err, Unauthorized) or err.translation_domain == "homeassistant"
+
+
 def action_error_problems(service: str, translation_key: str | None) -> list[str]:
-    """Why an error of the integration's the action `service` raised breaks the contract."""
-    if translation_key is None or translation_key in CONTRACT["actions"][service]["keys"]:
+    """Why an error the integration raised in the action `service`, with the translation key of
+    the integration's it has, or None, breaks the contract."""
+    if translation_key is None:
+        return [f"{service} raised an error without a translation of the integration's"]
+    if translation_key in CONTRACT["actions"][service]["keys"]:
         return []
     return [f"{service} raised {translation_key}, which its keys do not list"]
+
+
+def event_data_problems(data: Mapping[str, Any]) -> list[str]:
+    """Why the data an event entity fired with breaks the contract, but for the fields it does not
+    send yet; none where it keeps it."""
+    schema = copy.deepcopy(CONTRACT["entities"]["event"]["data"])
+    for name in PENDING_EVENT_DATA:
+        schema["properties"].pop(name)
+        schema["required"].remove(name)
+    validator = Draft202012Validator({**schema, "$defs": CONTRACT["$defs"]}, format_checker=FormatChecker())
+    return [f"event data {'/'.join(map(str, error.absolute_path))}: {error.message}" for error in _errors(validator, data)]
+
+
+def wire(message: bytes | str | Mapping[str, Any]) -> dict[str, Any]:
+    """`message` as a client reads it: written by Home Assistant's own JSON encoder, which turns
+    tuples, sets, days and instants into lists and text."""
+    return cast(dict[str, Any], json_loads(json_bytes(message) if isinstance(message, Mapping) else message))
+
+
+def stable(value: Any, ids: dict[str, str]) -> Any:
+    """`value` with every id made anew at each run written as the same placeholder at every run,
+    `<id:n>` by the order it first appears in, as `ids` holds them."""
+    if isinstance(value, str):
+        return ULID.sub(lambda found: ids.setdefault(found.group(), f"<id:{len(ids)}>"), value)
+    if isinstance(value, list):
+        return [stable(item, ids) for item in cast(list[Any], value)]
+    if isinstance(value, dict):
+        return {stable(name, ids): stable(item, ids) for name, item in cast(dict[str, Any], value).items()}
+    return value
 
 
 @dataclass
@@ -323,19 +391,22 @@ class Exchanges:
                 self.asked[id(connection), iden] = Exchange(command, request)
 
     def answer(self, connection: object, message: bytes | str | dict[str, Any]) -> None:
-        """Note a message the integration sent on `connection`, and what in it breaks the contract."""
-        sent = cast(dict[str, Any], message if isinstance(message, dict) else json.loads(message))
+        """Note a message the integration sent on `connection`, as the client reads it, and what in
+        it breaks the contract."""
+        sent = wire(message)
         exchange = self.asked.get((id(connection), sent.get("id", 0)))
         if exchange is None:
             return
         exchange.answers.append({name: value for name, value in sent.items() if name != "id"})
-        self.problems += answer_problems(exchange.command, sent)
+        self.problems += answer_problems(exchange.command, sent, exchange.request)
 
     def transcript(self) -> dict[str, list[dict[str, Any]]]:
-        """The exchanges by command, each request and what was sent for it."""
+        """The exchanges by command, each request and what was sent for it, with the ids made anew
+        at each run the same at every run."""
+        ids: dict[str, str] = {}
         found: dict[str, list[dict[str, Any]]] = {}
         for exchange in self.asked.values():
-            found.setdefault(exchange.command, []).append({"request": exchange.request, "answers": exchange.answers})
+            found.setdefault(exchange.command, []).append(stable({"request": exchange.request, "answers": exchange.answers}, ids))
         return found
 
 
@@ -369,9 +440,12 @@ class Transcripts:
 
 def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
     """What `new` breaks of `old`, two contracts of the same api: every command, action, entity,
-    attribute and event field kept, every request field kept and none made required, every answer
-    field kept with its type and nullability, closed enums kept exactly, open enums' values kept,
-    and no limit tightened."""
+    attribute and event field kept, with no right taken where none was nor another; every request
+    field, at every depth, kept with its types, its default and its values, taking null where it
+    did, bound no tighter and not made required; every answer field, of the commands and the
+    actions alike, kept with its type, its values and its nullability, and sent where it always
+    was, the errors' own fields too; every error key kept with its code; closed enums kept exactly, open enums' values kept, and
+    no limit tightened."""
     found: list[str] = []
     if new["api"] != old["api"]:
         return found
@@ -380,25 +454,38 @@ def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[st
             found.append(f"{name} is gone")
             continue
         now = new["commands"][name]
+        found += _rights_broken(name, spec, now, "right_by_kind")
         found += _request_broken(name, spec["request"], now["request"], old, new)
         for part in ("result", "event"):
-            if spec[part] is not None:
-                found += _answer_broken(f"{name} {part}", spec[part], now[part], old, new)
+            found += _answer_broken(f"{name} {part}", spec[part], now[part], old, new)
+        codes = {key: code for code, key in now["errors"]}
+        for code, key in spec["errors"]:
+            if key not in codes:
+                found.append(f"{name} refuses with {key} no more")
+            elif codes[key] != code:
+                found.append(f"{name} refuses with {key} as {codes[key]} now")
     for name, spec in old["actions"].items():
         if name not in new["actions"]:
             found.append(f"action {name} is gone")
             continue
-        found += _request_broken(f"action {name}", spec["fields"], new["actions"][name]["fields"], old, new)
+        now = new["actions"][name]
+        found += _rights_broken(f"action {name}", spec, now, "right_by_field")
+        if now["admin"] and not spec["admin"]:
+            found.append(f"action {name} is for an administrator now")
+        found += _request_broken(f"action {name}", spec["fields"], now["fields"], old, new)
+        found += _answer_broken(f"action {name} result", spec["result"], now["result"], old, new)
+        found += [f"action {name} raises {key} no more" for key in spec["keys"] if key not in now["keys"]]
     for name, spec in old["enums"].items():
         before = old["$defs"][name]["enum"]
         after = new["$defs"].get(name, {}).get("enum", [])
-        if spec["closed"] and before != after:
+        if spec["closed"] and set(before) != set(after):
             found.append(f"the closed enum {name} changed")
         elif missing := [value for value in before if value not in after]:
             found.append(f"the enum {name} lost {missing}")
     for name, value in old["limits"].items():
-        if new["limits"].get(name) != value:
-            found.append(f"the limit {name} changed")
+        now = new["limits"].get(name)
+        if now is None or (now > value if name.endswith("_min") else now < value):
+            found.append(f"the limit {name} is tighter")
     entities = {entity["entity_id"]: entity["attributes"] for entity in new["entities"]["list"]}
     for entity in old["entities"]["list"]:
         if entity["entity_id"] not in entities:
@@ -406,13 +493,26 @@ def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[st
         elif missing := [name for name in entity["attributes"] if name not in entities[entity["entity_id"]]]:
             found.append(f"{entity['entity_id']} lost {missing}")
     found += _answer_broken("event data", old["entities"]["event"]["data"], new["entities"]["event"]["data"], old, new)
+    found += _answer_broken("error", old["$defs"]["error"], new["$defs"]["error"], old, new)
+    found += _answer_broken("core error", old["$defs"]["core_error"], new["$defs"]["core_error"], old, new)
     return found
+
+
+def _rights_broken(name: str, old: Mapping[str, Any], new: Mapping[str, Any], variants: str) -> list[str]:
+    """How a command or an action asks a right it did not: a user it let in may be refused."""
+    pairs = [("", old["right"], new["right"])]
+    pairs += [(f" for {variant}", right, new.get(variants, {}).get(variant, new["right"])) for variant, right in old.get(variants, {}).items()]
+    pairs += [(f" for {variant}", old["right"], right) for variant, right in new.get(variants, {}).items() if variant not in old.get(variants, {})]
+    return [f"{name} takes the right {after}{where} now" for where, before, after in pairs if after is not None and after != before]
 
 
 def _resolved(schema: Any, contract: Mapping[str, Any]) -> dict[str, Any]:
     node = cast(dict[str, Any], schema)
-    while isinstance(reference := node.get("$ref"), str) and reference.startswith("#/$defs/"):
-        node = {**contract["$defs"][reference.removeprefix("#/$defs/")], **{k: v for k, v in node.items() if k != "$ref"}}
+    while isinstance(reference := node.get("$ref"), str) and reference.startswith("#/"):
+        target: Any = contract
+        for part in reference.removeprefix("#/").split("/"):
+            target = target[part.replace("~1", "/").replace("~0", "~")]
+        node = {**cast(dict[str, Any], target), **{k: v for k, v in node.items() if k != "$ref"}}
     return node
 
 
@@ -420,36 +520,103 @@ def _variants(schema: dict[str, Any]) -> list[Any]:
     return cast(list[Any], schema.get("anyOf", [schema]))
 
 
+def _kinds(schema: dict[str, Any], contract: Mapping[str, Any]) -> set[Any]:
+    return {_resolved(variant, contract).get("type") for variant in _variants(schema)}
+
+
 def _nullable(schema: dict[str, Any], contract: Mapping[str, Any]) -> bool:
-    return any(_resolved(variant, contract).get("type") == "null" for variant in _variants(schema))
+    return "null" in _kinds(schema, contract)
+
+
+def _named_enum(schema: Any, contract: Mapping[str, Any]) -> bool:
+    """Whether `schema` is one of the enums the contract names, which are held apart."""
+    reference = cast(dict[str, Any], schema).get("$ref")
+    return isinstance(reference, str) and reference.removeprefix("#/$defs/") in contract["enums"]
+
+
+def _pairs(before: dict[str, Any], after: dict[str, Any], old: Mapping[str, Any], new: Mapping[str, Any]) -> list[tuple[Any, dict[str, Any], dict[str, Any]]]:
+    """Each variant of `before` but null, as it is written and resolved, with the variant of `after`
+    it is now resolved: the one in its place where that is of its type, else the first of its type."""
+    nothing: dict[str, Any] = {}
+    now = [_resolved(variant, new) for variant in _variants(after)]
+    found: list[tuple[Any, dict[str, Any], dict[str, Any]]] = []
+    for index, variant in enumerate(_variants(before)):
+        node = _resolved(variant, old)
+        if node.get("type") == "null":
+            continue
+        same = [candidate for candidate in now if candidate.get("type") == node.get("type")]
+        placed = now[index] if index < len(now) and now[index].get("type") == node.get("type") else None
+        found.append((variant, node, placed or (same[0] if same else nothing)))
+    return found
+
+
+LOWER_BOUNDS = ("minLength", "minItems", "minimum", "exclusiveMinimum")
+UPPER_BOUNDS = ("maxLength", "maxItems", "maximum", "exclusiveMaximum")
 
 
 def _request_broken(name: str, old: Any, new: Any, old_contract: Mapping[str, Any], new_contract: Mapping[str, Any]) -> list[str]:
     before, after = _resolved(old, old_contract), _resolved(new, new_contract)
-    found = [f"{name} takes no {field} any more" for field in before.get("properties", {}) if field not in after.get("properties", {})]
-    found += [f"{name} requires {field} now" for field in after.get("required", []) if field not in before.get("required", [])]
+    if _nullable(before, old_contract) and not _nullable(after, new_contract):
+        return [f"{name} takes no null any more"]
+    if _kinds(before, old_contract) - _kinds(after, new_contract):
+        return [f"{name} changed its type"]
+    found: list[str] = []
+    if before.get("default") != after.get("default"):
+        found.append(f"{name} changed its default")
+    for variant, old_node, new_node in _pairs(before, after, old_contract, new_contract):
+        for keyword in LOWER_BOUNDS:
+            if keyword in new_node and (keyword not in old_node or new_node[keyword] > old_node[keyword]):
+                found.append(f"{name} takes {keyword} {new_node[keyword]} now")
+        for keyword in UPPER_BOUNDS:
+            if keyword in new_node and (keyword not in old_node or new_node[keyword] < old_node[keyword]):
+                found.append(f"{name} takes {keyword} {new_node[keyword]} now")
+        for keyword in ("pattern", "format", "const"):
+            if keyword in new_node and new_node.get(keyword) != old_node.get(keyword):
+                found.append(f"{name} changed its {keyword}")
+        if "enum" in new_node and not _named_enum(variant, old_contract):
+            if "enum" not in old_node:
+                found.append(f"{name} takes only {new_node['enum']} now")
+            elif missing := [value for value in old_node["enum"] if value not in new_node["enum"]]:
+                found.append(f"{name} takes no {missing} any more")
+        properties = cast(dict[str, Any], new_node.get("properties", {}))
+        for field, schema in cast(dict[str, Any], old_node.get("properties", {})).items():
+            if field not in properties:
+                found.append(f"{name} takes no {field} any more")
+            else:
+                found += _request_broken(f"{name}.{field}", schema, properties[field], old_contract, new_contract)
+        found += [f"{name} requires {field} now" for field in new_node.get("required", []) if field not in old_node.get("required", [])]
+        for part, suffix in (("items", "[]"), ("additionalProperties", "{}")):
+            if isinstance(old_node.get(part), dict) and isinstance(new_node.get(part), dict):
+                found += _request_broken(f"{name}{suffix}", old_node[part], new_node[part], old_contract, new_contract)
     return found
 
 
 def _answer_broken(name: str, old: Any, new: Any, old_contract: Mapping[str, Any], new_contract: Mapping[str, Any]) -> list[str]:
+    if old is None:
+        return []
+    if new is None:
+        return [f"{name} is sent no more"]
     before, after = _resolved(old, old_contract), _resolved(new, new_contract)
     if _nullable(after, new_contract) and not _nullable(before, old_contract):
         return [f"{name} may be null now"]
-    kinds = {_resolved(variant, old_contract).get("type") for variant in _variants(before)}
-    if kinds != {_resolved(variant, new_contract).get("type") for variant in _variants(after)}:
+    if _kinds(before, old_contract) != _kinds(after, new_contract):
         return [f"{name} changed its type"]
     found: list[str] = []
-    nothing: dict[str, Any] = {}
-    for variant in _variants(before):
-        old_node = _resolved(variant, old_contract)
-        new_node = next((_resolved(v, new_contract) for v in _variants(after) if _resolved(v, new_contract).get("type") == old_node.get("type")), nothing)
+    for variant, old_node, new_node in _pairs(before, after, old_contract, new_contract):
+        if "const" in old_node and new_node.get("const") != old_node["const"]:
+            found.append(f"{name} changed its value")
+        if "enum" in old_node and not _named_enum(variant, old_contract) and set(new_node.get("enum", [])) != set(old_node["enum"]):
+            found.append(f"{name} changed its values")
+        properties = cast(dict[str, Any], new_node.get("properties", {}))
         for field, schema in cast(dict[str, Any], old_node.get("properties", {})).items():
-            if field not in new_node.get("properties", {}):
+            if field not in properties:
                 found.append(f"{name} sends no {field} any more")
             else:
-                found += _answer_broken(f"{name}.{field}", schema, new_node["properties"][field], old_contract, new_contract)
-        if "items" in old_node and "items" in new_node:
-            found += _answer_broken(f"{name}[]", old_node["items"], new_node["items"], old_contract, new_contract)
+                found += _answer_broken(f"{name}.{field}", schema, properties[field], old_contract, new_contract)
+        found += [f"{name} may leave out {field} now" for field in old_node.get("required", []) if field not in new_node.get("required", [])]
+        for part, suffix in (("items", "[]"), ("additionalProperties", "{}")):
+            if isinstance(old_node.get(part), dict) and isinstance(new_node.get(part), dict):
+                found += _answer_broken(f"{name}{suffix}", old_node[part], new_node[part], old_contract, new_contract)
     return found
 
 

@@ -541,11 +541,18 @@
           "const": "aula_connect"
         },
         "translation_placeholders": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "The values the translation names, each a text."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "The values the translation names, each a text; null where it names none."
         }
       },
       "additionalProperties": false,
@@ -2128,7 +2135,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -2212,7 +2219,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -2304,7 +2311,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -2420,7 +2427,9 @@
           "albums"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded"
+      ],
       "errors": [
         [
           "not_found",
@@ -2545,7 +2554,7 @@
           "children"
         ]
       },
-      "ends": false,
+      "ends": [],
       "errors": [],
       "action": null,
       "examples": {
@@ -2631,7 +2640,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -2843,7 +2852,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -2855,7 +2864,7 @@
         ],
         [
           "not_found",
-          "group_not_found"
+          "contact_group_not_found"
         ],
         [
           "home_assistant_error",
@@ -2955,7 +2964,9 @@
           "contact_groups"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded"
+      ],
       "errors": [
         [
           "not_found",
@@ -3068,7 +3079,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -3217,7 +3228,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -3327,7 +3338,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -3430,7 +3441,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [],
       "action": null,
       "examples": {
@@ -3481,7 +3492,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -3581,7 +3592,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -3789,7 +3800,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -3955,7 +3966,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -4178,7 +4189,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -4549,7 +4560,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -4696,7 +4707,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -4830,7 +4841,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -4957,7 +4968,7 @@
         "additionalProperties": false
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5075,7 +5086,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5185,7 +5196,7 @@
         "additionalProperties": false
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5347,7 +5358,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5432,7 +5443,7 @@
         "additionalProperties": false
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5542,7 +5553,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5672,7 +5683,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5839,7 +5850,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -5947,7 +5958,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -6242,7 +6253,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -6827,7 +6838,10 @@
           "often"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded",
+        "device_disabled"
+      ],
       "errors": [
         [
           "not_found",
@@ -6850,7 +6864,7 @@
           "login_expired"
         ]
       ],
-      "action": null,
+      "action": "get_plans",
       "examples": {
         "valid": [
           {
@@ -6933,7 +6947,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -7049,7 +7063,9 @@
           "posts"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded"
+      ],
       "errors": [
         [
           "not_found",
@@ -7112,7 +7128,7 @@
         "additionalProperties": false
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -7216,10 +7232,17 @@
                     "type": "string"
                   },
                   "translation_placeholders": {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    }
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false,
@@ -7278,7 +7301,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [],
       "action": null,
       "examples": {
@@ -7355,7 +7378,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -7450,7 +7473,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -7586,7 +7609,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -7717,7 +7740,7 @@
         "additionalProperties": false
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -7957,7 +7980,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -8057,7 +8080,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -8152,7 +8175,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -8292,7 +8315,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -8450,7 +8473,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -8592,7 +8615,9 @@
           "more"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded"
+      ],
       "errors": [
         [
           "not_found",
@@ -8774,7 +8799,10 @@
           "vacation_requests_pending"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded",
+        "device_disabled"
+      ],
       "errors": [
         [
           "not_found",
@@ -8922,7 +8950,9 @@
           "unread"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded"
+      ],
       "errors": [
         [
           "not_found",
@@ -9007,7 +9037,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -9066,7 +9096,7 @@
           "changes"
         ]
       },
-      "ends": false,
+      "ends": [],
       "errors": [],
       "action": null,
       "examples": {
@@ -9139,7 +9169,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -9268,7 +9298,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -9424,7 +9454,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -9561,7 +9591,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -9577,7 +9607,7 @@
         ],
         [
           "not_found",
-          "request_not_found"
+          "vacation_request_not_found"
         ],
         [
           "not_sent",
@@ -9853,7 +9883,7 @@
         ]
       },
       "event": null,
-      "ends": false,
+      "ends": [],
       "errors": [
         [
           "not_found",
@@ -10300,7 +10330,10 @@
           "used"
         ]
       },
-      "ends": true,
+      "ends": [
+        "entry_unloaded",
+        "device_disabled"
+      ],
       "errors": [
         [
           "not_found",
@@ -10409,13 +10442,11 @@
       "keys": [
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "pack_change_icon",
         "pack_change_period",
         "pack_change_replaces",
         "pack_change_thing",
         "pack_change_where",
-        "request_conflict",
         "right_missing"
       ]
     },
@@ -10457,7 +10488,6 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "no_custody",
         "not_done",
@@ -10465,7 +10495,6 @@
         "not_written",
         "outcome_unknown",
         "pickup_name_taken",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -10515,14 +10544,12 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "invalid_period",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -10597,13 +10624,11 @@
         "entry_not_loaded",
         "event_not_answerable",
         "event_not_found",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -10684,14 +10709,12 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
-        "request_not_found",
+        "vacation_request_not_found",
         "right_missing",
         "unsettled"
       ]
@@ -10736,14 +10759,12 @@
         "child_not_found",
         "entry_not_loaded",
         "event_not_found",
-        "in_progress",
         "login_expired",
         "meeting_time_not_booked",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "slot_taken",
         "unsettled"
@@ -10841,14 +10862,12 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_cleared",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -10905,14 +10924,12 @@
         "child_not_found",
         "entry_not_loaded",
         "event_not_found",
-        "in_progress",
         "login_expired",
         "meeting_time_not_booked",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "slot_taken",
         "unsettled"
@@ -10978,14 +10995,12 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
         "pickup_not_found",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -11024,7 +11039,6 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "no_custody",
         "not_done",
@@ -11036,7 +11050,6 @@
         "plan_day_too_far",
         "plan_day_vacation",
         "plan_day_weekend",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -11070,13 +11083,11 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "unsettled",
         "vacation_not_found"
@@ -11179,7 +11190,7 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "group_not_found",
+        "contact_group_not_found",
         "login_expired",
         "right_missing"
       ]
@@ -11672,6 +11683,9 @@
       "response": "only",
       "admin": false,
       "right": "messages_read",
+      "right_by_field": {
+        "device_id": "messages_reply"
+      },
       "command": "thread/list",
       "fields": {
         "type": "object",
@@ -11813,13 +11827,11 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -11853,13 +11865,11 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -11905,13 +11915,11 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "thread_not_found",
         "unsettled"
@@ -11958,13 +11966,11 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "thread_not_found",
         "unsettled"
@@ -12010,14 +12016,12 @@
         "child_not_found",
         "entry_not_loaded",
         "event_not_found",
-        "in_progress",
         "login_expired",
         "meeting_time_not_booked",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "slot_taken",
         "unsettled"
@@ -12165,7 +12169,6 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "message_empty",
         "message_too_long",
@@ -12173,7 +12176,6 @@
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "thread_not_found",
         "unsettled"
@@ -12205,14 +12207,12 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "no_sick_route",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "sick_report_unprepared",
         "unsettled"
@@ -12367,7 +12367,6 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "no_custody",
         "not_done",
@@ -12381,7 +12380,6 @@
         "plan_day_vacation",
         "plan_day_weekend",
         "plan_outside_hours",
-        "request_conflict",
         "right_missing",
         "unsettled"
       ]
@@ -12460,13 +12458,11 @@
         "cannot_connect",
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "login_expired",
         "not_done",
         "not_sent",
         "not_written",
         "outcome_unknown",
-        "request_conflict",
         "right_missing",
         "sick_report_final",
         "unsettled"
@@ -12511,12 +12507,10 @@
       "keys": [
         "child_not_found",
         "entry_not_loaded",
-        "in_progress",
         "pack_change_icon",
         "pack_change_replaces",
         "pack_change_thing",
         "pack_change_where",
-        "request_conflict",
         "right_missing"
       ]
     }

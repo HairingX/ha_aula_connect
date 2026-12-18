@@ -9,6 +9,8 @@ pytest-cov==7.1.0
 pyright==1.1.414
 # Holds the websocket answers and the action responses to the API's contract.
 jsonschema==4.26.0
+# Lets jsonschema check that an instant is one: without it, date-time is not checked.
+rfc3339-validator==0.1.4
 # The integration's requirement, as the manifest pins it, and its libraries' requirements.
 aula_connect==0.5.0
 mitid_connect==0.1.1
