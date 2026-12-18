@@ -4,14 +4,17 @@ made-up Aula accounts."""
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Iterator, Mapping
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from aula_connect import read_marks
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.core import ServiceRegistry
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -22,6 +25,7 @@ from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordin
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.family_actions import FamilyActionError
 
+from . import contract
 from .fake_aula import PARENT, FakeAula
 
 INSTALLED = {
@@ -179,3 +183,54 @@ def aula() -> Iterator[FakeAula]:
     fake = FakeAula(PARENT)
     with patch("custom_components.aula_connect.AulaClient", return_value=fake):
         yield fake
+
+
+@pytest.fixture(autouse=True)
+def answers_held_to_the_contract(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[contract.Exchanges]:
+    """Fail a test in which a websocket command held to the contract answers, sends or refuses
+    with what the contract does not have; in a test marked `transcript`, compare its exchanges with
+    the transcript of that name."""
+    exchanges = contract.Exchanges()
+    handle = ActiveConnection.async_handle
+    send = ActiveConnection.send_message
+
+    def async_handle(self: ActiveConnection, msg: Any) -> None:
+        exchanges.ask(self, msg)
+        handle(self, msg)
+
+    def send_message(self: ActiveConnection, msg: bytes | str | dict[str, Any]) -> None:
+        exchanges.answer(self, msg)
+        send(self, msg)
+
+    monkeypatch.setattr(ActiveConnection, "async_handle", async_handle)
+    monkeypatch.setattr(ActiveConnection, "send_message", send_message)
+    yield exchanges
+    if (marker := request.keywords.get("transcript")) is not None:
+        record = os.environ.get(contract.RECORD) == "1"
+        case = str(cast(pytest.Mark, marker).args[0])
+        assert contract.Transcripts(contract.TRANSCRIPTS).differences(case, exchanges.transcript(), record) == []
+    assert exchanges.problems == []
+
+
+@pytest.fixture(autouse=True)
+def actions_held_to_the_contract(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Fail a test in which an action held to the contract answers with what the contract does not
+    have, or raises an error that is not Home Assistant's own and that its keys do not list."""
+    found: list[str] = []
+    call = ServiceRegistry.async_call
+
+    async def async_call(self: ServiceRegistry, domain: str, service: str, *args: Any, **kwargs: Any) -> Any:
+        held = domain == DOMAIN and contract.held_action(service)
+        try:
+            response = await call(self, domain, service, *args, **kwargs)
+        except HomeAssistantError as err:
+            if held and not contract.raised_by_core(err):
+                found.extend(contract.action_error_problems(service, err.translation_key if err.translation_domain == DOMAIN else None))
+            raise
+        if held and response is not None:
+            found.extend(contract.action_problems(service, response))
+        return response
+
+    monkeypatch.setattr(ServiceRegistry, "async_call", async_call)
+    yield found
+    assert found == []
