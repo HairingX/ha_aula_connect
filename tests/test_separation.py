@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).parents[1]
 PACKAGE = ROOT / "custom_components" / "aula_connect"
 CLIENT = re.compile(
-    r"(?<![\w:-])cards?(?![\w-])|dashboards?|ha_aula_connect_card|lovelace|custom:aula-connect"
+    r"(?<![\w:-])cards?(?![\w-])|dashboards?(?!_was_updated)|ha_aula_connect_card|lovelace|custom:aula-connect"
     r"|\b(?!(?:for|af)kort)\w+kort(?:et|ets|ene|enes)?\b|\bets? kort\b|\bkort(?:et|ets|ene|enes)\b",
     re.IGNORECASE,
 )
@@ -24,7 +24,8 @@ def _files() -> list[Path]:
     project = [ROOT / "README.md", ROOT / "CLAUDE.md", ROOT / "CONTRIBUTING.md", ROOT / "hacs.json", ROOT / "pyproject.toml"]
     issue_templates = sorted((ROOT / ".github" / "ISSUE_TEMPLATE").glob("*.yml"))
     scripts = sorted(path for path in (ROOT / "scripts").iterdir() if path.is_file())
-    return [*project, *sorted((ROOT / "docs").glob("*.md")), *issue_templates, *scripts, *package, *tests]
+    api = sorted((ROOT / "api").rglob("*.json"))
+    return [*project, *sorted((ROOT / "docs").glob("*.md")), *issue_templates, *scripts, *api, *package, *tests]
 
 
 def _readme_without_quick_start() -> str:
@@ -52,17 +53,17 @@ def test_the_readme_names_a_client_only_in_its_quick_start_under_the_title() -> 
 
 @pytest.mark.parametrize(
     "text",
-    ["the card", "et billedkort", "som nyhedskort viser", "ets kort", "kortene", "custom:aula-connect", "Lovelace"],
+    ["the card", "et billedkort", "som nyhedskort viser", "ets kort", "kortene", "custom:aula-connect", "Lovelace", "the dashboard"],
 )
 def test_a_client_named_in_any_form_is_found(text: str) -> None:
     assert CLIENT.search(text)
 
 
-@pytest.mark.parametrize("text", ["mdi:card-account-phone-outline", "forkortet", "afkorte", "kortere", "aula_connect"])
+@pytest.mark.parametrize("text", ["mdi:card-account-phone-outline", "forkortet", "afkorte", "kortere", "aula_connect", "dashboard_was_updated"])
 def test_words_that_name_no_client_are_not_found(text: str) -> None:
     assert not CLIENT.search(text)
 
 
 def test_every_file_a_user_or_contributor_reads_is_searched() -> None:
     searched = {path.relative_to(ROOT).as_posix() for path in _files()}
-    assert {".github/ISSUE_TEMPLATE/problem.yml", "hacs.json", "pyproject.toml", "scripts/setup.sh", "tests/__init__.py"} <= searched
+    assert {".github/ISSUE_TEMPLATE/problem.yml", "hacs.json", "pyproject.toml", "scripts/setup.sh", "scripts/api_doc.py", "api/aula_connect.api.json", "tests/__init__.py"} <= searched

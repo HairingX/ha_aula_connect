@@ -236,6 +236,13 @@ Assistant's:
 
 ## Websocket API
 
+The API's final shape - every websocket command's request, answer, events and errors, the actions,
+and the entities with their attributes and event data - is stated as a JSON Schema in
+`api/aula_connect.api.json`, and in words in [the websocket API reference](websocket-api.md),
+which `python scripts/api_doc.py` generates from it. Commands not yet in that shape are listed as
+pending in the tests, under the names they are registered under now; the text below describes
+them as they are.
+
 A client reads each child's weeks, the news feed and the institutions' hours through these
 websocket commands. Those that read mark nothing read and write nothing to Aula; those that
 change Aula say so below. Any user may call them, as a client's users need not be
@@ -1060,7 +1067,25 @@ MitID behind it), and the entities read from its simulated API. Every change sen
 run against the simulated Aula too, told to answer its write with an error after doing it,
 without doing it, or with nothing readable after it, and checked again with `aula_connect/check`
 (`tests/test_read_back.py`). A test checks that the README
-names every entity and attribute there is, and no other. Unless a test is marked
+names every entity and attribute there is, and no other.
+
+The tests hold the integration to the API's contract, `api/aula_connect.api.json`
+(`tests/contract.py`, `tests/test_contract.py`): the websocket commands and actions registered are
+the contract's, but for those pending, each listed with the name it is registered under now; the
+request of each command no longer pending, converted to JSON Schema by probatio, is the contract's,
+and its examples are taken or refused as they say; every answer, event and error such a command
+sends in any test, and every response and error of such an action, is validated against the
+contract, an error's code and translation key among those it lists; the error keys are
+translated; the groups of changes are the clash table's; the limits and enums are the code's; the
+entities and attributes are the README's; and `docs/websocket-api.md` is what the contract
+generates. A test marked `transcript` compares its websocket exchanges with the named case in
+`api/transcripts/`, written anew with `AULA_CONNECT_RECORD_TRANSCRIPTS=1`. Once nothing is
+pending, each revision is kept in `api/released/`, and a later contract of the same API may only
+add to it: no command, action, field, enum value, entity or attribute removed, no request field
+made required, no answer field's type or nullability changed, no closed enum changed and no limit
+changed.
+
+Unless a test is marked
 `fresh_install`, the entity registry holds the made-up account's entities as an installation from
 before the children had devices had them, so the tests read the entity ids such an installation
 keeps; the entity ids of a new installation are held by a test of their own, in English and in
