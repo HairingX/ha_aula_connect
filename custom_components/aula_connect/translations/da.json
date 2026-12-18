@@ -756,7 +756,7 @@
       "message": "Der kan ikke svares i nogen tråd {thread_id} om barnet. Vælg en af barnets tråde."
     },
     "vacation_request_not_found": {
-      "message": "Barnet har ingen ferieanmodning {request_id}."
+      "message": "Barnet har ingen ferieanmodning {vacation_request_id}."
     },
     "invalid_request": {
       "message": "Intet blev sendt til Aula: {reason}"
@@ -976,7 +976,7 @@
         },
         "end": {
           "name": "Slut",
-          "description": "Den sidste dag."
+          "description": "Dagen efter den sidste: en ferie på én dag slutter dagen efter."
         },
         "comment": {
           "name": "Kommentar",
@@ -1010,13 +1010,13 @@
           "name": "Barn",
           "description": "Barnets id: attributten child_id på barnets billede."
         },
-        "request_id": {
+        "vacation_request_id": {
           "name": "Anmodning",
           "description": "Anmodningens id, som get_vacation_requests giver det."
         },
         "days": {
           "name": "Dage",
-          "description": "En liste af dage, hver med date, is_coming, og entry_time og exit_time hvor anmodningen beder om tider."
+          "description": "En liste af dage, hver med date, is_coming, og entry og exit hvor anmodningen beder om tider."
         },
         "comment": {
           "name": "Kommentar",
@@ -1062,7 +1062,7 @@
     },
     "check_sick_report": {
       "name": "Kontrollér sygemelding",
-      "description": "Fortæller, om barnet kan meldes syg herfra, og hvor, og sender intet: vejen, om barnet findes der, hos den institution, Aula har det hos, om det allerede er meldt syg i dag, og det kald en sygemelding ville sende. Det virker, uanset hvad indstillingerne tillader.",
+      "description": "Fortæller, om barnet kan meldes syg herfra, og hvor, og sender intet: vejen, om barnet findes der, hos den institution, Aula har det hos, og om det allerede er meldt syg i dag. Det virker, uanset hvad indstillingerne tillader.",
       "fields": {
         "config_entry_id": {
           "name": "Aula-konto",
@@ -1264,7 +1264,7 @@
         },
         "end": {
           "name": "Slut",
-          "description": "Den sidste dag."
+          "description": "Dagen efter den sidste, højst 62 dage efter starten."
         }
       }
     },
@@ -1422,9 +1422,9 @@
           "name": "Gentag",
           "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
         },
-        "repeat_to": {
+        "repeat_end": {
           "name": "Gentag til",
-          "description": "Den sidste dag, det gentages; uden en, uden slut."
+          "description": "Dagen efter den sidste, det gentages; uden en, uden slut."
         }
       }
     },
@@ -1480,9 +1480,9 @@
           "name": "Gentag",
           "description": "Aldrig, hver uge eller hver anden uge: ugerne med samme lige eller ulige nummer som dagens."
         },
-        "repeat_to": {
+        "repeat_end": {
           "name": "Gentag til",
-          "description": "Den sidste dag, det gentages; uden en, uden slut."
+          "description": "Dagen efter den sidste, det gentages; uden en, uden slut."
         }
       }
     },
@@ -1574,11 +1574,11 @@
           "name": "Forekomst",
           "description": "Dagen for den forekomst, der svares for, \"kun denne gang\", som begivenheden fortæller den; uden den hele begivenheden, en serie, hvor Aula lader den besvare på én gang."
         },
-        "adults": {
+        "adult_count": {
           "name": "Voksne",
           "description": "Hvor mange voksne der kommer, 0 til 20, hvor invitationen spørger."
         },
-        "children": {
+        "child_count": {
           "name": "Børn",
           "description": "Hvor mange børn der kommer, 0 til 20, hvor invitationen spørger."
         }

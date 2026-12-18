@@ -137,7 +137,7 @@ answer_vacation_request:
   fields:
     config_entry_id: *entry
     child_id: *child
-    request_id:
+    vacation_request_id:
       required: true
       selector:
         number:
@@ -145,7 +145,7 @@ answer_vacation_request:
           mode: box
     days:
       required: true
-      example: '[{"date": "2026-12-21", "is_coming": false}, {"date": "2026-12-22", "is_coming": true, "entry_time": "08:00", "exit_time": "15:00"}]'
+      example: '[{"date": "2026-12-21", "is_coming": false}, {"date": "2026-12-22", "is_coming": true, "entry": "08:00", "exit": "15:00"}]'
       selector:
         object:
     comment:
@@ -406,7 +406,7 @@ get_plan_overlap:
             - never
             - weekly
             - every_2_weeks
-    repeat_to: &repeat_to
+    repeat_end: &repeat_end
       selector:
         date:
 save_plan:
@@ -453,7 +453,7 @@ save_plan:
       selector:
         object:
     repeat: *repeat
-    repeat_to: *repeat_to
+    repeat_end: *repeat_end
 delete_plan_repeat:
   fields:
     config_entry_id: *entry
@@ -507,13 +507,13 @@ answer_event:
             - accepted
             - declined
     occurrence: *occurrence
-    adults: &participants
+    adult_count: &participants
       selector:
         number:
           min: 0
           max: 20
           mode: box
-    children: *participants
+    child_count: *participants
 book_meeting_time:
   fields:
     config_entry_id: *entry

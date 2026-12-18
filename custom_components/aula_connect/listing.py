@@ -60,8 +60,8 @@ def shown_children(hass: HomeAssistant, user: User | None, listed: Unsettled) ->
 def shown(hass: HomeAssistant, user: User | None, listed: Unsettled) -> dict[str, Any] | None:
     """The listed change as the user is told it, None where it is not shown to them: `id`,
     `command`, the login it went through as `entry_id`, `status`, `sent`, `about`, `same`, equal
-    for two changes that do the same, `children` they are shown it for, `found`, the part a read
-    back found of each of those, by the child's id as text, and `title`, `comment` and `text`,
+    for two changes that do the same, `child_ids` they are shown it for, `found`, what a read back
+    found of each of those, in their order, and `title`, `comment` and `text`,
     each null where there is none or where the user may not read it, then named in `untold`."""
     children = shown_children(hass, user, listed)
     if children is None:
@@ -84,11 +84,18 @@ def shown(hass: HomeAssistant, user: User | None, listed: Unsettled) -> dict[str
         "sent": listed["sent"],
         "about": listed["about"],
         "same": hashlib.sha256(listed["same"].encode()).hexdigest()[:16],
-        "children": children,
-        "found": {str(child): listed["parts"][str(child)] for child in children if str(child) in listed["parts"]},
+        "child_ids": children,
+        "found": found(listed, children),
         **{name: None if name in untold else value for name, value in told.items()},
         "untold": untold,
     }
+
+
+def found(listed: Unsettled, children: list[int]) -> list[dict[str, Any]]:
+    """What a read back of the listed change found of each of `children` so far, each `child_id`
+    with its `status`, in their order."""
+    parts = listed["parts"]
+    return [{"child_id": child, "status": parts[str(child)]} for child in children if str(child) in parts]
 
 
 def changes_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:

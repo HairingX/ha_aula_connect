@@ -22,17 +22,18 @@ from aula_connect.api.aula_proxy_client import (
     VACATION_COMMENT_MAX_LENGTH,
 )
 from aula_connect.api.models.aula_notification_models import AulaPostSharedWithMeNotification
-from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX
+from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaPosts
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.event import ATTR_EVENT_TYPE, ATTR_EVENT_TYPES
 from homeassistant.components.websocket_api.const import DOMAIN as WEBSOCKET_API
 from homeassistant.const import ATTR_FRIENDLY_NAME, EVENT_STATE_CHANGED
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.loader import async_get_integration
 from jsonschema import Draft202012Validator
 from pytest_homeassistant.typing import WebSocketGenerator
 
-from custom_components.aula_connect import const, websocket_api
+from custom_components.aula_connect import const, enums, websocket_api
 from custom_components.aula_connect.clash import KINDS
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
@@ -46,6 +47,7 @@ from .contract import CONTRACT, PENDING
 from .fake_aula import CHILD, FakeAula
 from .test_calendars import set_up
 from .test_family_entities import note, photo_and_event
+from .test_read_actions import JULEKLIP
 from .test_readme import README, ROW
 
 COMMANDS: dict[str, Any] = CONTRACT["commands"]
@@ -159,12 +161,12 @@ async def test_every_command_held_to_the_contract_takes_what_it_states(hass: Hom
 async def test_a_request_that_takes_otherwise_than_its_contract_is_told_apart(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    """The overlap of a plan is registered taking `repeat_to`, which the contract names `repeat_end`."""
+    """A sick report is registered taking `request`, which the contract names `request_key`."""
     await set_up(hass, freezer)
-    registered = contract.request_of(_handlers(hass)["aula_connect/plan/overlap"][1])
-    assert "repeat_to" in registered["properties"]
-    assert contract.normalized(registered) != contract.normalized(COMMANDS["aula_connect/plan/overlap/get"]["request"])
-    renamed = {**registered, "properties": {("repeat_end" if name == "repeat_to" else name): value for name, value in registered["properties"].items()}}
+    registered = contract.request_of(_handlers(hass)["aula_connect/sick/report"][1])
+    assert "request" in registered["properties"]
+    assert contract.normalized(registered) != contract.normalized(COMMANDS["aula_connect/sick/report"]["request"])
+    renamed = {**registered, "properties": {("request_key" if name == "request" else name): value for name, value in registered["properties"].items()}}
     assert contract.normalized(renamed) != contract.normalized(registered)
     assert contract.request_of(False) == {"type": "object", "properties": {}, "additionalProperties": False}
 
@@ -258,19 +260,20 @@ async def test_a_command_held_to_the_contract_is_caught_answering_otherwise(
     monkeypatch: pytest.MonkeyPatch,
     answers_held_to_the_contract: contract.Exchanges,
 ) -> None:
-    """The sick check answers what it would send, which the contract leaves out."""
+    """The children are sent with what the user reads and may change apart, which the contract
+    tells as one list of rights."""
     client = await hass_ws_client(hass)
     await set_up(hass, freezer)
-    monkeypatch.delitem(PENDING, "aula_connect/sick/check")
-    [entry] = hass.config_entries.async_entries(DOMAIN)
-    await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": entry.entry_id, "child_id": CHILD.id})
+    monkeypatch.delitem(PENDING, "aula_connect/child/subscribe")
+    await client.send_json_auto_id({"type": "aula_connect/child/subscribe"})
     assert (await client.receive_json())["success"]
+    assert (await client.receive_json())["type"] == "event"
     await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": "nope", "child_id": CHILD.id})
     assert not (await client.receive_json())["success"]
     found = list(answers_held_to_the_contract.problems)
     answers_held_to_the_contract.problems.clear()
-    assert len(found) == 1 and "would_send" in found[0]
-    [exchanges] = answers_held_to_the_contract.transcript()["aula_connect/sick/check"][1:]
+    assert found and any("'rights' is a required property" in problem for problem in found), found
+    [exchanges] = answers_held_to_the_contract.transcript()["aula_connect/sick/check"]
     assert exchanges["request"] == {"entry_id": "nope", "child_id": CHILD.id}
     assert [answer["error"]["translation_key"] for answer in exchanges["answers"]] == ["entry_not_loaded"]
 
@@ -282,16 +285,15 @@ async def test_an_action_held_to_the_contract_is_caught_answering_otherwise(
     monkeypatch: pytest.MonkeyPatch,
     actions_held_to_the_contract: list[str],
 ) -> None:
+    """The news is answered with each post's `children`, which the contract names `child_ids`."""
+    aula.posts = AulaPosts([JULEKLIP], None, False)
     await set_up(hass, freezer)
-    monkeypatch.delitem(contract.PENDING_ACTIONS, "check_sick_report")
+    monkeypatch.delitem(contract.PENDING_ACTIONS, "get_posts")
     [entry] = hass.config_entries.async_entries(DOMAIN)
-    child = {"config_entry_id": entry.entry_id, "child_id": CHILD.id}
-    await hass.services.async_call(DOMAIN, "check_sick_report", child, blocking=True, return_response=True)
-    with pytest.raises(HomeAssistantError):
-        await hass.services.async_call(DOMAIN, "check_sick_report", {**child, "child_id": 99}, blocking=True, return_response=True)
+    await hass.services.async_call(DOMAIN, "get_posts", {"config_entry_id": entry.entry_id}, blocking=True, return_response=True)
     found = list(actions_held_to_the_contract)
     actions_held_to_the_contract.clear()
-    assert len(found) == 1 and "would_send" in found[0]
+    assert any("'child_ids' is a required property" in problem for problem in found), found
     assert contract.action_error_problems("check_sick_report", "child_not_found") == []
     assert contract.action_error_problems("check_sick_report", "slot_taken") != []
     assert contract.action_error_problems("check_sick_report", None) != []
@@ -389,16 +391,17 @@ def test_the_groups_of_the_changes_are_those_the_clash_table_holds() -> None:
 async def test_info_answers_the_contracts_api_and_revision(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_ws_client: WebSocketGenerator
 ) -> None:
-    await set_up(hass, freezer)
-    assert ("aula_connect/info" in PENDING) == ("aula_connect/info" not in _handlers(hass))
-    if "aula_connect/info" in PENDING:
-        return
-    assert (getattr(const, "API"), getattr(const, "API_REVISION")) == (CONTRACT["api"], CONTRACT["revision"])
+    # Connected before the clock is moved on past the access token's expiry.
     client = await hass_ws_client(hass)
+    await set_up(hass, freezer)
+    assert "aula_connect/info" not in PENDING
+    assert (const.API, const.API_REVISION) == (CONTRACT["api"], CONTRACT["revision"])
     await client.send_json_auto_id({"type": "aula_connect/info"})
     info = (await client.receive_json())["result"]
     assert (info["api"], info["revision"], info["deprecated"]) == (CONTRACT["api"], CONTRACT["revision"], CONTRACT["deprecations"])
-    assert info["change_groups"] == {f"{contract.PREFIX}{name}": groups for name, groups in CONTRACT["groups"].items()}
+    assert info["version"] == (await async_get_integration(hass, DOMAIN)).version
+    told = {name: groups for name, groups in info["change_groups"].items() if name not in contract.RETIRING}
+    assert told == {contract.registered_name(f"{contract.PREFIX}{name}"): groups for name, groups in CONTRACT["groups"].items()}
 
 
 def test_the_limits_are_those_the_code_and_the_library_hold() -> None:
@@ -429,6 +432,18 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     assert defs["event_answer"]["enum"] == list(EVENT_ANSWERS)
     assert (defs["pack_change_kind"]["enum"], defs["where_kind"]["enum"]) == (CHANGE_KINDS, WHERE_KINDS)
     assert set(defs["change_group"]["enum"]) == {group for groups in KINDS.values() for group in groups}
+    tables = {
+        "presence_status": enums.PRESENCE_STATUS,
+        "sick_route": enums.SICK_ROUTE,
+        "task_type": enums.TASK_TYPE,
+        "lesson_status": enums.LESSON_STATUS,
+        "calendar_event_type": enums.CALENDAR_EVENT_TYPE,
+        "event_answer_read": enums.EVENT_ANSWER,
+    }
+    for name, table in tables.items():
+        assert {*table.values(), enums.OTHER} == set(defs[name]["enum"]), name
+        assert enums.mapped(table, "a value Aula adds") == CONTRACT["enums"][name]["fallback"], name
+    assert list(enums.EXIT_TYPE) == defs["exit_type"]["enum"]
 
 
 def test_the_contract_names_the_entities_and_attributes_the_readme_does() -> None:
@@ -625,7 +640,6 @@ async def test_a_transcript_recorded_on_one_set_up_holds_on_another(
     answers_held_to_the_contract: contract.Exchanges,
 ) -> None:
     """Recorded once, the exchanges of a second entry, of another id, are compared when the test ends."""
-    monkeypatch.delitem(PENDING, "aula_connect/task/tick")
     monkeypatch.setattr(contract, "TRANSCRIPTS", tmp_path)
     monkeypatch.delenv(contract.RECORD, raising=False)
     client = await hass_ws_client(hass)

@@ -8,6 +8,11 @@ from aula_connect import AnomalyKind
 MANUFACTURER = "Aula"
 DOMAIN = "aula_connect"
 
+API = 1
+"""The version of the websocket API and the actions, raised only where they break a client."""
+API_REVISION = 1
+"""The revision of the API within its version, raised with each addition a client can rely on."""
+
 CONF_ACCESS_TOKEN = "access_token"
 CONF_REFRESH_TOKEN = "refresh_token"
 CONF_TOKEN_EXPIRES_AT = "token_expires_at"

@@ -20,9 +20,6 @@ KEPT = timedelta(days=60)
 """How long a sick day, a day written, the thread written in, a tick, a day's things packed, a day
 planned and a day's coming and going are remembered."""
 
-OFTEN = 5
-"""How many of the times and names used most are told."""
-
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
 
@@ -41,6 +38,14 @@ class PlannedDay(TypedDict):
     entry: str | None
     exit: str | None
     by: str | None
+
+
+class Used(TypedDict):
+    """A time or a name used on the days remembered: how many days, and the last of them."""
+
+    value: str
+    count: int
+    last_used: str
 
 
 class PresenceDay(TypedDict):
@@ -259,20 +264,26 @@ class FamilyMemory:
         """When the child came and went on `day`; None where nothing is remembered of it."""
         return self._child(child_id).get("presence", {}).get(day.isoformat())
 
-    def often(self, child_id: int) -> dict[str, list[str]]:
-        """The child's times of coming and going and the names who fetched it, each used most first,
-        then last used first, OFTEN of each at most."""
+    def often(self, child_id: int) -> dict[str, list[Used]]:
+        """The child's times of coming and going and the names who fetched it on the days
+        remembered, each with how many days it was used and the last of them, used most first,
+        then last used first."""
         planned = sorted(self._child(child_id).get("planned", {}).items(), reverse=True)
 
-        def most(values: list[str | None]) -> list[str]:
-            counted = Counter(value for value in values if value is not None)
+        def most(values: list[tuple[str, str | None]]) -> list[Used]:
+            counted = Counter(value for _, value in values if value is not None)
+            last = dict[str, str]()
+            for day, value in values:
+                if value is not None:
+                    last.setdefault(value, day)
             # Counter keeps the order first seen, the days newest first, for those used as often.
-            return [value for value, _ in sorted(counted.items(), key=lambda item: -item[1])][:OFTEN]
+            ordered = sorted(counted.items(), key=lambda item: -item[1])
+            return [{"value": value, "count": count, "last_used": last[value]} for value, count in ordered]
 
         return {
-            "entry": most([day["entry"] for _, day in planned]),
-            "exit": most([day["exit"] for _, day in planned]),
-            "picked_up_by": most([day["by"] for _, day in planned]),
+            "entry": most([(day, kept["entry"]) for day, kept in planned]),
+            "exit": most([(day, kept["exit"]) for day, kept in planned]),
+            "picked_up_by": most([(day, kept["by"]) for day, kept in planned]),
         }
 
 

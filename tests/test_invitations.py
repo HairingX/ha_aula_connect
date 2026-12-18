@@ -48,6 +48,10 @@ async def _result(client: MockHAClientWebSocket, hass: HomeAssistant, command: s
     return answer["result"]
 
 
+async def _event(client: MockHAClientWebSocket, hass: HomeAssistant, **fields: Any) -> Any:
+    return (await _result(client, hass, "event/get", **fields))["event"]
+
+
 async def _error(client: MockHAClientWebSocket, hass: HomeAssistant, command: str, **fields: Any) -> dict[str, str]:
     answer = await _ask(client, hass, command, **fields)
     assert not answer["success"], answer
@@ -121,22 +125,22 @@ async def test_an_invitation_tells_whether_it_may_be_answered_how_many_may_come_
 ) -> None:
     aula.event_details[3] = _party()
     await set_up(hass, freezer)
-    result = await _result(client, hass, "event", event_id=3, occurrence="2026-12-29")
+    result = await _event(client, hass, event_id=3, occurrence="2026-12-29")
     assert aula.occurrences == [date(2026, 12, 29)]
     assert (result["can_answer"], result["answer_options"], result["meeting"]) == (True, ["accepted", "declined"], None)
-    assert result["participants"] == {"max": 30, "taken": 12, "free": 21, "adults": 2, "children": 1}
+    assert result["participants"] == {"max": 30, "taken": 12, "free": 21, "adult_count": 2, "child_count": 1}
     assert result["series"] == {"occurrence": "2026-12-29", "can_answer_series": True}
-    await _result(client, hass, "event", event_id=3)
+    await _event(client, hass, event_id=3)
     assert aula.occurrences[-1] is None
 
 
 @pytest.mark.parametrize(
     ("fields", "participants"),
     [
-        ({"max_participants": None, "actual_participants": None, "invitations": []}, {"max": None, "taken": None, "free": None, "adults": None, "children": None}),
-        ({"max_participants": 0, "invitations": [_guardian()]}, {"max": None, "taken": 12, "free": None, "adults": None, "children": None}),
-        ({"max_participants": 10, "invitations": [_guardian("declined", adults=1)]}, {"max": 10, "taken": 12, "free": 0, "adults": 1, "children": None}),
-        ({"max_participants": 15, "actual_participants": None, "invitations": [_guardian("accepted", adults=1)]}, {"max": 15, "taken": None, "free": 15, "adults": 1, "children": None}),
+        ({"max_participants": None, "actual_participants": None, "invitations": []}, {"max": None, "taken": None, "free": None, "adult_count": None, "child_count": None}),
+        ({"max_participants": 0, "invitations": [_guardian()]}, {"max": None, "taken": 12, "free": None, "adult_count": None, "child_count": None}),
+        ({"max_participants": 10, "invitations": [_guardian("declined", adults=1)]}, {"max": 10, "taken": 12, "free": 0, "adult_count": 1, "child_count": None}),
+        ({"max_participants": 15, "actual_participants": None, "invitations": [_guardian("accepted", adults=1)]}, {"max": 15, "taken": None, "free": 15, "adult_count": 1, "child_count": None}),
     ],
 )
 async def test_the_room_left_counts_back_the_guardian_s_own_acceptance_and_never_goes_below_none_or_above_the_most(
@@ -145,7 +149,7 @@ async def test_the_room_left_counts_back_the_guardian_s_own_acceptance_and_never
 ) -> None:
     aula.event_details[3] = _party(**fields)
     await set_up(hass, freezer)
-    assert (await _result(client, hass, "event", event_id=3))["participants"] == participants
+    assert (await _event(client, hass, event_id=3))["participants"] == participants
 
 
 @pytest.mark.parametrize(
@@ -161,7 +165,7 @@ async def test_an_invitation_not_the_guardian_s_past_its_deadline_or_deleted_can
 ) -> None:
     aula.event_details[3] = _party(**fields)
     await set_up(hass, freezer)
-    assert (await _result(client, hass, "event", event_id=3))["can_answer"] is False
+    assert (await _event(client, hass, event_id=3))["can_answer"] is False
 
 
 async def test_an_event_that_asks_nothing_and_does_not_repeat_tells_neither(
@@ -169,7 +173,7 @@ async def test_an_event_that_asks_nothing_and_does_not_repeat_tells_neither(
 ) -> None:
     aula.event_details[3] = _party(asks_participants=False, repeating=False)
     await set_up(hass, freezer)
-    result = await _result(client, hass, "event", event_id=3)
+    result = await _event(client, hass, event_id=3)
     assert (result["participants"], result["series"]) == (None, None)
 
 
@@ -178,14 +182,14 @@ async def test_a_meeting_tells_its_times_as_they_concern_the_child_and_is_booked
 ) -> None:
     aula.event_details[3] = _meeting()
     await set_up(hass, freezer)
-    result = await _result(client, hass, "event", event_id=3, child_id=CHILD.id)
+    result = await _event(client, hass, event_id=3, child_id=CHILD.id)
     assert result["can_answer"] is False
     assert result["meeting"] == {
         "can_book": True,
         "per_time": 1,
         "times": [_time(0, 0, 0, own=True), _time(1, 15, 1), _time(2, 30, 0, blocked=True)],
     }
-    without_child = await _result(client, hass, "event", event_id=3)
+    without_child = await _event(client, hass, event_id=3)
     assert without_child["meeting"] == {"can_book": False, "per_time": 1, "times": [_time(0, 0, 0), _time(1, 15, 1), _time(2, 30, 0, blocked=True)]}
 
 
@@ -204,7 +208,7 @@ async def test_a_meeting_s_time_is_not_offered_for_a_child_not_invited_by_one_in
 ) -> None:
     aula.event_details[3] = _meeting(**fields)
     await set_up(hass, freezer)
-    assert (await _result(client, hass, "event", event_id=3, child_id=CHILD.id))["meeting"]["can_book"] is False
+    assert (await _event(client, hass, event_id=3, child_id=CHILD.id))["meeting"]["can_book"] is False
 
 
 async def test_an_invitation_is_answered_and_a_meeting_s_time_booked_moved_and_declined_once_each(
@@ -212,13 +216,13 @@ async def test_an_invitation_is_answered_and_a_meeting_s_time_booked_moved_and_d
 ) -> None:
     aula.event_details[3] = _meeting()
     await set_up(hass, freezer)
-    answered = await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-29", adults=2, children=0)
-    assert answered == {"answered": True}
-    assert await _result(client, hass, "event/answer", event_id=5, answer="declined") == {"answered": True}
-    assert await _result(client, hass, "meeting/book", event_id=3, child_id=CHILD.id, slot_id=4, index=1) == {"booked": True}
-    assert await _result(client, hass, "meeting/move", event_id=3, child_id=CHILD.id, slot_id=4, index=1) == {"moved": True}
-    assert await _result(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, slot_id=4, index=0) == {"declined": True}
-    assert await _result(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id) == {"declined": True}
+    answered = await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-29", adult_count=2, child_count=0)
+    assert answered == {"after_error": False}
+    assert await _result(client, hass, "event/answer", event_id=5, answer="declined") == {"after_error": False}
+    assert await _result(client, hass, "meeting/book", event_id=3, child_id=CHILD.id, slot_id=4, index=1) == {"after_error": False}
+    assert await _result(client, hass, "meeting/move", event_id=3, child_id=CHILD.id, slot_id=4, index=1) == {"after_error": False}
+    assert await _result(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, slot_id=4, index=0) == {"after_error": False}
+    assert await _result(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id) == {"after_error": False}
     assert aula.writes == [
         ("answer_event", (5, "accepted", date(2026, 12, 29), 2, 0)),
         ("answer_event", (5, "declined", None, None, None)),
@@ -234,12 +238,12 @@ async def test_the_actions_answer_book_move_and_decline_as_the_websocket_command
 ) -> None:
     aula.event_details[3] = _meeting()
     await set_up(hass, freezer)
-    answer = {"event_id": 5, "answer": "accepted", "occurrence": "2026-12-29", "adults": "1", "children": 2}
-    assert await _call(hass, "answer_event", answer) == {"answered": True}
+    answer = {"event_id": 5, "answer": "accepted", "occurrence": "2026-12-29", "adult_count": "1", "child_count": 2}
+    assert await _call(hass, "answer_event", answer) == {"after_error": False}
     time = {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 1}
-    assert await _call(hass, "book_meeting_time", time) == {"booked": True}
-    assert await _call(hass, "move_meeting_time", time) == {"moved": True}
-    assert await _call(hass, "decline_meeting", {"event_id": 3, "child_id": CHILD.id, "index": 0}) == {"declined": True}
+    assert await _call(hass, "book_meeting_time", time) == {"after_error": False}
+    assert await _call(hass, "move_meeting_time", time) == {"after_error": False}
+    assert await _call(hass, "decline_meeting", {"event_id": 3, "child_id": CHILD.id, "index": 0}) == {"after_error": False}
     assert aula.writes == [
         ("answer_event", (5, "accepted", date(2026, 12, 29), 1, 2)),
         ("book_meeting_time", (3, CHILD.id, 4, 1)),
@@ -268,7 +272,7 @@ async def test_a_meeting_is_declined_only_by_the_time_booked_for_the_child_where
     await set_up(hass, freezer)
     answer = await _ask(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id, **named)
     if code is None:
-        assert answer["result"] == {"declined": True}
+        assert answer["result"] == {"after_error": False}
         assert aula.writes == [("decline_meeting", (3, CHILD.id))]
     else:
         assert (answer["success"], answer["error"]["code"]) == (False, code)
@@ -327,8 +331,8 @@ async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_say
     "fields",
     [
         {"answer": "tentative"},
-        {"answer": "accepted", "adults": 21},
-        {"answer": "accepted", "children": -1},
+        {"answer": "accepted", "adult_count": 21},
+        {"answer": "accepted", "child_count": -1},
         {"answer": "accepted", "occurrence": "29-12-2026"},
     ],
 )
@@ -372,7 +376,7 @@ async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again
     assert set(entry.runtime_data.unread_events) == {(5, None)}
     calendar_reads = aula.calendar_reads
     aula.reads.clear()
-    await _result(client, hass, "event/answer", event_id=5, answer="accepted", adults=1, children=1)
+    await _result(client, hass, "event/answer", event_id=5, answer="accepted", adult_count=1, child_count=1)
     assert entry.runtime_data.unread_events == {}
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.calendar_reads > calendar_reads
@@ -405,7 +409,7 @@ async def test_the_unread_items_read_each_occurrence_of_a_series_its_invitations
     items = (await _result(client, hass, "notifications/items", kind="calendar"))["items"]
     assert [item["event"]["series"]["occurrence"] for item in items] == ["2026-12-29", "2026-12-30"]
     assert set(aula.occurrences) == {date(2026, 12, 29), date(2026, 12, 30)}
-    await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-30", adults=1, children=0)
+    await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-30", adult_count=1, child_count=0)
     assert aula.writes == [("answer_event", (5, "accepted", date(2026, 12, 30), 1, 0))]
 
 

@@ -1277,7 +1277,9 @@
                         ]
                       },
                       "free": {
-                        "type": "boolean"
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How many more can book the time: the room for each time, less those booked and blocked."
                       },
                       "blocked": {
                         "type": "boolean"
@@ -6472,7 +6474,15 @@
                       "type": "object",
                       "properties": {
                         "id": {
-                          "$ref": "#/$defs/aula_id"
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "$ref": "#/$defs/aula_id"
+                            }
+                          ],
+                          "description": "The plan's id, which a series is deleted by; null where Aula tells none."
                         },
                         "exit_type": {
                           "anyOf": [

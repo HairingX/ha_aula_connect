@@ -83,7 +83,7 @@ async def test_a_change_the_library_refuses_by_aulas_rules_is_a_service_validati
     await set_up(hass, freezer)
     aula.error = ValueError("The vacation starts before today")
     reason = {"reason": "The vacation starts before today"}
-    assert _told(await _error(client, _command(hass, "vacation/add", **VACATION))) == ("service_validation_error", "invalid_request", reason)
+    assert _told(await _error(client, _command(hass, "vacation/create", **VACATION))) == ("service_validation_error", "invalid_request", reason)
     with pytest.raises(ServiceValidationError) as refused:
         await _call(hass, "add_vacation", VACATION)
     assert (refused.value.translation_key, refused.value.translation_placeholders) == ("invalid_request", reason)
@@ -173,8 +173,8 @@ SUBSCRIPTIONS_REFUSED: list[tuple[str, dict[str, Any], tuple[str, str, dict[str,
     ("week/subscribe", {"entry_id": "nope", "child_id": CHILD.id, "start": "2026-12-28", "end": "2027-01-04"}, ("not_found", "entry_not_loaded", NOTHING)),
     ("week/subscribe", {"child_id": 99, "start": "2026-12-28", "end": "2027-01-04"}, ("not_found", "child_not_found", {"child_id": "99"})),
     ("week/subscribe", {"child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-28"}, ("invalid_format", "invalid_period", {"days": "21"})),
-    ("plans/subscribe", {"child_id": 99, "start": "2026-12-28", "end": "2027-01-04"}, ("not_found", "child_not_found", {"child_id": "99"})),
-    ("plans/subscribe", {"child_id": CHILD.id, "start": "2026-12-28", "end": "2027-01-19"}, ("invalid_format", "invalid_period", {"days": "21"})),
+    ("plan/subscribe", {"child_id": 99, "start": "2026-12-28", "end": "2027-01-04"}, ("not_found", "child_not_found", {"child_id": "99"})),
+    ("plan/subscribe", {"child_id": CHILD.id, "start": "2026-12-28", "end": "2027-01-19"}, ("invalid_format", "invalid_period", {"days": "21"})),
 ]
 
 
@@ -193,7 +193,7 @@ async def test_a_subscription_whose_first_read_fails_says_why_with_its_translati
     [entry] = hass.config_entries.async_entries(DOMAIN)
     failed = UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect", translation_placeholders={"error": "down"})
     with patch.object(entry.runtime_data.plans, "async_fresh", AsyncMock(side_effect=failed)):
-        error = await _error(client, _child(hass, "plans/subscribe", start="2026-12-28", end="2027-01-04"))
+        error = await _error(client, _child(hass, "plan/subscribe", start="2026-12-28", end="2027-01-04"))
     assert _told(error) == ("home_assistant_error", "cannot_connect", {"error": "down"})
 
 
@@ -223,12 +223,12 @@ def test_the_id_validator_takes_an_integer_and_refuses_a_boolean() -> None:
 @pytest.mark.parametrize(
     ("command", "fields"),
     [
-        ("vacation/add", {**VACATION, "comment": "x" * (VACATION_COMMENT_MAX_LENGTH + 1)}),
-        ("vacation/add", {**VACATION, "child_ids": list(range(1, MAX_CHILDREN + 2))}),
+        ("vacation/create", {**VACATION, "comment": "x" * (VACATION_COMMENT_MAX_LENGTH + 1)}),
+        ("vacation/create", {**VACATION, "child_ids": list(range(1, MAX_CHILDREN + 2))}),
         ("plan/save", {"child_id": CHILD.id, "date": "2027-01-06", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}),
         ("plan/save", {"child_id": CHILD.id, "date": "2027-01-06", "spare_time": {"start": "14:00", "end": "15:00", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}}),
-        ("pickup/add", {"child_ids": [CHILD.id], "name": " L "}),
-        ("pickup/add", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
+        ("pickup/create", {"child_ids": [CHILD.id], "name": " L "}),
+        ("pickup/create", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
         ("thread/reply", {"thread_id": 1, "text": " \n "}),
         ("thread/reply", {"thread_id": 1, "text": "x" * (MESSAGE_MAX_LENGTH + 1)}),
         ("threads", {"child_id": CHILD.id, "thread_ids": list(range(1, MAX_THREADS + 2))}),
@@ -296,7 +296,7 @@ async def test_a_name_to_fetch_is_saved_without_the_spaces_around_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    answer = await _ask(client, _command(hass, "pickup/add", child_ids=[CHILD.id], name="  Liv Sample "))
+    answer = await _ask(client, _command(hass, "pickup/create", child_ids=[CHILD.id], name="  Liv Sample "))
     assert answer["success"], answer
     assert [args[1] for method, args in aula.writes if method == "add_pickup_name"] == ["Liv Sample"]
 
@@ -367,7 +367,7 @@ async def test_a_request_answered_before_its_errors_were_renamed_is_answered_wit
     await started_with(hass, freezer, hass_storage, [], requests=stored)
 
     async def told(request: str) -> dict[str, Any]:
-        answer = await _ask(client, {"type": "aula_connect/request", "request": request, "age": 1})
+        answer = await _ask(client, {"type": "aula_connect/request/get", "request": request, "age": 1})
         return answer["result"]["error"]
 
     def pair(error: dict[str, Any]) -> tuple[str, str, dict[str, str]]:

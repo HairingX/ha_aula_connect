@@ -25,7 +25,6 @@ from custom_components.aula_connect.packing import (
     renamed,
     subject_key,
     used_things,
-    USED_THINGS,
 )
 
 ALMA = 11
@@ -392,7 +391,11 @@ def test_the_things_typed_in_the_changes_for_a_child_are_named_newest_first_once
         change("add", "2026-11-04", None, ("day", None), thing="Madpakke", children=[BO], created="2026-10-06T08:00:00+00:00"),
     ]
     assert used_things(things, changes, ALMA) == [
-        {"name": "Indesko", "icon": None},
-        {"name": "kostume", "icon": "mdi:party-popper"},
+        {"name": "Indesko", "icon": None, "last_used": "2026-10-03T08:00:00+00:00"},
+        {"name": "kostume", "icon": "mdi:party-popper", "last_used": "2026-10-02T08:00:00+00:00"},
     ]
-    assert len(used_things([], [change("add", "2026-11-02", None, ("day", None), thing=f"T{index}") for index in range(12)], ALMA)) == USED_THINGS
+
+
+def test_every_thing_typed_is_named_to_choose_from_again_however_many() -> None:
+    changes = [change("add", "2026-11-02", None, ("day", None), thing=f"T{index}") for index in range(12)]
+    assert len(used_things([], changes, ALMA)) == 12

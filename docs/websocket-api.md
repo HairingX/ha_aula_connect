@@ -1458,7 +1458,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `days` | list of object | yes |  |
 | `days[].date` | [day](#day) | yes |  |
 | `days[].plan` | object or null | yes |  |
-| `days[].plan.id` | [aula_id](#aula_id) | yes |  |
+| `days[].plan.id` | [aula_id](#aula_id) or null | yes | The plan's id, which a series is deleted by; null where Aula tells none. |
 | `days[].plan.exit_type` | [exit_type](#exit_type) or null | yes | Null where none is set, or Aula's is not known (the day is then locked unsupported). |
 | `days[].plan.entry` | [time_of_day](#time_of_day) or null | yes |  |
 | `days[].plan.exit` | [time_of_day](#time_of_day) or null | yes |  |
@@ -2969,7 +2969,7 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `meeting.times[].start` | [instant](#instant) | yes |  |
 | `meeting.times[].end` | [instant](#instant) | yes |  |
 | `meeting.times[].location` | text or null | yes |  |
-| `meeting.times[].free` | boolean | yes |  |
+| `meeting.times[].free` | integer, at least 0 | yes | How many more can book the time: the room for each time, less those booked and blocked. |
 | `meeting.times[].blocked` | boolean | yes |  |
 | `meeting.times[].own` | boolean | yes | Booked for the child asked for. |
 | `booked` | [booked](#booked) or null | yes | The time booked for the child asked for. |

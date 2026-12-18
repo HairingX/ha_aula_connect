@@ -200,7 +200,7 @@ async def test_the_diagnostics_say_when_a_child_s_coming_and_going_last_failed_w
 ) -> None:
     await set_up(hass, freezer)
     with patch.object(aula, "get_presence_configurations", side_effect=ConnectionError("HTTP 400")):
-        answer = await _ask(client, {"type": "aula_connect/plans/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, **WEEK})
+        answer = await _ask(client, {"type": "aula_connect/plan/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, **WEEK})
     assert not answer["success"]
 
     diagnostics = await _diagnostics(hass, aula)

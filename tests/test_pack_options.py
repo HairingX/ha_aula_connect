@@ -266,8 +266,10 @@ async def test_a_thing_renamed_while_the_login_is_not_loaded_is_renamed_in_the_c
     made = entry.runtime_data.packing.async_add([CHILD.id], at(28, 0).date(), None, "remove", {"kind": "day"}, None, "Håndklæde", None)
     other = entry.runtime_data.packing.async_add([CHILD.id], at(28, 0).date(), None, "remove", {"kind": "day"}, None, "Sæbe", None)
     assert await hass.config_entries.async_unload(entry.entry_id)
+    kept = hass_storage[f"{DOMAIN}.pack.{entry.entry_id}"]["data"]
+    assert [change["id"] for change in kept] == [made["id"], other["id"]]
     await _save(hass, await _rules(hass, RENAMED), {"packing": []})
-    assert hass_storage[f"{DOMAIN}.pack.{entry.entry_id}"]["data"] == [{**made, "replaces": "Badehåndklæde"}, other]
+    assert hass_storage[f"{DOMAIN}.pack.{entry.entry_id}"]["data"] == [{**kept[0], "replaces": "Badehåndklæde"}, kept[1]]
 
 
 async def test_nothing_is_renamed_in_the_changes_of_a_login_not_loaded_where_none_names_the_thing(

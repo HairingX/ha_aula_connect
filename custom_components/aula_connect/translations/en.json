@@ -756,7 +756,7 @@
       "message": "No thread {thread_id} about the child can be replied in. Choose one of the child's threads."
     },
     "vacation_request_not_found": {
-      "message": "The child has no vacation request {request_id}."
+      "message": "The child has no vacation request {vacation_request_id}."
     },
     "invalid_request": {
       "message": "Nothing was sent to Aula: {reason}"
@@ -976,7 +976,7 @@
         },
         "end": {
           "name": "End",
-          "description": "The last day."
+          "description": "The day after the last: a one-day vacation ends the day after."
         },
         "comment": {
           "name": "Comment",
@@ -1010,13 +1010,13 @@
           "name": "Child",
           "description": "The child's id: the attribute child_id of its picture entity."
         },
-        "request_id": {
+        "vacation_request_id": {
           "name": "Request",
           "description": "The request's id, as get_vacation_requests gives it."
         },
         "days": {
           "name": "Days",
-          "description": "A list of days, each with date, is_coming, and entry_time and exit_time where the request asks for times."
+          "description": "A list of days, each with date, is_coming, and entry and exit where the request asks for times."
         },
         "comment": {
           "name": "Comment",
@@ -1062,7 +1062,7 @@
     },
     "check_sick_report": {
       "name": "Check sick report",
-      "description": "Tells whether the child can be reported sick from here, and where, and sends nothing: the route, whether the child is found there, at the institution Aula has it at, whether it is reported sick today already, and the request a report would send. It works whatever the options allow.",
+      "description": "Tells whether the child can be reported sick from here, and where, and sends nothing: the route, whether the child is found there, at the institution Aula has it at, and whether it is reported sick today already. It works whatever the options allow.",
       "fields": {
         "config_entry_id": {
           "name": "Aula account",
@@ -1264,7 +1264,7 @@
         },
         "end": {
           "name": "End",
-          "description": "The last day."
+          "description": "The day after the last, at most 62 days after the start."
         }
       }
     },
@@ -1422,9 +1422,9 @@
           "name": "Repeat",
           "description": "Never, every week, or every other week: the weeks of the same parity as the day's."
         },
-        "repeat_to": {
+        "repeat_end": {
           "name": "Repeat until",
-          "description": "The last day it repeats on; without one, with no end."
+          "description": "The day after the last it repeats on; without one, with no end."
         }
       }
     },
@@ -1480,9 +1480,9 @@
           "name": "Repeat",
           "description": "Never, every week, or every other week: the weeks of the same parity as the day's."
         },
-        "repeat_to": {
+        "repeat_end": {
           "name": "Repeat until",
-          "description": "The last day it repeats on; without one, with no end."
+          "description": "The day after the last it repeats on; without one, with no end."
         }
       }
     },
@@ -1574,11 +1574,11 @@
           "name": "Occurrence",
           "description": "The day of the occurrence answered for, \"this time\" only, as the event tells it; without one, the whole event, a series where Aula lets it be answered at once."
         },
-        "adults": {
+        "adult_count": {
           "name": "Adults",
           "description": "How many adults come, 0 to 20, where the invitation asks."
         },
-        "children": {
+        "child_count": {
           "name": "Children",
           "description": "How many children come, 0 to 20, where the invitation asks."
         }

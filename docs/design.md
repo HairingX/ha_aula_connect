@@ -98,8 +98,8 @@ more, as Aula's own app has push notifications to say so and the integration non
   for the diagnostics (`threads_not_as_notified`): Aula notifies each message, a thread may be
   muted, and a thread may be read between two reads, so a difference is no fault in itself. The daily
   overviews (presence) it reads when they are worth reading (`schedule.py`): every 5 minutes
-  while a child is expected to arrive or leave, by the times the family planned (`planned_in`,
-  `planned_out`: Aula's expected times, but where Aula marks one as its default
+  while a child is expected to arrive or leave, by the times the family planned (`planned_entry`,
+  `planned_exit`: Aula's expected times, but where Aula marks one as its default
   (`isDefaultEntryTime`, `isDefaultExitTime`), which is no plan, such as 05:00 to 23:59 on a
   day with none), every 15 while it is there,
   hourly while it is sick, hourly while it is still checked in and the institution is closed -
@@ -271,12 +271,21 @@ it began with, and a client subscribes again when Home Assistant's `config_entri
 tells that the entry is loaded. There are no one-shot commands for the lists, and no command is
 kept beside the one that replaced it.
 
-- `aula_connect/children` answers with the children of every loaded entry, but those whose
-  device is disabled, each with its entry's id and the id its calendars are kept under
-  (`child_id`), its names and its institution's name.
+- `aula_connect/info` answers what a client needs to know of the API before it uses it: `api`,
+  the contract's major version, `revision`, the additions since, `version`, the integration's,
+  `change_groups`, which kinds of change each command's change can clash with, and `deprecated`,
+  the commands still answered that a later version drops.
+- `aula_connect/child/subscribe` answers, then sends `children`, the children of every loaded
+  entry but those whose device is disabled, each with its entry's id and the id its calendars are
+  kept under (`child_id`), its names and its institution's name, and again each time an entry's
+  data is read or its state or options change, a device, an entity or a person changes, where
+  that changes what the user is sent.
 - `aula_connect/week/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), answers, and then sends the period's lessons, other events, Meebook
-  tasks and birthdays, each sorted by time - an event that repeats once for each occurrence in
+  tasks and birthdays, each sorted by time and null where Aula could not be read for a part of
+  the period, rather than a part left out - lessons and events by Aula's id, a lesson's `status`
+  `normal`, `substitute` or `other`, an event's and a task's kind `other` where Aula adds one the
+  API does not name - an event that repeats once for each occurrence in
   the period, with the event's id and `occurrence`, the local day it starts, which is null for
   one that does not repeat, as Aula's portal tells a repeating event by its `repeating` and reads
   and answers an occurrence by its start's day - and what the child brings (see
@@ -284,12 +293,13 @@ kept beside the one that replaced it.
   each item with its `name`, `icon` and `text` (null where it has none), the `subject` of the
   lesson it is brought for (null for the day itself), its `contents` for the child (`name`,
   `icon`) and whether a change touched it (`changed`), a thing removed left out; and `changes`,
-  those for the child that can apply on a day of the period, each as it is kept with `ends`, the
-  last day it can apply, null while it applies until further notice; and `things`, the standard's
+  those for the child that can apply on a day of the period, each with `id`, `child_ids`,
+  `start`, `end`, the day after its last, null until further notice, and `ends`, the day after the
+  last it can apply, null while it applies until further notice; and `things`, the standard's
   things in their order, each with its `name` and `icon` (null without one), for a change to
   choose from; and `used`, the things typed in the child's changes that are not the standard's,
-  each `name` once with the `icon` of the newest change naming it, newest first, eight at the
-  most, to choose from again. Each task has `done`, whether it is important and ticked done, and each thing to
+  each `name` once with the `icon` of the newest change naming it and when it was `last_used`,
+  newest first, to choose from again. Each task has `done`, whether it is important and ticked done, and each thing to
   bring `packed`, whether it is ticked packed that day (see [Ticks](#ticks)). It sends them again
   when the standard, a change or a tick changes, from the days as last read, without reading Aula. A malformed
   period is refused as `invalid_format`, an entry or child not loaded as `not_found`.
@@ -334,76 +344,79 @@ kept beside the one that replaced it.
 - `aula_connect/plans/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), reads what of the child's coming and going is not read or a quarter of an
   hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends
-  `start`, `end`, `days`, the period's weekdays, each with its `date`, its `plan` (null where
-  Aula has none: `id`, `type` - `picked_up_by`, `self_decider`, `send_home`, `go_home_with` or
-  null - `entry`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `comment`,
-  `spare_time` with `start`, `end` and `comment`, `repeat` - `never`, `weekly` or
-  `every_2_weeks`, `never` for one this library does not know - `repeat_from`, `repeat_to`,
-  `default_entry`, `default_exit`, `outside_opening_hours`), `presence`, when the child came and
+  `start`, `end`, `days`, every day of the period, each with its `date`, its `plan` (null where
+  Aula has none: `id`, null where Aula tells none, `exit_type` - `picked_up_by`, `self_decider`,
+  `send_home`, `go_home_with` or null, null too for a way home the API does not name, the day
+  then locked `unsupported` so that no client saves over it - `entry`, `exit`, `exit_with`,
+  `self_decider_start`, `self_decider_end`, `comment`, `spare_time` with `start`, `end` and
+  `comment`, `repeat` - `never`, `weekly` or `every_2_weeks`, `never` for one this library does
+  not know - `repeat_start`, `repeat_end`, the day after the series' last, null for no end,
+  `entry_is_default`, `exit_is_default`, `outside_opening_hours`), `presence`, when the child came and
   went that day (null where nothing is remembered: `check_in` and `check_out`, "HH:MM" or null),
   and `locked`, why it cannot be
-  planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, or null); `types`, the ways home the
+  planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, `unsupported`, or null); `types`, the ways home the
   child is offered in Aula's order; `fields`, whether the guardian may set `entry`, `exit` and
   `spare_time`; `custody`, false only where Aula says the guardian has neither custody nor
   extended access; `pickup`, `parents` (`name`, `relation`, null where Aula tells none) and
   `others` (`id`, `name`); and `often`, the child's `entry` and `exit` times ("HH:MM") and the
-  names it was `picked_up_by` used most in the 60 days remembered, five of each at most, the most
-  used first. It sends again when what is kept of the child is read anew and differs,
+  names it was `picked_up_by` in the 60 days remembered, each `value` with its `count` and the
+  day it was `last_used`, the most used first, then the last used first. It sends again when what is kept of the child is read anew and differs,
   and when the entry's data is read, for the custody; it takes no right, as the child's day is
   none. Before it answers it sends nothing, and an entry unloaded meanwhile is `not_found`; a
   read that fails at the start is `home_assistant_error`.
-- `aula_connect/plan/save` takes an entry, a child, `date`, `exit_type` (the plan's `type`, named
-  apart from the message's own), `entry`, `exit`, `exit_with`, `self_decider_start`,
-  `self_decider_end`, `comment`, `spare_time` (`start`, `end`, `comment`), `repeat` (`never`
-  without one) and `repeat_to`, and, with `presence_plans`, saves the plan
-  (`presence.updatePresenceTemplate`), answering `saved`. `aula_connect/plan/overlap` takes the
-  child, `date`, `repeat` and `repeat_to` and answers `overlap`, the period (`start`, `end`, null
-  for no end) Aula says a repeat would overwrite, or null - asking Aula nothing for `never`.
-  `aula_connect/plan/delete_repeat` takes the child, `plan_id` and `date` and ends the repeat the
-  day before (`presence.deleteRepeatingPresenceTemplate`), answering `deleted`.
-  `aula_connect/pickup/add` takes an entry, `child_ids` and `name` and saves the name
-  (`presence.savePickupNames`), answering `added`; `aula_connect/pickup/delete` takes an entry
-  and `pickup_id`, one of `others`, and deletes it (`presence.deletePickupResponsible`), answering
-  `deleted`, the child it is for found in what is kept or else read; `aula_connect/go_home_with`
+- `aula_connect/plan/save` takes an entry, a child, `date`, `exit_type`, `entry`, `exit`,
+  `exit_with`, `self_decider_start`, `self_decider_end`, `comment`, `spare_time` (`start`, `end`,
+  `comment`), `repeat` (`never` without one) and `repeat_end`, the day after the series' last, and,
+  with `presence_plans`, saves the plan (`presence.updatePresenceTemplate`).
+  `aula_connect/plan/overlap/get` takes the child, `date`, `repeat` and `repeat_end` and answers
+  `overlap`, the period (`start`, `end`, the day after its last, null for no end) Aula says a
+  repeat would overwrite, or null - asking Aula nothing for `never`.
+  `aula_connect/plan/repeat/delete` takes the child, `plan_id` and `date` and ends the repeat the
+  day before (`presence.deleteRepeatingPresenceTemplate`).
+  `aula_connect/pickup/create` takes an entry, `child_ids` and `name` and saves the name
+  (`presence.savePickupNames`); `aula_connect/pickup/delete` takes an entry
+  and `pickup_id`, one of `others`, and deletes it (`presence.deletePickupResponsible`), the
+  child it is for found in what is kept or else read; `aula_connect/go_home_with/list`
   takes the child and answers `children`, each `name` and `group`
   (`presence.getGoHomeWithList`), read when asked and kept nowhere, as it names other children.
   All take `presence_plans`; each change is sent once, refused as `service_validation_error`
   (`no_custody`) where Aula says
   the guardian has no custody of a child it is for, and reads the plans subscribed to again after,
   without waiting.
-- `aula_connect/event` takes an entry, an event's id and, where the client knows it, a child, reads
-  what Aula tells of the event alone (`calendar.getEventById`), and answers with it as it concerns
+- `aula_connect/event/get` takes an entry, an event's id and, where the client knows it, a child, reads
+  what Aula tells of the event alone (`calendar.getEventById`), and answers `event`, it as it concerns
   the guardian, the entry's children it invites and the child asked for: `children`, those of the
   entry's children Aula lists among the event's invitees, matched by their institution profile
-  ids, each with the time booked for it, and empty where Aula lists none, as a notification of an
+  ids, each `child_id` with the time booked for it, and empty where Aula lists none, as a notification of an
   event names no child and none is guessed; `booked`, the time booked for the child asked for; the description as Aula has it, HTML included; the place; who created it, with their
   role, and who organises it too; the groups invited; how many were invited and how many
-  answered, never who; the guardian's own answer and when it was given; the deadline and whether
-  it passed; the time booked for the child and where; how many attachments; and whether it is
+  answered (`invited_count`, `answered_count`), never who; the guardian's own answer, `other` for
+  one the API does not name, and when it was given; the `deadline` and whether it passed; the time
+  booked for the child and where; how many attachments (`attachment_count`); and whether it is
   private or deleted. It tells too whether the guardian may answer it: `can_answer`, where the
   guardian is invited to an event that is no meeting, it is not deleted and its deadline has not
   passed, with `answer_options` (the library's `EVENT_ANSWERS`, `accepted` and `declined`, as
   Aula's portal never lets a guardian answer `tentative`); `participants`, where it asks how many
   come, the most that may (`max`, null for no limit), how many have said they come (`taken`), the
   room left for the guardian's answer with their own earlier acceptance counted back and never
-  above the most (`free`), and the guardian's own numbers; `series`, for a repeating event, the
+  above the most (`free`), and the guardian's own numbers (`adult_count`, `child_count`); `series`, for a repeating event, the
   day of the occurrence read as the library answers it (its start's day) and whether the series
   may be answered at once; and `meeting`, for an event with time slots, the room for each time,
-  each time of each slot with its place, room left, whether it is blocked and whether it is the
+  each time of each slot with its place, room left (`free`, how many more can book it), whether it is blocked and whether it is the
   child's own, and `can_book`, where the child asked for and the guardian are invited, the
   guardian not as a child, and the meeting is open. With `occurrence`, a day, it reads that
   occurrence of a repeating event. An entry, child or event not found is `not_found`; an event
   Aula cannot be read for is `home_assistant_error`, with no token in its message. It is read
   when it is asked for, not polled.
 - `aula_connect/event/answer` takes an entry, an event's id, `answer`, `occurrence` (a day, or
-  none for the whole event), `adults` and `children` (0 to 20, or none) and answers the guardian's
-  invitation (`calendar.respondToSimpleEvent`), answering `answered`. `aula_connect/meeting/book`
+  none for the whole event), `adult_count` and `child_count` (0 to 20, or none) and answers the
+  guardian's invitation (`calendar.respondToSimpleEvent`). `aula_connect/meeting/book`
   and `aula_connect/meeting/move` take an entry, a child, an event's id, `slot_id` and `index` and
   book the child's time (`calendar.respondToTimeSlotEvent`) or move it
-  (`calendar.updateResponseToTimeSlotEvent`), answering `booked` and `moved`;
+  (`calendar.updateResponseToTimeSlotEvent`);
   `aula_connect/meeting/decline` takes the same, `slot_id` and `index` optional, and declines the
   meeting for the child and every guardian of it
-  (`calendar.removeBlockingOrResponseToTimeSlot`), answering `declined`: where a time is named,
+  (`calendar.removeBlockingOrResponseToTimeSlot`): where a time is named,
   the meeting is read first and the time must be the one booked for the child, or it is
   `service_validation_error` (`meeting_time_not_booked`) and nothing is sent. All take
   `event_answers`. The library reads the event before each and refuses, before sending, what
@@ -466,7 +479,7 @@ kept beside the one that replaced it.
   with its key, event type, when it was last notified, Aula's ids of what it is about and its
   title, from the notification itself; an item naming an event has the `event`, read alone from
   Aula (`calendar.getEventById`), of the occurrence the invitation's notification names where it
-  names one (`occurrence_of`), and told as `aula_connect/event` tells it, or None where it
+  names one (`occurrence_of`), and told as `aula_connect/event/get` tells its `event`, or None where it
   cannot be read, and the `occurrence`, that day or None. Each event is read once for each occurrence while an unread notification names
   it, and kept in memory (`unread_events` of the entry's runtime data, by the event's id and the
   occurrence's day, as two invitations of one series name two occurrences) until none does, so
@@ -568,7 +581,7 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   where it is someone's, then the shared ones. Each websocket command and action takes the right
   it needs, and refuses without it as `not_allowed` with the key `right_missing`, naming the
   right; `read` and `probe_widgets` take `tools`
-  alone, no administrator. Without `unread`, nothing is unread to the user. `aula_connect/children` lists, for the user asking, the children of every loaded
+  alone, no administrator. Without `unread`, nothing is unread to the user. `aula_connect/child/subscribe` sends, for the user subscribing, the children of every loaded
   entry, their own logins first, each with `own`, `reads` (`day` always, `unread` where they may
   see it) and `allowed`. An entry from a release before its rights shares `unread` besides the
   reading ones, so that it keeps the entities it had; the rights a test build chose are not taken
@@ -618,11 +631,11 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   `aula_connect/thread/read` does, answers whether it was sent - not where Aula told no
   subscription to the thread - and the threads and the notifications are read again after, as
   Aula adds a notification of the thread.
-- `aula_connect/check` takes `unsettled_id`, a change listed unsettled, and reads it back where it
+- `aula_connect/unsettled/check` takes `unsettled_id`, a change listed unsettled, and reads it back where it
   is shown to the user asking (`not_found` otherwise), sending nothing; see
   [Unsettled changes](#unsettled-changes). It answers `result`, `done`, `not_done`, `sending`
   where the change is still out, which it does not read, or `unknown`, and `found`, the part
-  found of each child the user is shown it for. The action `aula_connect.check_change` takes the
+  found of each child the user is shown it for, each `child_id` with its `status`. The action `aula_connect.check_change` takes the
   same id, which the `outcome_unknown` error gives as its placeholder `unsettled_id`, and answers the
   same. Every change is one entry of one registry (`websocket_api.CHANGES`): its schema and how
   it is made ready; its right is declared with it (`unsettled.DECLARED`). Its websocket command,
@@ -633,23 +646,27 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   unloaded or its options changed, a person changed - where it differs from what was sent last.
   An entry unloaded ends nothing: a change of a login not loaded is shown as it is kept. See
   [Unsettled changes](#unsettled-changes).
-- `aula_connect/request` takes `request`, the key a user's call sent a change with, and `age`,
+- `aula_connect/request/get` takes `request`, the key a user's call sent a change with, and `age`,
   the seconds since that call by the client's clock, and answers what became of it for the user asking
-  alone, reading nothing (`family_actions.request_answer`): `preparing`, `unknown` where nothing
+  alone, reading nothing (`family_actions.request_answer`), every field sent, null where the
+  status has none: `preparing`, `not_sent` where nothing
   is kept of it, `forgotten` where nothing is kept of it and it is older than the 24 hours an
   outcome is kept, so that nothing can be told, `done` with its answer, `failed` with its
   error, or `unsettled` with the listed change it is or that held it back. Every change command
   takes `request`, optional, up to 64 characters; the actions send none.
-- `aula_connect/opening_hours` takes an entry, a child and a period of at most 62 days, and
-  answers with the days the child's institution is closed, by name, and its hours day by day,
-  a day it is closed among them. A period that runs backward or is longer is `invalid_format`.
+- `aula_connect/opening_hours/get` takes an entry, a child and a period of at most 62 days, `start`
+  included and `end` not, and answers with the days the child's institution is closed, by name,
+  each from `start` to the day before `end`, and its hours day by day, a day it is closed among
+  them. A period that is empty, runs backward or is longer is `invalid_format`.
 
 The days are chosen as the child's calendars choose them: lessons and events as the child's
 events calendar (a meeting without the child left out, a booked meeting at its booked time),
 tasks and birthdays only where the weekly plan widget is, and a birthday on 29 February on 28
 February outside a leap year. What the calendar coordinator last read covers the days it was
-read for; days outside them are read from Aula, as a calendar reads a period: a part that cannot
-be read is left out and logged, and a login Aula no longer accepts starts logging in again. The
+read for; days outside them are read from Aula, as a calendar reads a period: where a part cannot
+be read, that kind - the lessons, the events, the tasks or the birthdays - is sent as null, never
+a part of it, so that a client cannot take what is missing for nothing planned; it is logged, and
+a login Aula no longer accepts starts logging in again. The
 days are sent again each time the coordinator reads the child's events, weekly plans or
 birthdays anew - not at every poll, which mostly reads nothing - and only where they differ from
 what was sent last, until the subscription ends. When the child's device is disabled, its
@@ -659,12 +676,14 @@ the child is no longer read; while Aula no longer lists the child, nothing is se
 or remove it), the subscription sends `{"ended": true}` once and sends nothing more;
 unsubscribing afterwards is still answered as a success. A child's day today follows the same
 rules, and while one is subscribed, the vacation requests are read once a quarter of an hour old.
-Its `planned_in` and `planned_out` are the times the family planned the child to come and go,
+Its `planned_entry` and `planned_exit` are the times the family planned the child to come and go,
 null where Aula tells only its default time, as the presence sensors' expected times are.
 A Meebook task's content is sent as Meebook has it, HTML included. Times are ISO 8601 with
 their offset; an all-day event is sent as the local days it covers, its `end` the day after the
-last. A lesson's `teachers` are full names, and its `status` is Aula's own (`normal` and
-`substitute` are the ones known). `week_plan` says whether the institution has the weekly plan
+last. A lesson's `teachers` are full names, and its `status` `normal`, `substitute`, or `other`
+for one Aula adds; a lesson Aula tells no status of is `normal`. Every value Aula or the library
+tells that the API names by an enum is mapped by a table of its own (`enums.py`), so that a name
+changed in the library changes nothing a client reads. `week_plan` says whether the institution has the weekly plan
 widget, without which there are no tasks or birthdays to send.
 
 ## Changes Aula answers with an error
@@ -680,7 +699,7 @@ read at once (`family_actions.read_back`), and the change answers with what was 
 - Found not done, it is `not_done`: it may be sent again, on the user's call.
 - Where that cannot be read - Aula does not answer, or Tabulex cannot be read for the child's
   absence, or what the change touched is gone - it is `outcome_unknown`. Nothing is guessed:
-  `aula_connect/check` and the action `aula_connect.check_change`, which only read, ask again
+  `aula_connect/unsettled/check` and the action `aula_connect.check_change`, which only read, ask again
   by the change's id, which the error gives as its placeholder `unsettled_id`.
 
 A change refused before or as it was sent - one that never reached Aula (the connection could
@@ -690,7 +709,7 @@ websocket API alike. Only a change that went out
 without a good answer is read back.
 
 The check a change made ready when it was sent reads it back as it is sent. Later,
-`aula_connect/check` and `check_change` make the change ready again from its kept arguments,
+`aula_connect/unsettled/check` and `check_change` make the change ready again from its kept arguments,
 sending nothing, and read with its check (`family_actions.check_listed`): nothing of a change is
 kept in memory, so a check works the same after a reload or a restart. Three checks hold to what was read
 before the change was sent (`Prepared.baseline`, a `family_actions.Baseline`): what they hold to
@@ -735,7 +754,7 @@ only the badges of the parts of Aula cleared, and none made after the change. A 
 `slot_taken`, is no error of Aula's and reads nothing back.
 
 Whenever a change is found done - Aula answered it well, reading it back after an error found it,
-or `aula_connect/check` and `check_change` found it later - what it touched is read again, in the
+or `aula_connect/unsettled/check` and `check_change` found it later - what it touched is read again, in the
 background, by the same hook (`Prepared.after`): the children's plans after a plan, a name who
 fetches or a vacation; the presence today after a sick report; the threads, and the notifications
 where they changed, after a reply or a read mark; the calendar's events and the notifications
@@ -795,10 +814,12 @@ call, null for none; its command without `aula_connect/`; its arguments as valid
 message's id, type and request left out, the entry's as `entry_id`, dates and times as ISO text
 (`unsettled.as_sent`); when it was sent, in UTC; its status; the Home Assistant user who sent it,
 null for an automation, told to no one; the children it is a change of (`unsettled.children_of`);
-`about`, what it is about, for placing it (`clash.about`): `from` and `to`, its days, `repeat` for a
-change of a child's plans, so that each day of a series can be placed, and the one
-of `event_id`, `occurrence`, `thread_id`, `post_id`, `album_id`, `media_id`, `request_id` and
-`kind` it concerns; `title`, what Aula calls what it changes where making it ready read that - a
+`about`, what it is about, for placing it (`clash.about`), every key kept and null where it does
+not apply: `start` and `end`, its first day and the day after its last, `repeat` for a
+change of a child's plans, so that each day of a series can be placed, and `event_id`,
+`occurrence`, `thread_id`, `post_id`, `album_id`, `vacation_request_id` and `kind`; its arguments
+and `about` are kept by the names and ranges the API has, so that a client reads them as it sends
+them; `title`, what Aula calls what it changes where making it ready read that - a
 thread's subject, a vacation request's title - as no call is added for a title; `touches`, what
 it alters in Aula; `same`, what it does; `baseline`, what its check holds to that was read before
 it was sent, null for most; `parts`, what a read back found of each child, `done` or `not_done`
@@ -867,7 +888,7 @@ loses a right stops seeing at once, and one who gains it sees at once.
 
 ### Reading back
 
-`aula_connect/check` and the action `check_change` take the change's id alone
+`aula_connect/unsettled/check` and the action `check_change` take the change's id alone
 (`family_actions.check_listed`). A change still `sending` is not read: the check answers
 `sending`; one settled answers what it was settled as. Otherwise it is marked `checking` and read
 back through the logins `family_actions.readers` picks: for each child counted whose part is not
@@ -898,15 +919,20 @@ the command and its arguments: one sent again with other arguments is refused
 (`request_conflict`) and sends nothing. One sent again while the first is made ready is refused
 (`in_progress`). A
 request cancelled before it is answered keeps nothing, and is told as never seen where it listed
-nothing, as nothing was sent. `aula_connect/request` tells it to the user who sent it alone.
+nothing, as nothing was sent. `aula_connect/request/get` tells it to the user who sent it alone.
 
 ### The Store
 
-The list is in one private Store (`aula_connect.unsettled`, version 1, the data `{"changes":
+The list is in one private Store (`aula_connect.unsettled`, version 2, the data `{"changes":
 [...], "requests": {...}, "settled": {...}}`), read when the integration is set up, before any
 entry, written at once when a change is listed - atomically, so that a failed write is known - and
 a second after each change of status. A change kept in the form before, without what the lock
-needs, is read with what can be worked out from its arguments. Removing an entry lists no more
+needs, is read with what can be worked out from its arguments. Version 1 kept the commands,
+arguments and ranges as the API named them before; its migration (`unsettled.migrated`) renames
+the commands and their arguments, makes a vacation's and a series' end the day after the last,
+tells `about` anew and works out again what each change is the same as, and tells each outcome
+kept as the API answers now - `after_error` in an answer, without the fields that only said it
+was done, and the codes and keys of errors told otherwise now (`unsettled.KEPT_ERRORS`). Removing an entry lists no more
 the changes of the login's own sent through it, and writes the list at once; a change of the
 children stays while an entry left has a device of one of them, loaded or not, enabled or not
 (`family_actions.still_held`), as it may have gone all the same. Removing the last entry removes
@@ -938,9 +964,9 @@ read only where all of it could be read; one that fails keeps what was read befo
 again a quarter of an hour after. Of each week read, only what each day was planned with - the
 entry and exit times and, where the child is fetched, the name who fetches it - is written to
 disk, in the family's memory (`FamilyMemory`), kept 60 days, a day on vacation left out: a week
-read again replaces what it said. From it the plans tell `often`, the five times of coming, of
-going and names who fetched the child used most, the last used first among those used as often,
-for a client to offer. Aula tells a guardian the child's check-in and check-out of today alone, in
+read again replaces what it said. From it the plans tell `often`, every time of coming, of
+going and name who fetched the child, each with how often and when it was last used, the most
+used first and the last used first among those used as often, for a client to offer. Aula tells a guardian the child's check-in and check-out of today alone, in
 its daily overview; each time the overview is read, the times it tells are written to the same
 memory under the day, and a day it tells neither of is forgotten, so that `presence` of the days
 gone by is what Aula last told of each on the day itself. A change made through Aula Connect - a plan, a repeat ended, a
@@ -1061,7 +1087,7 @@ old; `get_plan_overlap` and `get_go_home_with` take `presence_plans`, as do `sav
 `delete_plan_repeat`, `add_pickup` and `delete_pickup`, which change Aula and respond as the
 websocket commands answer. `answer_event`, `book_meeting_time`, `move_meeting_time` and
 `decline_meeting` take `event_answers` and respond as `aula_connect/event/answer` and the
-meeting's commands answer; `get_event` takes `occurrence` as `aula_connect/event` does. What is unread is in an answer only for whom may see it. `get_threads` with a
+meeting's commands answer; `get_event` takes `occurrence` as `aula_connect/event/get` does. What is unread is in an answer only for whom may see it. `get_threads` with a
 `page` answers as `aula_connect/threads/page` does, and `get_thread` with a `page` looks for the
 thread as `aula_connect/thread` does with one.
 
@@ -1085,7 +1111,7 @@ client. One test runs the whole way on the real libraries: the setup's MitID log
 library's simulated Aula login chain (`aula_connect.testing`, with `mitid_connect`'s simulated
 MitID behind it), and the entities read from its simulated API. Every change sent to Aula is
 run against the simulated Aula too, told to answer its write with an error after doing it,
-without doing it, or with nothing readable after it, and checked again with `aula_connect/check`
+without doing it, or with nothing readable after it, and checked again with `aula_connect/unsettled/check`
 (`tests/test_read_back.py`). A test checks that the README
 names every entity and attribute there is, and no other.
 

@@ -48,13 +48,32 @@ def _name(value: str | None) -> str | None:
     return value.strip() if value is not None and value.strip() else None
 
 
-def _shown(change: Change) -> Change:
-    """`change` without the request it was made with, which is the store's own, and with its icon,
-    None where it has none."""
-    shown = change.copy()
-    shown.pop("request", None)
-    shown["icon"] = change.get("icon")
-    return shown
+def _after(day: date | str | None) -> str | None:
+    """The day after `day`, as ISO text; None for none."""
+    if day is None:
+        return None
+    return ((date.fromisoformat(day) if isinstance(day, str) else day) + timedelta(days=1)).isoformat()
+
+
+def _shown(change: Change, ended: date | None = None) -> dict[str, Any]:
+    """`change` as it is told: its children as `child_ids`, its days from `start` to the day before
+    `end`, None until further notice, with `ends`, the day after `ended`, where a later change ends
+    it, and its icon, None where it has none; without the request it was made with, which is the
+    store's own."""
+    return {
+        "id": change["id"],
+        "child_ids": change["children"],
+        "start": change["from"],
+        "end": _after(change["to"]),
+        "ends": _after(ended),
+        "kind": change["kind"],
+        "where": change["where"],
+        "thing": change["thing"],
+        "replaces": change["replaces"],
+        "icon": change.get("icon"),
+        "author": change["author"],
+        "created": change["created"],
+    }
 
 
 def _checked_icon(icon: str | None) -> str | None:
@@ -105,8 +124,8 @@ class PackingStore:
         self._listeners: list[Callable[[], None]] = []
 
     @property
-    def changes(self) -> list[Change]:
-        """The changes kept, in the order they were made, without the request each was made with."""
+    def changes(self) -> list[dict[str, Any]]:
+        """The changes kept, in the order they were made, as they are told."""
         return [_shown(change) for change in self._changes]
 
     async def async_load(self) -> None:
@@ -175,8 +194,8 @@ class PackingStore:
         *,
         icon: str | None = None,
         request: str | None = None,
-    ) -> Change:
-        """Keep one change, as `async_add_many` keeps several, and return it.
+    ) -> dict[str, Any]:
+        """Keep one change, as `async_add_many` keeps several, and return it as it is told.
 
         Raises:
             InvalidError: As `async_add_many` raises it.
@@ -194,10 +213,10 @@ class PackingStore:
         author: str | None,
         *,
         request: str | None = None,
-    ) -> list[Change]:
+    ) -> list[dict[str, Any]]:
         """Keep a change for each of `items` (`kind`, `where`, `thing`, `replaces` and `icon`, the
         icon of the thing it brings) for `children` from `start` to `end`, both included, or until
-        further notice where `end` is None, and return them in order without their `request`.
+        further notice where `end` is None, and return them in order as they are told.
 
         All are kept or none: once every one is found valid, where changes made with the same
         `request` are kept, nothing is kept, saved or told, and those are returned; without
@@ -247,7 +266,7 @@ class PackingStore:
             self._save_and_tell()
 
     @callback
-    def async_set_icon(self, change_id: str, icon: str | None) -> Change:
+    def async_set_icon(self, change_id: str, icon: str | None) -> dict[str, Any]:
         """Give the thing the change `change_id` brings the icon `icon`, or none where None, and
         return the change; where it has that icon already, nothing is saved or told.
 
@@ -314,9 +333,9 @@ class PackingStore:
 
     def days(self, child: int, first: date, after: date, lessons: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         """What `child` brings each day from `first` to the day before `after`, by its ISO day, as
-        `pack`; the changes for the child that can apply on one of them, each with the last day it
-        can, as `changes`; and the standard's things in their order, each with its icon or None,
-        as `things`.
+        `pack`; the changes for the child that can apply on one of them, as they are told, as
+        `changes`; the standard's things in their order, each with its icon or None, as `things`;
+        and the things the child's changes brought that the standard has not, as `used`.
 
         Args:
             lessons: The child's lessons of those days, each with its `start` as an ISO time, its
@@ -333,7 +352,7 @@ class PackingStore:
             pack[day.isoformat()] = day_pack(things, rules, self._changes, child, day, held.get(day, []))
             day += timedelta(days=1)
         changes = [
-            {**_shown(change), "ends": None if (end := ends(self._changes, change, child)) is None else end.isoformat()}
+            _shown(change, ends(self._changes, change, child))
             for change in covering(self._changes, child, first, after - timedelta(days=1))
         ]
         book = [{"name": thing["name"], "icon": thing.get("icon")} for thing in things]
