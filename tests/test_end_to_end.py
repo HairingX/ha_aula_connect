@@ -496,10 +496,10 @@ async def test_a_guardian_answers_an_invitation_and_books_moves_and_declines_a_m
             return await hass.services.async_call(DOMAIN, service, targeted(hass, service, {"config_entry_id": entry.entry_id, **data}), blocking=True, return_response=True)
 
         invitation = (await call("get_event", {"event_id": 51}))["event"]
-        assert (invitation["can_answer"], invitation["participants"]) == (True, {"max": 10, "taken": 7, "free": 3, "max_answer": 3, "adult_count": None, "child_count": None})
+        assert (invitation["can_answer"], invitation["participants"]) == (True, {"max": 10, "taken": 7, "max_answer": 3, "adult_count": None, "child_count": None})
         assert await call("answer_event", {"event_id": 51, "answer": "accepted", "adult_count": 2, "child_count": 1}) == {"after_error": False}
         invitation = (await call("get_event", {"event_id": 51}))["event"]
-        assert (invitation["answer"], invitation["participants"]) == ("accepted", {"max": 10, "taken": 10, "free": 3, "max_answer": 3, "adult_count": 2, "child_count": 1})
+        assert (invitation["answer"], invitation["participants"]) == ("accepted", {"max": 10, "taken": 10, "max_answer": 3, "adult_count": 2, "child_count": 1})
 
         meeting = (await call("get_event", {**child, "event_id": 53}))["event"]["meeting"]
         assert meeting["can_book"] is True

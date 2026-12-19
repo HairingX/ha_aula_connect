@@ -759,7 +759,15 @@
           "$ref": "#/$defs/aula_id"
         },
         "subject": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Null in an unread item told to a user who may not read the messages."
         },
         "time": {
           "$ref": "#/$defs/instant",
@@ -789,7 +797,7 @@
           "items": {
             "$ref": "#/$defs/aula_id"
           },
-          "description": "The login's children the thread is about; every child of the login where Aula names none."
+          "description": "The login's children the thread is about: every child of the login where Aula names none, and none where it names only others."
         },
         "started_by": {
           "anyOf": [
@@ -800,7 +808,7 @@
               "type": "string"
             }
           ],
-          "description": "The name of who started it."
+          "description": "The name of who started it; null in an unread item told to a user who may not read the messages."
         },
         "can_reply": {
           "type": "boolean"
@@ -810,7 +818,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The names of the staff in it."
+          "description": "The names of the staff in it; none in an unread item told to a user who may not read the messages."
         }
       },
       "additionalProperties": false,
@@ -1297,7 +1305,7 @@
         },
         "overdue": {
           "type": "boolean",
-          "description": "Whether Aula says its deadline has passed while the guardian is still asked: for an invitation, with no answer; for a meeting, with a child that needs a time."
+          "description": "Whether Aula says its deadline has passed while the guardian is still asked: for an invitation, with no answer; for a meeting the guardian books in, with a child invited that has no time booked."
         },
         "answer": {
           "anyOf": [
@@ -1368,18 +1376,6 @@
                     }
                   ]
                 },
-                "free": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  ],
-                  "description": "The room left, the guardian's own acceptance counted back; null without a limit."
-                },
                 "max_answer": {
                   "anyOf": [
                     {
@@ -1390,7 +1386,7 @@
                       "minimum": 0
                     }
                   ],
-                  "description": "The most adults and children together the guardian's answer may say come: the room left with the guardian's own acceptance counted back; null without a limit."
+                  "description": "The most adults and children together the guardian's answer may say come: the room left, the guardian's own acceptance counted back; null without a limit."
                 },
                 "adult_count": {
                   "anyOf": [
@@ -1419,7 +1415,6 @@
               "required": [
                 "max",
                 "taken",
-                "free",
                 "max_answer",
                 "adult_count",
                 "child_count"
@@ -1518,7 +1513,7 @@
                       },
                       "bookable": {
                         "type": "boolean",
-                        "description": "Whether the child asked for may have it: it has room, is not blocked, and is not the child's own."
+                        "description": "Whether the guardian may book it for the child asked for now: `can_book`, and it has room, is not blocked and is not the child's own; false where no child is asked."
                       }
                     },
                     "additionalProperties": false,
@@ -1577,7 +1572,7 @@
               },
               "needs_booking": {
                 "type": "boolean",
-                "description": "Whether the event is a meeting the child has no time booked in."
+                "description": "Whether the guardian may still book a time for the child and none is booked: a meeting, not deleted and its deadline not passed, to which the guardian is invited, not as a child."
               }
             },
             "additionalProperties": false,
@@ -10185,7 +10180,7 @@
               "administration",
               "file_scanning"
             ],
-            "description": "How many are unread, by kind, as the entities count them: the posts once per post, an item naming none not counted; the pictures by the pictures unseen; every other kind per item."
+            "description": "How many are unread, by kind: the posts once per post, an item naming none not counted; the pictures by the pictures unseen; every other kind per item."
           }
         },
         "additionalProperties": false,

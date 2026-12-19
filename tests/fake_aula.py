@@ -139,6 +139,7 @@ class FakeAula:
         """Each post read alone, by its id."""
         self.closed_days: list[AulaClosedDay] = []
         self.opening_days: list[AulaOpeningDay] = []
+        self.opening_asked: list[tuple[date, date]] = []
         self.routes: dict[int, AulaSickReportRoute] = {}
         self.sick: set[int] = set()
         """The children reported sick today, by their ids."""
@@ -255,6 +256,7 @@ class FakeAula:
 
     async def get_opening_hours(self, children: list[AulaChildProfile], start: date, end: date) -> list[AulaOpeningDay]:
         self._call("get_opening_hours", write=False)
+        self.opening_asked.append((start, end))
         return [day for day in self.opening_days if start <= day.day <= end]
 
     async def get_presence_configurations(self, children: list[AulaChildProfile]) -> list[AulaPresenceConfiguration]:

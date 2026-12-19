@@ -17,6 +17,32 @@ from aula_connect.api.models.module import AulaPresenceActivityType, AulaRepeatP
 OTHER = "other"
 """What a value an open enum's table lacks is sent as."""
 
+UNKNOWN = "unknown"
+"""What a value from Aula that Aula Connect does not know is sent as."""
+
+LESSON_STATUS: Mapping[str, str] = {
+    "": "normal",
+    "normal": "normal",
+    "substitute": "substitute",
+    "cancelled": "cancelled",
+    "absent": "absent",
+    "tobedeleted": "to_be_deleted",
+    "willbeupdated": "will_be_updated",
+}
+"""Aula's lesson statuses by their name without underscores, case-folded, as the API names them."""
+
+
+def lesson_status(raw: str | None) -> str:
+    """Aula's status of a lesson as the API names it; unknown for one it does not know."""
+    return LESSON_STATUS.get((raw or "").replace("_", "").casefold(), UNKNOWN)
+
+
+def lesson_held(status: str) -> bool | None:
+    """Whether a lesson of the API's `status` is held: all are but a cancelled one, as Aula's web
+    app draws only that one as deleted; None for an unknown status."""
+    return None if status == UNKNOWN else status != "cancelled"
+
+
 SICK_ROUTE: Mapping[str, str] = {
     AulaSickReportRoute.AULA: "aula",
     AulaSickReportRoute.TABULEX: "tabulex",

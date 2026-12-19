@@ -83,10 +83,10 @@ def test_a_rule_matches_a_subject_by_any_of_its_names() -> None:
     assert names([], [rule("Idræt", "Idrætstøj")], [], MONDAY, "3.B IDR") == ["Idrætstøj"]
 
 
-def test_a_cancelled_lesson_brings_nothing() -> None:
-    lessons = [Lesson("Idræt", "Aflyst"), Lesson("Musik", "normal")]
-    pack = day_pack([], [rule("Idræt", "Idrætstøj"), rule("Musik", "Fløjte")], [], ALMA, MONDAY, lessons)
-    assert [item["name"] for item in pack] == ["Fløjte"]
+def test_a_cancelled_lesson_brings_nothing_and_one_of_a_status_not_known_is_held() -> None:
+    lessons = [Lesson("Idræt", "cancelled"), Lesson("Musik", "normal"), Lesson("Svømning", "Aflyst")]
+    pack = day_pack([], [rule("Idræt", "Idrætstøj"), rule("Musik", "Fløjte"), rule("Svømning", "Badetøj")], [], ALMA, MONDAY, lessons)
+    assert [item["name"] for item in pack] == ["Fløjte", "Badetøj"]
 
 
 def test_a_rule_is_for_every_child_only_some_or_all_but_some() -> None:

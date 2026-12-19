@@ -1210,9 +1210,12 @@ def _concerned(named: Sequence[int], children: Iterable[int]) -> list[int]:
 
 
 def _thread_children(runtime: AulaRuntimeData, thread: AulaMessageThread) -> list[int]:
-    """The login's children the thread is about; every one where Aula names none."""
+    """The login's children the thread is about; every one where Aula names none, and none where
+    it names only others."""
     _, children = _own(runtime)
-    return _concerned([children[child.profile_id] for child in thread.regarding_children if child.profile_id in children], children.values())
+    if not thread.regarding_children:
+        return list(children.values())
+    return [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children]
 
 
 def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[str, Any]:
@@ -1880,19 +1883,22 @@ async def vacation_requests(hass: HomeAssistant, runtime: AulaRuntimeData, child
     last, with every weekday of its period and the answer Aula has for it now, None where it has
     none, whether its deadline has passed, and whether the guardian may answer it now: each day
     with why it cannot be answered and the times its answer is held to, from the institution's
-    hours read anew."""
+    hours as they are held, those of the days ahead not held read once."""
     client = runtime.client
-    found = runtime.data_coordinator.data.vacation_requests
+    found = [request for request in runtime.data_coordinator.data.vacation_requests if request.child_id == child.id]
     today = institution_today()
     custody = custody_of(child)
+    opening = dict(day_inputs(runtime, child).hours)
+    # A day gone by is not answered, whatever its hours.
+    missing = [day for request in found for day in _weekdays(request.start_date, request.end_date) if day > today and day not in opening]
+    if missing:
+        first, last = min(missing), max(missing)
+        read = await _aula(hass, runtime, lambda: client.get_opening_hours([child], first, last))
+        opening |= hours_by_day(read, child.institution_code, first, last)
     requests = list[dict[str, Any]]()
     for request in found:
-        if request.child_id != child.id:
-            continue
         response_id = request.response_id
         detail = await _aula(hass, runtime, lambda: client.get_vacation_request(response_id))
-        first, last = request.start_date, request.end_date
-        opening = hours_by_day(await _aula(hass, runtime, lambda: client.get_opening_hours([child], first, last)), child.institution_code, first, last)
         answered = {} if detail is None else {day.day: day for day in detail.days}
         times = request.is_presence_times_required if detail is None else detail.is_presence_times_required
         days = list[dict[str, Any]]()
@@ -2394,12 +2400,10 @@ def _participants(detail: AulaEventDetail, invitation: AulaEventInvitation | Non
     earlier = 0
     if invitation is not None and invitation.response == "accepted":
         earlier = (invitation.adults or 0) + (invitation.children or 0)
-    free = None if most is None else max(min(most, most - (taken or 0) + earlier), 0)
     return {
         "max": most,
         "taken": taken,
-        "free": free,
-        "max_answer": free,
+        "max_answer": None if most is None else max(min(most, most - (taken or 0) + earlier), 0),
         "adult_count": None if invitation is None else invitation.adults,
         "child_count": None if invitation is None else invitation.children,
     }
@@ -2413,13 +2417,23 @@ def _series(detail: AulaEventDetail) -> dict[str, Any] | None:
     return {"occurrence": detail.occurrence.isoformat(), "can_answer_series": detail.can_answer_for_series}
 
 
+def _books(invitation: AulaEventInvitation | None) -> bool:
+    """Whether the guardian invited so may book a meeting's time: invited, and not as a child."""
+    return invitation is not None and invitation.role != "child"
+
+
+def _unbooked(detail: AulaEventDetail, invitation: AulaEventInvitation | None, child_id: int) -> bool:
+    """Whether the event is a meeting, not deleted, in which the guardian books a time for the
+    child invited and none is booked for it, whether its deadline has passed or not."""
+    return detail.has_time_slots and not detail.deleted and _books(invitation) and detail.booking_for(child_id) is None
+
+
 def _meeting(detail: AulaEventDetail, invitation: AulaEventInvitation | None, child: AulaChildProfile | None) -> dict[str, Any] | None:
     """A meeting's times, each as it concerns `child`, and whether the guardian may book one for
     it; None for an event that is no meeting."""
     if not detail.has_time_slots:
         return None
-    books = invitation is not None and invitation.role != "child"
-    can_book = child is not None and books and _open(detail) and detail.invitation_of([child.id]) is not None
+    can_book = child is not None and _books(invitation) and _open(detail) and detail.invitation_of([child.id]) is not None
     return {
         "can_book": can_book,
         "per_time": detail.participants_per_time,
@@ -2433,7 +2447,7 @@ def _meeting(detail: AulaEventDetail, invitation: AulaEventInvitation | None, ch
                 "free": each.free,
                 "blocked": each.blocked,
                 "own": child is not None and child.id in each.booked_for,
-                "bookable": each.free > 0 and not each.blocked and (child is None or child.id not in each.booked_for),
+                "bookable": can_book and child is not None and each.free > 0 and not each.blocked and child.id not in each.booked_for,
             }
             for slot in detail.time_slots
             for each in slot.times
@@ -2441,7 +2455,7 @@ def _meeting(detail: AulaEventDetail, invitation: AulaEventInvitation | None, ch
     }
 
 
-UNNAMED_ROLES = frozenset({"guardian", "child", "early-student", "middle-late-student"})
+UNNAMED_ROLES = frozenset({"guardian", "child", "daycare", "early-student", "middle-late-student"})
 """Aula's roles of the creators whose names Aula's portal does not show: guardians and children."""
 
 
@@ -2453,20 +2467,18 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
     is invited where Aula lists it among those invited, and none is taken to be otherwise. The
     guardian may answer an invitation to an event that is no meeting while its deadline has not
     passed, and book a meeting's time for `child` where both are invited, the guardian not as a
-    child. It is overdue where Aula says its deadline has passed while the guardian is still
-    asked: an invitation not answered, or a meeting a child invited has no time booked in. The
-    creator is not named where Aula's portal does not name it.
+    child; a child invited needs booking while the guardian may still book a time for it and none
+    is booked. It is overdue where Aula says its deadline has passed while the guardian is still
+    asked: an invitation not answered, or a meeting a child invited has no time booked in that
+    the guardian books. The creator is not named where Aula's portal does not name it.
     """
     first, after = all_day_dates(detail.start_datetime, detail.end_datetime) if detail.all_day else (detail.start_datetime, detail.end_datetime)
     invitation = detail.invitation_of(own)
     answer = mapped(EVENT_ANSWER, invitation.response) if invitation else None
     can_answer = invitation is not None and not detail.has_time_slots and _open(detail)
-    invited = [
-        {"child_id": each.id, "booked": _booked(detail, each.id), "needs_booking": detail.has_time_slots and not detail.deleted and detail.booking_for(each.id) is None}
-        for each in children
-        if detail.invitation_of([each.id]) is not None
-    ]
-    asked = answer == "waiting" and not detail.has_time_slots or any(each["needs_booking"] for each in invited)
+    invited = [each for each in children if detail.invitation_of([each.id]) is not None]
+    unbooked = [each.id for each in invited if _unbooked(detail, invitation, each.id)]
+    asked = answer == "waiting" and not detail.has_time_slots or bool(unbooked)
     return {
         "id": detail.id,
         "title": detail.title,
@@ -2496,7 +2508,10 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "series": _series(detail),
         "meeting": _meeting(detail, invitation, child),
         "booked": None if child is None else _booked(detail, child.id),
-        "children": invited,
+        "children": [
+            {"child_id": each.id, "booked": _booked(detail, each.id), "needs_booking": each.id in unbooked and not detail.deadline_exceeded}
+            for each in invited
+        ],
         "attachment_count": detail.attachment_count,
         "private": detail.private,
         "deleted": detail.deleted,

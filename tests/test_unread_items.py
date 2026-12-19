@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from aula_connect.api.aula_errors import WriteUnconfirmedError
 from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation
+from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
 from aula_connect.api.models.aula_notification_models import (
     AulaAlbumSharedNotification,
     AulaFileScanFailedPostNotification,
@@ -209,7 +210,7 @@ async def test_a_vacation_request_and_a_thread_are_told_from_what_was_read(
         (2, "Juleferie", None),
     ]
     [thread] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
-    assert (thread["key"], thread["thread_id"], thread["time"], thread["thread"]["subject"], thread["thread"]["text"]) == ("3", 3, at(28, 9).isoformat(), "Thread 3", None)
+    assert (thread["key"], thread["thread_id"], thread["time"], thread["thread"]["subject"], thread["thread"]["text"]) == ("3", 3, at(28, 9).isoformat(), None, None)
     hass.config_entries.async_update_entry(hass.config_entries.async_entries(DOMAIN)[0], options={"shared_rights": RIGHTS})
     await hass.async_block_till_done()
     [thread] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
@@ -439,14 +440,17 @@ async def test_unread_counts_badges_only_posts_once(
     assert [item["unseen_count"] for item in listed["notifications"]] == [0, 0]
 
 
-async def test_a_thread_unread_is_always_told_its_text_only_to_who_reads_the_messages(
+async def test_a_thread_unread_is_always_told_its_subject_names_and_text_only_to_who_reads_the_messages(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.message_threads = [thread_of(3)]
+    aula.message_threads = [thread_of(3, recipients=[AulaThreadRecipient("Karen Lund", "Karen Lund", "", "employee", 31)])]
     await set_up(hass, freezer, options=without("messages_read"))
     [item] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
-    assert (item["thread"]["id"], item["thread"]["subject"], item["thread"]["text"]) == (3, "Tråd 3", None)
+    thread = item["thread"]
+    assert (thread["id"], thread["read"], thread["child_ids"], thread["time"]) == (3, False, [CHILD.id], at(27, 8).isoformat())
+    assert (thread["subject"], thread["started_by"], thread["participants"], thread["text"]) == (None, None, [], None)
     hass.config_entries.async_update_entry(hass.config_entries.async_entries(DOMAIN)[0], options={"shared_rights": RIGHTS})
     await hass.async_block_till_done()
     [item] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
-    assert item["thread"]["text"] == "<p>Hej</p>"
+    thread = item["thread"]
+    assert (thread["subject"], thread["started_by"], thread["participants"], thread["text"]) == ("Tråd 3", "Karen Lund", ["Karen Lund"], "<p>Hej</p>")

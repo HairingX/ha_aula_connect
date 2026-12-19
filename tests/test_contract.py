@@ -37,7 +37,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.aula_connect import const, enums, family_actions, websocket_api
 from custom_components.aula_connect.aula_data import AulaRuntimeData
-from custom_components.aula_connect.child_day import HOURS_KIND, LESSON_STATUS, PHASE, YEARS_AHEAD, lesson_status
+from custom_components.aula_connect.child_day import HOURS_KIND, PHASE, YEARS_AHEAD
 from custom_components.aula_connect.clash import KINDS
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
@@ -559,8 +559,8 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     assert set(defs["presence_state"]["enum"]) == {*PHASE, "unknown"}
     assert set(defs["presence_phase"]["enum"]) == {*PHASE.values(), "unknown"}
     assert set(defs["hours_kind"]["enum"]) == {*HOURS_KIND.values(), "unknown"}
-    assert defs["lesson_status"]["enum"] == [*dict.fromkeys(LESSON_STATUS.values()), "unknown"]
-    assert CONTRACT["enums"]["lesson_status"]["fallback"] == lesson_status("a status Aula adds")
+    assert defs["lesson_status"]["enum"] == [*dict.fromkeys(enums.LESSON_STATUS.values()), "unknown"]
+    assert CONTRACT["enums"]["lesson_status"]["fallback"] == enums.lesson_status("a status Aula adds")
 
 
 def test_the_contract_names_the_entities_and_attributes_the_readme_does() -> None:

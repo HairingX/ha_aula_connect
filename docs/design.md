@@ -335,7 +335,8 @@ kept beside the one that replaced it.
   API does not name - `weeks`, each week the period touches by its Monday (`start`), with `plan`,
   `published` where its weekly plan holds a task or a note for the child, `empty` where it holds
   none, `none` where the institution has no weekly plans, and null where they could not be read,
-  the tasks read for the whole of each week - an event that repeats once for each occurrence in
+  the tasks read for the whole of each week, and the days asked keeping their tasks where only the
+  rest of their weeks could not be read but the calendar coordinator holds the days - an event that repeats once for each occurrence in
   the period, with the event's id and `occurrence`, the local day it starts, which is null for
   one that does not repeat, as Aula's portal tells a repeating event by its `repeating` and reads
   and answers an occurrence by its start's day - and what the child brings (see
@@ -412,25 +413,29 @@ kept beside the one that replaced it.
 - `aula_connect/plan/subscribe` takes an entry, a child and a period of 1 to 21 days (`start`
   included, `end` not), reads what of the child's coming and going is not read or a quarter of an
   hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends
-  `start`, `end`, `days`, every day of the period, each with its `date`, its `plan` (null where
-  Aula has none: `id`, null where Aula tells none, `exit_type` - `picked_up_by`, `self_decider`,
-  `send_home`, `go_home_with` or null, null too for a way home Aula Connect cannot read, and for
-  one it reads that the API does not name, the day then locked `unsupported` so that no client
-  saves over it - `entry`, `exit`, `exit_with`,
-  `self_decider_start`, `self_decider_end`, `comment`, `spare_time` with `start`, `end` and
-  `comment`, `repeat` - `never`, `weekly` or `every_2_weeks`, `never` too for one Aula Connect
-  cannot read, and null for one it reads that the API does not name, the day then locked
-  `unsupported` - `repeat_start`, `repeat_end`, the day after the series' last, null for no end,
-  `entry_is_default`, `exit_is_default`, `outside_opening_hours`), `presence`, when the child came and
-  went that day (null where nothing is remembered: `check_in` and `check_out`, "HH:MM" or null),
-  `locked`, why it cannot be
-  planned (`weekend` for every Saturday and Sunday, past ones too, `past`, `too_far`, `closed`,
-  `vacation`, `unsupported`, or null), and `listed`, the ids of the listed changes of the child's
-  times shown to the user that cover the day, a series on each date it repeats on; `types`, the ways home the
-  child is offered in Aula's order; `fields`, whether the guardian may set `entry`, `exit` and
-  `spare_time`; `custody`, false only where Aula says the guardian has neither custody nor
-  extended access; `pickup`, `parents` (`name`, `relation`, null where Aula tells none) and
-  `others` (`id`, `name`); and `often`, the child's `entry` and `exit` times ("HH:MM") and the
+  `start`, `end`, `days`, every day of the period, each with its `date`; its `plan`, the shared
+  `plan` a child's day tells as `planned` too, from the same function (null where the child does
+  not attend the institution that day, the plans were not read, or Aula registers no presence of
+  the child and holds no plan of it that day): `id`, null where Aula tells none, `entry` and
+  `exit`, null for Aula's default and `exit` for a child that decides itself, `leaves_by`, the
+  exit or the end of a self-decider's interval, `exit_type` - `picked_up_by`, `self_decider`,
+  `send_home`, `go_home_with`, or `unknown` for one Aula Connect cannot read, the day then locked
+  `unsupported` so that no client saves over it - `exit_with`, the person a way home names (its
+  `text` as Aula has it, `name`, `relation`, `group`, `kind`, `pickup_id` and `key`), or null,
+  `self_decider` (`start`, `end`) and `spare_time` (`start`, `end`, `comment`), each null where
+  it has none, `comment`, `outside_opening_hours`, Aula's own flag, and `series`, null where the
+  plan does not repeat (`repeat`, `unknown` for one Aula Connect cannot read, the day then locked
+  `unsupported` too, `start`, `end`, the day after the series' last or null for no end, and
+  `parity` for every second week); `locked`, why it cannot be planned (`weekend` for
+  every Saturday and Sunday, past ones too, `past`, `too_far`, `closed`, `vacation`,
+  `no_custody`, `unsupported`, or null); `bounds`, the institution's general or specific hours of
+  the day, both included, that a plan's times are held to, null otherwise; and `listed`, the ids
+  of the listed changes of the child's times shown to the user that cover the day, a series on
+  each date it repeats on; `types`, the ways home the child is offered in Aula's order; `fields`,
+  whether the guardian may set `entry`, `exit` and `spare_time`; `custody`, false only where Aula
+  says the guardian has neither custody nor extended access; `pickup`, `parents` (`name`,
+  `relation`, null where Aula tells none, and `key`) and `others` (`id`, `name` and `key`, the
+  name's identity); and `often`, the child's `entry` and `exit` times ("HH:MM") and the
   names it was `picked_up_by` in the 60 days remembered, each `value` with its `count` and the
   day it was `last_used`, the most used first, then the last used first. It sends again when what is kept of the child is read anew and differs,
   when the entry's data is read, for the custody, and when the changes listed change a day's
@@ -463,8 +468,9 @@ kept beside the one that replaced it.
   what Aula tells of the event alone (`calendar.getEventById`), and answers `event`, it as it concerns
   the guardian, the entry's children it invites and the child asked for: `children`, those of the
   entry's children Aula lists among the event's invitees, matched by their institution profile
-  ids, each `child_id` with the time booked for it and `needs_booking`, whether the meeting has
-  times and none is booked for the child while the event is not deleted, and empty where Aula lists none, as a notification of an
+  ids, each `child_id` with the time booked for it and `needs_booking`, whether the guardian may
+  still book a time for the child and none is booked - a meeting, not deleted, its deadline not
+  passed, to which the guardian is invited, not as a child - and empty where Aula lists none, as a notification of an
   event names no child and none is guessed; `booked`, the time booked for the child asked for; the description as Aula has it, HTML included; the place; who created it, with their
   role, null where Aula's role is a guardian's or a child's, as Aula's web app names no one then, and who organises it too; the groups invited; how many were invited and how many
   answered (`invited_count`, `answered_count`), never who; the guardian's own answer, `other` for
@@ -476,16 +482,16 @@ kept beside the one that replaced it.
   Aula's portal never lets a guardian answer `tentative`); `answered`, whether the guardian's
   answer is `accepted` or `declined`; `awaits_answer`, where it may be answered and is not yet;
   `overdue`, where Aula says its deadline is exceeded while the guardian is still asked - an
-  invitation not answered, or a meeting with a child that needs a time - and it is not deleted; `participants`, where it asks how many
+  invitation not answered, or a meeting the guardian books in with a child invited that has no
+  time booked - and it is not deleted; `participants`, where it asks how many
   come, the most that may (`max`, null for no limit), how many have said they come (`taken`), the
-  room left for the guardian's answer with their own earlier acceptance counted back and never
-  above the most (`free`), the most the guardian may answer that come (`max_answer`, the same room),
-  and the guardian's own numbers (`adult_count`, `child_count`); `series`, for a repeating event, the
+  most the guardian may answer that come (`max_answer`: the room left, their own earlier
+  acceptance counted back, never below none nor above the most), and the guardian's own numbers (`adult_count`, `child_count`); `series`, for a repeating event, the
   day of the occurrence read as the library answers it (its start's day) and whether the series
   may be answered at once; and `meeting`, for an event with time slots, the room for each time,
   each time of each slot with its place, room left (`free`, how many more can book it), whether it is blocked, whether it is the
-  child's own, and whether it can be booked for the child (`bookable`: room left, not blocked
-  and not the child's own), and `can_book`, where the child asked for and the guardian are invited, the
+  child's own, and whether the guardian may book it for the child now (`bookable`: `can_book`,
+  room left, not blocked and not the child's own; false where no child is asked), and `can_book`, where the child asked for and the guardian are invited, the
   guardian not as a child, and the meeting is open. With `occurrence`, a day, it reads that
   occurrence of a repeating event. An entry, child or event not found is `not_found`; an event
   Aula cannot be read for is `home_assistant_error`, with no token in its message. It is read
@@ -582,7 +588,8 @@ kept beside the one that replaced it.
   user reads `gallery`: the album list is never read for it, and a client reads the album itself
   when it opens it. A vacation request has its `vacation_request` from those read, to the day
   after its last. Of the messages, the items are the threads unread by their own read mark, each
-  with its `time` its newest message's, and the `thread`, its newest message's text only with `messages_read`;
+  with its `time` its newest message's, and the `thread`, its subject, who started it, the staff
+  in it and its newest message's text only with `messages_read`, null and none without;
   `message_notification_count` tells apart how many notifications of messages are unread, which
   is what clearing the messages clears, and is null for every other kind. A post's title is told only
   with `news_read`. A post is never read alone (`posts.getById`), as that may tell Aula it was
@@ -716,9 +723,9 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   (`other` for one Aula adds) and Aula's ids of what it is about, as the events tell them, the
   pictures of one album one item with every unseen picture's id; of the messages, the threads
   unread by their own read mark, each keyed by its id, as the entity counts them; and `counts`, by
-  kind, how many are unread as the entities count them: the posts once per `post_id`, an item
-  without one not counted, as one post can have several items, the pictures by the unseen
-  pictures, and every other kind per item.
+  kind, how many are unread: the posts once per `post_id`, an item without one not counted, as
+  one post can have several items, the pictures by the unseen pictures, and every other kind per
+  item.
 - The subscriptions of the lists answer `not_found` for an entry not loaded, `not_allowed` without
   their right, and `home_assistant_error` where nothing was read of what they send and it could
   not be read at their start. A subscription is registered with its connection before its first
@@ -789,6 +796,9 @@ unsubscribing afterwards is still answered as a success. A child's days
 (`aula_connect/day/subscribe`) follow the same rules, sending a day again only where it changed,
 at Copenhagen's midnight too; while one is subscribed, the vacation requests are read once a
 quarter of an hour old, and the plans of its weeks as the plans' own subscription reads them.
+A child's vacation requests are listed with each request's days read from Aula, and the
+institution's hours as they are held, those of the days ahead not held read once for the span of
+them all: a day gone by cannot be answered, whatever its hours.
 A Meebook task's content is sent as Meebook has it, HTML included. Times are ISO 8601 with
 their offset; an all-day event is sent as the local days it covers, its `end` the day after the
 last. A lesson's `teachers` are full names, and its `status` one the API names, or `unknown`

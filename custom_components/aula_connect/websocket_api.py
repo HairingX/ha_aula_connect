@@ -61,7 +61,7 @@ from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import API, API_REVISION, DEPRECATED, DOMAIN, INSTITUTION_ZONE, institution_midnight
 from .day_facts import child_days, child_facts, plans_answer
 from .devices import child_identifier
-from .enums import CALENDAR_EVENT_TYPE, REPEAT, TASK_TYPE, mapped
+from .enums import CALENDAR_EVENT_TYPE, REPEAT, TASK_TYPE, lesson_held, lesson_status, mapped
 from .entity import child_unique_id
 from .family_actions import (
     MAX_HOURS_DAYS,
@@ -75,7 +75,7 @@ from .family_actions import (
 from .notifications import Kind
 from .family import FamilyMemory
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, subject_key, thing_key
-from .child_day import YEARS_AHEAD, CalendarRead, is_support, lesson_held, lesson_status, one_year_after
+from .child_day import YEARS_AHEAD, CalendarRead, is_support, one_year_after
 from .presence_plans import PLAN_DAYS, PLAN_TYPES, weeks_of
 from .unsettled import OUTCOMES_KEPT, declared, unsettled_of
 from . import unread_items
@@ -2107,7 +2107,12 @@ async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days
     if week_plan:
         # Whether a week's plan is published is told by the whole week, though only the days asked for are sent.
         planned = await _async_tasks(entry, child, (weeks[0], weeks[-1] + timedelta(days=7)))
-        tasks = None if planned is None else [task for task in planned if days[0] <= date.fromisoformat(task["date"]) < days[1]]
+        if planned is None:
+            # Where only the rest of the weeks failed, the days asked keep what is held of them.
+            held = not _split(days, entry.runtime_data.calendar_coordinator.weekly_plans_read_for(child))[1]
+            tasks = await _async_tasks(entry, child, days) if held else None
+        else:
+            tasks = [task for task in planned if days[0] <= date.fromisoformat(task["date"]) < days[1]]
         birthdays = await _async_birthdays(entry, child, days)
     return {
         "start": days[0].isoformat(),

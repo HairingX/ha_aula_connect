@@ -36,7 +36,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
-from custom_components.aula_connect.websocket_api import all_day_dates
+from custom_components.aula_connect.websocket_api import all_day_dates, async_child_days
 
 from .fake_aula import CHILD, PARENT, PARENT_AT_SCHOOL, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
@@ -329,7 +329,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
     }
 
 
-async def test_a_kind_or_status_aula_adds_is_sent_as_other(
+async def test_a_kind_aula_adds_is_sent_as_other_and_a_lesson_status_as_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.events[SCHOOL.id] = [
@@ -384,6 +384,19 @@ async def test_week_plan_status(
     assert [(await client.receive_json())["event"] for _ in range(2)] == [{"ended": True}] * 2
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-04")
     assert days["weeks"] == [{"start": "2026-12-28", "plan": "none"}]
+
+
+async def test_the_days_asked_keep_their_tasks_where_only_the_rest_of_their_weeks_cannot_be_read(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.weekly_plans = [AulaWeeklyPlan(date(2027, 1, 11), "Week 2", date(2027, 1, 17), "alma", [AulaDailyPlan(date(2027, 1, 12), [_task(41, "Read")])])]
+    await set_up(hass, freezer)
+    freezer.move_to(at(30, 10))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    with patch.object(aula, "get_weekly_plans", side_effect=ConnectionError("down")):
+        days = await async_child_days(hass.config_entries.async_entries(DOMAIN)[0], CHILD, (date(2027, 1, 11), date(2027, 1, 13)))
+    assert (days["weeks"], [task["id"] for task in days["tasks"]]) == ([{"start": "2027-01-11", "plan": None}], ["41"])
 
 
 async def test_a_meeting_not_yet_booked_or_without_times_to_book_spans_its_days(

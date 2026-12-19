@@ -12,6 +12,7 @@ from typing import Any, TypedDict, cast
 from homeassistant.util.ulid import ulid_now
 
 from .const import INSTITUTION_ZONE
+from .enums import lesson_held, lesson_status
 
 REACH_KINDS = ["all", "only", "except"]
 """Which children a rule is for: every child, only those named, or every child but those."""
@@ -189,10 +190,6 @@ def subject_key(title: str) -> str:
     """The key a subject is matched by, the same for each of its names: `IDR`, `3.B IDR` and
     `Idræt` alike."""
     return _title_key(_BUILT_IN.get(_title_key(title), _plain(title)))
-
-
-CANCELLED = re.compile(r"\b(?:aflyst|cancell?ed)\b", re.IGNORECASE)
-"""A lesson's status that says it is not held."""
 
 
 @dataclass(frozen=True)
@@ -486,7 +483,8 @@ class _Day:
         day alone."""
         held = dict[str, str]()
         for lesson in lessons:
-            if not CANCELLED.search(lesson.status or ""):
+            # What is brought for a lesson of a status not known is brought all the same.
+            if lesson_held(lesson_status(lesson.status)) is not False:
                 held.setdefault(subject_key(lesson.title), lesson.title)
         rows = list[tuple[str | None, str, bool]]()
         for subject, title in held.items():

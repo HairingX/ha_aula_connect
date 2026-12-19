@@ -133,7 +133,7 @@ async def test_an_invitation_tells_whether_it_may_be_answered_how_many_may_come_
     result = await _event(client, hass, event_id=3, occurrence="2026-12-29")
     assert aula.occurrences == [date(2026, 12, 29)]
     assert (result["can_answer"], result["answer_options"], result["meeting"]) == (True, ["accepted", "declined"], None)
-    assert result["participants"] == {"max": 30, "taken": 12, "free": 21, "max_answer": 21, "adult_count": 2, "child_count": 1}
+    assert result["participants"] == {"max": 30, "taken": 12, "max_answer": 21, "adult_count": 2, "child_count": 1}
     assert result["series"] == {"occurrence": "2026-12-29", "can_answer_series": True}
     await _event(client, hass, event_id=3)
     assert aula.occurrences[-1] is None
@@ -142,10 +142,10 @@ async def test_an_invitation_tells_whether_it_may_be_answered_how_many_may_come_
 @pytest.mark.parametrize(
     ("fields", "participants"),
     [
-        ({"max_participants": None, "actual_participants": None, "invitations": []}, {"max": None, "taken": None, "free": None, "max_answer": None, "adult_count": None, "child_count": None}),
-        ({"max_participants": 0, "invitations": [_guardian()]}, {"max": None, "taken": 12, "free": None, "max_answer": None, "adult_count": None, "child_count": None}),
-        ({"max_participants": 10, "invitations": [_guardian("declined", adults=1)]}, {"max": 10, "taken": 12, "free": 0, "max_answer": 0, "adult_count": 1, "child_count": None}),
-        ({"max_participants": 15, "actual_participants": None, "invitations": [_guardian("accepted", adults=1)]}, {"max": 15, "taken": None, "free": 15, "max_answer": 15, "adult_count": 1, "child_count": None}),
+        ({"max_participants": None, "actual_participants": None, "invitations": []}, {"max": None, "taken": None, "max_answer": None, "adult_count": None, "child_count": None}),
+        ({"max_participants": 0, "invitations": [_guardian()]}, {"max": None, "taken": 12, "max_answer": None, "adult_count": None, "child_count": None}),
+        ({"max_participants": 10, "invitations": [_guardian("declined", adults=1)]}, {"max": 10, "taken": 12, "max_answer": 0, "adult_count": 1, "child_count": None}),
+        ({"max_participants": 15, "actual_participants": None, "invitations": [_guardian("accepted", adults=1)]}, {"max": 15, "taken": None, "max_answer": 15, "adult_count": 1, "child_count": None}),
     ],
 )
 async def test_the_room_left_counts_back_the_guardian_s_own_acceptance_and_never_goes_below_none_or_above_the_most(
@@ -195,7 +195,7 @@ async def test_a_meeting_tells_its_times_as_they_concern_the_child_and_is_booked
         "times": [_time(0, 0, 0, own=True), _time(1, 15, 1, bookable=True), _time(2, 30, 0, blocked=True)],
     }
     without_child = await _event(client, hass, event_id=3)
-    assert without_child["meeting"] == {"can_book": False, "per_time": 1, "times": [_time(0, 0, 0), _time(1, 15, 1, bookable=True), _time(2, 30, 0, blocked=True)]}
+    assert without_child["meeting"] == {"can_book": False, "per_time": 1, "times": [_time(0, 0, 0), _time(1, 15, 1), _time(2, 30, 0, blocked=True)]}
 
 
 @pytest.mark.parametrize(
@@ -445,7 +445,7 @@ def test_awaits_answer_follows_can_respond_and_deadline_exceeded() -> None:
     assert (meeting["can_answer"], meeting["awaits_answer"]) == (False, False)
     uninvited = _told(_party(invitations=[]))
     assert (uninvited["answer"], uninvited["awaits_answer"], uninvited["answered"]) == (None, False, False)
-    for role, shown in (("guardian", False), ("child", False), ("early-student", False), ("middle-late-student", False), ("teacher", True)):
+    for role, shown in (("guardian", False), ("child", False), ("daycare", False), ("early-student", False), ("middle-late-student", False), ("teacher", True)):
         assert (_told(_party(creator_role=role))["creator"] is not None) is shown, role
 
 
@@ -455,7 +455,8 @@ def test_overdue_only_while_still_asked() -> None:
     assert _told(_party(invitations=[_guardian()]))["overdue"] is False
     assert _told(_party(invitations=[], deadline_exceeded=True))["overdue"] is False
     unbooked = _told(_meeting(deadline_exceeded=True))
-    assert (unbooked["overdue"], unbooked["children"]) == (True, [{"child_id": CHILD.id, "booked": None, "needs_booking": True}])
+    assert (unbooked["overdue"], unbooked["children"]) == (True, [{"child_id": CHILD.id, "booked": None, "needs_booking": False}])
+    assert _told(_meeting(deleted=True, deadline_exceeded=True))["overdue"] is False
     booking = AulaEventBooking(CHILD.id, PARENT_AT_SCHOOL.id, AulaCalendarEventTimeSlotEntryIndex(start_datetime=at(29, 14), end_datetime=at(29, 14, 15)), "Room 4")
     booked = _told(_meeting(deadline_exceeded=True, bookings=[booking]))
     assert (booked["overdue"], booked["children"][0]["needs_booking"]) == (False, False)
@@ -464,9 +465,27 @@ def test_overdue_only_while_still_asked() -> None:
 
 def test_room_counts_the_guardians_own_answer_back() -> None:
     accepted = _told(_party())["participants"]
-    assert (accepted["free"], accepted["max_answer"]) == (21, 21)
+    assert accepted["max_answer"] == 21 and "free" not in accepted
     waiting = _told(_party(invitations=[_guardian()]))["participants"]
-    assert (waiting["free"], waiting["max_answer"]) == (18, 18)
+    assert waiting["max_answer"] == 18
     assert _told(_party(max_participants=None))["participants"]["max_answer"] is None
     meeting = _told(_meeting())["meeting"]
     assert [(time["index"], time["bookable"]) for time in meeting["times"]] == [(0, False), (1, True), (2, False)]
+
+
+def test_a_meeting_needs_booking_only_while_the_guardian_may_still_book_a_time_for_the_child() -> None:
+    assert [each["needs_booking"] for each in _told(_meeting())["children"]] == [True]
+    child_only = [AulaEventInvitation(CHILD.id, "waiting", None, role="child")]
+    as_child = [AulaEventInvitation(PARENT_AT_SCHOOL.id, "waiting", None, role="child"), *child_only]
+    for fields in ({"deadline_exceeded": True}, {"deleted": True}, {"invitations": child_only}, {"invitations": as_child}):
+        assert [each["needs_booking"] for each in _told(_meeting(**fields))["children"]] == [False], fields
+    for invitations in (child_only, as_child):
+        assert _told(_meeting(invitations=invitations, deadline_exceeded=True))["overdue"] is False
+
+
+def test_a_meeting_s_time_is_bookable_only_where_a_time_can_be_booked_for_the_child() -> None:
+    child_only = [AulaEventInvitation(CHILD.id, "waiting", None, role="child")]
+    for fields in ({"deadline_exceeded": True}, {"deleted": True}, {"invitations": child_only}):
+        assert [time["bookable"] for time in _told(_meeting(**fields))["meeting"]["times"]] == [False, False, False], fields
+    without_child = event_details(_meeting(), [CHILD], [PARENT_AT_SCHOOL.id], None)
+    assert [time["bookable"] for time in without_child["meeting"]["times"]] == [False, False, False]

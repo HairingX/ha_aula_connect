@@ -2234,7 +2234,7 @@ A subscription, since revision 1. It takes the right `unread`. The action `get_n
 | `unread.documents` | list of [unread_item](#unread_item) | yes |  |
 | `unread.administration` | list of [unread_item](#unread_item) | yes |  |
 | `unread.file_scanning` | list of [unread_item](#unread_item) | yes |  |
-| `counts` | object | yes | How many are unread, by kind, as the entities count them: the posts once per post, an item naming none not counted; the pictures by the pictures unseen; every other kind per item. |
+| `counts` | object | yes | How many are unread, by kind: the posts once per post, an item naming none not counted; the pictures by the pictures unseen; every other kind per item. |
 | `counts.calendar` | integer, at least 0 | yes |  |
 | `counts.schedule` | integer, at least 0 | yes |  |
 | `counts.presence` | integer, at least 0 | yes |  |
@@ -2946,15 +2946,15 @@ A thread of messages, the same wherever it is sent.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `id` | [aula_id](#aula_id) | yes |  |
-| `subject` | text | yes |  |
+| `subject` | text or null | yes | Null in an unread item told to a user who may not read the messages. |
 | `time` | [instant](#instant) | yes | When the thread's newest message was sent, or it was started. |
 | `text` | text or null | yes | The newest message's HTML; null for a thread marked sensitive, or for a user who may not read the messages. |
 | `read` | boolean | yes | By the thread's own read mark; true for a user who may not see what is unread. |
 | `sensitive` | boolean | yes | Marked sensitive: read in Aula alone. |
-| `child_ids` | list of [aula_id](#aula_id) | yes | The login's children the thread is about; every child of the login where Aula names none. |
-| `started_by` | text or null | yes | The name of who started it. |
+| `child_ids` | list of [aula_id](#aula_id) | yes | The login's children the thread is about: every child of the login where Aula names none, and none where it names only others. |
+| `started_by` | text or null | yes | The name of who started it; null in an unread item told to a user who may not read the messages. |
 | `can_reply` | boolean | yes |  |
-| `participants` | list of text | yes | The names of the staff in it. |
+| `participants` | list of text | yes | The names of the staff in it; none in an unread item told to a user who may not read the messages. |
 
 ### pack_item
 
@@ -3044,7 +3044,7 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `response_required` | boolean | yes |  |
 | `deadline` | [instant](#instant) or null | yes |  |
 | `deadline_passed` | boolean | yes |  |
-| `overdue` | boolean | yes | Whether Aula says its deadline has passed while the guardian is still asked: for an invitation, with no answer; for a meeting, with a child that needs a time. |
+| `overdue` | boolean | yes | Whether Aula says its deadline has passed while the guardian is still asked: for an invitation, with no answer; for a meeting the guardian books in, with a child invited that has no time booked. |
 | `answer` | [event_answer_read](#event_answer_read) or null | yes | The guardian's answer: `waiting` wherever Aula asks the guardian and has no answer; null where the guardian is not asked. |
 | `answered_at` | [instant](#instant) or null | yes |  |
 | `answered` | boolean | yes | Whether the guardian's answer is `accepted` or `declined`. |
@@ -3054,8 +3054,7 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `participants` | object or null | yes | How many may come and have said they come; null where Aula does not ask. |
 | `participants.max` | integer, at least 0 or null | yes |  |
 | `participants.taken` | integer, at least 0 or null | yes |  |
-| `participants.free` | integer, at least 0 or null | yes | The room left, the guardian's own acceptance counted back; null without a limit. |
-| `participants.max_answer` | integer, at least 0 or null | yes | The most adults and children together the guardian's answer may say come: the room left with the guardian's own acceptance counted back; null without a limit. |
+| `participants.max_answer` | integer, at least 0 or null | yes | The most adults and children together the guardian's answer may say come: the room left, the guardian's own acceptance counted back; null without a limit. |
 | `participants.adult_count` | integer, at least 0 or null | yes |  |
 | `participants.child_count` | integer, at least 0 or null | yes |  |
 | `series` | object or null | yes | Null for an event that does not repeat. |
@@ -3073,12 +3072,12 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `meeting.times[].free` | integer, at least 0 | yes | How many more can book the time: the room for each time, less those booked and blocked. |
 | `meeting.times[].blocked` | boolean | yes |  |
 | `meeting.times[].own` | boolean | yes | Booked for the child asked for. |
-| `meeting.times[].bookable` | boolean | yes | Whether the child asked for may have it: it has room, is not blocked, and is not the child's own. |
+| `meeting.times[].bookable` | boolean | yes | Whether the guardian may book it for the child asked for now: `can_book`, and it has room, is not blocked and is not the child's own; false where no child is asked. |
 | `booked` | [booked](#booked) or null | yes | The time booked for the child asked for. |
 | `children` | list of object | yes | The login's children Aula lists among the invited. |
 | `children[].child_id` | [aula_id](#aula_id) | yes |  |
 | `children[].booked` | [booked](#booked) or null | yes |  |
-| `children[].needs_booking` | boolean | yes | Whether the event is a meeting the child has no time booked in. |
+| `children[].needs_booking` | boolean | yes | Whether the guardian may still book a time for the child and none is booked: a meeting, not deleted and its deadline not passed, to which the guardian is invited, not as a child. |
 | `attachment_count` | integer, at least 0 | yes |  |
 | `private` | boolean | yes |  |
 | `deleted` | boolean | yes |  |

@@ -33,11 +33,8 @@ from aula_connect.api.models.module import (
 )
 
 from .const import INSTITUTION_ZONE, institution_midnight
-from .enums import EXIT_TYPE_OF, REPEAT_OF
+from .enums import EXIT_TYPE_OF, REPEAT_OF, UNKNOWN, lesson_held, lesson_status
 from .packing import subject_key
-
-UNKNOWN = "unknown"
-"""What a value from Aula that Aula Connect does not know is sent as."""
 
 SINCE_DAYS = 60
 """The most earlier dates a run of sick or absent days is followed back over."""
@@ -92,16 +89,6 @@ HOURS_KIND: Mapping[str, str] = {
 CLOSED_DAY = "closed_day"
 OPEN_KINDS = ("general", "specific")
 
-LESSON_STATUS: Mapping[str, str] = {
-    "": "normal",
-    "normal": "normal",
-    "substitute": "substitute",
-    "cancelled": "cancelled",
-    "absent": "absent",
-    "tobedeleted": "to_be_deleted",
-    "willbeupdated": "will_be_updated",
-}
-"""Aula's lesson statuses by their name without underscores, case-folded, as the API names them."""
 SUPPORT_LESSON = subject_key("2 lærere")
 
 
@@ -572,17 +559,6 @@ def _calendar_of(inputs: DayInputs, day: date) -> CalendarRead | None:
 
 def _on(event: AulaCalendarEvent, day: date) -> bool:
     return event.start_datetime < institution_midnight(day + timedelta(days=1)) and event.end_datetime > institution_midnight(day)
-
-
-def lesson_status(raw: str | None) -> str:
-    """Aula's status of a lesson as the API names it; unknown for one it does not know."""
-    return LESSON_STATUS.get((raw or "").replace("_", "").casefold(), UNKNOWN)
-
-
-def lesson_held(status: str) -> bool | None:
-    """Whether a lesson of the API's `status` is held: all are but a cancelled one, as Aula's web
-    app draws only that one as deleted; None for an unknown status."""
-    return None if status == UNKNOWN else status != "cancelled"
 
 
 def is_support(title: str) -> bool:

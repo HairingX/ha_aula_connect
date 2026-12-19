@@ -99,7 +99,10 @@ def _messages(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[str]) ->
         if listed.id not in unread_ids:
             continue
         thread_id = listed.id
-        thread = family_actions.thread_answer(hass, entry.runtime_data, listed, True, "messages_read" in rights)
+        readable = "messages_read" in rights
+        thread = family_actions.thread_answer(hass, entry.runtime_data, listed, True, readable)
+        if not readable:
+            thread |= {"subject": None, "started_by": None, "participants": []}
         item = _item(str(thread_id), None, thread["time"], NotifiedIds(thread_id=thread_id), None)
         item["thread"] = thread
         found.append(item)
