@@ -50,8 +50,11 @@ browser client and shows its QR code on a page of its own:
    that offers to try again. A completed login is kept a minute after the flow ends, so that its
    page sees it complete; one that did not complete is dropped at once.
 
-Logging in again (reauth) and changing the user ID (reconfigure) run the same login and update
-the entry in place.
+Logging in again (reauth) and reconfiguring run the same login and update the entry in place. As
+Home Assistant asks of both, an entry stays the account it is: the flow sets its unique id from the
+user ID given and aborts (`wrong_account`) where it is another's, before any login. An entry from
+before entries were kept by their account, still kept by its name, takes the account it logs in
+with, unless another entry has it.
 
 ## Tokens
 

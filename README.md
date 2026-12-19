@@ -384,7 +384,9 @@ The calendars show in Home Assistant's own calendar, as every calendar entity do
 - When Aula no longer accepts the login, as happens when it has not been used for a long time,
   Home Assistant says the login has expired. Select **Reconfigure** on the notice and approve
   with MitID again; the entities stay as they are.
-- To log in with another MitID user ID, select **Reconfigure** on the integration's entry.
+- To log in again before that, select **Reconfigure** on the integration's entry. A login stays
+  the MitID account it was set up with: another MitID account is refused there, and is added as
+  a login of its own.
 
 ## Known limitations
 

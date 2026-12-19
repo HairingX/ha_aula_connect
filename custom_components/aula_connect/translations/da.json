@@ -6,7 +6,8 @@
       "reauth_successful": "Genautentificering lykkedes.",
       "reconfigure_successful": "Genkonfiguration lykkedes.",
       "success": "Succes.",
-      "already_configured": "Denne MitID-konto er allerede sat op."
+      "already_configured": "Denne MitID-konto er allerede sat op.",
+      "wrong_account": "Det er en anden MitID-konto end loginets. Slet loginet, og tilføj det igen for at bruge en anden konto."
     },
     "error": {
       "auth_failed": "MitID-godkendelse mislykkedes. Prøv venligst igen.",
@@ -46,8 +47,8 @@
         }
       },
       "reconfigure": {
-        "title": "Ændr MitID-login",
-        "description": "Ændr MitID bruger-ID. Bagefter godkender du med MitID.",
+        "title": "Log ind på Aula igen",
+        "description": "Log ind igen med loginets eget MitID bruger-ID. Bagefter godkender du med MitID. En anden MitID-konto sættes op som et login for sig.",
         "data": {
           "mitid_username": "MitID bruger-ID"
         },

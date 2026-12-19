@@ -319,7 +319,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
         if self._reauth_entry is not None:
             return self.async_update_reload_and_abort(
                 self._reauth_entry,
-                unique_id=account_id(self._mitid_username),
+                unique_id=self.unique_id,
                 data={**self._reauth_entry.data, **data},
             )
         self._data = {**data, CONF_ENTITY_PREFIX: self._entry_id}
@@ -440,26 +440,48 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
             session.end()
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
-        """Log an entry in again, whose login Aula no longer accepts."""
+        """Log an entry in again, whose login Aula no longer accepts, with its own MitID account."""
         self._reauth_entry = self._get_reauth_entry()
         self._mitid_username = str(entry_data.get(CONF_MITID_USERNAME, ""))
         if not self._mitid_username:
             return await self.async_step_reauth_username()
+        if await self._account_taken(self._reauth_entry):
+            return self.async_abort(reason="already_configured")
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_username(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for the MitID user ID of an entry that has none."""
+        """Ask for the MitID user ID of an entry that has none, which must be its own account's."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             self._mitid_username = str(user_input[CONF_MITID_USERNAME]).strip()
-            if self._mitid_username:
+            if not self._mitid_username:
+                errors["base"] = "invalid_auth"
+            elif await self._account_taken(self._get_reauth_entry()):
+                errors["base"] = "account_in_use"
+            else:
                 return await self.async_step_reauth_confirm()
-            return self.async_show_form(
-                last_step=False,
-                step_id="reauth_username",
-                data_schema=USERNAME_SCHEMA,
-                errors={"base": "invalid_auth"},
-            )
-        return self.async_show_form(last_step=False, step_id="reauth_username", data_schema=USERNAME_SCHEMA)
+        return self.async_show_form(last_step=False, step_id="reauth_username", data_schema=USERNAME_SCHEMA, errors=errors)
+
+    async def _account_taken(self, entry: ConfigEntry) -> bool:
+        """Take the account of the MitID user ID given as the flow's unique id, and tell whether
+        another entry has it.
+
+        An entry stays the account it is: another one aborts the flow. Only an entry from before
+        entries were kept by their account, still kept by its name, takes the account it logs in
+        with, where no other entry has it.
+
+        Raises:
+            AbortFlow: The entry is another account's (`wrong_account`).
+        """
+        await self.async_set_unique_id(account_id(self._mitid_username))
+        if entry.unique_id != entry.data.get(CONF_ENTITY_PREFIX):
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+            return False
+        return any(
+            other.unique_id == self.unique_id
+            for other in self._async_current_entries(include_ignore=False)
+            if other.entry_id != entry.entry_id
+        )
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask the user to log in with MitID again."""
@@ -473,7 +495,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Change the MitID user ID of an entry, and log in with it."""
+        """Log an entry in again with the MitID user ID asked for, which must be its own account's."""
         entry = self._get_reconfigure_entry()
         self._reauth_entry = entry
         errors: dict[str, str] = {}
@@ -481,11 +503,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
             self._mitid_username = str(user_input[CONF_MITID_USERNAME]).strip()
             if not self._mitid_username:
                 errors["base"] = "invalid_auth"
-            elif any(
-                other.unique_id == account_id(self._mitid_username)
-                for other in self._async_current_entries(include_ignore=False)
-                if other.entry_id != entry.entry_id
-            ):
+            elif await self._account_taken(entry):
                 errors["base"] = "account_in_use"
             else:
                 return await self.async_step_authenticate()

@@ -70,7 +70,7 @@ async def test_the_forms_before_the_login_say_next_not_submit(hass: HomeAssistan
 async def test_reconfiguring_asks_for_the_user_id_and_then_logs_in(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, "http", {})
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="Aula", data={"mitid_username": "parent", "auth_method": "APP"}, version=2
+        domain=DOMAIN, unique_id="Aula", data={"mitid_username": "parent", "auth_method": "APP", "entity_prefix": "Aula"}, version=2
     )
     entry.add_to_hass(hass)
     result = await entry.start_reconfigure_flow(hass)

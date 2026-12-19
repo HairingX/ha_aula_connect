@@ -6,7 +6,8 @@
       "reauth_successful": "Re-authentication successful.",
       "reconfigure_successful": "Reconfiguration successful.",
       "success": "Success.",
-      "already_configured": "This MitID account is already set up."
+      "already_configured": "This MitID account is already set up.",
+      "wrong_account": "This is another MitID account than the login's. To use another account, delete the login and add it again."
     },
     "error": {
       "auth_failed": "MitID authentication failed. Please try again.",
@@ -46,8 +47,8 @@
         }
       },
       "reconfigure": {
-        "title": "Change the MitID login",
-        "description": "Change the MitID user ID. Afterwards you approve with MitID.",
+        "title": "Log in to Aula again",
+        "description": "Log in again with the login's own MitID user ID. Afterwards you approve with MitID. Another MitID account is set up as a login of its own.",
         "data": {
           "mitid_username": "MitID user ID"
         },
