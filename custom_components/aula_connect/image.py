@@ -67,6 +67,7 @@ class AulaPictureImage(ImageEntity):
         self._attr_image_last_updated = dt_util.utcnow() if self._key is not None else None
         self._picture: bytes | None = None
         self._read_at = dt_util.utcnow()
+        self._tried_at = self._read_at
         self._lock = asyncio.Lock()
 
     async def async_added_to_hass(self) -> None:
@@ -83,16 +84,19 @@ class AulaPictureImage(ImageEntity):
             self._picture = None
             self._attr_image_last_updated = dt_util.utcnow() if key is not None else None
             self.async_write_ha_state()
-        if not self._attr_available:
-            # No one asks for a picture that is unavailable, so each read of the login tries it again.
+        if not self._attr_available and self._entry.runtime_data.data_coordinator.last_update_success and dt_util.utcnow() - self._tried_at >= CACHED_FOR:
+            # No one asks for a picture that is unavailable, so a good read of the login tries it again, as seldom as one shown.
+            self._tried_at = dt_util.utcnow()
             self.hass.async_create_task(self.async_image(), f"{DOMAIN} picture of {self.entity_id}")
 
     async def async_image(self) -> bytes | None:
         """The picture, read from Aula where the one read is older than CACHED_FOR; None where there
-        is none. The entity is unavailable from a read that fails to one that succeeds."""
+        is none. The entity is unavailable from a read that fails to one that succeeds, and is tried
+        again after a good read of the login once CACHED_FOR has passed since it was last tried."""
         async with self._lock:
             if self._attr_available and self._picture is not None and dt_util.utcnow() - self._read_at < CACHED_FOR:
                 return self._picture
+            self._tried_at = dt_util.utcnow()
             try:
                 picture = await self._entry.runtime_data.client.get_profile_picture(self._child)
                 if picture is None or not picture.url:

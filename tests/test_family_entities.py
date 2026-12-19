@@ -41,6 +41,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
@@ -262,12 +263,21 @@ async def test_a_picture_that_cannot_be_read_is_unavailable_logged_once_and_once
 
     reads = aula.reads.count("get_profile_picture")
     await _read_again(hass)
+    assert aula.reads.count("get_profile_picture") == reads
+    freezer.tick(timedelta(minutes=10))
+    await _read_again(hass)
+    await _read_again(hass)
     assert aula.reads.count("get_profile_picture") == reads + 1
     assert _state(hass, entity_id).state == "unavailable"
     assert _logged(caplog, "could not be read") == 1
 
     aioclient_mock.clear_requests()
     _serve(aioclient_mock, content=b"\xff\xd8\xff\xe0picture", headers={"Content-Type": "image/jpeg"})
+    freezer.tick(timedelta(minutes=10))
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    with patch.object(entry.runtime_data.data_coordinator, "_async_update_data", AsyncMock(side_effect=UpdateFailed("down"))):
+        await _read_again(hass)
+    assert aula.reads.count("get_profile_picture") == reads + 1
     await _read_again(hass)
     assert _state(hass, entity_id).state != "unavailable"
     assert _logged(caplog, "can be read again") == 1
@@ -626,7 +636,8 @@ async def test_the_events_are_unavailable_while_the_notifications_cannot_be_read
 ) -> None:
     await set_up(hass, freezer)
     fired = _fired(hass)
-    with patch.object(aula, "get_notifications", AsyncMock(side_effect=ConnectionError("down"))):
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    with patch.object(entry.runtime_data.data_coordinator, "_async_update_data", AsyncMock(side_effect=UpdateFailed("down"))):
         await _read_again(hass)
     assert _state(hass, "event.aula_pictures").state == "unavailable"
     aula.notifications = [invitation()]
