@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.aula_notification_models import AulaVacationResponseRequiredNotification
 from aula_connect.api.models.module import (
@@ -201,10 +202,11 @@ async def test_the_minutes_present_stand_still_once_the_child_is_checked_out(
 
 
 
+@pytest.mark.parametrize("read", ["get_opening_hours", "get_closed_days"])
 async def test_opening_hours_whose_login_aula_no_longer_accepts_ask_to_log_in_again(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, read: str
 ) -> None:
-    with patch.object(aula, "get_opening_hours", side_effect=AulaCredentialError("expired")):
+    with patch.object(aula, read, side_effect=AulaCredentialError("expired")):
         await set_up(hass, freezer, loads=False)
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]

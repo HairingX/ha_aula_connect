@@ -272,14 +272,15 @@ can, and lets Aula's notifications say when to ask for more.
   not at all once it has gone home, or on a day off, until the institution opens again. A child
   still checked in while the institution is closed - after closing, at night, on a weekend or a
   closed day - is read every hour until it is checked out, as Aula checks it out by itself, late at
-  night or early in the morning. It is also read at midnight, as what Aula tells
-  is of the day it is read on: a day's presence is never shown, nor taken as sick, on the next.
-  On a day the institution is not open - a closed day, or a weekend day it tells no hours for -
-  Aula tells the last day the child was registered, so the child has no presence that day: the
-  presence sensors are unknown, and nothing is remembered of the day. Where the hours could not be
-  read, what Aula tells is taken as today's.
-  The hours are read once a day; an institution that tells none in Aula is taken
-  as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
+  night or early in the morning. It is also read at midnight, as what Aula tells is never of a
+  later day than it is read on: a day's presence is never shown, nor taken as sick, on the next.
+  On a day the institution is not open - one of its closed days in Aula, such as a holiday, a day
+  its hours mark closed, or a weekend day it tells no hours for - Aula tells the last day the child
+  was registered, so the child has no presence that day: the presence sensors are unknown, and
+  nothing is remembered of the day. Where the hours could not be read and no closed day names
+  today, what Aula tells is taken as today's.
+  The hours and the closed days are read once a day; an institution that tells no hours in Aula
+  is taken as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
 - The way each child is reported sick is read once an hour, where someone may report sick.
 - The calendars are looked at every 10 minutes. Events, weekly plans, EasyIQ plans and
   newsletters are read again every 2 hours, birthdays once a day, two weeks ahead.
