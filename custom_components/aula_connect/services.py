@@ -472,7 +472,8 @@ async def _threads(hass: HomeAssistant, called: Called) -> ServiceResponse:
 async def _thread(hass: HomeAssistant, called: Called) -> ServiceResponse:
     data = called.data
     answer = await family_actions.thread_messages(hass, called.entry.runtime_data, data["thread_id"], _sees_unread(hass, called), data.get("page"))
-    return {**answer, "messages": [{**message, "attachments": _unlinked(message["attachments"])} for message in answer["messages"]]}
+    shown: dict[str, Any] = {**answer, "messages": [{**message, "attachments": _unlinked(message["attachments"])} for message in answer["messages"]]}
+    return shown
 
 
 async def _opening_hours(hass: HomeAssistant, called: Called) -> ServiceResponse:
