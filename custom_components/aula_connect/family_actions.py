@@ -1042,6 +1042,7 @@ def _reply(
         refused=None if _can_reply(thread) else _not_repliable(thread.id),
         baseline=_replied_since(hass, runtime, thread, text),
         after=_replied_read(runtime, thread),
+        read={"sensitive": True} if thread.sensitive else {},
         title=thread.subject,
         refusal="message_too_long",
     )

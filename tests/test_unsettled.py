@@ -723,6 +723,19 @@ async def test_a_reply_in_a_sensitive_thread_is_read_back_from_the_list_of_threa
         assert (await _ask(client, reply))["success"]
 
 
+async def test_a_reply_in_a_sensitive_thread_holds_back_no_mark_of_the_thread_it_never_marks(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.threads = [message_thread(1, "m1", sensitive=True)]
+    await set_up(hass, freezer)
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 1, "text": "Alma er syg"}
+    await _listed_unknown(hass, aula, client, reply, "reply")
+    for command in ("thread/mark_read", "thread/mark_unread"):
+        marked = (await _ask(client, {"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), "thread_id": 1}))["error"]
+        assert marked["code"] == "not_supported", marked
+    assert (await _ask(client, reply))["error"]["code"] == "unsettled"
+
+
 async def test_a_listed_change_whose_kept_arguments_are_not_a_change_s_cannot_be_told_done_or_not(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_storage: dict[str, Any]
 ) -> None:
