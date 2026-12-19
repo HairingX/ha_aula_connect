@@ -306,7 +306,7 @@ def _album_sent() -> dict[str, Any]:
         "title": "Udflugt",
         "description": "Turen til skoven",
         "time": at(24, 9).isoformat(),
-        "creator": "Karen Lund",
+        "creator": {"name": "Karen Lund", "role": None},
         "thumbnails": [AT_HOME],
         "unseen_count": 0,
     }
@@ -495,7 +495,7 @@ async def test_what_is_unread_is_sent_by_kind_from_the_notifications_and_again_w
     assert [(item["key"], item["event_type"], item["thread_id"]) for item in unread["messages"]] == [("4", None, 4)]
     state = hass.states.get("binary_sensor.aula_unread_message")
     assert state is not None and state.attributes["total"] == 1
-    assert [item["response_id"] for item in unread["presence"]] == [5]
+    assert [item["vacation_request_id"] for item in unread["presence"]] == [5]
     assert unread["calendar"] == []
     assert await _round(hass, freezer, 5, client) == []
     aula.notifications = [post_note(2)]

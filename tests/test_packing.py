@@ -339,8 +339,8 @@ def test_the_things_typed_in_the_changes_for_a_child_are_named_newest_first_once
         change("add", "2026-11-04", None, ("day", None), thing="Madpakke", children=[BO], created="2026-10-06T08:00:00+00:00"),
     ]
     assert used_things(things, [rule("Idræt", "Håndklæde")], changes, ALMA) == [
-        {"name": "Indesko", "icon": None, "last_used": "2026-10-03T08:00:00+00:00"},
-        {"name": "Kostume", "icon": "mdi:party-popper", "last_used": "2026-10-02T08:00:00+00:00"},
+        {"name": "Indesko", "icon": None, "last_used": "2026-10-03"},
+        {"name": "Kostume", "icon": "mdi:party-popper", "last_used": "2026-10-02"},
     ]
 
 

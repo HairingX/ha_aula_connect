@@ -15,7 +15,7 @@ from typing import Any, Protocol, cast
 
 import probatio
 from aula_connect.api.aula_errors import MethodRefusedError
-from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaChildProfile, AulaRepeatPattern
+from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaChildProfile
 from homeassistant.auth.models import User
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
@@ -30,7 +30,8 @@ from .devices import device_child
 from .diagnostics import pseudonym_key
 from .family_actions import AulaSideError, FamilyActionError, InvalidError, NotFoundError
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS
-from .presence_plans import PLAN_TYPES, REPEATS
+from .enums import REPEAT
+from .presence_plans import PLAN_TYPES
 from .redact import error_text
 from .unsettled import declared
 from .websocket_api import (
@@ -38,10 +39,16 @@ from .websocket_api import (
     MAX_ANSWERED_DAYS,
     MAX_CHILDREN,
     MAX_THREADS,
+    EXIT_WITH,
+    ICON,
+    PACK_TEXT,
     PICKUP_NAME,
     PLAN_COMMENT,
     REPLY_TEXT,
+    TEXT_ID,
+    THING,
     VACATION_COMMENT,
+    VACATION_REQUEST_COMMENT,
     async_lessons_read,
     check_unsettled,
     last_day,
@@ -80,18 +87,18 @@ PACK_CHANGES = probatio.All(
             probatio.Required("kind"): probatio.In(CHANGE_KINDS),
             probatio.Required("where"): {
                 probatio.Required("kind"): probatio.In(WHERE_KINDS),
-                probatio.Optional("name"): probatio.Any(None, cv.string),
+                probatio.Optional("name"): probatio.Any(None, probatio.All(cv.string, PACK_TEXT)),
             },
-            probatio.Optional("thing"): probatio.Any(None, cv.string),
-            probatio.Optional("replaces"): probatio.Any(None, cv.string),
-            probatio.Optional("icon"): probatio.Any(None, cv.string),
+            probatio.Optional("thing"): probatio.Any(None, probatio.All(cv.string, PACK_TEXT)),
+            probatio.Optional("replaces"): probatio.Any(None, probatio.All(cv.string, PACK_TEXT)),
+            probatio.Optional("icon"): probatio.Any(None, probatio.All(cv.string, ICON)),
         }
     ],
     probatio.Length(min=1, max=MAX_PACK_CHANGES),
 )
 """Changes of what is brought, each as the websocket command takes it."""
-REPEAT: VolDictType = {
-    probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
+REPEAT_FIELD: VolDictType = {
+    probatio.Optional("repeat", default="never"): probatio.In(list(REPEAT)),
     probatio.Optional("repeat_end"): probatio.Any(None, cv.date),
 }
 
@@ -298,7 +305,7 @@ SCHEMAS: dict[str, probatio.Schema] = {
         {
             probatio.Required("start"): cv.date,
             probatio.Required("end"): cv.date,
-            probatio.Optional("comment", default=""): probatio.All(cv.string, VACATION_COMMENT),
+            probatio.Optional("comment"): probatio.Any(None, probatio.All(cv.string, VACATION_COMMENT)),
         }
     ),
     "vacation/delete": _of_entry({probatio.Required("vacation_id"): AULA_ID}),
@@ -316,7 +323,7 @@ SCHEMAS: dict[str, probatio.Schema] = {
                 ],
                 probatio.Length(min=1, max=MAX_ANSWERED_DAYS),
             ),
-            probatio.Optional("comment", default=""): cv.string,
+            probatio.Optional("comment"): probatio.Any(None, probatio.All(cv.string, VACATION_REQUEST_COMMENT)),
         }
     ),
     "thread/reply": _of_entry_and_child(
@@ -337,14 +344,14 @@ SCHEMAS: dict[str, probatio.Schema] = {
             probatio.Optional("exit_type"): probatio.Any(None, probatio.In(list(PLAN_TYPES))),
             probatio.Optional("entry"): CLOCK,
             probatio.Optional("exit"): CLOCK,
-            probatio.Optional("exit_with"): probatio.Any(None, cv.string),
+            probatio.Optional("exit_with"): probatio.Any(None, probatio.All(cv.string, EXIT_WITH)),
             probatio.Optional("self_decider_start"): CLOCK,
             probatio.Optional("self_decider_end"): CLOCK,
             probatio.Optional("comment"): PLAN_TEXT,
             probatio.Optional("spare_time"): probatio.Any(
                 None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): PLAN_TEXT}
             ),
-            **REPEAT,
+            **REPEAT_FIELD,
         }
     ),
     "plan/repeat/delete": _of_child({probatio.Required("plan_id"): AULA_ID, probatio.Required("date"): cv.date}),
@@ -495,7 +502,7 @@ async def _plans(_: HomeAssistant, called: Called) -> ServiceResponse:
 
 async def _plan_overlap(hass: HomeAssistant, called: Called) -> ServiceResponse:
     data = called.data
-    repeat = AulaRepeatPattern(data["repeat"])
+    repeat = REPEAT[data["repeat"]]
     return await family_actions.plan_overlap(hass, called.entry.runtime_data, _child(called), data["date"], repeat, last_day(data.get("repeat_end")))
 
 
@@ -557,12 +564,12 @@ ACTIONS: dict[str, Action] = {
         _set_pack_thing_icon,
         _of_entry(
             {
-                probatio.Required("thing"): probatio.All(cv.string, probatio.Length(min=1)),
-                probatio.Optional("icon", default=None): probatio.Any(None, probatio.All(cv.string, probatio.Match(r"^mdi:"))),
+                probatio.Required("thing"): probatio.All(cv.string, THING),
+                probatio.Optional("icon", default=None): probatio.Any(None, probatio.All(cv.string, ICON)),
             }
         ),
     ),
-    "delete_pack_change": _packing_change(_delete_pack_change, _of_entry({probatio.Required("change_id"): cv.string})),
+    "delete_pack_change": _packing_change(_delete_pack_change, _of_entry({probatio.Required("change_id"): probatio.All(cv.string, TEXT_ID)})),
     "check_sick_report": _read(_check_sick_report, _of_child({}), "sick_reports"),
     "get_event": _read(_event, _of_entry_and_child({probatio.Required("event_id"): AULA_ID, probatio.Optional("occurrence"): probatio.Any(None, cv.date)})),
     "get_posts": _read(_posts, _of_entry({}), "news_read"),
@@ -588,14 +595,14 @@ ACTIONS: dict[str, Action] = {
     "get_notifications": _read(_notifications, _of_entry({}), "unread"),
     "get_packing": _read(_packing, _of_child({probatio.Required("date"): cv.date})),
     "get_plans": _read(_plans, _of_child({probatio.Required("start"): cv.date, probatio.Required("end"): cv.date})),
-    "get_plan_overlap": _read(_plan_overlap, _of_child({probatio.Required("date"): cv.date, **REPEAT}), "presence_plans"),
+    "get_plan_overlap": _read(_plan_overlap, _of_child({probatio.Required("date"): cv.date, **REPEAT_FIELD}), "presence_plans"),
     "get_go_home_with": _read(_go_home_with, _of_child({}), "presence_plans"),
 }
 """Every action of the family's, by its name: those that send a change to Aula, those that change
 what is brought, and those that read."""
 
 PROBE_WIDGETS = _read(_probe_widgets, _of_entry({probatio.Optional("reads", default=list): [cv.string]}))
-CHECK_CHANGE_SCHEMA = probatio.Schema({probatio.Required("unsettled_id"): cv.string})
+CHECK_CHANGE_SCHEMA = probatio.Schema({probatio.Required("unsettled_id"): probatio.All(cv.string, TEXT_ID)})
 
 
 def async_register_services(hass: HomeAssistant) -> None:

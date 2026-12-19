@@ -1,0 +1,104 @@
+{
+  "failed change replayed": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "request_key": "key-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": false,
+          "error": {
+            "code": "not_sent",
+            "message": "It was not done: down",
+            "translation_key": "not_sent",
+            "translation_placeholders": {
+              "error": "down"
+            },
+            "translation_domain": "aula_connect"
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "request_key": "key-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": false,
+          "error": {
+            "code": "not_sent",
+            "message": "It was not done: down",
+            "translation_key": "not_sent",
+            "translation_placeholders": {
+              "error": "down"
+            },
+            "translation_domain": "aula_connect"
+          }
+        }
+      ]
+    }
+  ],
+  "request_conflict": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "request_key": "key-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "after_error": false,
+            "route": "aula"
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 12,
+        "request_key": "key-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": false,
+          "error": {
+            "code": "request_conflict",
+            "message": "This request was sent before with another command or other arguments",
+            "translation_key": "request_conflict",
+            "translation_placeholders": {},
+            "translation_domain": "aula_connect"
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "request_key": "key-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "after_error": false,
+            "route": "aula"
+          }
+        }
+      ]
+    }
+  ]
+}

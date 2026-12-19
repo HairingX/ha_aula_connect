@@ -17,10 +17,17 @@ integration to; the contract is the authority, and this page says the same in wo
   unloaded, or for a subscription about a child when the child's device is disabled, and nothing
   after; the client subscribes again.
 - A **change** acts in Aula, or in what Aula Connect keeps, on a user's explicit act. It takes
-  `request_key`, a key of the client's own, new for every act; a change sent again with the same
-  key is not sent twice. A change Aula answered with an error is read back: found done, it answers
-  as done with `after_error: true`; otherwise it is refused, and a change that cannot be told is
-  listed by `aula_connect/unsettled/subscribe` until it is.
+  `request_key`, a key of the client's own, new for every act. A change Aula answered with an
+  error is read back: found done, it answers as done with `after_error: true`; otherwise it is
+  refused, and a change that cannot be told is listed by `aula_connect/unsettled/subscribe` until
+  it is.
+- A `request_key` is the Home Assistant user's own: two users' keys never meet. What became of
+  the change sent with it is kept a day (`request_kept_seconds`): the same key sent again with the
+  same command and arguments answers as the first did - done, refused or failed alike - and sends
+  nothing again, so a retry meant to send anew takes a new key. Arguments are the same once every
+  field that is null or at its default is left out, at any depth. The key sent with another
+  command or other arguments is refused with `request_conflict`, and while the first call is
+  still made ready, with `in_progress`. `aula_connect/request/get` tells what became of a key.
 - An error has a `code`, a `message` in English for logs, and, where Aula Connect raises it, a
   `translation_key`, the stable identifier to act on, with `translation_domain` and
   `translation_placeholders`. Errors Home Assistant raises by itself carry only `code` and
@@ -29,8 +36,11 @@ integration to; the contract is the authority, and this page says the same in wo
   **open** enum is one Aula Connect sends: it may gain values, and where it has a fallback, a
   value Aula Connect does not know is sent as the fallback.
 - `null` and an empty list are always sent as such: a field listed is always present.
+- A client ignores a field of an answer or an event it does not know, and reads an unknown error
+  key by its `code`.
 - Within major API 1, a revision only adds: a command, an action, an optional request field, an
-  answer field, an open enum's value, an entity or an attribute.
+  answer field, an event's or an event entity's data field, an open enum's value, an error key
+  under an existing code, a placeholder, an entity or an attribute.
 
 ## Limits
 
@@ -51,6 +61,13 @@ A limit whose name ends in `_min` is the least a request may give; every other i
 | `reply_text` | 6600 |
 | `participants` | 20 |
 | `request_key` | 64 |
+| `vacation_request_comment` | 1000 |
+| `exit_with` | 200 |
+| `pack_text` | 200 |
+| `icon` | 100 |
+| `vacation_years` | 1 |
+| `request_kept_seconds` | 86400 |
+| `text_id` | 64 |
 
 ## Groups of changes
 
@@ -77,6 +94,64 @@ Two changes of the same group can clash: one is held back while the other is not
 | `vacation/create` | `vacation` |
 | `vacation/delete` | `vacation` |
 | `vacation_request/answer` | `request` |
+
+## Errors
+
+The placeholders each translation key's errors carry in `translation_placeholders`, always all of them, each a text.
+
+| Translation key | Placeholders |
+| --- | --- |
+| `cannot_connect` | `error`: What went wrong, in English, for logs. |
+| `child_not_found` | `child_id`: The child's id asked for. |
+| `contact_group_not_found` | `contact_group_id`: The contact group's id asked for. |
+| `device_not_child` | `device_id`: The device's id given. |
+| `entry_not_loaded` | none |
+| `event_not_answerable` | `reason`: Why, in English, for logs. |
+| `event_not_found` | `event_id`: The event's id asked for. |
+| `in_progress` | none |
+| `invalid_period` | `days`: The most days the period may cover. |
+| `invalid_request` | `reason`: Why, in English, for logs. |
+| `login_expired` | none |
+| `media_not_found` | `media_id`: The picture's or video's id asked for. |
+| `meeting_time_not_booked` | none |
+| `message_too_long` | `reason`: Why, in English, for logs. |
+| `method_not_read_only` | `method`: The method of Aula's API asked for.; `reason`: Why, in English, for logs. |
+| `no_custody` | none |
+| `no_sick_route` | none |
+| `not_cleared` | `kind`: The part of Aula whose notifications were asked to be cleared. |
+| `not_done` | none |
+| `not_sent` | `error`: What went wrong, in English, for logs. |
+| `not_written` | `error`: What went wrong, in English, for logs. |
+| `outcome_unknown` | `unsettled_id`: The id of the listed change that holds the answer, as `aula_connect/unsettled/subscribe` lists it. |
+| `pack_change_icon` | none |
+| `pack_change_period` | none |
+| `pack_change_replaces` | none |
+| `pack_change_thing` | none |
+| `pack_change_where` | none |
+| `pickup_not_found` | `pickup_id`: The id of the name asked for. |
+| `plan_day_closed` | `date`: The day refused, `YYYY-MM-DD`. |
+| `plan_day_past` | `date`: The day refused, `YYYY-MM-DD`. |
+| `plan_day_too_far` | `date`: The day refused, `YYYY-MM-DD`. |
+| `plan_day_unsupported` | `date`: The day refused, `YYYY-MM-DD`. |
+| `plan_day_vacation` | `date`: The day refused, `YYYY-MM-DD`. |
+| `plan_day_weekend` | `date`: The day refused, `YYYY-MM-DD`. |
+| `plan_outside_hours` | `open`: When the institution opens, `HH:MM`.; `close`: When the institution closes, `HH:MM`. |
+| `post_not_found` | `post_id`: The post's id asked for. |
+| `request_conflict` | none |
+| `right_missing` | `right`: The right missing. |
+| `sick_report_final` | none |
+| `sick_report_unprepared` | none |
+| `slot_taken` | none |
+| `task_not_found` | `task_id`: The task's id asked for. |
+| `thing_not_brought` | `thing`: The thing asked for, as it was given. |
+| `thing_not_found` | `thing`: The thing asked for, as it was given. |
+| `thread_not_found` | `thread_id`: The thread's id asked for. |
+| `thread_sensitive` | none |
+| `threads_child_or_page` | none |
+| `unsettled` | `unsettled_id`: The id of the listed change that holds the answer, as `aula_connect/unsettled/subscribe` lists it.; `same`: `true` where the change held back is the same as the listed change, `false` where it only clashes with it. |
+| `unsettled_not_found` | none |
+| `vacation_not_found` | `vacation_id`: The vacation's id asked for. |
+| `vacation_request_not_found` | `vacation_request_id`: The vacation request's id asked for. |
 
 ## Commands
 
@@ -148,7 +223,7 @@ A command, since revision 1. It takes the right `gallery_read`. The action `get_
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `album_id` | [aula_id](#aula_id) | yes |  |
 | `page` | integer, at least 0 | no | 0 is the first page; the integration sets the page size. Default `0`. |
 
@@ -163,12 +238,12 @@ A command, since revision 1. It takes the right `gallery_read`. The action `get_
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -186,7 +261,7 @@ A command, since revision 1. It takes the right `gallery_seen`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `album_id` | [aula_id](#aula_id) | yes |  |
 
 **Answer**
@@ -197,12 +272,12 @@ A command, since revision 1. It takes the right `gallery_seen`.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -220,7 +295,7 @@ A change, since revision 1. It takes the right `gallery_seen`. The action `mark_
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `album_id` | [aula_id](#aula_id) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
 
@@ -233,20 +308,20 @@ A change, since revision 1. It takes the right `gallery_seen`. The action `mark_
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -264,7 +339,7 @@ A subscription, since revision 1. It takes the right `gallery_read`. The action 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 
 **Answer**: `null`, then the events.
 
@@ -278,12 +353,12 @@ It ends with `{"ended": true}` when the login is unloaded.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -322,8 +397,8 @@ It never ends.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
 
 **Example**
 
@@ -341,7 +416,7 @@ A command, since revision 1. It takes the right `messages_reply`. The action `ge
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `thread_ids` | list of [aula_id](#aula_id), at most 10 items | no | Threads to find further back than the newest page. Default `[]`. |
 
@@ -356,13 +431,13 @@ A command, since revision 1. It takes the right `messages_reply`. The action `ge
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -380,7 +455,7 @@ A command, since revision 1. It takes the right `contacts`. The action `get_cont
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `contact_group_id` | [aula_id](#aula_id) | yes |  |
 
 **Answer**
@@ -408,13 +483,13 @@ A command, since revision 1. It takes the right `contacts`. The action `get_cont
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `contact_group_not_found` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `contact_group_not_found` | `contact_group_id` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -432,7 +507,7 @@ A subscription, since revision 1. It takes the right `contacts`. The action `get
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 
 **Answer**: `null`, then the events.
 
@@ -450,12 +525,12 @@ It ends with `{"ended": true}` when the login is unloaded.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -473,7 +548,7 @@ A change, since revision 1. It takes the right `event_answers`. The action `answ
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `event_id` | [aula_id](#aula_id) | yes |  |
 | `answer` | [event_answer](#event_answer) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
@@ -489,21 +564,21 @@ A change, since revision 1. It takes the right `event_answers`. The action `answ
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `event_not_found` |
-| `service_validation_error` | `event_not_answerable` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `event_not_found` | `event_id` |
+| `service_validation_error` | `event_not_answerable` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -521,7 +596,7 @@ A command, since revision 1. The action `get_event` does the same.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `event_id` | [aula_id](#aula_id) | yes |  |
 | `child_id` | [aula_id](#aula_id) or null | no |  |
 | `occurrence` | [day](#day) or null | no | The day of the time asked, where the event repeats. |
@@ -534,13 +609,13 @@ A command, since revision 1. The action `get_event` does the same.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_found` | `event_not_found` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_found` | `event_not_found` | `event_id` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -558,7 +633,7 @@ A command, since revision 1. It takes the right `presence_plans`. The action `ge
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 
 **Answer**
@@ -571,13 +646,13 @@ A command, since revision 1. It takes the right `presence_plans`. The action `ge
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -603,12 +678,12 @@ An empty object.
 | `revision` | integer, at least 1 | yes |  |
 | `version` | text | yes | The integration's version. |
 | `change_groups` | map of text to list of [change_group](#change_group) | yes | Each change command's groups; two changes clash where their groups meet. |
-| `deprecated` | list of text | yes | What is to be removed with the next api. |
+| `deprecated` | list of [deprecation](#deprecation) | yes | What is to be removed with the next major API, as the contract's `deprecations` lists it. |
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
 
 **Example**
 
@@ -626,7 +701,7 @@ A command, since revision 1. It takes the right `gallery_seen`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `media_id` | [aula_id](#aula_id) | yes |  |
 
 **Answer**
@@ -637,12 +712,12 @@ A command, since revision 1. It takes the right `gallery_seen`.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -660,7 +735,7 @@ A change, since revision 1. It takes the right `event_answers`. The action `book
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `event_id` | [aula_id](#aula_id) | yes |  |
 | `slot_id` | [aula_id](#aula_id) | yes |  |
@@ -675,24 +750,24 @@ A change, since revision 1. It takes the right `event_answers`. The action `book
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `event_not_found` |
-| `slot_taken` | `slot_taken` |
-| `service_validation_error` | `meeting_time_not_booked` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `event_not_found` | `event_id` |
+| `slot_taken` | `slot_taken` |  |
+| `service_validation_error` | `meeting_time_not_booked` |  |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -710,7 +785,7 @@ A change, since revision 1. It takes the right `event_answers`. The action `decl
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `event_id` | [aula_id](#aula_id) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
@@ -725,24 +800,24 @@ A change, since revision 1. It takes the right `event_answers`. The action `decl
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `event_not_found` |
-| `slot_taken` | `slot_taken` |
-| `service_validation_error` | `meeting_time_not_booked` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `event_not_found` | `event_id` |
+| `slot_taken` | `slot_taken` |  |
+| `service_validation_error` | `meeting_time_not_booked` |  |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -760,7 +835,7 @@ A change, since revision 1. It takes the right `event_answers`. The action `move
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `event_id` | [aula_id](#aula_id) | yes |  |
 | `slot_id` | [aula_id](#aula_id) | yes |  |
@@ -775,24 +850,24 @@ A change, since revision 1. It takes the right `event_answers`. The action `move
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `event_not_found` |
-| `slot_taken` | `slot_taken` |
-| `service_validation_error` | `meeting_time_not_booked` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `event_not_found` | `event_id` |
+| `slot_taken` | `slot_taken` |  |
+| `service_validation_error` | `meeting_time_not_booked` |  |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -810,7 +885,7 @@ A change, since revision 1. It takes the right `clear_notifications`. The action
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `request_key` | [request_key](#request_key) | yes |  |
 | `kind` | [notification_clear_kind](#notification_clear_kind) or null | no |  |
 
@@ -826,21 +901,21 @@ A change, since revision 1. It takes the right `clear_notifications`. The action
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `not_supported` | `not_cleared` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_supported` | `not_cleared` | `kind` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -858,7 +933,7 @@ A command, since revision 1. It takes the right `unread`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `kind` | [unread_kind](#unread_kind) | yes |  |
 
 **Answer**
@@ -873,7 +948,7 @@ A command, since revision 1. It takes the right `unread`.
 | `notifications[].time` | [instant](#instant) or null | yes | When Aula last notified it. |
 | `notifications[].child_id` | [aula_id](#aula_id) or null | yes |  |
 | `notifications[].event_id` | [aula_id](#aula_id) or null | yes |  |
-| `notifications[].response_id` | [aula_id](#aula_id) or null | yes |  |
+| `notifications[].vacation_request_id` | [aula_id](#aula_id) or null | yes | The vacation request's id, as `aula_connect/vacation_request/list` gives it; null where the item is about none. |
 | `notifications[].post_id` | [aula_id](#aula_id) or null | yes |  |
 | `notifications[].thread_id` | [aula_id](#aula_id) or null | yes |  |
 | `notifications[].album_id` | [aula_id](#aula_id) or null | yes |  |
@@ -891,18 +966,18 @@ A command, since revision 1. It takes the right `unread`.
 | `notifications[].vacation_request.start` | [day](#day) | yes |  |
 | `notifications[].vacation_request.end` | [day](#day) | yes | Excluded. |
 | `notifications[].vacation_request.deadline` | [day](#day) or null | yes |  |
-| `notifications[].vacation_request.missing_answer` | boolean | yes |  |
+| `notifications[].vacation_request.missing_answer` | boolean | yes | Whether the institution still waits for the guardian's answer. |
 | `notifications[].thread` | [thread](#thread) or null | yes | Of messages: the thread, where the user reads the messages. |
 | `message_notification_count` | integer, at least 0 or null | yes | Of messages: how many notifications are unread, which is what clearing the messages clears. |
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -920,7 +995,7 @@ A command, since revision 1. The action `get_opening_hours` does the same.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `start` | [day](#day) | yes |  |
 | `end` | [day](#day) | yes | Excluded; at most opening_hours_days after start. |
@@ -941,13 +1016,13 @@ A command, since revision 1. The action `get_opening_hours` does the same.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `invalid_format` | `invalid_period` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `invalid_format` | `invalid_period` | `days` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -965,7 +1040,7 @@ A change, since revision 1. It takes the right `pack_changes`. The action `add_p
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
 | `start` | [day](#day) | yes |  |
 | `changes` | list of [pack_change_request](#pack_change_request), 1 to 50 items | yes |  |
@@ -980,18 +1055,18 @@ A change, since revision 1. It takes the right `pack_changes`. The action `add_p
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `invalid_format` | `pack_change_period` |
-| `invalid_format` | `pack_change_where` |
-| `invalid_format` | `pack_change_thing` |
-| `invalid_format` | `pack_change_replaces` |
-| `invalid_format` | `pack_change_icon` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `invalid_format` | `pack_change_period` |  |
+| `invalid_format` | `pack_change_where` |  |
+| `invalid_format` | `pack_change_thing` |  |
+| `invalid_format` | `pack_change_replaces` |  |
+| `invalid_format` | `pack_change_icon` |  |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
 
 **Example**
 
@@ -1009,8 +1084,8 @@ A command, since revision 1. It takes the right `pack_changes`. The action `dele
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
-| `change_id` | text | yes |  |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
+| `change_id` | text, at most 64 characters | yes |  |
 
 **Answer**
 
@@ -1018,10 +1093,10 @@ An empty object.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
 
 **Example**
 
@@ -1039,7 +1114,7 @@ A command, since revision 1. It takes the right `pack_changes`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
 | `date` | [day](#day) | yes |  |
 | `changes` | list of [pack_change_request](#pack_change_request), 0 to 50 items | yes |  |
@@ -1056,16 +1131,16 @@ A command, since revision 1. It takes the right `pack_changes`.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `invalid_format` | `pack_change_where` |
-| `invalid_format` | `pack_change_thing` |
-| `invalid_format` | `pack_change_replaces` |
-| `invalid_format` | `pack_change_icon` |
-| `home_assistant_error` | `cannot_connect` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `invalid_format` | `pack_change_where` |  |
+| `invalid_format` | `pack_change_thing` |  |
+| `invalid_format` | `pack_change_replaces` |  |
+| `invalid_format` | `pack_change_icon` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
 
 **Example**
 
@@ -1083,7 +1158,7 @@ A change, since revision 1. It takes the right `pack_changes`. The action `updat
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
 | `changes` | list of [pack_change_request](#pack_change_request), 1 to 50 items | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
@@ -1094,17 +1169,17 @@ An empty object.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `invalid_format` | `pack_change_where` |
-| `invalid_format` | `pack_change_thing` |
-| `invalid_format` | `pack_change_replaces` |
-| `invalid_format` | `pack_change_icon` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `invalid_format` | `pack_change_where` |  |
+| `invalid_format` | `pack_change_thing` |  |
+| `invalid_format` | `pack_change_replaces` |  |
+| `invalid_format` | `pack_change_icon` |  |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
 
 **Example**
 
@@ -1122,9 +1197,9 @@ A command, since revision 1. It takes the right `pack_changes`. The action `set_
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
-| `thing` | text, at least 1 characters | yes | Its name, ignoring case. |
-| `icon` | text matching `^mdi:` or null | yes | Null for none. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
+| `thing` | text, 1 to 200 characters | yes | Its name, ignoring case. |
+| `icon` | text matching `^mdi:`, at most 100 characters or null | yes | Null for none. |
 
 **Answer**
 
@@ -1136,12 +1211,12 @@ A command, since revision 1. It takes the right `pack_changes`. The action `set_
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `thing_not_found` |
-| `invalid_format` | `pack_change_icon` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `thing_not_found` | `thing` |
+| `invalid_format` | `pack_change_icon` |  |
 
 **Example**
 
@@ -1159,10 +1234,10 @@ A command, since revision 1.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `date` | [day](#day) | yes |  |
-| `thing` | text, at least 1 characters | yes | Its name. |
+| `thing` | text, 1 to 200 characters | yes | Its name. |
 | `done` | boolean | yes |  |
 
 **Answer**
@@ -1171,12 +1246,12 @@ An empty object.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_found` | `thing_not_brought` |
-| `home_assistant_error` | `cannot_connect` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_found` | `thing_not_brought` | `thing` |
+| `home_assistant_error` | `cannot_connect` | `error` |
 
 **Example**
 
@@ -1194,7 +1269,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `add
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
 | `name` | text, 2 to 100 characters | yes | Counted after stripping. |
 | `request_key` | [request_key](#request_key) | yes |  |
@@ -1207,22 +1282,22 @@ A change, since revision 1. It takes the right `presence_plans`. The action `add
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `no_custody` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `no_custody` |  |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1240,7 +1315,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `del
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `pickup_id` | [aula_id](#aula_id) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
 
@@ -1252,22 +1327,22 @@ A change, since revision 1. It takes the right `presence_plans`. The action `del
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `service_validation_error` | `no_custody` |
-| `not_found` | `pickup_not_found` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `service_validation_error` | `no_custody` |  |
+| `not_found` | `pickup_not_found` | `pickup_id` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1285,7 +1360,7 @@ A command, since revision 1. It takes the right `presence_plans`. The action `ge
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `date` | [day](#day) | yes |  |
 | `repeat` | [repeat](#repeat) | no | Default `"never"`. |
@@ -1301,14 +1376,14 @@ A command, since revision 1. It takes the right `presence_plans`. The action `ge
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `no_custody` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `no_custody` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1326,7 +1401,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `del
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `plan_id` | [aula_id](#aula_id) | yes |  |
 | `date` | [day](#day) | yes |  |
@@ -1340,27 +1415,27 @@ A change, since revision 1. It takes the right `presence_plans`. The action `del
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `no_custody` |
-| `service_validation_error` | `plan_day_past` |
-| `service_validation_error` | `plan_day_weekend` |
-| `service_validation_error` | `plan_day_too_far` |
-| `service_validation_error` | `plan_day_closed` |
-| `service_validation_error` | `plan_day_vacation` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `no_custody` |  |
+| `service_validation_error` | `plan_day_past` | `date` |
+| `service_validation_error` | `plan_day_weekend` | `date` |
+| `service_validation_error` | `plan_day_too_far` | `date` |
+| `service_validation_error` | `plan_day_closed` | `date` |
+| `service_validation_error` | `plan_day_vacation` | `date` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1378,14 +1453,14 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `date` | [day](#day) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
 | `exit_type` | [exit_type](#exit_type) or null | no |  |
 | `entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
-| `exit_with` | text or null | no |  |
+| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. |
 | `self_decider_start` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |
@@ -1404,30 +1479,30 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `no_custody` |
-| `service_validation_error` | `plan_day_past` |
-| `service_validation_error` | `plan_day_weekend` |
-| `service_validation_error` | `plan_day_too_far` |
-| `service_validation_error` | `plan_day_closed` |
-| `service_validation_error` | `plan_day_vacation` |
-| `service_validation_error` | `plan_day_unsupported` |
-| `service_validation_error` | `plan_outside_hours` |
-| `service_validation_error` | `invalid_request` |
-| `not_found` | `pickup_not_found` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `no_custody` |  |
+| `service_validation_error` | `plan_day_past` | `date` |
+| `service_validation_error` | `plan_day_weekend` | `date` |
+| `service_validation_error` | `plan_day_too_far` | `date` |
+| `service_validation_error` | `plan_day_closed` | `date` |
+| `service_validation_error` | `plan_day_vacation` | `date` |
+| `service_validation_error` | `plan_day_unsupported` | `date` |
+| `service_validation_error` | `plan_outside_hours` | `open`, `close` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_found` | `pickup_not_found` | `pickup_id` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1445,7 +1520,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `start` | [day](#day) | yes |  |
 | `end` | [day](#day) | yes | Excluded; at most plan_days after start. |
@@ -1473,7 +1548,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `days[].plan.spare_time.start` | [time_of_day](#time_of_day) | yes |  |
 | `days[].plan.spare_time.end` | [time_of_day](#time_of_day) | yes |  |
 | `days[].plan.spare_time.comment` | text or null | yes |  |
-| `days[].plan.repeat` | [repeat](#repeat) | yes |  |
+| `days[].plan.repeat` | [repeat](#repeat) or null | yes | How the plan repeats; null for a repeat the API has no name for, the day then locked as `unsupported`. |
 | `days[].plan.repeat_start` | [day](#day) or null | yes |  |
 | `days[].plan.repeat_end` | [day](#day) or null | yes | Excluded; null for no end. |
 | `days[].plan.entry_is_default` | boolean | yes |  |
@@ -1500,27 +1575,27 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `often.entry` | list of object | yes |  |
 | `often.entry[].value` | text | yes |  |
 | `often.entry[].count` | integer, at least 1 | yes |  |
-| `often.entry[].last_used` | [day](#day) | yes |  |
+| `often.entry[].last_used` | [day](#day) | yes | The last day remembered it was used on. |
 | `often.exit` | list of object | yes |  |
 | `often.exit[].value` | text | yes |  |
 | `often.exit[].count` | integer, at least 1 | yes |  |
-| `often.exit[].last_used` | [day](#day) | yes |  |
+| `often.exit[].last_used` | [day](#day) | yes | The last day remembered it was used on. |
 | `often.picked_up_by` | list of object | yes |  |
 | `often.picked_up_by[].value` | text | yes |  |
 | `often.picked_up_by[].count` | integer, at least 1 | yes |  |
-| `often.picked_up_by[].last_used` | [day](#day) | yes |  |
+| `often.picked_up_by[].last_used` | [day](#day) | yes | The last day remembered it was used on. |
 
 It ends with `{"ended": true}` when the login is unloaded, or when the child's device is disabled.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `invalid_format` | `invalid_period` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `invalid_format` | `invalid_period` | `days` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1538,7 +1613,7 @@ A change, since revision 1. It takes the right `news_seen`. The action `mark_pos
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `post_id` | [aula_id](#aula_id) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
 
@@ -1551,20 +1626,20 @@ A change, since revision 1. It takes the right `news_seen`. The action `mark_pos
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1582,7 +1657,7 @@ A subscription, since revision 1. It takes the right `news_read`. The action `ge
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 
 **Answer**: `null`, then the events.
 
@@ -1596,12 +1671,12 @@ It ends with `{"ended": true}` when the login is unloaded.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1619,7 +1694,7 @@ A command, since revision 1. The right it takes, by kind: `post`: `news_read`, `
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `kind` | [refresh_kind](#refresh_kind) | yes |  |
 
 **Answer**
@@ -1628,12 +1703,12 @@ An empty object.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1643,7 +1718,7 @@ An empty object.
 
 ### `aula_connect/request/get`
 
-What became of the change sent with a request_key, reading nothing.
+What became of the change the user sent with a request_key, reading nothing: the outcome is kept `request_kept_seconds` after the call; `age` tells `not_sent` from `forgotten` once nothing is kept.
 
 A command, since revision 1.
 
@@ -1660,19 +1735,15 @@ A command, since revision 1.
 | --- | --- | --- | --- |
 | `status` | [request_status](#request_status) | yes |  |
 | `result` | object or null | yes | Of done: what the change answered. |
-| `error` | object or null | yes | Of failed. |
-| `error.code` | text | yes |  |
-| `error.message` | text | yes |  |
-| `error.translation_key` | text | yes |  |
-| `error.translation_placeholders` | map of text to text or null | yes |  |
+| `error` | [error](#error) or null | yes | Of failed: the error the change was answered with, as it was sent. |
 | `unsettled_id` | text or null | yes | Of unsettled: the listed change it is, or that held it back. |
 | `same` | boolean or null | yes | Of unsettled: whether that change is the same. |
 | `change` | [listed_status](#listed_status) or null | yes | Of unsettled: that change's status, or what it was settled as. |
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
 
 **Example**
 
@@ -1690,7 +1761,7 @@ A command, since revision 1. It takes the right `sick_reports`. The action `chec
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 
 **Answer**
@@ -1699,19 +1770,19 @@ A command, since revision 1. It takes the right `sick_reports`. The action `chec
 | --- | --- | --- | --- |
 | `route` | [sick_route](#sick_route) | yes |  |
 | `child_found` | boolean | yes |  |
-| `same_institution` | boolean | yes |  |
+| `same_institution` | boolean or null | yes | Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name. |
 | `sick_today` | boolean or null | yes |  |
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `sick_report_unprepared` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `sick_report_unprepared` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1729,7 +1800,7 @@ A change, since revision 1. It takes the right `sick_reports`. The action `repor
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `request_key` | [request_key](#request_key) | yes |  |
 
@@ -1742,23 +1813,23 @@ A change, since revision 1. It takes the right `sick_reports`. The action `repor
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `no_sick_route` |
-| `service_validation_error` | `sick_report_unprepared` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `no_sick_route` |  |
+| `service_validation_error` | `sick_report_unprepared` |  |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1776,7 +1847,7 @@ A change, since revision 1. It takes the right `sick_reports`. The action `undo_
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `request_key` | [request_key](#request_key) | yes |  |
 
@@ -1789,22 +1860,22 @@ A change, since revision 1. It takes the right `sick_reports`. The action `undo_
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `sick_report_final` |
-| `service_validation_error` | `invalid_request` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `sick_report_final` |  |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1822,9 +1893,9 @@ A command, since revision 1.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
-| `task_id` | text, at least 1 characters | yes | The todo item's uid. |
+| `task_id` | text, 1 to 64 characters | yes | The todo item's uid. |
 | `date` | [day](#day) | yes |  |
 | `done` | boolean | yes |  |
 
@@ -1834,12 +1905,12 @@ An empty object.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_found` | `task_not_found` |
-| `home_assistant_error` | `cannot_connect` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_found` | `task_not_found` | `task_id` |
+| `home_assistant_error` | `cannot_connect` | `error` |
 
 **Example**
 
@@ -1857,7 +1928,7 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `thread_id` | [aula_id](#aula_id) | yes |  |
 | `page` | integer, at least 0 or null | no | The page of thread/list the thread was read on, where known. |
 
@@ -1869,10 +1940,10 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 | `thread.id` | [aula_id](#aula_id) | yes |  |
 | `thread.subject` | text | yes |  |
 | `thread.read` | boolean | yes |  |
-| `thread.last_read` | text or null | yes | The newest message an unread thread was read to; null where it is read or none was. |
+| `thread.last_read` | text or null | yes | The id of the newest message an unread thread was read to, a text as a message's id is; null where it is read or none was. |
 | `thread.child_ids` | list of [aula_id](#aula_id) | yes |  |
 | `messages` | list of object | yes |  |
-| `messages[].id` | text | yes |  |
+| `messages[].id` | text | yes | The message's id: a text, as Aula's message ids are, not an integer. |
 | `messages[].kind` | [message_kind](#message_kind) | yes |  |
 | `messages[].time` | [instant](#instant) | yes |  |
 | `messages[].html` | text | yes |  |
@@ -1888,14 +1959,14 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `thread_not_found` |
-| `not_supported` | `thread_sensitive` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `thread_not_found` | `thread_id` |
+| `not_supported` | `thread_sensitive` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1913,7 +1984,7 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `page` | integer, at least 0 | yes | 0 is the newest page, the one thread/subscribe sends. |
 
 **Answer**
@@ -1925,12 +1996,12 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1948,7 +2019,7 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `thread_id` | [aula_id](#aula_id) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
 | `page` | integer, at least 0 or null | no | The page of thread/list the thread was read on, where known. |
@@ -1962,22 +2033,22 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `not_found` | `thread_not_found` |
-| `not_supported` | `thread_sensitive` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_found` | `thread_not_found` | `thread_id` |
+| `not_supported` | `thread_sensitive` |  |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -1995,7 +2066,7 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `thread_id` | [aula_id](#aula_id) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
 | `page` | integer, at least 0 or null | no | The page of thread/list the thread was read on, where known. |
@@ -2009,22 +2080,22 @@ A change, since revision 1. It takes the right `messages_mark_read`. The action 
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `not_found` | `thread_not_found` |
-| `not_supported` | `thread_sensitive` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_found` | `thread_not_found` | `thread_id` |
+| `not_supported` | `thread_sensitive` |  |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2042,7 +2113,7 @@ A change, since revision 1. It takes the right `messages_reply`. The action `rep
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `thread_id` | [aula_id](#aula_id) | yes |  |
 | `text` | text, 1 to 6600 characters | yes | Checked coarsely here; the library's count after escaping is the authority. |
 | `request_key` | [request_key](#request_key) | yes |  |
@@ -2058,22 +2129,22 @@ A change, since revision 1. It takes the right `messages_reply`. The action `rep
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `not_found` | `child_not_found` |
-| `not_found` | `thread_not_found` |
-| `service_validation_error` | `message_too_long` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_found` | `thread_not_found` | `thread_id` |
+| `service_validation_error` | `message_too_long` | `reason` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2091,7 +2162,7 @@ A subscription, since revision 1. It takes the right `messages_read`. The action
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 
 **Answer**: `null`, then the events.
 
@@ -2106,12 +2177,12 @@ It ends with `{"ended": true}` when the login is unloaded.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2129,7 +2200,7 @@ A subscription, since revision 1.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 
 **Answer**: `null`, then the events.
@@ -2147,21 +2218,21 @@ A subscription, since revision 1.
 | `presence.exit_with` | text or null | yes |  |
 | `sick` | object | yes |  |
 | `sick.route` | [sick_route](#sick_route) | yes |  |
-| `sick.today` | boolean | yes |  |
-| `sick.since` | [day](#day) or null | yes |  |
-| `sick.wrote_yesterday` | boolean | yes |  |
-| `vacation_requests_pending` | integer, at least 0 | yes |  |
+| `sick.sick_today` | boolean | yes | Whether the child is sick today: as Aula's daily overview tells it, or, where none of today's is read, as Aula Connect remembers it reported. |
+| `sick.since` | [day](#day) or null | yes | The first school day of the sickness that goes on to today or to the school day before; null where the child is sick on neither. |
+| `sick.wrote_yesterday` | boolean | yes | Whether a message about the child was sent through Aula Connect on the weekday before today: weekends skipped, holidays counted as school days. |
+| `vacation_requests_pending` | integer, at least 0 | yes | How many of the child's vacation requests wait for an answer and can still be answered today. |
 
 It ends with `{"ended": true}` when the login is unloaded, or when the child's device is disabled.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2171,7 +2242,7 @@ It ends with `{"ended": true}` when the login is unloaded, or when the child's d
 
 ### `aula_connect/unread/subscribe`
 
-What Aula's notifications leave unread to the login's guardian, by kind; of the messages, the threads unread by their own read mark.
+What Aula's notifications leave unread to the login's guardian, by kind; of the messages, the threads unread by their own read mark. The posts are counted once per `post_id`, an item without one not counted; every other kind per item.
 
 A subscription, since revision 1. It takes the right `unread`. The action `get_notifications` does the same.
 
@@ -2179,7 +2250,7 @@ A subscription, since revision 1. It takes the right `unread`. The action `get_n
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 
 **Answer**: `null`, then the events.
 
@@ -2187,7 +2258,7 @@ A subscription, since revision 1. It takes the right `unread`. The action `get_n
 
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
-| `unread` | object | yes |  |
+| `unread` | object | yes | The items unread, by kind. A client counts them as Aula Connect's entities do: the posts once per `post_id`, an item without one not counted; every other kind per item. |
 | `unread.calendar` | list of [unread_item](#unread_item) | yes |  |
 | `unread.schedule` | list of [unread_item](#unread_item) | yes |  |
 | `unread.presence` | list of [unread_item](#unread_item) | yes |  |
@@ -2202,12 +2273,12 @@ It ends with `{"ended": true}` when the login is unloaded.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2225,7 +2296,7 @@ A command, since revision 1. The action `check_change` does the same.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `unsettled_id` | text | yes |  |
+| `unsettled_id` | text, at most 64 characters | yes |  |
 
 **Answer**
 
@@ -2238,11 +2309,11 @@ A command, since revision 1. The action `check_change` does the same.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `unsettled_not_found` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `unsettled_not_found` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2272,8 +2343,8 @@ It never ends.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
 
 **Example**
 
@@ -2291,12 +2362,12 @@ A change, since revision 1. It takes the right `vacations`. The action `add_vaca
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
 | `start` | [day](#day) | yes |  |
-| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. |
+| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`. |
 | `request_key` | [request_key](#request_key) | yes |  |
-| `comment` | text, at most 250 characters | no | Default `""`. |
+| `comment` | text, at most 250 characters or null | no | The comment sent with it; null or left out for none. |
 
 **Answer**
 
@@ -2306,22 +2377,22 @@ A change, since revision 1. It takes the right `vacations`. The action `add_vaca
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `invalid_format` | `invalid_period` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `invalid_format` | `invalid_period` | `days` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2339,7 +2410,7 @@ A change, since revision 1. It takes the right `vacations`. The action `delete_v
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `vacation_id` | [aula_id](#aula_id) | yes |  |
 | `request_key` | [request_key](#request_key) | yes |  |
 
@@ -2351,21 +2422,21 @@ A change, since revision 1. It takes the right `vacations`. The action `delete_v
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `not_found` | `vacation_not_found` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_found` | `vacation_not_found` | `vacation_id` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2383,7 +2454,7 @@ A command, since revision 1. The action `get_vacations` does the same.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 
 **Answer**
@@ -2399,12 +2470,12 @@ A command, since revision 1. The action `get_vacations` does the same.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2422,7 +2493,7 @@ A change, since revision 1. It takes the right `vacation_requests`. The action `
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `vacation_request_id` | [aula_id](#aula_id) | yes |  |
 | `days` | list of object, 1 to 62 items | yes |  |
@@ -2431,7 +2502,7 @@ A change, since revision 1. It takes the right `vacation_requests`. The action `
 | `days[].entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `days[].exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `request_key` | [request_key](#request_key) | yes |  |
-| `comment` | text | no | Default `""`. |
+| `comment` | text, at most 1000 characters or null | no | The comment sent with the answer; null or left out for none. |
 
 **Answer**
 
@@ -2441,22 +2512,22 @@ A change, since revision 1. It takes the right `vacation_requests`. The action `
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `not_allowed` | `right_missing` |
-| `service_validation_error` | `invalid_request` |
-| `not_found` | `vacation_request_not_found` |
-| `not_sent` | `not_sent` |
-| `not_sent` | `not_written` |
-| `not_done` | `not_done` |
-| `outcome_unknown` | `outcome_unknown` |
-| `unsettled` | `unsettled` |
-| `request_conflict` | `request_conflict` |
-| `in_progress` | `in_progress` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `invalid_request` | `reason` |
+| `not_found` | `vacation_request_not_found` | `vacation_request_id` |
+| `not_sent` | `not_sent` | `error` |
+| `not_sent` | `not_written` | `error` |
+| `not_done` | `not_done` |  |
+| `outcome_unknown` | `outcome_unknown` | `unsettled_id` |
+| `unsettled` | `unsettled` | `unsettled_id`, `same` |
+| `request_conflict` | `request_conflict` |  |
+| `in_progress` | `in_progress` |  |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2474,7 +2545,7 @@ A command, since revision 1. The action `get_vacation_requests` does the same.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 
 **Answer**
@@ -2499,12 +2570,12 @@ A command, since revision 1. The action `get_vacation_requests` does the same.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `home_assistant_error` | `cannot_connect` |
-| `home_assistant_error` | `login_expired` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `home_assistant_error` | `cannot_connect` | `error` |
+| `home_assistant_error` | `login_expired` |  |
 
 **Example**
 
@@ -2522,7 +2593,7 @@ A subscription, since revision 1.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `entry_id` | text | yes | The login, by its config entry's id. |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
 | `start` | [day](#day) | yes |  |
 | `end` | [day](#day) | yes | Excluded; at most week_days after start. |
@@ -2574,17 +2645,17 @@ A subscription, since revision 1.
 | `used` | list of object | yes | The things typed in the child's changes that the standard does not have, newest first. |
 | `used[].name` | text | yes |  |
 | `used[].icon` | text or null | yes |  |
-| `used[].last_used` | [instant](#instant) | yes |  |
+| `used[].last_used` | [day](#day) | yes | The local day the last change bringing it was made. |
 
 It ends with `{"ended": true}` when the login is unloaded, or when the child's device is disabled.
 
 **Errors**
 
-| Code | Translation key |
-| --- | --- |
-| `not_found` | `entry_not_loaded` |
-| `not_found` | `child_not_found` |
-| `invalid_format` | `invalid_period` |
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `invalid_format` | `invalid_period` | `days` |
 
 **Example**
 
@@ -2596,7 +2667,7 @@ It ends with `{"ended": true}` when the login is unloaded, or when the child's d
 
 ### aula_id
 
-An id of Aula's: a JSON integer, at least 1, never a boolean or a text.
+An id of Aula's: a JSON integer, at least 1, never a boolean or a text. A message's id is the one exception: a text, as Aula's are.
 
 integer, at least 1.
 
@@ -2626,7 +2697,7 @@ text (date-time).
 
 ### request_key
 
-A client's key of one user intent: the same key sent again replays the outcome, and request/get tells it.
+A client's key of one user intent, new for every act, of the Home Assistant user sending it alone: two users' keys never meet. The outcome of the change sent with it is kept `request_kept_seconds`, a day: the same key sent again with the same command and arguments answers as the first did, done, refused or failed alike, and sends nothing again, so a retry that is to send anew takes a new key. Arguments are the same where they are after a field null or at its default is left out, at any depth. The key sent with another command or other arguments is refused with `request_conflict`, and while the first is still made ready, with `in_progress`. `aula_connect/request/get` tells the outcome.
 
 text, 1 to 64 characters.
 
@@ -2726,7 +2797,7 @@ An open enum: it may gain values. A value Aula Connect does not know is sent as 
 
 ### request_status
 
-What became of a request_key's change.
+What became of a request_key's change: `preparing`, it is being made ready and is not sent yet, so ask again; `not_sent`, nothing is kept of the key and the call is younger than what is kept, so nothing was sent; `forgotten`, nothing is kept of it and the call is older than what is kept, so it cannot be told; `done`, with what it answered; `failed`, with the error it was answered with; `unsettled`, with the listed change it is, or that held it back, until that is settled.
 
 An open enum: it may gain values.
 
@@ -2838,7 +2909,7 @@ An error the integration sends, always with its translation.
 | `message` | text | yes | The error in English, for logs; never shown as it is. |
 | `translation_key` | text | yes | The stable identifier of the error, on the websocket and through the actions alike. |
 | `translation_domain` | `"aula_connect"` | yes |  |
-| `translation_placeholders` | map of text to text or null | yes | The values the translation names, each a text; null where it names none. |
+| `translation_placeholders` | map of text to text or null | yes | The values the translation names, each a text, as the contract's `placeholders` lists them for the key; null where it names none. |
 
 ### core_error
 
@@ -2890,10 +2961,10 @@ A change to what is brought, as a client sends it.
 | `kind` | [pack_change_kind](#pack_change_kind) | yes |  |
 | `where` | object | yes |  |
 | `where.kind` | [where_kind](#where_kind) | yes |  |
-| `where.name` | text or null | no |  |
-| `thing` | text or null | no |  |
-| `replaces` | text or null | no |  |
-| `icon` | text or null | no | An mdi: icon for a thing typed; null for none, for a thing of the standard and for a removal. |
+| `where.name` | text, at most 200 characters or null | no | The subject's name, for a change of a subject; null for the day. |
+| `thing` | text, at most 200 characters or null | no | The thing brought; null for a removal. |
+| `replaces` | text, at most 200 characters or null | no | The thing it replaces or removes; null for an addition. |
+| `icon` | text matching `^mdi:`, at most 100 characters or null | no | An mdi: icon for a thing typed; null for none, for a thing of the standard and for a removal. |
 
 ### pack_change
 
@@ -2941,9 +3012,7 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `description` | text or null | yes | HTML. |
 | `location` | text or null | yes |  |
 | `institution_name` | text or null | yes |  |
-| `creator` | object or null | yes |  |
-| `creator.name` | text | yes |  |
-| `creator.role` | text or null | yes |  |
+| `creator` | [creator](#creator) or null | yes |  |
 | `co_organizers` | list of text | yes |  |
 | `invited_groups` | list of text | yes |  |
 | `invited_count` | integer, at least 0 | yes |  |
@@ -2963,7 +3032,7 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `participants.child_count` | integer, at least 0 or null | yes |  |
 | `series` | object or null | yes | Null for an event that does not repeat. |
 | `series.occurrence` | [day](#day) | yes |  |
-| `series.can_answer_series` | boolean | yes |  |
+| `series.can_answer_series` | boolean | yes | Whether the invitation may be answered for every occurrence at once, by an answer sent without `occurrence`; else each occurrence is answered alone. |
 | `meeting` | object or null | yes | Null for an event that is no meeting. |
 | `meeting.can_book` | boolean | yes | False without a child asked for. |
 | `meeting.per_time` | integer, at least 0 or null | yes |  |
@@ -2994,7 +3063,7 @@ An item Aula's notifications leave unread, with Aula's ids of what it is about, 
 | `event_type` | [event_type](#event_type) or null | yes |  |
 | `child_id` | [aula_id](#aula_id) or null | yes |  |
 | `event_id` | [aula_id](#aula_id) or null | yes |  |
-| `response_id` | [aula_id](#aula_id) or null | yes |  |
+| `vacation_request_id` | [aula_id](#aula_id) or null | yes | The vacation request's id, as `aula_connect/vacation_request/list` gives it; null where the item is about none. |
 | `post_id` | [aula_id](#aula_id) or null | yes |  |
 | `thread_id` | [aula_id](#aula_id) or null | yes |  |
 | `album_id` | [aula_id](#aula_id) or null | yes |  |
@@ -3017,7 +3086,7 @@ A post of the news feed.
 | `important_start` | [day](#day) or null | yes |  |
 | `important_end` | [day](#day) or null | yes | Excluded. |
 | `author` | text or null | yes |  |
-| `institution` | text or null | yes |  |
+| `institution_name` | text or null | yes |  |
 | `groups` | list of text | yes |  |
 | `comment_count` | integer, at least 0 | yes |  |
 | `attachments` | list of object | yes |  |
@@ -3037,7 +3106,7 @@ An album of the gallery.
 | `title` | text | yes |  |
 | `description` | text or null | yes |  |
 | `time` | [instant](#instant) or null | yes |  |
-| `creator` | text or null | yes |  |
+| `creator` | [creator](#creator) or null | yes |  |
 | `thumbnails` | list of text | yes |  |
 | `unseen_count` | integer, at least 0 | yes | How many of its pictures Aula has a badge of. |
 
@@ -3083,7 +3152,7 @@ A change sent to Aula that is not yet known done or not, or has just settled.
 | `about.album_id` | [aula_id](#aula_id) or null | yes |  |
 | `about.vacation_request_id` | [aula_id](#aula_id) or null | yes |  |
 | `about.kind` | [notification_clear_kind](#notification_clear_kind) or null | yes |  |
-| `same` | text | yes | Equal for two changes that do the same. |
+| `fingerprint` | text | yes | Equal for two listed changes that do the same in Aula; opaque. |
 | `child_ids` | list of [aula_id](#aula_id) | yes | None for a change of the login's own. |
 | `found` | list of object | yes |  |
 | `found[].child_id` | [aula_id](#aula_id) | yes |  |
@@ -3092,6 +3161,25 @@ A change sent to Aula that is not yet known done or not, or has just settled.
 | `comment` | text or null | yes |  |
 | `text` | text or null | yes |  |
 | `untold` | list of one of `title`, `comment`, `text` | yes | The fields not told to this user. |
+
+### creator
+
+Who made something in Aula.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `name` | text | yes |  |
+| `role` | text or null | yes | Their role in Aula, as Aula names it; null where it is not told. |
+
+### deprecation
+
+Something to be removed with the next major API, kept meanwhile.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `kind` | one of `command`, `field`, `action`, `entity`, `attribute` | yes | What is deprecated. |
+| `name` | text | yes | Its name: a command's or an action's in full, an entity's id pattern, or for a field or an attribute, its owner's name, `#` and the field's path. |
+| `since` | integer, at least 1 | yes | The revision of the API it was deprecated in. |
 
 ## Actions
 
@@ -3195,8 +3283,8 @@ It answers where asked to. It takes the right `vacations`. It does what `aula_co
 | --- | --- | --- | --- |
 | `device_id` | list of text, 1 to 20 items | yes | The children's devices, all of one login. |
 | `start` | [day](#day) | yes |  |
-| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. |
-| `comment` | text, at most 250 characters | no | Default `""`. |
+| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`. |
+| `comment` | text, at most 250 characters or null | no | The comment sent with it; null or left out for none. |
 
 **Response**
 
@@ -3244,7 +3332,7 @@ It answers where asked to. It takes the right `vacation_requests`. It does what 
 | `days[].is_coming` | boolean | yes |  |
 | `days[].entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `days[].exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
-| `comment` | text | no | Default `""`. |
+| `comment` | text, at most 1000 characters or null | no | The comment sent with the answer; null or left out for none. |
 
 **Response**
 
@@ -3283,7 +3371,7 @@ It only answers. It does what `aula_connect/unsettled/check` does.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `unsettled_id` | text | yes |  |
+| `unsettled_id` | text, at most 64 characters | yes |  |
 
 **Response**
 
@@ -3360,7 +3448,7 @@ It answers where asked to. It takes the right `pack_changes`. It does what `aula
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `config_entry_id` | text | yes | The login's config entry. |
-| `change_id` | text | yes |  |
+| `change_id` | text, at most 64 characters | yes |  |
 
 **Response**
 
@@ -3974,7 +4062,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | `exit_type` | [exit_type](#exit_type) or null | no |  |
 | `entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
-| `exit_with` | text or null | no |  |
+| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. |
 | `self_decider_start` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |
@@ -4002,8 +4090,8 @@ It answers where asked to. It takes the right `pack_changes`. It does what `aula
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `config_entry_id` | text | yes | The login's config entry. |
-| `thing` | text, at least 1 characters | yes | Its name, ignoring case. |
-| `icon` | text matching `^mdi:` or null | no | Null, or left out, for none. |
+| `thing` | text, 1 to 200 characters | yes | Its name, ignoring case. |
+| `icon` | text matching `^mdi:`, at most 100 characters or null | no | Null, or left out, for none. |
 
 **Response**
 
@@ -4073,15 +4161,15 @@ as `aula_connect/pack/standard/update` answers.
 | `binary_sensor.aula_unread_calendar` | login | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
 | `binary_sensor.aula_unread_gallery` | login | `total` |
 | `binary_sensor.aula_unread_presence` | login | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
-| `event.aula_calendar` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_schedule` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_presence` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_messages` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_posts` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_pictures` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_documents` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_administration` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_file_scanning` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_calendar` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_schedule` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_presence` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_messages` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_posts` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_pictures` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_documents` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_administration` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_file_scanning` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 
 ### Event data
 
@@ -4097,7 +4185,7 @@ Each with this data:
 | `device_id` | text or null | yes | The child's device, where Aula names a child. |
 | `child_id` | [aula_id](#aula_id) or null | yes |  |
 | `event_id` | [aula_id](#aula_id) or null | yes |  |
-| `response_id` | [aula_id](#aula_id) or null | yes |  |
+| `vacation_request_id` | [aula_id](#aula_id) or null | yes | The vacation request's id, as `aula_connect/vacation_request/list` gives it; null where the item is about none. |
 | `post_id` | [aula_id](#aula_id) or null | yes |  |
 | `thread_id` | [aula_id](#aula_id) or null | yes |  |
 | `album_id` | [aula_id](#aula_id) or null | yes |  |

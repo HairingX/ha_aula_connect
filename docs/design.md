@@ -216,7 +216,7 @@ lists the child. A child Aula lists anew gets its device and entities at the rea
   scanning - each with every event type Aula's web app knows, as which kind sends which type is
   not known, and `other` for a type Aula adds that is not known yet. Its data is uniform: the
   entry's id, the device of the child Aula names (`device_id`, None where the login has no such
-  child), and Aula's ids of what the item is about (`child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
+  child), and Aula's ids of what the item is about (`child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
   `common_file_id`, `document_id`), each None where none is named; of a message only the thread's
   `subject`, never its text, as Home Assistant keeps an event's data in its database; of a post
   only its `title`. An entity exists only where `unread` is shared, and the messages', posts' and
@@ -240,9 +240,7 @@ Assistant's:
 The API's final shape - every websocket command's request, answer, events and errors, the actions,
 and the entities with their attributes and event data - is stated as a JSON Schema in
 `api/aula_connect.api.json`, and in words in [the websocket API reference](websocket-api.md),
-which `python scripts/api_doc.py` generates from it. Commands not yet in that shape are listed as
-pending in the tests, under the names they are registered under now; the text below describes
-them as they are.
+which `python scripts/api_doc.py` generates from it.
 
 A client reads each child's weeks, the news feed and the institutions' hours through these
 websocket commands. Those that read mark nothing read and write nothing to Aula; those that
@@ -276,7 +274,8 @@ kept beside the one that replaced it.
   the contract's major version, `revision`, the additions since, `version`, the integration's,
   `change_groups`, the groups each command's change belongs to, two changes clashing where their
   groups meet, by the command without `aula_connect/` as a listed change names it, and `deprecated`,
-  the commands still answered that a later version drops.
+  what a later version drops and is still kept, each with its `kind` - `command`, `field`,
+  `action`, `entity` or `attribute` - its `name` and the revision it was deprecated `since`.
 - `aula_connect/child/subscribe` answers, then sends `children`, the children of every loaded
   entry but those whose device is disabled, each with its entry's id and the id its calendars are
   kept under (`child_id`), its names and its institution's name, and again each time an entry's
@@ -301,7 +300,7 @@ kept beside the one that replaced it.
   last it can apply, null while it applies until further notice; and `things`, the standard's
   things in their order, each with its `name` and `icon` (null without one), for a change to
   choose from; and `used`, the things typed in the child's changes that are not the standard's,
-  each `name` once with its `icon` and when the newest change naming it was made (`last_used`),
+  each `name` once with its `icon` and the local day the newest change naming it was made (`last_used`),
   newest first, to choose from again. Each task has `done`, whether it is important and ticked done, and each thing to
   bring `packed`, whether it is ticked packed that day (see [Ticks](#ticks)). It sends them again
   when the standard, a change or a tick changes, from the days as last read, without reading Aula. A malformed
@@ -647,7 +646,9 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   each item by its `key`, what its badge and alert share of their ids, with its event type
   (`other` for one Aula adds) and Aula's ids of what it is about, as the events tell them, the
   pictures of one album one item with every unseen picture's id; of the messages, the threads
-  unread by their own read mark, each keyed by its id, as the entity counts them. A client counts its items, with no list read.
+  unread by their own read mark, each keyed by its id, as the entity counts them. A client counts
+  them as the entities do, with no list read: the posts once per `post_id`, an item without one
+  not counted, as one post can have several items; every other kind per item.
 - The subscriptions of the lists answer `not_found` for an entry not loaded, `not_allowed` without
   their right, and `home_assistant_error` where nothing was read of what they send and it could
   not be read at their start. A subscription is registered with its connection before its first
@@ -920,7 +921,7 @@ has one of those rights through it. What an entry has is read from the device re
 (`devices.entry_children`). Each change is told with `id`, `command`, `groups`, those of
 `clash.KINDS` it belongs to, as `aula_connect/info` lists them by command in `change_groups`, so
 that a client tells which changes clash where their groups meet, `entry_id`, the login it
-went through, `status`, `sent`, `about`, `same` - a digest of it, equal for two changes that do the
+went through, `status`, `sent`, `about`, `fingerprint` - a digest of it, equal for two changes that do the
 same, for a client to find its own - `children`, those the user is shown it for, `found`, their
 parts, and `title`, `comment` and `text`. A thread's subject and a reply's text are told only
 where the user reads the messages through the login the change went through, and a comment only

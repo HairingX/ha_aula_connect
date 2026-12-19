@@ -97,7 +97,7 @@ class AulaNotificationEvent(EventEntity):
             "device_id": device,
             "child_id": ids.child_id,
             "event_id": ids.event_id,
-            "response_id": ids.response_id,
+            "vacation_request_id": ids.vacation_request_id,
             "post_id": ids.post_id,
             "thread_id": ids.thread_id,
             "album_id": ids.album_id,

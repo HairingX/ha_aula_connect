@@ -1,0 +1,155 @@
+{
+  "a week of plans": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-28",
+        "end": "2027-01-04"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-28",
+            "end": "2027-01-04",
+            "days": [
+              {
+                "date": "2026-12-28",
+                "plan": null,
+                "locked": null,
+                "presence": null
+              },
+              {
+                "date": "2026-12-29",
+                "plan": {
+                  "id": 5,
+                  "exit_type": "picked_up_by",
+                  "entry": "08:00",
+                  "exit": "15:30",
+                  "exit_with": "Mor",
+                  "self_decider_start": null,
+                  "self_decider_end": null,
+                  "comment": "Husk madpakke",
+                  "spare_time": {
+                    "start": "14:00",
+                    "end": "15:00",
+                    "comment": null
+                  },
+                  "repeat": "weekly",
+                  "repeat_start": "2026-12-29",
+                  "repeat_end": "2027-04-01",
+                  "entry_is_default": false,
+                  "exit_is_default": true,
+                  "outside_opening_hours": false
+                },
+                "locked": null,
+                "presence": null
+              },
+              {
+                "date": "2026-12-30",
+                "plan": {
+                  "id": null,
+                  "exit_type": null,
+                  "entry": "08:00",
+                  "exit": "15:30",
+                  "exit_with": "Mor",
+                  "self_decider_start": null,
+                  "self_decider_end": null,
+                  "comment": "Husk madpakke",
+                  "spare_time": null,
+                  "repeat": "never",
+                  "repeat_start": "2026-12-29",
+                  "repeat_end": null,
+                  "entry_is_default": false,
+                  "exit_is_default": true,
+                  "outside_opening_hours": false
+                },
+                "locked": "vacation",
+                "presence": null
+              },
+              {
+                "date": "2026-12-31",
+                "plan": null,
+                "locked": "closed",
+                "presence": null
+              },
+              {
+                "date": "2027-01-01",
+                "plan": null,
+                "locked": "vacation",
+                "presence": null
+              },
+              {
+                "date": "2027-01-02",
+                "plan": null,
+                "locked": "weekend",
+                "presence": null
+              },
+              {
+                "date": "2027-01-03",
+                "plan": null,
+                "locked": "weekend",
+                "presence": null
+              }
+            ],
+            "types": [
+              "picked_up_by",
+              "self_decider",
+              "send_home",
+              "go_home_with"
+            ],
+            "fields": {
+              "entry": true,
+              "exit": true,
+              "spare_time": false
+            },
+            "custody": true,
+            "pickup": {
+              "parents": [
+                {
+                  "name": "Pat Example",
+                  "relation": "Mor"
+                }
+              ],
+              "others": [
+                {
+                  "id": 31,
+                  "name": "Kim Sample"
+                }
+              ]
+            },
+            "often": {
+              "entry": [
+                {
+                  "value": "08:00",
+                  "count": 1,
+                  "last_used": "2026-12-29"
+                }
+              ],
+              "exit": [
+                {
+                  "value": "15:30",
+                  "count": 1,
+                  "last_used": "2026-12-29"
+                }
+              ],
+              "picked_up_by": [
+                {
+                  "value": "Mor",
+                  "count": 1,
+                  "last_used": "2026-12-29"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

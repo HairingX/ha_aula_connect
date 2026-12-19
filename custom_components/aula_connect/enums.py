@@ -1,8 +1,8 @@
 """The values of the API's enums, each mapped from the library's or Aula's by a table of its own,
 so that a name changed in the library, or a value Aula adds, changes nothing a client reads.
 
-A value a table lacks is `other` where only the integration sends it; a way home a table lacks is
-none, and the plan naming it is sent locked, so that no client saves over it.
+A value a table lacks is `other` where only the integration sends it; a way home or a repeat a table
+lacks is none, and the plan naming it is sent locked, so that no client saves over it.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from typing import Any
 
 from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessageType
 from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyPlanTaskType
-from aula_connect.api.models.module import AulaPresenceActivityType, AulaPresenceStatus, AulaSickReportRoute
+from aula_connect.api.models.module import AulaPresenceActivityType, AulaPresenceStatus, AulaRepeatPattern, AulaSickReportRoute
 
 OTHER = "other"
 """What a value an open enum's table lacks is sent as."""
@@ -88,6 +88,16 @@ EXIT_TYPE: Mapping[str, AulaPresenceActivityType] = {
 
 EXIT_TYPE_OF: Mapping[AulaPresenceActivityType, str] = {kind: name for name, kind in EXIT_TYPE.items()}
 """Each way home the library tells, by the name the API gives it."""
+
+REPEAT: Mapping[str, AulaRepeatPattern] = {
+    "never": AulaRepeatPattern.NEVER,
+    "weekly": AulaRepeatPattern.WEEKLY,
+    "every_2_weeks": AulaRepeatPattern.EVERY_2_WEEKS,
+}
+"""Each way a plan can repeat, a value a client sends, with the library's."""
+
+REPEAT_OF: Mapping[AulaRepeatPattern, str] = {pattern: name for name, pattern in REPEAT.items()}
+"""Each way a plan repeats the library tells, by the name the API gives it."""
 
 
 def mapped(table: Mapping[Any, str], value: object) -> str:

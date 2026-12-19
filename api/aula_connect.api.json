@@ -18,7 +18,14 @@
     "pickup_name_max": 100,
     "reply_text": 6600,
     "participants": 20,
-    "request_key": 64
+    "request_key": 64,
+    "vacation_request_comment": 1000,
+    "exit_with": 200,
+    "pack_text": 200,
+    "icon": 100,
+    "vacation_years": 1,
+    "request_kept_seconds": 86400,
+    "text_id": 64
   },
   "enums": {
     "presence_status": {
@@ -161,11 +168,131 @@
       "request"
     ]
   },
+  "placeholders": {
+    "cannot_connect": {
+      "error": "What went wrong, in English, for logs."
+    },
+    "child_not_found": {
+      "child_id": "The child's id asked for."
+    },
+    "contact_group_not_found": {
+      "contact_group_id": "The contact group's id asked for."
+    },
+    "device_not_child": {
+      "device_id": "The device's id given."
+    },
+    "entry_not_loaded": {},
+    "event_not_answerable": {
+      "reason": "Why, in English, for logs."
+    },
+    "event_not_found": {
+      "event_id": "The event's id asked for."
+    },
+    "in_progress": {},
+    "invalid_period": {
+      "days": "The most days the period may cover."
+    },
+    "invalid_request": {
+      "reason": "Why, in English, for logs."
+    },
+    "login_expired": {},
+    "media_not_found": {
+      "media_id": "The picture's or video's id asked for."
+    },
+    "meeting_time_not_booked": {},
+    "message_too_long": {
+      "reason": "Why, in English, for logs."
+    },
+    "method_not_read_only": {
+      "method": "The method of Aula's API asked for.",
+      "reason": "Why, in English, for logs."
+    },
+    "no_custody": {},
+    "no_sick_route": {},
+    "not_cleared": {
+      "kind": "The part of Aula whose notifications were asked to be cleared."
+    },
+    "not_done": {},
+    "not_sent": {
+      "error": "What went wrong, in English, for logs."
+    },
+    "not_written": {
+      "error": "What went wrong, in English, for logs."
+    },
+    "outcome_unknown": {
+      "unsettled_id": "The id of the listed change that holds the answer, as `aula_connect/unsettled/subscribe` lists it."
+    },
+    "pack_change_icon": {},
+    "pack_change_period": {},
+    "pack_change_replaces": {},
+    "pack_change_thing": {},
+    "pack_change_where": {},
+    "pickup_not_found": {
+      "pickup_id": "The id of the name asked for."
+    },
+    "plan_day_closed": {
+      "date": "The day refused, `YYYY-MM-DD`."
+    },
+    "plan_day_past": {
+      "date": "The day refused, `YYYY-MM-DD`."
+    },
+    "plan_day_too_far": {
+      "date": "The day refused, `YYYY-MM-DD`."
+    },
+    "plan_day_unsupported": {
+      "date": "The day refused, `YYYY-MM-DD`."
+    },
+    "plan_day_vacation": {
+      "date": "The day refused, `YYYY-MM-DD`."
+    },
+    "plan_day_weekend": {
+      "date": "The day refused, `YYYY-MM-DD`."
+    },
+    "plan_outside_hours": {
+      "open": "When the institution opens, `HH:MM`.",
+      "close": "When the institution closes, `HH:MM`."
+    },
+    "post_not_found": {
+      "post_id": "The post's id asked for."
+    },
+    "request_conflict": {},
+    "right_missing": {
+      "right": "The right missing."
+    },
+    "sick_report_final": {},
+    "sick_report_unprepared": {},
+    "slot_taken": {},
+    "task_not_found": {
+      "task_id": "The task's id asked for."
+    },
+    "thing_not_brought": {
+      "thing": "The thing asked for, as it was given."
+    },
+    "thing_not_found": {
+      "thing": "The thing asked for, as it was given."
+    },
+    "thread_not_found": {
+      "thread_id": "The thread's id asked for."
+    },
+    "thread_sensitive": {},
+    "threads_child_or_page": {},
+    "unsettled": {
+      "unsettled_id": "The id of the listed change that holds the answer, as `aula_connect/unsettled/subscribe` lists it.",
+      "same": "`true` where the change held back is the same as the listed change, `false` where it only clashes with it."
+    },
+    "unsettled_not_found": {},
+    "vacation_not_found": {
+      "vacation_id": "The vacation's id asked for."
+    },
+    "vacation_request_not_found": {
+      "vacation_request_id": "The vacation request's id asked for."
+    }
+  },
   "$defs": {
     "aula_id": {
       "type": "integer",
       "minimum": 1,
-      "description": "An id of Aula's: a JSON integer, at least 1, never a boolean or a text."
+      "description": "An id of Aula's: a JSON integer, at least 1, never a boolean or a text. A message's id is the one exception: a text, as Aula's are."
     },
     "day": {
       "type": "string",
@@ -193,7 +320,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "description": "A client's key of one user intent: the same key sent again replays the outcome, and request/get tells it."
+      "description": "A client's key of one user intent, new for every act, of the Home Assistant user sending it alone: two users' keys never meet. The outcome of the change sent with it is kept `request_kept_seconds`, a day: the same key sent again with the same command and arguments answers as the first did, done, refused or failed alike, and sends nothing again, so a retry that is to send anew takes a new key. Arguments are the same where they are after a field null or at its default is left out, at any depth. The key sent with another command or other arguments is refused with `request_conflict`, and while the first is still made ready, with `in_progress`. `aula_connect/request/get` tells the outcome."
     },
     "after_error": {
       "type": "boolean",
@@ -400,7 +527,7 @@
         "failed",
         "unsettled"
       ],
-      "description": "What became of a request_key's change."
+      "description": "What became of a request_key's change: `preparing`, it is being made ready and is not sent yet, so ask again; `not_sent`, nothing is kept of the key and the call is younger than what is kept, so nothing was sent; `forgotten`, nothing is kept of it and the call is older than what is kept, so it cannot be told; `done`, with what it answered; `failed`, with the error it was answered with; `unsettled`, with the listed change it is, or that held it back, until that is settled."
     },
     "listed_status": {
       "enum": [
@@ -552,7 +679,7 @@
               }
             }
           ],
-          "description": "The values the translation names, each a text; null where it names none."
+          "description": "The values the translation names, each a text, as the contract's `placeholders` lists them for the key; null where it names none."
         }
       },
       "additionalProperties": false,
@@ -757,9 +884,11 @@
                   "type": "null"
                 },
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 200
                 }
-              ]
+              ],
+              "description": "The subject's name, for a change of a subject; null for the day."
             }
           },
           "additionalProperties": false,
@@ -773,9 +902,11 @@
               "type": "null"
             },
             {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200
             }
-          ]
+          ],
+          "description": "The thing brought; null for a removal."
         },
         "replaces": {
           "anyOf": [
@@ -783,9 +914,11 @@
               "type": "null"
             },
             {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200
             }
-          ]
+          ],
+          "description": "The thing it replaces or removes; null for an addition."
         },
         "icon": {
           "anyOf": [
@@ -793,7 +926,9 @@
               "type": "null"
             },
             {
-              "type": "string"
+              "type": "string",
+              "pattern": "^mdi:",
+              "maxLength": 100
             }
           ],
           "description": "An mdi: icon for a thing typed; null for none, for a thing of the standard and for a removal."
@@ -1034,27 +1169,7 @@
               "type": "null"
             },
             {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "role": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "type": "string"
-                    }
-                  ]
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "name",
-                "role"
-              ]
+              "$ref": "#/$defs/creator"
             }
           ]
         },
@@ -1213,7 +1328,8 @@
                   "$ref": "#/$defs/day"
                 },
                 "can_answer_series": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Whether the invitation may be answered for every occurrence at once, by an answer sent without `occurrence`; else each occurrence is answered alone."
                 }
               },
               "additionalProperties": false,
@@ -1433,7 +1549,7 @@
             }
           ]
         },
-        "response_id": {
+        "vacation_request_id": {
           "anyOf": [
             {
               "type": "null"
@@ -1441,7 +1557,8 @@
             {
               "$ref": "#/$defs/aula_id"
             }
-          ]
+          ],
+          "description": "The vacation request's id, as `aula_connect/vacation_request/list` gives it; null where the item is about none."
         },
         "post_id": {
           "anyOf": [
@@ -1506,7 +1623,7 @@
         "event_type",
         "child_id",
         "event_id",
-        "response_id",
+        "vacation_request_id",
         "post_id",
         "thread_id",
         "album_id",
@@ -1569,7 +1686,7 @@
             }
           ]
         },
-        "institution": {
+        "institution_name": {
           "anyOf": [
             {
               "type": "null"
@@ -1649,7 +1766,7 @@
         "important_start",
         "important_end",
         "author",
-        "institution",
+        "institution_name",
         "groups",
         "comment_count",
         "attachments",
@@ -1692,7 +1809,7 @@
               "type": "null"
             },
             {
-              "type": "string"
+              "$ref": "#/$defs/creator"
             }
           ]
         },
@@ -1980,9 +2097,9 @@
             "kind"
           ]
         },
-        "same": {
+        "fingerprint": {
           "type": "string",
-          "description": "Equal for two changes that do the same."
+          "description": "Equal for two listed changes that do the same in Aula; opaque."
         },
         "child_ids": {
           "type": "array",
@@ -2061,7 +2178,7 @@
         "status",
         "sent",
         "about",
-        "same",
+        "fingerprint",
         "child_ids",
         "found",
         "title",
@@ -2070,6 +2187,62 @@
         "untold"
       ],
       "description": "A change sent to Aula that is not yet known done or not, or has just settled."
+    },
+    "creator": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Their role in Aula, as Aula names it; null where it is not told."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "role"
+      ],
+      "description": "Who made something in Aula."
+    },
+    "deprecation": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "field",
+            "action",
+            "entity",
+            "attribute"
+          ],
+          "description": "What is deprecated."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its name: a command's or an action's in full, an entity's id pattern, or for a field or an attribute, its owner's name, `#` and the field's path."
+        },
+        "since": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The revision of the API it was deprecated in."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "since"
+      ],
+      "description": "Something to be removed with the next major API, kept meanwhile."
     }
   },
   "commands": {
@@ -2083,7 +2256,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "album_id": {
             "$ref": "#/$defs/aula_id"
@@ -2194,7 +2368,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "album_id": {
             "$ref": "#/$defs/aula_id"
@@ -2278,7 +2453,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "album_id": {
             "$ref": "#/$defs/aula_id"
@@ -2407,7 +2583,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           }
         },
         "additionalProperties": false,
@@ -2584,7 +2761,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -2707,7 +2885,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "contact_group_id": {
             "$ref": "#/$defs/aula_id"
@@ -2919,7 +3098,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           }
         },
         "additionalProperties": false,
@@ -3017,7 +3197,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "event_id": {
             "$ref": "#/$defs/aula_id"
@@ -3188,7 +3369,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "event_id": {
             "$ref": "#/$defs/aula_id"
@@ -3295,7 +3477,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -3432,9 +3615,9 @@
           "deprecated": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/$defs/deprecation"
             },
-            "description": "What is to be removed with the next api."
+            "description": "What is to be removed with the next major API, as the contract's `deprecations` lists it."
           }
         },
         "additionalProperties": false,
@@ -3471,7 +3654,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "media_id": {
             "$ref": "#/$defs/aula_id"
@@ -3555,7 +3739,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -3755,7 +3940,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -3937,7 +4123,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -4137,7 +4324,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "request_key": {
             "$ref": "#/$defs/request_key"
@@ -4292,7 +4480,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "kind": {
             "$ref": "#/$defs/unread_kind"
@@ -4363,7 +4552,7 @@
                     }
                   ]
                 },
-                "response_id": {
+                "vacation_request_id": {
                   "anyOf": [
                     {
                       "type": "null"
@@ -4371,7 +4560,8 @@
                     {
                       "$ref": "#/$defs/aula_id"
                     }
-                  ]
+                  ],
+                  "description": "The vacation request's id, as `aula_connect/vacation_request/list` gives it; null where the item is about none."
                 },
                 "post_id": {
                   "anyOf": [
@@ -4509,7 +4699,8 @@
                           ]
                         },
                         "missing_answer": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "description": "Whether the institution still waits for the guardian's answer."
                         }
                       },
                       "additionalProperties": false,
@@ -4544,7 +4735,7 @@
                 "time",
                 "child_id",
                 "event_id",
-                "response_id",
+                "vacation_request_id",
                 "post_id",
                 "thread_id",
                 "album_id",
@@ -4631,7 +4822,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -4800,7 +4992,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_ids": {
             "type": "array",
@@ -4972,10 +5165,12 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "change_id": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           }
         },
         "additionalProperties": false,
@@ -5031,7 +5226,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_ids": {
             "type": "array",
@@ -5185,7 +5381,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_ids": {
             "type": "array",
@@ -5324,12 +5521,14 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "thing": {
             "type": "string",
             "minLength": 1,
-            "description": "Its name, ignoring case."
+            "description": "Its name, ignoring case.",
+            "maxLength": 200
           },
           "icon": {
             "anyOf": [
@@ -5338,7 +5537,8 @@
               },
               {
                 "type": "string",
-                "pattern": "^mdi:"
+                "pattern": "^mdi:",
+                "maxLength": 100
               }
             ],
             "description": "Null for none."
@@ -5436,7 +5636,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -5448,7 +5649,8 @@
           "thing": {
             "type": "string",
             "minLength": 1,
-            "description": "Its name."
+            "description": "Its name.",
+            "maxLength": 200
           },
           "done": {
             "type": "boolean"
@@ -5541,7 +5743,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_ids": {
             "type": "array",
@@ -5684,7 +5887,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "pickup_id": {
             "$ref": "#/$defs/aula_id"
@@ -5815,7 +6019,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -5958,7 +6163,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -6142,7 +6348,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -6190,9 +6397,11 @@
                 "type": "null"
               },
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               }
-            ]
+            ],
+            "description": "Who the child goes home with, by name; null for none."
           },
           "self_decider_start": {
             "anyOf": [
@@ -6435,7 +6644,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -6602,7 +6812,15 @@
                           ]
                         },
                         "repeat": {
-                          "$ref": "#/$defs/repeat"
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "$ref": "#/$defs/repeat"
+                            }
+                          ],
+                          "description": "How the plan repeats; null for a repeat the API has no name for, the day then locked as `unsupported`."
                         },
                         "repeat_start": {
                           "anyOf": [
@@ -6816,7 +7034,8 @@
                       "minimum": 1
                     },
                     "last_used": {
-                      "$ref": "#/$defs/day"
+                      "$ref": "#/$defs/day",
+                      "description": "The last day remembered it was used on."
                     }
                   },
                   "additionalProperties": false,
@@ -6840,7 +7059,8 @@
                       "minimum": 1
                     },
                     "last_used": {
-                      "$ref": "#/$defs/day"
+                      "$ref": "#/$defs/day",
+                      "description": "The last day remembered it was used on."
                     }
                   },
                   "additionalProperties": false,
@@ -6864,7 +7084,8 @@
                       "minimum": 1
                     },
                     "last_used": {
-                      "$ref": "#/$defs/day"
+                      "$ref": "#/$defs/day",
+                      "description": "The last day remembered it was used on."
                     }
                   },
                   "additionalProperties": false,
@@ -6971,7 +7192,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "post_id": {
             "$ref": "#/$defs/aula_id"
@@ -7100,7 +7322,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           }
         },
         "additionalProperties": false,
@@ -7173,7 +7396,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "kind": {
             "$ref": "#/$defs/refresh_kind"
@@ -7240,7 +7464,7 @@
     "aula_connect/request/get": {
       "kind": "command",
       "since": 1,
-      "description": "What became of the change sent with a request_key, reading nothing.",
+      "description": "What became of the change the user sent with a request_key, reading nothing: the outcome is kept `request_kept_seconds` after the call; `age` tells `not_sent` from `forgotten` once nothing is kept.",
       "right": null,
       "request": {
         "type": "object",
@@ -7283,41 +7507,10 @@
                 "type": "null"
               },
               {
-                "type": "object",
-                "properties": {
-                  "code": {
-                    "type": "string"
-                  },
-                  "message": {
-                    "type": "string"
-                  },
-                  "translation_key": {
-                    "type": "string"
-                  },
-                  "translation_placeholders": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": {
-                          "type": "string"
-                        }
-                      }
-                    ]
-                  }
-                },
-                "additionalProperties": false,
-                "required": [
-                  "code",
-                  "message",
-                  "translation_key",
-                  "translation_placeholders"
-                ]
+                "$ref": "#/$defs/error"
               }
             ],
-            "description": "Of failed."
+            "description": "Of failed: the error the change was answered with, as it was sent."
           },
           "unsettled_id": {
             "anyOf": [
@@ -7396,7 +7589,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -7419,7 +7613,15 @@
             "type": "boolean"
           },
           "same_institution": {
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "description": "Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name."
           },
           "sick_today": {
             "anyOf": [
@@ -7506,7 +7708,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -7646,7 +7849,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -7782,7 +7986,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -7791,7 +7996,8 @@
           "task_id": {
             "type": "string",
             "minLength": 1,
-            "description": "The todo item's uid."
+            "description": "The todo item's uid.",
+            "maxLength": 64
           },
           "date": {
             "$ref": "#/$defs/day"
@@ -7887,7 +8093,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "thread_id": {
             "$ref": "#/$defs/aula_id"
@@ -7935,7 +8142,7 @@
                     "type": "string"
                   }
                 ],
-                "description": "The newest message an unread thread was read to; null where it is read or none was."
+                "description": "The id of the newest message an unread thread was read to, a text as a message's id is; null where it is read or none was."
               },
               "child_ids": {
                 "type": "array",
@@ -7959,7 +8166,8 @@
               "type": "object",
               "properties": {
                 "id": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The message's id: a text, as Aula's message ids are, not an integer."
                 },
                 "kind": {
                   "$ref": "#/$defs/message_kind"
@@ -8124,7 +8332,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "page": {
             "type": "integer",
@@ -8208,7 +8417,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "thread_id": {
             "$ref": "#/$defs/aula_id"
@@ -8356,7 +8566,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "thread_id": {
             "$ref": "#/$defs/aula_id"
@@ -8504,7 +8715,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "thread_id": {
             "$ref": "#/$defs/aula_id"
@@ -8675,7 +8887,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           }
         },
         "additionalProperties": false,
@@ -8753,7 +8966,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -8853,8 +9067,9 @@
               "route": {
                 "$ref": "#/$defs/sick_route"
               },
-              "today": {
-                "type": "boolean"
+              "sick_today": {
+                "type": "boolean",
+                "description": "Whether the child is sick today: as Aula's daily overview tells it, or, where none of today's is read, as Aula Connect remembers it reported."
               },
               "since": {
                 "anyOf": [
@@ -8864,23 +9079,26 @@
                   {
                     "$ref": "#/$defs/day"
                   }
-                ]
+                ],
+                "description": "The first school day of the sickness that goes on to today or to the school day before; null where the child is sick on neither."
               },
               "wrote_yesterday": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Whether a message about the child was sent through Aula Connect on the weekday before today: weekends skipped, holidays counted as school days."
               }
             },
             "additionalProperties": false,
             "required": [
               "route",
-              "today",
+              "sick_today",
               "since",
               "wrote_yesterday"
             ]
           },
           "vacation_requests_pending": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How many of the child's vacation requests wait for an answer and can still be answered today."
           }
         },
         "additionalProperties": false,
@@ -8943,14 +9161,15 @@
     "aula_connect/unread/subscribe": {
       "kind": "subscription",
       "since": 1,
-      "description": "What Aula's notifications leave unread to the login's guardian, by kind; of the messages, the threads unread by their own read mark.",
+      "description": "What Aula's notifications leave unread to the login's guardian, by kind; of the messages, the threads unread by their own read mark. The posts are counted once per `post_id`, an item without one not counted; every other kind per item.",
       "right": "unread",
       "request": {
         "type": "object",
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           }
         },
         "additionalProperties": false,
@@ -9033,7 +9252,8 @@
               "documents",
               "administration",
               "file_scanning"
-            ]
+            ],
+            "description": "The items unread, by kind. A client counts them as Aula Connect's entities do: the posts once per `post_id`, an item without one not counted; every other kind per item."
           }
         },
         "additionalProperties": false,
@@ -9087,7 +9307,8 @@
         "type": "object",
         "properties": {
           "unsettled_id": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           }
         },
         "additionalProperties": false,
@@ -9211,7 +9432,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_ids": {
             "type": "array",
@@ -9227,15 +9449,22 @@
           },
           "end": {
             "$ref": "#/$defs/day",
-            "description": "Excluded: a one-day vacation ends the day after."
+            "description": "Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`."
           },
           "request_key": {
             "$ref": "#/$defs/request_key"
           },
           "comment": {
-            "type": "string",
-            "maxLength": 250,
-            "default": ""
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 250
+              }
+            ],
+            "description": "The comment sent with it; null or left out for none."
           }
         },
         "additionalProperties": false,
@@ -9364,7 +9593,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "vacation_id": {
             "$ref": "#/$defs/aula_id"
@@ -9491,7 +9721,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -9610,7 +9841,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -9664,8 +9896,16 @@
             "$ref": "#/$defs/request_key"
           },
           "comment": {
-            "type": "string",
-            "default": ""
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 1000
+              }
+            ],
+            "description": "The comment sent with the answer; null or left out for none."
           }
         },
         "additionalProperties": false,
@@ -9851,7 +10091,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -10043,7 +10284,8 @@
         "properties": {
           "entry_id": {
             "type": "string",
-            "description": "The login, by its config entry's id."
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
           },
           "child_id": {
             "$ref": "#/$defs/aula_id",
@@ -10412,7 +10654,8 @@
                   ]
                 },
                 "last_used": {
-                  "$ref": "#/$defs/instant"
+                  "$ref": "#/$defs/day",
+                  "description": "The local day the last change bringing it was made."
                 }
               },
               "additionalProperties": false,
@@ -10633,12 +10876,19 @@
           },
           "end": {
             "$ref": "#/$defs/day",
-            "description": "Excluded: a one-day vacation ends the day after."
+            "description": "Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`."
           },
           "comment": {
-            "type": "string",
-            "maxLength": 250,
-            "default": ""
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 250
+              }
+            ],
+            "description": "The comment sent with it; null or left out for none."
           }
         },
         "required": [
@@ -10804,8 +11054,16 @@
             "maxItems": 62
           },
           "comment": {
-            "type": "string",
-            "default": ""
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 1000
+              }
+            ],
+            "description": "The comment sent with the answer; null or left out for none."
           }
         },
         "required": [
@@ -10897,7 +11155,8 @@
         "type": "object",
         "properties": {
           "unsettled_id": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           }
         },
         "required": [
@@ -11070,7 +11329,8 @@
             "description": "The login's config entry."
           },
           "change_id": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 64
           }
         },
         "required": [
@@ -12397,9 +12657,11 @@
                 "type": "null"
               },
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               }
-            ]
+            ],
+            "description": "Who the child goes home with, by name; null for none."
           },
           "self_decider_start": {
             "anyOf": [
@@ -12531,7 +12793,8 @@
           "thing": {
             "type": "string",
             "minLength": 1,
-            "description": "Its name, ignoring case."
+            "description": "Its name, ignoring case.",
+            "maxLength": 200
           },
           "icon": {
             "anyOf": [
@@ -12540,7 +12803,8 @@
               },
               {
                 "type": "string",
-                "pattern": "^mdi:"
+                "pattern": "^mdi:",
+                "maxLength": 100
               }
             ],
             "description": "Null, or left out, for none."
@@ -12825,7 +13089,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12845,7 +13109,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12865,7 +13129,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12885,7 +13149,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12905,7 +13169,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12925,7 +13189,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12945,7 +13209,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12965,7 +13229,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -12985,7 +13249,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",
@@ -13039,7 +13303,7 @@
               }
             ]
           },
-          "response_id": {
+          "vacation_request_id": {
             "anyOf": [
               {
                 "type": "null"
@@ -13047,7 +13311,8 @@
               {
                 "$ref": "#/$defs/aula_id"
               }
-            ]
+            ],
+            "description": "The vacation request's id, as `aula_connect/vacation_request/list` gives it; null where the item is about none."
           },
           "post_id": {
             "anyOf": [
@@ -13134,7 +13399,7 @@
           "device_id",
           "child_id",
           "event_id",
-          "response_id",
+          "vacation_request_id",
           "post_id",
           "thread_id",
           "album_id",

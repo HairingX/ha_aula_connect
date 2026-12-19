@@ -55,7 +55,7 @@ def _about(start: str | None = None, end: str | None = None, **told: Any) -> dic
     """What a listed change is about, as it is told: every key, null but those given."""
     ids = ("event_id", "occurrence", "thread_id", "post_id", "album_id", "vacation_request_id", "kind")
     return {"start": start, "end": end, "repeat": None, **dict.fromkeys(ids), **told}
-SHOWN = {"id", "command", "groups", "entry_id", "status", "sent", "about", "same", "child_ids", "found", "title", "comment", "text", "untold"}
+SHOWN = {"id", "command", "groups", "entry_id", "status", "sent", "about", "fingerprint", "child_ids", "found", "title", "comment", "text", "untold"}
 """What a user is told of each listed change."""
 
 
@@ -1413,6 +1413,7 @@ async def test_a_request_that_failed_surely_is_told_so_and_not_sent_again(
             "code": "not_sent",
             "message": failed["message"],
             "translation_key": failed["translation_key"],
+            "translation_domain": DOMAIN,
             "translation_placeholders": failed.get("translation_placeholders", {}),
         },
     }

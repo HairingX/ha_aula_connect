@@ -1,0 +1,27 @@
+{
+  "vacations listed and added": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "vacations": [
+              {
+                "id": 7,
+                "start": "2027-07-05",
+                "end": "2027-07-24",
+                "comment": "Sommerferie",
+                "editable": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

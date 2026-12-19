@@ -22,7 +22,7 @@ from aula_connect.api.aula_proxy_client import (
     VACATION_COMMENT_MAX_LENGTH,
 )
 from aula_connect.api.models.aula_notification_models import AulaPostSharedWithMeNotification
-from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaPosts
+from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaPosts, AulaRepeatPattern
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.auth.models import User
 from homeassistant.components.event import ATTR_EVENT_TYPE, ATTR_EVENT_TYPES
@@ -41,7 +41,8 @@ from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
 from custom_components.aula_connect.notifications import EVENT_TYPES, Kind
 from custom_components.aula_connect.packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS
-from custom_components.aula_connect.presence_plans import PLAN_DAYS, PLAN_TYPES, REPEATS
+from custom_components.aula_connect.presence_plans import PLAN_DAYS, PLAN_TYPES
+from custom_components.aula_connect.unsettled import OUTCOMES_KEPT
 from scripts import api_doc
 
 from . import contract
@@ -211,7 +212,9 @@ def test_an_answer_that_breaks_the_contract_is_caught() -> None:
     assert contract.answer_problems(tick, {"type": "result", "success": False, "error": {**error, "translation_placeholders": {"task_id": 1}}}) != []
     assert contract.answer_problems(tick, {"type": "result", "success": False, "error": {"code": "invalid_format", "message": "extra keys"}}) == []
     assert contract.answer_problems(tick, {"type": "result", "success": False, "error": {"code": "not_found", "message": "untold"}}) != []
-    assert contract.answer_problems(tick, {"type": "result", "success": False, "error": {**error, "translation_placeholders": None}}) == []
+    assert contract.answer_problems(tick, {"type": "result", "success": False, "error": {**error, "translation_placeholders": None}}) != []
+    unloaded = {**error, "translation_key": "entry_not_loaded", "translation_placeholders": None}
+    assert contract.answer_problems(tick, {"type": "result", "success": False, "error": unloaded}) == []
     week = "aula_connect/week/subscribe"
     assert contract.answer_problems(week, {"type": "result", "success": True, "result": None}) == []
     assert contract.answer_problems(week, {"type": "event", "event": {"ended": True}}) == []
@@ -400,6 +403,22 @@ def test_every_error_key_a_held_command_or_action_lists_is_translated() -> None:
         assert keys - set(translations["exceptions"]) == set(), language
 
 
+def test_the_contract_declares_the_placeholders_of_every_error_key_and_of_no_other() -> None:
+    keys = {key for spec in COMMANDS.values() for _, key in spec["errors"]} | {key for spec in ACTIONS.values() for key in spec["keys"]}
+    assert set(CONTRACT["placeholders"]) == keys
+    for language in ("en", "da"):
+        texts = json.loads((contract.ROOT / "custom_components" / DOMAIN / "translations" / f"{language}.json").read_text("utf-8"))["exceptions"]
+        for key, names in CONTRACT["placeholders"].items():
+            assert set(re.findall(r"\{(\w+)\}", texts[key]["message"])) <= set(names), (language, key)
+
+
+def test_an_error_carrying_other_placeholders_than_the_contract_declares_breaks_it() -> None:
+    assert contract.placeholder_problems("unsettled", {"unsettled_id": "1", "same": "true"}) == []
+    assert contract.placeholder_problems("unsettled", {"unsettled_id": "1"}) != []
+    assert contract.placeholder_problems("entry_not_loaded", {"entry_id": "1"}) != []
+    assert contract.placeholder_problems("unconfirmed", {"error": "x"}) == []
+
+
 def test_the_groups_of_the_changes_are_those_the_clash_table_holds() -> None:
     registered = {name: contract.registered_name(f"{contract.PREFIX}{name}") for name in CONTRACT["groups"]}
     assert {name: sorted(KINDS[str(now).removeprefix(contract.PREFIX)]) for name, now in registered.items()} == CONTRACT["groups"]
@@ -420,10 +439,28 @@ async def test_info_answers_the_contracts_api_and_revision(
     await client.send_json_auto_id({"type": "aula_connect/info"})
     info = (await client.receive_json())["result"]
     assert (info["api"], info["revision"], info["deprecated"]) == (CONTRACT["api"], CONTRACT["revision"], CONTRACT["deprecations"])
+    assert [dict(item) for item in const.DEPRECATED] == CONTRACT["deprecations"]
     assert info["version"] == (await async_get_integration(hass, DOMAIN)).version
     told = {name: groups for name, groups in info["change_groups"].items() if f"{contract.PREFIX}{name}" not in contract.RETIRING}
     assert all("/" in name and not name.startswith(contract.PREFIX) for name in told)
     assert told == {_registered_bare(name): groups for name, groups in CONTRACT["groups"].items()}
+
+
+async def test_info_names_each_deprecation_by_its_kind_name_and_revision(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    monkeypatch: pytest.MonkeyPatch,
+    answers_held_to_the_contract: contract.Exchanges,
+) -> None:
+    deprecated = ({"kind": "field", "name": "aula_connect/week/subscribe#days/notes", "since": 1},)
+    monkeypatch.setattr(websocket_api, "DEPRECATED", deprecated)
+    client = await hass_ws_client(hass)
+    await set_up(hass, freezer)
+    await client.send_json_auto_id({"type": "aula_connect/info"})
+    assert (await client.receive_json())["result"]["deprecated"] == list(deprecated)
+    assert answers_held_to_the_contract.problems == []
 
 
 def _registered_bare(command: str) -> str:
@@ -442,6 +479,11 @@ def test_the_limits_are_those_the_code_and_the_library_hold() -> None:
     assert (limits["pickup_name_min"], limits["pickup_name_max"]) == (PICKUP_NAME_MIN_LENGTH, PICKUP_NAME_MAX_LENGTH)
     assert limits["reply_text"] == MESSAGE_MAX_LENGTH
     assert limits["participants"] == PARTICIPANTS_MAX
+    assert limits["vacation_request_comment"] == websocket_api.VACATION_REQUEST_COMMENT_MAX_LENGTH
+    assert limits["exit_with"] == websocket_api.EXIT_WITH_MAX_LENGTH
+    assert (limits["pack_text"], limits["icon"]) == (websocket_api.PACK_TEXT_MAX_LENGTH, websocket_api.ICON_MAX_LENGTH)
+    assert limits["text_id"] == websocket_api.ID_MAX_LENGTH
+    assert limits["request_kept_seconds"] == OUTCOMES_KEPT.total_seconds()
 
 
 def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> None:
@@ -455,7 +497,9 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     assert defs["unread_kind"]["enum"] == [kind.value for kind in Kind]
     assert set(defs["notification_clear_kind"]["enum"]) <= set(defs["unread_kind"]["enum"])
     assert set(defs["right"]["enum"]) == set(RIGHTS) - contract.RETIRING_RIGHTS
-    assert defs["repeat"]["enum"] == REPEATS
+    assert defs["repeat"]["enum"] == list(enums.REPEAT)
+    assert set(enums.REPEAT.values()) == set(AulaRepeatPattern)
+    assert {pattern: name for name, pattern in enums.REPEAT.items()} == enums.REPEAT_OF
     assert defs["exit_type"]["enum"] == list(PLAN_TYPES)
     assert defs["event_answer"]["enum"] == list(EVENT_ANSWERS)
     assert (defs["pack_change_kind"]["enum"], defs["where_kind"]["enum"]) == (CHANGE_KINDS, WHERE_KINDS)
@@ -525,6 +569,14 @@ def test_the_websocket_reference_is_generated_from_the_contract() -> None:
     assert (contract.ROOT / "docs" / "websocket-api.md").read_text("utf-8") == api_doc.render(CONTRACT)
 
 
+def test_the_reference_names_each_deprecation_by_its_kind_and_revision() -> None:
+    deprecated = {"kind": "command", "name": "aula_connect/week/subscribe", "since": 1}
+    assert contract.problems("/$defs/deprecation", deprecated) == []
+    assert all(contract.problems("/$defs/deprecation", item) == [] for item in CONTRACT["deprecations"])
+    text = api_doc.render({**CONTRACT, "deprecations": [deprecated]})
+    assert "- The command `aula_connect/week/subscribe`, since revision 1." in text
+
+
 def test_the_reference_is_written_and_checked_from_the_command_line(tmp_path: Path) -> None:
     target = tmp_path / "websocket-api.md"
     assert api_doc.main(["--output", str(target)]) == 0
@@ -566,6 +618,12 @@ BREAKING: list[tuple[Change, str]] = [
     (lambda c: c["$defs"]["repeat"]["enum"].append("daily"), "closed enum repeat"),
     (lambda c: c["$defs"]["locked"]["enum"].remove("weekend"), "lost ['weekend']"),
     (lambda c: c["limits"].update(comment=200), "limit comment"),
+    (lambda c: c["placeholders"]["unsettled"].pop("same"), "unsettled carries same no more"),
+    (lambda c: c["actions"]["get_event"].update(response="optional"), "action get_event answers optional now"),
+    (lambda c: c["commands"]["aula_connect/unsettled/subscribe"]["ends"].append("entry_unloaded"), "ends entry_unloaded now"),
+    (lambda c: c["$defs"]["day"].update(pattern="^.+$"), "changed its pattern"),
+    (lambda c: c["$defs"]["day"].pop("format"), "changed its format"),
+    (lambda c: c["commands"]["aula_connect/info"]["result"]["properties"]["revision"].update(minimum=0), "revision lowered its minimum"),
     (lambda c: c["actions"].pop("get_event"), "action get_event is gone"),
     (lambda c: c["actions"]["get_event"]["fields"]["required"].append("event_type"), "requires event_type"),
     (lambda c: c["entities"]["list"].pop(0), "is gone"),
@@ -577,7 +635,7 @@ BREAKING: list[tuple[Change, str]] = [
     (lambda c: _spare_time(c)["required"].append("comment"), "spare_time requires comment"),
     (lambda c: _plan_save(c)["properties"]["repeat"].update(default="weekly"), "repeat changed its default"),
     (lambda c: _plan_save(c)["properties"].update(comment={"type": "string", "maxLength": 250}), "comment takes no null"),
-    (lambda c: c["commands"]["aula_connect/vacation/create"]["request"]["properties"]["comment"].update(maxLength=200), "maxLength 200"),
+    (lambda c: c["commands"]["aula_connect/vacation/create"]["request"]["properties"]["comment"]["anyOf"][1].update(maxLength=200), "maxLength 200"),
     (lambda c: c["commands"]["aula_connect/task/tick"]["request"]["properties"].update(child_id={"type": "string"}), "child_id changed its type"),
     (lambda c: c["commands"]["aula_connect/pack/change/create"]["request"]["properties"]["changes"].update(minItems=2), "minItems 2"),
     (lambda c: c["$defs"]["album"]["required"].remove("creator"), "may leave out creator"),
@@ -610,6 +668,16 @@ def _spare_time(contract_: dict[str, Any]) -> dict[str, Any]:
 def test_a_change_that_breaks_a_released_revision_is_caught(change: Change, said: str) -> None:
     broken = _broken(change)
     assert broken and any(said in found for found in broken), broken
+
+
+def test_an_answer_bound_loosened_or_dropped_breaks_a_released_revision() -> None:
+    bounded = contract.copied()
+    bounded["commands"]["aula_connect/info"]["result"]["properties"]["version"].update(maxLength=40)
+    loosened = contract.copied()
+    loosened["commands"]["aula_connect/info"]["result"]["properties"]["version"].update(maxLength=80)
+    assert contract.incompatibilities(bounded, CONTRACT) == ["aula_connect/info result.version raised its maxLength"]
+    assert contract.incompatibilities(bounded, loosened) == ["aula_connect/info result.version raised its maxLength"]
+    assert contract.incompatibilities(loosened, bounded) == []
 
 
 ADDING: list[Change] = [

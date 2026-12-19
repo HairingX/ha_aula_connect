@@ -37,10 +37,17 @@ integration to; the contract is the authority, and this page says the same in wo
   unloaded, or for a subscription about a child when the child's device is disabled, and nothing
   after; the client subscribes again.
 - A **change** acts in Aula, or in what Aula Connect keeps, on a user's explicit act. It takes
-  `request_key`, a key of the client's own, new for every act; a change sent again with the same
-  key is not sent twice. A change Aula answered with an error is read back: found done, it answers
-  as done with `after_error: true`; otherwise it is refused, and a change that cannot be told is
-  listed by `aula_connect/unsettled/subscribe` until it is.
+  `request_key`, a key of the client's own, new for every act. A change Aula answered with an
+  error is read back: found done, it answers as done with `after_error: true`; otherwise it is
+  refused, and a change that cannot be told is listed by `aula_connect/unsettled/subscribe` until
+  it is.
+- A `request_key` is the Home Assistant user's own: two users' keys never meet. What became of
+  the change sent with it is kept a day (`request_kept_seconds`): the same key sent again with the
+  same command and arguments answers as the first did - done, refused or failed alike - and sends
+  nothing again, so a retry meant to send anew takes a new key. Arguments are the same once every
+  field that is null or at its default is left out, at any depth. The key sent with another
+  command or other arguments is refused with `request_conflict`, and while the first call is
+  still made ready, with `in_progress`. `aula_connect/request/get` tells what became of a key.
 - An error has a `code`, a `message` in English for logs, and, where Aula Connect raises it, a
   `translation_key`, the stable identifier to act on, with `translation_domain` and
   `translation_placeholders`. Errors Home Assistant raises by itself carry only `code` and
@@ -49,8 +56,11 @@ integration to; the contract is the authority, and this page says the same in wo
   **open** enum is one Aula Connect sends: it may gain values, and where it has a fallback, a
   value Aula Connect does not know is sent as the fallback.
 - `null` and an empty list are always sent as such: a field listed is always present.
+- A client ignores a field of an answer or an event it does not know, and reads an unknown error
+  key by its `code`.
 - Within major API 1, a revision only adds: a command, an action, an optional request field, an
-  answer field, an open enum's value, an entity or an attribute.
+  answer field, an event's or an event entity's data field, an open enum's value, an error key
+  under an existing code, a placeholder, an entity or an attribute.
 """
 
 
@@ -156,7 +166,7 @@ def _fields(schema: Any, required_header: str = "Required") -> list[str]:
     return [f"| Field | Type | {required_header} | Description |", "| --- | --- | --- | --- |", *rows, ""]
 
 
-def _command(name: str, spec: dict[str, Any]) -> list[str]:
+def _command(name: str, spec: dict[str, Any], placeholders: dict[str, dict[str, str]]) -> list[str]:
     lines = [f"### `{name}`", "", str(spec["description"]), ""]
     facts = [f"A {spec['kind']}, since revision {spec['since']}."]
     if spec.get("right_by_kind"):
@@ -175,11 +185,30 @@ def _command(name: str, spec: dict[str, Any]) -> list[str]:
             lines += ["It never ends.", ""]
     else:
         lines += ["**Answer**", "", *_fields(spec["result"], "Always")]
-    lines += ["**Errors**", "", "| Code | Translation key |", "| --- | --- |"]
-    lines += [f"| `{code}` | `{key}` |" for code, key in cast(list[list[str]], spec["errors"])]
+    lines += ["**Errors**", "", "| Code | Translation key | Placeholders |", "| --- | --- | --- |"]
+    lines += [f"| `{code}` | `{key}` | {_names(placeholders[key])} |" for code, key in cast(list[list[str]], spec["errors"])]
     example = cast(list[Any], spec["examples"]["valid"])[0]
     message = json.dumps({"id": 1, "type": name, **cast(dict[str, Any], example)}, ensure_ascii=False)
     return [*lines, "", "**Example**", "", "```json", message, "```", ""]
+
+
+def _names(placeholders: dict[str, str]) -> str:
+    return ", ".join(f"`{name}`" for name in placeholders)
+
+
+def _placeholders(placeholders: dict[str, dict[str, str]]) -> list[str]:
+    lines = [
+        "## Errors",
+        "",
+        "The placeholders each translation key's errors carry in `translation_placeholders`, always all of them, each a text.",
+        "",
+        "| Translation key | Placeholders |",
+        "| --- | --- |",
+    ]
+    for key, names in placeholders.items():
+        told = "; ".join(f"`{name}`: {_escaped(text)}" for name, text in names.items()) or "none"
+        lines.append(f"| `{key}` | {told} |")
+    return [*lines, ""]
 
 
 def _definition(name: str, schema: dict[str, Any], enums: dict[str, Any]) -> list[str]:
@@ -219,7 +248,9 @@ def _action(name: str, spec: dict[str, Any]) -> list[str]:
 def _deprecations(deprecations: list[Any]) -> list[str]:
     if not deprecations:
         return []
-    return ["## Deprecated", "", "Removed with the next major API:", "", *(f"- `{name}`" for name in deprecations), ""]
+    items = cast(list[dict[str, Any]], deprecations)
+    lines = [f"- The {item['kind']} `{item['name']}`, since revision {item['since']}." for item in items]
+    return ["## Deprecated", "", "Removed with the next major API:", "", *lines, ""]
 
 
 def render(contract: dict[str, Any]) -> str:
@@ -249,6 +280,7 @@ def render(contract: dict[str, Any]) -> str:
         "| --- | --- |",
         *(f"| `{name}` | {', '.join(f'`{group}`' for group in groups)} |" for name, groups in cast(dict[str, list[str]], contract["groups"]).items()),
         "",
+        *_placeholders(cast(dict[str, dict[str, str]], contract["placeholders"])),
         "## Commands",
         "",
         "| Command | Kind | Right | Action |",
@@ -259,8 +291,9 @@ def render(contract: dict[str, Any]) -> str:
         action = f"`{spec['action']}`" if spec["action"] else ""
         lines.append(f"| `{name}` | {spec['kind']} | {right} | {action} |")
     lines.append("")
+    placeholders = cast(dict[str, dict[str, str]], contract["placeholders"])
     for name, spec in commands.items():
-        lines += _command(name, spec)
+        lines += _command(name, spec, placeholders)
     lines += ["## Types", ""]
     for name, schema in cast(dict[str, dict[str, Any]], contract["$defs"]).items():
         lines += _definition(name, schema, cast(dict[str, Any], contract["enums"]))

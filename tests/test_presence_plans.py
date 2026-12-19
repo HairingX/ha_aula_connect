@@ -174,11 +174,12 @@ async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context
     )
 
 
+@pytest.mark.transcript("a week of plans")
 async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planned_and_who_may_fetch_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     on_vacation = replace(PLAN, id=None, day=date(2026, 12, 30), activity_type=None, repeat_pattern=None, spare_time_activity=None, on_vacation=True)
-    aula.presence_plans = [PLAN, on_vacation]
+    aula.presence_plans = [replace(PLAN, repeat_to=date(2027, 3, 31)), on_vacation]
     aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 31), "closed_day", None, None)]
     aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 1, 1), date(2027, 1, 1), None, True), AulaVacation(8, 99, date(2026, 12, 28), date(2026, 12, 28), None, True)]
     await set_up(hass, freezer)
@@ -188,7 +189,7 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
         "end": "2027-01-04",
         "days": [
             {"date": "2026-12-28", "plan": None, "presence": None, "locked": None},
-            {"date": "2026-12-29", "plan": PLAN_ANSWER, "presence": None, "locked": None},
+            {"date": "2026-12-29", "plan": {**PLAN_ANSWER, "repeat_end": "2027-04-01"}, "presence": None, "locked": None},
             {
                 "date": "2026-12-30",
                 "plan": {
@@ -230,6 +231,18 @@ async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_locked_a
     [day] = [day for day in sent["days"] if day["date"] == "2026-12-29"]
     assert (day["plan"]["exit_type"], day["locked"]) == (None, "unsupported")
     assert "picked_up_by" not in sent["types"]
+
+
+async def test_a_day_planned_to_repeat_in_a_way_the_api_has_no_name_for_is_locked_and_tells_none(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named = {pattern: name for pattern, name in presence_plans.REPEAT_OF.items() if name != "weekly"}
+    monkeypatch.setattr(presence_plans, "REPEAT_OF", named)
+    aula.presence_plans = [PLAN]
+    await set_up(hass, freezer)
+    _, sent = await _subscribe(client, hass)
+    [day] = [day for day in sent["days"] if day["date"] == "2026-12-29"]
+    assert (day["plan"]["repeat"], day["plan"]["exit_type"], day["locked"]) == (None, "picked_up_by", "unsupported")
 
 
 async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_not_saved_over(
@@ -488,7 +501,7 @@ async def test_a_subscription_to_plans_ends_when_the_entry_is_unloaded(
     assert _read(aula, "get_presence_plans") == 1
 
 
-async def test_an_entry_unloaded_while_the_plans_are_read_answers_that_the_child_is_gone(
+async def test_an_entry_unloaded_while_the_plans_are_read_answers_that_the_entry_is_not_loaded(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
@@ -500,8 +513,27 @@ async def test_an_entry_unloaded_while_the_plans_are_read_answers_that_the_child
 
     with patch.object(aula, "get_presence_configurations", unloading):
         error = await _error(client, _child(hass, "plan/subscribe", **WEEK))
-    assert error["code"] == "not_found"
+    assert (error["code"], error["translation_key"]) == ("not_found", "entry_not_loaded")
     assert hass.config_entries.async_entries(DOMAIN)[0].state is ConfigEntryState.NOT_LOADED
+
+
+async def test_a_childs_device_disabled_while_the_plans_are_read_answers_that_the_child_is_not_found(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    read = aula.get_presence_configurations
+
+    async def disabling(*args: Any) -> Any:
+        registry = dr.async_get(hass)
+        device = registry.async_get_child_device_by_identifier(child_identifier(_entry_id(hass), CHILD), _entry_id(hass))
+        assert device is not None
+        registry.async_update_child_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+        await hass.async_block_till_done()
+        return await read(*args)
+
+    with patch.object(aula, "get_presence_configurations", disabling):
+        error = await _error(client, _child(hass, "plan/subscribe", **WEEK))
+    assert (error["code"], error["translation_key"], error["translation_placeholders"]) == ("not_found", "child_not_found", {"child_id": str(CHILD.id)})
 
 
 async def test_a_subscription_to_plans_ends_when_the_childs_device_is_disabled(
@@ -568,6 +600,18 @@ async def test_a_plan_is_saved_once_and_the_plans_are_read_again_after(
     changed = await client.receive_json()
     assert changed["id"] == shown
     assert changed["event"]["days"][2]["plan"]["comment"] == "Bedstemor henter"
+
+
+async def test_a_plan_sent_again_with_null_or_the_default_for_a_field_left_out_answers_as_it_did_and_sends_nothing(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    first = await _result(client, _child(hass, "plan/save", **SAVE, request_key="plan-1"))
+    for again in ({"comment": None}, {"repeat": "never"}, {"repeat": "never", "repeat_end": None, "spare_time": None}):
+        assert await _result(client, _child(hass, "plan/save", **SAVE, **again, request_key="plan-1")) == first, again
+    assert len(aula.writes) == 1
+    conflict = await _error(client, _child(hass, "plan/save", **SAVE, repeat="weekly", request_key="plan-1"))
+    assert conflict["translation_key"] == "request_conflict"
 
 
 async def test_a_plan_with_no_way_home_is_sent_as_none(

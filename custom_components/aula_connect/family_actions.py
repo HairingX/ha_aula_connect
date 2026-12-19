@@ -70,7 +70,7 @@ from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, pending_vacation_requests
 from .const import DOMAIN
 from .devices import disabled_children, entry_children
-from .enums import ATTACHMENT_KIND, CALENDAR_EVENT_TYPE, EVENT_ANSWER, MESSAGE_KIND, PRESENCE_STATUS, SICK_ROUTE, mapped
+from .enums import ATTACHMENT_KIND, CALENDAR_EVENT_TYPE, EVENT_ANSWER, MESSAGE_KIND, PRESENCE_STATUS, REPEAT_OF, SICK_ROUTE, mapped
 from .family import FamilyMemory, previous_school_day, school_year_start
 from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, supported, weeks_of
 from .redact import error_text
@@ -887,6 +887,7 @@ def request_answer(hass: HomeAssistant, user_id: str, request_key: str, age: flo
             "code": error.get("code"),
             "message": error.get("message"),
             "translation_key": error.get("translation_key"),
+            "translation_domain": DOMAIN,
             "translation_placeholders": error.get("placeholders") or {},
         },
     }
@@ -927,7 +928,7 @@ def today(runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
         },
         "sick": {
             "route": mapped(SICK_ROUTE, data.sick_routes.get(child.id, AulaSickReportRoute.NONE)),
-            "today": sick_today,
+            "sick_today": sick_today,
             "since": None if since is None else since.isoformat(),
             "wrote_yesterday": runtime.memory.wrote_on(child.id, previous_school_day(day)),
         },
@@ -971,7 +972,7 @@ async def check_sick_report(hass: HomeAssistant, runtime: AulaRuntimeData, child
     return {
         "route": mapped(SICK_ROUTE, check.route),
         "child_found": check.found,
-        "same_institution": bool(check.same_institution),
+        "same_institution": check.same_institution,
         "sick_today": check.sick_today,
     }
 
@@ -1423,7 +1424,7 @@ def _post(post: AulaPost, unread: frozenset[int]) -> dict[str, Any]:
         "important_start": post.important_from.isoformat() if post.important_from else None,
         "important_end": _day_after(post.important_to),
         "author": post.author,
-        "institution": post.institution,
+        "institution_name": post.institution,
         "groups": post.groups,
         "comment_count": post.comment_count,
         "attachments": [
@@ -1520,7 +1521,7 @@ def album_answer(album: AulaAlbum, unread: int) -> dict[str, Any]:
         "title": album.title,
         "description": album.description,
         "time": album.created.isoformat() if album.created else None,
-        "creator": album.creator,
+        "creator": None if album.creator is None else {"name": album.creator, "role": None},
         "thumbnails": album.thumbnails,
         "unseen_count": unread,
     }
@@ -2078,7 +2079,7 @@ async def prepare_delete_plan_repeat(hass: HomeAssistant, runtime: AulaRuntimeDa
     series = next((plan for plan in plans if plan.id == plan_id and plan.child_id == child.id), None)
     read: dict[str, Any] = {}
     if series is not None and series.repeat_pattern is not None:
-        read = {"repeat": series.repeat_pattern.value, "repeat_to": None if series.repeat_to is None else series.repeat_to.isoformat()}
+        read = {"repeat": REPEAT_OF.get(series.repeat_pattern), "repeat_to": None if series.repeat_to is None else series.repeat_to.isoformat()}
     return Prepared(
         plan_repeat_deleted(hass, runtime, child, plan_id, day),
         lambda: runtime.client.delete_presence_plan_repeat(child, plan_id, day),
@@ -2310,7 +2311,7 @@ def ids_answer(ids: NotifiedIds) -> dict[str, Any]:
     return {
         "child_id": ids.child_id,
         "event_id": ids.event_id,
-        "response_id": ids.response_id,
+        "vacation_request_id": ids.vacation_request_id,
         "post_id": ids.post_id,
         "thread_id": ids.thread_id,
         "album_id": ids.album_id,

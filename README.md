@@ -216,15 +216,15 @@ counts as a day off. The day moves on within 10 minutes of midnight.
 | `binary_sensor.aula_unread_calendar` | Something in the calendar is unread: `total` items. | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
 | `binary_sensor.aula_unread_gallery` | Something in the gallery or an album is unseen: `total` albums with something unseen, as Aula counts its gallery, and pictures outside one. | `total` |
 | `binary_sensor.aula_unread_presence` | Something in Aula's presence module is unread, such as a vacation request: `total` items. | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
-| `event.aula_calendar` | Fires for each item Aula notifies of in its calendar, such as an invitation. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_schedule` | The same, for the schedule. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_presence` | The same, for Aula's presence module, such as a vacation request. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_messages` | The same, for the messages; there only where reading the messages is shared. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_posts` | The same, for the posts; there only where reading the news is shared. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_pictures` | The same, for the gallery and the albums, the new pictures of one album at a read as one; there only where seeing the pictures is shared. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_documents` | The same, for the documents. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_administration` | The same, for what Aula tells a group's administrators. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_file_scanning` | The same, for files Aula's scan refused. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `response_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_calendar` | Fires for each item Aula notifies of in its calendar, such as an invitation. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_schedule` | The same, for the schedule. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_presence` | The same, for Aula's presence module, such as a vacation request. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_messages` | The same, for the messages; there only where reading the messages is shared. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_posts` | The same, for the posts; there only where reading the news is shared. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_pictures` | The same, for the gallery and the albums, the new pictures of one album at a read as one; there only where seeing the pictures is shared. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_documents` | The same, for the documents. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_administration` | The same, for what Aula tells a group's administrators. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| `event.aula_file_scanning` | The same, for files Aula's scan refused. | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
 
 The attributes of the unread sensors describe the first unread item of those they count, one Aula also alerts of before the others. A
 sensitive message shows no subject or text; read it in Aula.
@@ -246,8 +246,8 @@ Assistant has started, as automations listen from then, and what was there when 
 first set up never does. It tells
 Aula's ids of what it is about, each empty where Aula names none: `config_entry_id` (the login),
 `device_id` (the child's device, as the actions take it, where Aula names one of the login's
-children), `child_id` (Aula's id of the child, where Aula says), `event_id`, `response_id`
-(a vacation request's), `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id` and
+children), `child_id` (Aula's id of the child, where Aula says), `event_id`, `vacation_request_id`
+(as `get_vacation_requests` gives it), `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id` and
 `document_id`. Of a message it tells only its thread's `subject`, never its text, and none of a
 thread marked sensitive; of a post only its `title`. Home Assistant keeps an event's data in its
 database. The ids of the notifications seen are kept in Home Assistant's storage, never their
@@ -534,7 +534,7 @@ that clashes with it. Each change has `id`, Aula Connect's own, `command`, witho
 key sent and null where it does not apply - `start` and `end`, its first day and the day after its
 last, `end` null for no end, for a change of a child's plans `repeat` (`never`, `weekly`,
 `every_2_weeks`), how its days repeat from `start`, and `event_id`, `occurrence`, `thread_id`,
-`post_id`, `album_id`, `vacation_request_id` and `kind` - `same`, equal for two
+`post_id`, `album_id`, `vacation_request_id` and `kind` - `fingerprint`, equal for two
 changes that do the same, `child_ids`, those of its children the user is shown it for, none for a
 change of the login's own, `found`, what a read back found for each of those so far, each
 `child_id` with its `status`, `done` or `not_done`, `title` (a thread's subject, a vacation request's title, where
@@ -562,7 +562,9 @@ Every change listed - every change sent to Aula from the websocket API but
 `request_key`, a key of the user's call that sent it, 1 to 64 characters, new for each call; one
 without it is `invalid_format`, and the actions send none. Aula Connect notes it the moment the change arrives, bound to the command and its
 arguments, by the user and the key, and keeps what became of it 24 hours, in its storage. A change
-sent again with a `request_key` already answered is answered as before, never sent again, one sent
+sent again with a `request_key` already answered is answered as before - done, refused or failed
+alike - never sent again, so a retry meant to send it anew takes a new key; arguments are the same
+where they are once every field null or at its default is left out, at any depth. One sent
 again with other arguments or as another command is refused (`request_conflict`), and one sent
 again while the first is made ready is refused (`in_progress`). `aula_connect/request/get` with `request_key` and `age` answers,
 reading nothing and only for the user who sent it, every field sent and null where the status has
@@ -572,7 +574,7 @@ ready; `{"status": "not_sent"}` where nothing is kept of it, so nothing was sent
 counts them, is more than the 24 hours an outcome is kept, so that what became of it cannot be
 told; `{"status":
 "done", "result": ...}`, its answer; `{"status": "failed", "error": ...}`, its error's `code`,
-`message`, `translation_key` and `translation_placeholders`; or `{"status": "unsettled",
+`message`, `translation_key`, `translation_domain` and `translation_placeholders`; or `{"status": "unsettled",
 "unsettled_id": ..., "same": ..., "change": ...}`, the listed change it is or that held it back,
 with that change's status, or what it was settled as, null where neither is kept any more.
 
@@ -591,13 +593,13 @@ shared ones.
 | `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), at the same institution, and whether it is reported sick there today already. It takes the right to report sick. |
 | `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to the day before `end`: the start today or later, the end after it and at most a year and a day after it, a comment of at most 250 characters. |
 | `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
-| `aula_connect.answer_vacation_request` | Answers the institution's vacation request `vacation_request_id`: for each weekday from today, whether the child comes, with `entry` and `exit` times where the request asks for them. |
+| `aula_connect.answer_vacation_request` | Answers the institution's vacation request `vacation_request_id`: for each weekday from today, whether the child comes, with `entry` and `exit` times where the request asks for them, and a `comment` of at most 1000 characters. |
 | `aula_connect.reply_to_thread` | Replies in the thread `thread_id`, to everyone in it, as plain text, and marks it read to the reply; with `device_id`, the thread is remembered for that child. Nothing is sent without a thread. Responds with `read`, whether the thread was marked read. |
 | `aula_connect.mark_thread_read` | Tells Aula the thread `thread_id` was read. Responds with `changed`, whether it was sent. |
 | `aula_connect.mark_thread_unread` | Tells Aula the thread `thread_id` was not read, as Aula's "Mark as unread" does. Responds with `changed`, whether it was sent. |
 | `aula_connect.mark_album_seen` | Tells Aula every unseen picture of the album `album_id` has been seen. Responds with `notifications_deleted`, how many of Aula's notifications went. |
 | `aula_connect.mark_post_seen` | Tells Aula the post `post_id` has been seen: Aula's notifications of it are deleted, as opening it in Aula does, and it is no longer unread. Where Aula has none, nothing is sent. Responds with `notifications_deleted`, how many of Aula's notifications of it went. |
-| `aula_connect.save_plan` | Plans in Aula's presence module when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until the day before `repeat_end` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. |
+| `aula_connect.save_plan` | Plans in Aula's presence module when the child comes (`entry`) and goes (`exit`) on `date`, and how it goes home (`exit_type`: `picked_up_by` with who fetches it in `exit_with`, at most 200 characters, `self_decider` with `self_decider_start` and `self_decider_end`, `send_home`, or `go_home_with` with the child as `get_go_home_with` names it, "name (group)"), with a `comment` of at most 250 characters and a `spare_time` activity where the child has one; `repeat` `weekly` or `every_2_weeks` saves it from that day on, until the day before `repeat_end` or with no end, overwriting the plans it overlaps. A day passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, and a time the guardian may set outside the institution's hours that day are refused before anything is sent; a time the institution sets is sent as none. |
 | `aula_connect.delete_plan_repeat` | Ends the repeating plan `plan_id` the day before `date`, as Aula's "delete the repetition" does. A plan that does not repeat is never deleted, only changed. |
 | `aula_connect.add_pickup` | Saves `name`, 2 to 100 characters, as one who may fetch the children whose devices `device_id` lists. |
 | `aula_connect.delete_pickup` | Deletes the name `pickup_id` saved as one who may fetch a child; the people Aula relates to the child, such as its parents, are never deleted. |
@@ -741,7 +743,7 @@ deleting one takes the right "Change what is to be packed", on by default for ev
 
 | Action | What it does |
 |--------|--------------|
-| `aula_connect.add_pack_change` | Keeps `changes`, 1 to 50, for the children whose devices `device_id` lists, from `start` to the day before `end`, or until further notice without `end`, all or none. Each has `kind`, `replace`, `add` or `remove`; `where`, `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing`, the thing to bring, for `replace` and `add`; `replaces`, the thing taken away, for `replace` and `remove`; and `icon`, an `mdi:` icon a thing typed is given wherever it is brought. Responds with `changes`, those kept, each with its `id`, its days, and its `author`: the user calling, or none for an automation. Each call keeps changes of their own, the same as ones kept or not, and the latest decides. |
+| `aula_connect.add_pack_change` | Keeps `changes`, 1 to 50, for the children whose devices `device_id` lists, from `start` to the day before `end`, or until further notice without `end`, all or none. Each has `kind`, `replace`, `add` or `remove`; `where`, `{"kind": "thing", "name": ...}`, `{"kind": "subject", "name": ...}` or `{"kind": "day"}`; `thing`, the thing to bring, for `replace` and `add`; `replaces`, the thing taken away, for `replace` and `remove`; and `icon`, an `mdi:` icon a thing typed is given wherever it is brought; each text at most 200 characters, an icon at most 100. Responds with `changes`, those kept, each with its `id`, its days, and its `author`: the user calling, or none for an automation. Each call keeps changes of their own, the same as ones kept or not, and the latest decides. |
 | `aula_connect.update_pack_standard` | Applies `changes`, as `add_pack_change` takes them, to the standard for each child whose device `device_id` lists, all or none, leaving the changes kept as they are. |
 | `aula_connect.set_pack_thing_icon` | Gives the thing named `thing`, whatever its capitals, the `icon`, an `mdi:` icon, or none where it is left out, wherever it is brought. Responds with the `thing`. |
 | `aula_connect.delete_pack_change` | Deletes the change `change_id`. A change not kept is deleted already: it is no error, and nothing is saved. |

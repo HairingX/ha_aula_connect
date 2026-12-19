@@ -116,7 +116,8 @@ def untranslated(key: str, placeholders: Mapping[str, object]) -> list[str]:
 
 @pytest.fixture(autouse=True)
 def every_error_raised_is_translated(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Fail a test in which the integration makes an error whose text is missing in a language."""
+    """Fail a test in which the integration makes an error whose text is missing in a language, or
+    with other placeholders than the contract declares for its key."""
     made: list[tuple[str, Mapping[str, object]]] = []
     family_init = FamilyActionError.__init__
     home_assistant_init = HomeAssistantError.__init__
@@ -134,6 +135,7 @@ def every_error_raised_is_translated(monkeypatch: pytest.MonkeyPatch) -> Iterato
     monkeypatch.setattr(HomeAssistantError, "__init__", home_assistant_error)
     yield
     assert [missing for key, placeholders in made for missing in untranslated(key, placeholders)] == []
+    assert [problem for key, placeholders in made for problem in contract.placeholder_problems(key, placeholders)] == []
 
 
 @pytest.fixture(autouse=True)

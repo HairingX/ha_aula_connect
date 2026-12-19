@@ -39,7 +39,7 @@ from homeassistant.util import dt as dt_util
 
 from .aula_data_coordinator import AulaDataCoordinator
 from .const import DOMAIN
-from .enums import EXIT_TYPE, EXIT_TYPE_OF
+from .enums import EXIT_TYPE, EXIT_TYPE_OF, REPEAT_OF
 from .family import FamilyMemory, PlannedDay
 from .read_failures import ReadFailures
 
@@ -53,9 +53,6 @@ PLANS_INTERVAL = timedelta(minutes=15)
 
 PLAN_TYPES = EXIT_TYPE
 """Each way home a plan can name, by its name in the websocket API."""
-
-REPEATS = [pattern.value for pattern in AulaRepeatPattern]
-"""How a plan can repeat, by Aula's names."""
 
 OPEN_DAYS = ("general_opening_hours", "specific_opening_hours")
 """The kinds of day whose hours Aula's portal holds a planned time to."""
@@ -121,8 +118,9 @@ def _day_after(day: date | None) -> str | None:
 
 
 def supported(plan: AulaPresencePlan) -> bool:
-    """Whether the API names the plan's way home, or the plan names none."""
-    return plan.activity_type is None or plan.activity_type in EXIT_TYPE_OF
+    """Whether the API names the plan's way home and its repeat, or the plan names none."""
+    known_way = plan.activity_type is None or plan.activity_type in EXIT_TYPE_OF
+    return known_way and (plan.repeat_pattern is None or plan.repeat_pattern in REPEAT_OF)
 
 
 def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
@@ -139,7 +137,7 @@ def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
         "comment": plan.comment,
         "spare_time": None if spare is None else {"start": _clock(spare.start_time), "end": _clock(spare.end_time), "comment": spare.comment},
         # A repeat this library does not know is sent as none, so that no series is offered to change.
-        "repeat": (plan.repeat_pattern or AulaRepeatPattern.NEVER).value,
+        "repeat": REPEAT_OF.get(plan.repeat_pattern or AulaRepeatPattern.NEVER),
         "repeat_start": None if plan.repeat_from is None else plan.repeat_from.isoformat(),
         "repeat_end": _day_after(plan.repeat_to),
         "entry_is_default": plan.default_entry_time,
@@ -227,7 +225,7 @@ class PresencePlans:
         times the guardian may set, whether they have custody of it, who may fetch it, as last
         read, and the times and names used of the days remembered, each with how often and when last.
 
-        A plan whose way home the API does not name is sent without it, and locked as
+        A plan whose way home or repeat the API does not name is sent without it, and locked as
         `unsupported`, so that it is not saved over."""
         kept = self._children.get(child.id) or _Child()
         today = dt_util.now().date()
