@@ -22,6 +22,7 @@ from pytest_homeassistant.common import MockConfigEntry, MockUser
 
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.devices import child_device_id
+from custom_components.aula_connect.services import ACTIONS
 
 from .fake_aula import CHILD, PARENT, FakeAula
 from .targets import device_of, entry_id_of
@@ -181,20 +182,15 @@ async def test_threads_are_marked_read_and_unread_and_an_album_seen_by_action(
     assert [method for method, _ in aula.writes] == ["mark_thread_read", "mark_thread_unread", "mark_media_shown"]
 
 
-async def test_the_contact_groups_and_a_group_s_contact_list_are_two_actions(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
-) -> None:
+async def test_no_action_reads_the_contact_lists(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
+    """An action's response is kept in a trace on disk, where other families' contact details never are."""
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True)]}
     aula.contacts = {61: [contact_of(41, "Sam Sample")]}
     await set_up(hass, freezer)
-    entry = {"config_entry_id": entry_id_of(hass)}
-    assert await _act(hass, "get_contact_groups", entry) == {"contact_groups": [{"id": 61, "name": "3.B", "default": True, "child_ids": [CHILD.id]}]}
-    group = await _act(hass, "get_contact_group", {**entry, "contact_group_id": 61})
-    assert (group["contact_group"], [child["name"] for child in group["children"]]) == ({"id": 61, "name": "3.B"}, ["Sam Sample"])
-    with pytest.raises(ServiceValidationError) as unknown:
-        await _act(hass, "get_contact_group", {**entry, "contact_group_id": 62})
-    assert unknown.value.translation_key == "contact_group_not_found"
-    assert "get_contacts" not in hass.services.async_services_for_domain(DOMAIN)
+    registered = hass.services.async_services_for_domain(DOMAIN)
+    assert not [name for name in registered if "contact" in name]
+    assert "contacts" not in {action.right for action in ACTIONS.values()}
+    assert not [read for read in aula.reads if "contact" in read]
 
 
 async def test_what_is_brought_is_changed_for_a_while_or_always_and_a_thing_given_an_icon_by_action(

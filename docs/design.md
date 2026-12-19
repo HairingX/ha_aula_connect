@@ -1123,7 +1123,7 @@ to-do list of what is important follow a tick made in either.
 
 ## Actions with responses
 
-Everything the websocket API sends, an automation or a script reads through an action that
+Everything the websocket API sends but the contact lists, an automation or a script reads through an action that
 responds (`SupportsResponse.ONLY`), as `calendar.get_events` does, with the same right as the
 websocket command: the user calling's, a script's or an assistant's that of the user it runs for, and an
 automation's the shared set (`access.rights`). Every action that changes something - in Aula or
@@ -1151,7 +1151,7 @@ commands take, as text too, as a template renders them.
 `get_packing` take no right, as the children's days are no right; `get_posts`, `get_post` take
 `news_read`; `get_albums`, `get_album`, `get_media` `gallery_read`; `get_threads`, `get_thread`
 `messages_read`, but `get_threads` with a child `messages_reply`, as `aula_connect/child/thread/list`
-does; `get_contact_groups` and `get_contact_group` `contacts`; `get_notifications` `unread`. The
+does; `get_notifications` `unread`. The
 changes sent to Aula take the right of their websocket command and are sent by it
 (`websocket_api.send_change`), once, with the same read-back and listing; `report_sick`,
 `undo_sick`, `add_vacation`, `delete_vacation`, `answer_vacation_request`, `reply_to_thread`,
@@ -1179,9 +1179,9 @@ itself.
 
 They answer from what the coordinators hold, and read only where the coordinator's own rule
 would read on a subscription (`async_fresh`): the news where none listens to it, the albums once 45
-minutes old, the contact groups once a week old. The threads, the vacation requests and the
+minutes old. The threads, the vacation requests and the
 notifications are the data coordinator's, as last read. An event, a vacation request's days, an
-album's pictures, a thread's messages, a contact list, the opening hours and the vacations are
+album's pictures, a thread's messages, the opening hours and the vacations are
 read as the websocket commands read them. `get_post` reads one post alone (`posts.getById`), which may tell
 Aula the post was read; nothing else does, and its description says so. `get_media` reads one
 picture alone (`gallery.getMediaById`). Home Assistant keeps what an action responds with in an
@@ -1201,7 +1201,10 @@ protocol, as an action has no call's key; `aula_connect/child/subscribe`, as an 
 child by its device, chosen through the device selector; `aula_connect/unsettled/subscribe`, as
 `check_change` reads one listed change by its `unsettled_id`; and `aula_connect/pack/preview`,
 which previews a change before it is kept, as `add_pack_change` and `update_pack_standard`
-respond with what they kept.
+respond with what they kept. The contact lists have none, `aula_connect/contact_group/subscribe`
+and `aula_connect/contact_group/get`: Home Assistant saves what an action responds with in an
+automation's or a script's trace, on disk, and other families' names and contact details are kept
+in memory alone.
 
 ## Tests
 

@@ -652,7 +652,8 @@ as Aula told it that day, so that it can be told for the days gone by.
 ## Reading Aula in automations
 
 Everything the websocket API sends, an automation or a script reads with an action that responds, as
-`calendar.get_events` does. A user calls them with their own rights, a script or an assistant
+`calendar.get_events` does, but the contact lists, which no action reads, as Home Assistant keeps
+what an action responds with in a trace on disk. A user calls them with their own rights, a script or an assistant
 with those of the user who starts it or speaks to it, and an automation with the shared ones;
 what is unread is told only to whom may see it. Each takes `config_entry_id`, or, about a child,
 the child's `device_id`, as the actions that change Aula do.
@@ -667,8 +668,6 @@ the child's `device_id`, as the actions that change Aula do.
 | `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
 | `aula_connect.get_threads` | The newest threads as last read, as `aula_connect/thread/subscribe` sends them, and `more`, whether Aula has more further back; with `page` (from 0, the newest), that page of the threads, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. With a child's `device_id`, the threads about the child that can be replied in, and the one remembered for it, as `aula_connect/child/thread/list` answers, `thread_ids` found further back too; that takes the right to reply instead, and no `page`. |
 | `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
-| `aula_connect.get_contact_groups` | `contact_groups`, the groups the children are in, each with its `id` and `name`. Takes the right to the contact lists. |
-| `aula_connect.get_contact_group` | The `contact_group` `contact_group_id` and every child of its contact list (`own` for the household's own) with their guardians. Takes the right to the contact lists. |
 | `aula_connect.get_opening_hours` | The child's institution's closed days, each from `start` to the day before `end`, and its hours from `start` to the day before `end`, at most 62 days. Any user. |
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | `vacation_requests`, the child's vacation requests, each from `start` to the day before `end`, every weekday with the answer Aula has. Any user. |

@@ -2231,12 +2231,6 @@ def contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
     return {"contact_groups": list(groups.values())}
 
 
-async def fresh_contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
-    """The groups the entry's children are in, read where a subscription would read them; as `contact_groups`."""
-    await fresh(runtime.contacts_coordinator)
-    return contact_groups(runtime)
-
-
 async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_id: int) -> dict[str, Any]:
     """The children of a group of the entry's children, by name, each with its guardians, what each
     is to the child and what they let Aula show of how to reach them, as Aula's portal lists a

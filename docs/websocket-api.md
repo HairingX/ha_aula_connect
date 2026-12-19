@@ -163,8 +163,8 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `aula_connect/album/subscribe` | subscription | `gallery_read` | `get_albums` |
 | `aula_connect/child/subscribe` | subscription |  |  |
 | `aula_connect/child/thread/list` | command | `messages_reply` | `get_threads` |
-| `aula_connect/contact_group/get` | command | `contacts` | `get_contact_group` |
-| `aula_connect/contact_group/subscribe` | subscription | `contacts` | `get_contact_groups` |
+| `aula_connect/contact_group/get` | command | `contacts` |  |
+| `aula_connect/contact_group/subscribe` | subscription | `contacts` |  |
 | `aula_connect/event/answer` | change | `event_answers` | `answer_event` |
 | `aula_connect/event/get` | command |  | `get_event` |
 | `aula_connect/go_home_with/list` | command | `presence_plans` | `get_go_home_with` |
@@ -449,7 +449,7 @@ A command, since revision 1. It takes the right `messages_reply`. The action `ge
 
 A group's contact list: every child in Aula's order, each with its guardians and what each lets Aula show; kept in memory a week at the most.
 
-A command, since revision 1. It takes the right `contacts`. The action `get_contact_group` does the same.
+A command, since revision 1. It takes the right `contacts`.
 
 **Request**
 
@@ -501,7 +501,7 @@ A command, since revision 1. It takes the right `contacts`. The action `get_cont
 
 The groups the login's children are in, for their contact lists; read when a subscription starts and they are a week old.
 
-A subscription, since revision 1. It takes the right `contacts`. The action `get_contact_groups` does the same.
+A subscription, since revision 1. It takes the right `contacts`.
 
 **Request**
 
@@ -3207,8 +3207,6 @@ text matching `^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?$`.
 | `aula_connect.delete_vacation` | optional | `vacations` |
 | `aula_connect.get_album` | only | `gallery_read` |
 | `aula_connect.get_albums` | only | `gallery_read` |
-| `aula_connect.get_contact_group` | only | `contacts` |
-| `aula_connect.get_contact_groups` | only | `contacts` |
 | `aula_connect.get_event` | only |  |
 | `aula_connect.get_go_home_with` | only | `presence_plans` |
 | `aula_connect.get_media` | only | `gallery_read` |
@@ -3555,43 +3553,6 @@ It only answers. It takes the right `gallery_read`. It does what `aula_connect/a
 **Response**
 
 as `aula_connect/album/subscribe` answers.
-
-**Errors**: `cannot_connect`, `login_expired`, `right_missing`.
-
-### `aula_connect.get_contact_group`
-
-Read a group's contact list.
-
-It only answers. It takes the right `contacts`. It does what `aula_connect/contact_group/get` does.
-
-**Fields**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `config_entry_id` | text | yes | The login's config entry. |
-| `contact_group_id` | [aula_id](#aula_id) | yes |  |
-
-**Response**
-
-as `aula_connect/contact_group/get` answers.
-
-**Errors**: `cannot_connect`, `contact_group_not_found`, `login_expired`, `right_missing`.
-
-### `aula_connect.get_contact_groups`
-
-Read the groups of the contact lists.
-
-It only answers. It takes the right `contacts`. It does what `aula_connect/contact_group/subscribe` does.
-
-**Fields**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `config_entry_id` | text | yes | The login's config entry. |
-
-**Response**
-
-as `aula_connect/contact_group/subscribe` answers.
 
 **Errors**: `cannot_connect`, `login_expired`, `right_missing`.
 

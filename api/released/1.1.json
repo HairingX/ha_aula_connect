@@ -3065,7 +3065,7 @@
           "login_expired"
         ]
       ],
-      "action": "get_contact_group",
+      "action": null,
       "examples": {
         "valid": [
           {
@@ -3176,7 +3176,7 @@
           "login_expired"
         ]
       ],
-      "action": "get_contact_groups",
+      "action": null,
       "examples": {
         "valid": [
           {
@@ -11542,67 +11542,6 @@
       },
       "result": {
         "$ref": "#/commands/aula_connect~1album~1subscribe/event"
-      },
-      "keys": [
-        "cannot_connect",
-        "login_expired",
-        "right_missing"
-      ]
-    },
-    "get_contact_group": {
-      "description": "Read a group's contact list.",
-      "response": "only",
-      "admin": false,
-      "right": "contacts",
-      "command": "contact_group/get",
-      "fields": {
-        "type": "object",
-        "properties": {
-          "config_entry_id": {
-            "type": "string",
-            "description": "The login's config entry."
-          },
-          "contact_group_id": {
-            "$ref": "#/$defs/aula_id"
-          }
-        },
-        "required": [
-          "config_entry_id",
-          "contact_group_id"
-        ],
-        "additionalProperties": false
-      },
-      "result": {
-        "$ref": "#/commands/aula_connect~1contact_group~1get/result"
-      },
-      "keys": [
-        "cannot_connect",
-        "contact_group_not_found",
-        "login_expired",
-        "right_missing"
-      ]
-    },
-    "get_contact_groups": {
-      "description": "Read the groups of the contact lists.",
-      "response": "only",
-      "admin": false,
-      "right": "contacts",
-      "command": "contact_group/subscribe",
-      "fields": {
-        "type": "object",
-        "properties": {
-          "config_entry_id": {
-            "type": "string",
-            "description": "The login's config entry."
-          }
-        },
-        "required": [
-          "config_entry_id"
-        ],
-        "additionalProperties": false
-      },
-      "result": {
-        "$ref": "#/commands/aula_connect~1contact_group~1subscribe/event"
       },
       "keys": [
         "cannot_connect",

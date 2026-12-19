@@ -1922,30 +1922,6 @@
         }
       }
     },
-    "get_contact_groups": {
-      "name": "Get contact groups",
-      "description": "Responds with the groups the children are in, such as their class, each with its id.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        }
-      }
-    },
-    "get_contact_group": {
-      "name": "Get contact group",
-      "description": "Responds with a group's contact list: every child in it, the household's own marked own, each with their guardians.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Aula account",
-          "description": "The Aula Connect entry of the guardian whose Aula is read."
-        },
-        "contact_group_id": {
-          "name": "Group",
-          "description": "The group's id, as get_contact_groups gives it."
-        }
-      }
-    },
     "get_opening_hours": {
       "name": "Get opening hours",
       "description": "Responds with the days the child's institution is closed and its hours, day by day, for a period of at most 62 days.",

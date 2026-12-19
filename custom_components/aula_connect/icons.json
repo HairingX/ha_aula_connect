@@ -129,12 +129,6 @@
     "get_thread": {
       "service": "mdi:message-text-outline"
     },
-    "get_contact_groups": {
-      "service": "mdi:account-group-outline"
-    },
-    "get_contact_group": {
-      "service": "mdi:card-account-phone-outline"
-    },
     "get_opening_hours": {
       "service": "mdi:clock-outline"
     },

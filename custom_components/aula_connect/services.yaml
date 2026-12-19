@@ -285,18 +285,6 @@ get_thread:
     config_entry_id: *entry
     thread_id: *thread
     page: *listed_on
-get_contact_groups:
-  fields:
-    config_entry_id: *entry
-get_contact_group:
-  fields:
-    config_entry_id: *entry
-    contact_group_id:
-      required: true
-      selector:
-        number:
-          min: 1
-          mode: box
 get_opening_hours:
   fields:
     device_id: *child

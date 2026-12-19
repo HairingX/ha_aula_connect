@@ -1922,30 +1922,6 @@
         }
       }
     },
-    "get_contact_groups": {
-      "name": "Hent kontaktgrupper",
-      "description": "Svarer med de grupper, børnene er i, fx klassen, hver med sit id.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Aula-konto",
-          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
-        }
-      }
-    },
-    "get_contact_group": {
-      "name": "Hent kontaktgruppe",
-      "description": "Svarer med en gruppes kontaktliste: alle børn i den, husstandens egne markeret own, hver med deres forældre.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Aula-konto",
-          "description": "Aula Connect-posten for den forælder, hvis Aula læses."
-        },
-        "contact_group_id": {
-          "name": "Gruppe",
-          "description": "Gruppens id, som get_contact_groups giver det."
-        }
-      }
-    },
     "get_opening_hours": {
       "name": "Hent åbningstider",
       "description": "Svarer med de dage, barnets institution har lukket, og dens åbningstider dag for dag, for en periode på højst 62 dage.",

@@ -458,14 +458,6 @@ async def _thread(hass: HomeAssistant, called: Called) -> ServiceResponse:
     return await family_actions.thread_messages(hass, called.entry.runtime_data, data["thread_id"], _sees_unread(hass, called), data.get("page"))
 
 
-async def _contact_groups(_: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.fresh_contact_groups(called.entry.runtime_data)
-
-
-async def _contact_group(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.contacts(hass, called.entry.runtime_data, called.data["contact_group_id"])
-
-
 async def _opening_hours(hass: HomeAssistant, called: Called) -> ServiceResponse:
     data = called.data
     return await family_actions.opening_hours(hass, called.entry.runtime_data, _child(called), data["start"], data["end"])
@@ -587,8 +579,6 @@ ACTIONS: dict[str, Action] = {
         ),
     ),
     "get_thread": _read(_thread, _of_entry({probatio.Required("thread_id"): AULA_ID, probatio.Optional("page"): probatio.Any(None, PAGE)}), "messages_read"),
-    "get_contact_groups": _read(_contact_groups, _of_entry({}), "contacts"),
-    "get_contact_group": _read(_contact_group, _of_entry({probatio.Required("contact_group_id"): AULA_ID}), "contacts"),
     "get_opening_hours": _read(_opening_hours, _of_child({probatio.Required("start"): cv.date, probatio.Required("end"): cv.date})),
     "get_vacations": _read(_vacations, _of_child({})),
     "get_vacation_requests": _read(_vacation_requests, _of_child({})),
