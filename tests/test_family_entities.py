@@ -3,6 +3,8 @@ what Aula notifies of."""
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -48,6 +50,11 @@ from custom_components.aula_connect.todo import AulaImportantList
 
 from .fake_aula import CHILD, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
+
+
+def _logged(caplog: pytest.LogCaptureFixture, text: str) -> int:
+    """How many times `text` was logged at info or above."""
+    return sum(1 for record in caplog.records if record.levelno >= logging.INFO and text in record.getMessage())
 
 
 def _state(hass: HomeAssistant, entity_id: str) -> Any:
@@ -234,6 +241,38 @@ async def test_a_picture_that_cannot_be_read_is_none_and_its_link_is_not_logged(
         await async_get_image(hass, "image.aula_picture_alma_school")
     assert "s3cr3t" not in caplog.text
     assert "picture of image.aula_picture_alma_school could not be read" in caplog.text
+
+
+async def test_a_picture_that_cannot_be_read_is_unavailable_logged_once_and_once_again_when_back(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    aioclient_mock: AiohttpClientMocker,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entity_id = "image.aula_picture_alma_school"
+    aula.picture = AulaProfilePicture(id=1, key="a", url=PICTURE_URL)
+    _serve(aioclient_mock, status=403)
+    await set_up(hass, freezer)
+    for _ in range(2):
+        with pytest.raises(HomeAssistantError):
+            await async_get_image(hass, entity_id)
+    assert _logged(caplog, "could not be read") == 1
+    assert _state(hass, entity_id).state == "unavailable"
+
+    reads = aula.reads.count("get_profile_picture")
+    await _read_again(hass)
+    assert aula.reads.count("get_profile_picture") == reads + 1
+    assert _state(hass, entity_id).state == "unavailable"
+    assert _logged(caplog, "could not be read") == 1
+
+    aioclient_mock.clear_requests()
+    _serve(aioclient_mock, content=b"\xff\xd8\xff\xe0picture", headers={"Content-Type": "image/jpeg"})
+    await _read_again(hass)
+    assert _state(hass, entity_id).state != "unavailable"
+    assert _logged(caplog, "can be read again") == 1
+    await async_get_image(hass, entity_id)
+    assert _logged(caplog, "can be read again") == 1
 
 
 async def test_a_picture_without_an_image_type_keeps_the_type_it_had(

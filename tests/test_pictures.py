@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
@@ -32,6 +34,11 @@ PICTURE = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/
 VIDEO = AulaMedia(72, True, None, None, None, "https://media.example/72/m.jpg?Signature=a", None, "https://media.example/72.mp4?Signature=a", [])
 RENEWED = AulaMedia(71, False, None, None, None, "https://media.example/71/m.jpg?Signature=b", "https://media.example/71/l.jpg?Signature=b", "https://media.example/71.jpg?Signature=b", [])
 ADDRESS = re.compile(r"^/api/aula_connect/picture/(?P<entry>[0-9a-zA-Z]+)/(?P<key>[0-9a-f]{32})\?authSig=[\w.-]+$")
+
+
+def _logged(caplog: pytest.LogCaptureFixture, text: str) -> int:
+    """How many times `text` was logged at info or above."""
+    return sum(1 for record in caplog.records if record.levelno >= logging.INFO and text in record.getMessage())
 
 
 def _entry_id(hass: HomeAssistant) -> str:
@@ -283,6 +290,32 @@ async def test_a_picture_is_not_answered_where_aula_cannot_be_read_or_answers_no
         assert (await http.get(large)).status == 502
     with patch.object(aula, "get_albums", side_effect=ConnectionError("down")):
         assert (await http.get(cover)).status == 502
+
+
+async def test_a_picture_that_cannot_be_read_is_logged_once_until_one_can_be_again(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [PICTURE], 1)}
+    aula.media = {71: PICTURE}
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", status=403)
+    _serve(aioclient_mock, "https://media.example/71/m.jpg?Signature=a", content=JPEG)
+    await set_up(hass, freezer)
+    media = (await _album(hass, client))["media"][0]
+    http = await hass_client_no_auth()
+    for _ in range(3):
+        assert (await http.get(media["large"])).status == 502
+    assert _logged(caplog, "could not be read") == 1
+    assert (await http.get(media["thumbnail"])).status == 200
+    assert (await http.get(media["thumbnail"])).status == 200
+    assert _logged(caplog, "can be read again") == 1
+    assert (await http.get(media["large"])).status == 502
+    assert _logged(caplog, "could not be read") == 2
 
 
 async def test_a_picture_not_shown_for_a_day_is_forgotten_with_the_signatures_run_out(

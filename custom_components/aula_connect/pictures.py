@@ -196,6 +196,22 @@ async def _fetch(hass: HomeAssistant, link: str) -> tuple[bytes, str] | str:
     return content, found
 
 
+def _failed(runtime: AulaRuntimeData, reason: str) -> None:
+    """Log that a picture of the gallery could not be read: once until one can be again."""
+    if runtime.pictures.failing:
+        _LOGGER.debug("A picture of the gallery could not be read either: %s", reason)
+        return
+    _LOGGER.warning("A picture of the gallery could not be read: %s", reason)
+    runtime.pictures.failing = True
+
+
+def _read(runtime: AulaRuntimeData) -> None:
+    """Log that the gallery's pictures can be read again, where one could not."""
+    if runtime.pictures.failing:
+        _LOGGER.info("The gallery's pictures can be read again")
+        runtime.pictures.failing = False
+
+
 class AulaPictureView(HomeAssistantView):
     """A picture of an entry's gallery, for a user who may read the gallery, read from Aula."""
 
@@ -222,12 +238,13 @@ class AulaPictureView(HomeAssistantView):
         if not isinstance(found, tuple):
             # Aula's link has grown old, or Aula refused it: it is read again once.
             if not await _read_again(hass, runtime, link.media_id):
-                _LOGGER.warning("A picture of the gallery could not be read: Aula could not be read for its link")
+                _failed(runtime, "Aula could not be read for its link")
                 return web.Response(status=HTTPStatus.BAD_GATEWAY)
             if (link := links.get(key)) is None:
                 return web.Response(status=HTTPStatus.NOT_FOUND)
             if isinstance(found := await _fetch(hass, link.url), str):
-                _LOGGER.warning("A picture of the gallery could not be read: %s", found)
+                _failed(runtime, found)
                 return web.Response(status=HTTPStatus.BAD_GATEWAY)
+        _read(runtime)
         content, content_type = found
         return web.Response(body=content, content_type=content_type, headers={"Cache-Control": CACHE_CONTROL})

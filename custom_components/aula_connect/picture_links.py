@@ -30,3 +30,5 @@ class Pictures:
     """Each address signed, by the refresh token and the path, with when its signature runs out."""
     reading: dict[int | None, asyncio.Task[bool]] = field(default_factory=lambda: dict[int | None, asyncio.Task[bool]]())
     """The links being read again from Aula, by the picture's id, or None for the albums' covers."""
+    failing: bool = False
+    """Whether the last picture asked for could not be read."""

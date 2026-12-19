@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry
+from .const import DOMAIN
 from .aula_data_coordinator import AulaDataCoordinator
 from .entity import async_add_child_entities, child_device_info, child_unique_id
 from .redact import error_text
@@ -82,15 +83,20 @@ class AulaPictureImage(ImageEntity):
             self._picture = None
             self._attr_image_last_updated = dt_util.utcnow() if key is not None else None
             self.async_write_ha_state()
+        if not self._attr_available:
+            # No one asks for a picture that is unavailable, so each read of the login tries it again.
+            self.hass.async_create_task(self.async_image(), f"{DOMAIN} picture of {self.entity_id}")
 
     async def async_image(self) -> bytes | None:
-        """The picture, read from Aula where the one read is older than CACHED_FOR; None where there is none."""
+        """The picture, read from Aula where the one read is older than CACHED_FOR; None where there
+        is none. The entity is unavailable from a read that fails to one that succeeds."""
         async with self._lock:
-            if self._picture is not None and dt_util.utcnow() - self._read_at < CACHED_FOR:
+            if self._attr_available and self._picture is not None and dt_util.utcnow() - self._read_at < CACHED_FOR:
                 return self._picture
             try:
                 picture = await self._entry.runtime_data.client.get_profile_picture(self._child)
                 if picture is None or not picture.url:
+                    self._available()
                     return None
                 session = async_get_clientsession(self.hass)
                 async with session.get(picture.url, timeout=aiohttp.ClientTimeout(DOWNLOAD_TIMEOUT.total_seconds())) as response:
@@ -100,10 +106,27 @@ class AulaPictureImage(ImageEntity):
             except Exception as err:
                 # The error of a download names its signed link; only its kind is logged.
                 text = type(err).__name__ if isinstance(err, aiohttp.ClientError) else error_text(err)
-                _LOGGER.warning("The picture of %s could not be read: %s", self.entity_id, text)
+                self._unavailable(text)
                 return self._picture
+            self._available()
             if content_type.startswith("image/"):
                 self._attr_content_type = content_type
             self._picture = content
             self._read_at = dt_util.utcnow()
             return content
+
+    def _unavailable(self, reason: str) -> None:
+        """Make the entity unavailable, logging it where it was available."""
+        if not self._attr_available:
+            _LOGGER.debug("The picture of %s is still unavailable: %s", self.entity_id, reason)
+            return
+        _LOGGER.warning("The picture of %s could not be read, and is unavailable until it can: %s", self.entity_id, reason)
+        self._attr_available = False
+        self.async_write_ha_state()
+
+    def _available(self) -> None:
+        """Make the entity available again, logging it where it was not."""
+        if not self._attr_available:
+            _LOGGER.info("The picture of %s can be read again", self.entity_id)
+            self._attr_available = True
+            self.async_write_ha_state()
