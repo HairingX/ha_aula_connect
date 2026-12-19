@@ -470,9 +470,15 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
         entries were kept by their account, still kept by its name, takes the account it logs in
         with, where no other entry has it.
 
+        The entry's own user ID typed in another case is taken as the entry has it.
+
         Raises:
             AbortFlow: The entry is another account's (`wrong_account`).
         """
+        own = str(entry.data.get(CONF_MITID_USERNAME, ""))
+        if own and own.casefold() == self._mitid_username.casefold():
+            # A slip of case is no other account: the entry logs in with the spelling it was set up with.
+            self._mitid_username = own
         await self.async_set_unique_id(account_id(self._mitid_username))
         if entry.unique_id != entry.data.get(CONF_ENTITY_PREFIX):
             self._abort_if_unique_id_mismatch(reason="wrong_account")

@@ -249,6 +249,17 @@ async def test_reconfiguring_to_another_account_is_refused_before_a_login(hass: 
     assert entry.unique_id == account("parent")
 
 
+async def test_reconfiguring_with_the_entry_s_own_user_id_in_another_case_logs_in_as_it(hass: HomeAssistant, mitid_login: Any) -> None:
+    assert await async_setup_component(hass, "http", {})
+    entry = _entry(hass, account("parent"), "Aula")
+    result = await entry.start_reconfigure_flow(hass)
+    flow: Any = hass.config_entries.flow
+    with patch("custom_components.aula_connect.async_setup_entry", return_value=True):
+        await flow.async_configure(result["flow_id"], {"mitid_username": " Parent "})
+        assert (await _finish_login(hass, result["flow_id"]))["reason"] == "reconfigure_successful"
+    assert (entry.unique_id, entry.data["mitid_username"]) == (account("parent"), "parent")
+
+
 async def test_logging_in_again_as_another_account_is_refused_before_a_login(hass: HomeAssistant) -> None:
     entry = _entry(hass, account("parent"), "Aula", username="")
     result: dict[str, Any] = dict(await entry.start_reauth_flow(hass))
