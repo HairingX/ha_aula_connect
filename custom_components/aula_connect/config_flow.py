@@ -18,6 +18,7 @@ from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.util.hass_dict import HassKey
 import probatio
 
 from .auth_session import AuthSession, auth_sessions, mitid_status
@@ -58,6 +59,20 @@ USERNAME_SCHEMA = probatio.Schema({probatio.Required(CONF_MITID_USERNAME): cv.st
 # an unknown type; these are the types they have.
 _entity_selector: Callable[[selector.EntitySelectorConfig], object] = getattr(selector, "EntitySelector")
 _select_selector: Callable[[selector.SelectSelectorConfig], object] = getattr(selector, "SelectSelector")
+
+LOGIN_PAGES: HassKey[bool] = HassKey(f"{DOMAIN}_login_pages")
+"""Whether the login pages are registered, which Home Assistant's router keeps until it stops."""
+
+
+def _register_login_pages(hass: HomeAssistant) -> None:
+    """Register the MitID login page and what it asks, once."""
+    if hass.data.get(LOGIN_PAGES):
+        return
+    hass.http.register_view(AulaAuthView(hass))
+    hass.http.register_view(AulaAuthStatusView(hass))
+    hass.http.register_view(AulaAuthSelectIdentityView(hass))
+    hass.data[LOGIN_PAGES] = True
+
 
 def owner_schema(person: str | None) -> probatio.Schema:
     """Whom the login belongs to, `person` offered; none for a login everyone uses."""
@@ -248,9 +263,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
 
     def _start_login(self) -> None:
         """Start a MitID login in the background, and the pages that show it."""
-        self.hass.http.register_view(AulaAuthView(self.hass))
-        self.hass.http.register_view(AulaAuthStatusView(self.hass))
-        self.hass.http.register_view(AulaAuthSelectIdentityView(self.hass))
+        _register_login_pages(self.hass)
 
         http_session = aula_session(self.hass, auto_cleanup=False)
         client = AulaLoginClient(http_session, mitid_username=self._mitid_username, auth_method=AUTH_METHOD_APP)
@@ -306,7 +319,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
         if self._reauth_entry is not None:
             return self.async_update_reload_and_abort(
                 self._reauth_entry,
-                unique_id=account_id(self._mitid_username),
+                unique_id=self.unique_id,
                 data={**self._reauth_entry.data, **data},
             )
         self._data = {**data, CONF_ENTITY_PREFIX: self._entry_id}
@@ -427,26 +440,54 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
             session.end()
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
-        """Log an entry in again, whose login Aula no longer accepts."""
+        """Log an entry in again, whose login Aula no longer accepts, with its own MitID account."""
         self._reauth_entry = self._get_reauth_entry()
         self._mitid_username = str(entry_data.get(CONF_MITID_USERNAME, ""))
         if not self._mitid_username:
             return await self.async_step_reauth_username()
+        if await self._account_taken(self._reauth_entry):
+            return self.async_abort(reason="already_configured")
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_username(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for the MitID user ID of an entry that has none."""
+        """Ask for the MitID user ID of an entry that has none, which must be its own account's."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             self._mitid_username = str(user_input[CONF_MITID_USERNAME]).strip()
-            if self._mitid_username:
+            if not self._mitid_username:
+                errors["base"] = "invalid_auth"
+            elif await self._account_taken(self._get_reauth_entry()):
+                errors["base"] = "account_in_use"
+            else:
                 return await self.async_step_reauth_confirm()
-            return self.async_show_form(
-                last_step=False,
-                step_id="reauth_username",
-                data_schema=USERNAME_SCHEMA,
-                errors={"base": "invalid_auth"},
-            )
-        return self.async_show_form(last_step=False, step_id="reauth_username", data_schema=USERNAME_SCHEMA)
+        return self.async_show_form(last_step=False, step_id="reauth_username", data_schema=USERNAME_SCHEMA, errors=errors)
+
+    async def _account_taken(self, entry: ConfigEntry) -> bool:
+        """Take the account of the MitID user ID given as the flow's unique id, and tell whether
+        another entry has it.
+
+        An entry stays the account it is: another one aborts the flow. Only an entry from before
+        entries were kept by their account, still kept by its name, takes the account it logs in
+        with, where no other entry has it.
+
+        The entry's own user ID typed in another case is taken as the entry has it.
+
+        Raises:
+            AbortFlow: The entry is another account's (`wrong_account`).
+        """
+        own = str(entry.data.get(CONF_MITID_USERNAME, ""))
+        if own and own.casefold() == self._mitid_username.casefold():
+            # A slip of case is no other account: the entry logs in with the spelling it was set up with.
+            self._mitid_username = own
+        await self.async_set_unique_id(account_id(self._mitid_username))
+        if entry.unique_id != entry.data.get(CONF_ENTITY_PREFIX):
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+            return False
+        return any(
+            other.unique_id == self.unique_id
+            for other in self._async_current_entries(include_ignore=False)
+            if other.entry_id != entry.entry_id
+        )
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask the user to log in with MitID again."""
@@ -460,7 +501,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Change the MitID user ID of an entry, and log in with it."""
+        """Log an entry in again with the MitID user ID asked for, which must be its own account's."""
         entry = self._get_reconfigure_entry()
         self._reauth_entry = entry
         errors: dict[str, str] = {}
@@ -468,11 +509,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
             self._mitid_username = str(user_input[CONF_MITID_USERNAME]).strip()
             if not self._mitid_username:
                 errors["base"] = "invalid_auth"
-            elif any(
-                other.unique_id == account_id(self._mitid_username)
-                for other in self._async_current_entries(include_ignore=False)
-                if other.entry_id != entry.entry_id
-            ):
+            elif await self._account_taken(entry):
                 errors["base"] = "account_in_use"
             else:
                 return await self.async_step_authenticate()

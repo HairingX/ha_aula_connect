@@ -7,7 +7,7 @@ from homeassistant.components.sensor.const import SensorDeviceClass, SensorState
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_change
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.dt import now
 from typing import Any, List
 import datetime
@@ -17,6 +17,7 @@ from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import DAILY_OVERVIEWS, AulaDataCoordinator, AulaDataCoordinatorData
 from aula_connect.api.models.aula_profile_models import AulaChildProfile
+from .enums import OTHER, PRESENCE_STATUS, mapped
 from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities
 from .schedule import planned_in, planned_out
 from .school_day import school_day
@@ -27,7 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback):
+async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     """Add the status, presence and presence duration sensors of each child, and its school's start and end today."""
     coordinator = entry.runtime_data.data_coordinator
     calendar_coordinator = entry.runtime_data.calendar_coordinator
@@ -68,13 +69,14 @@ class _ChildPresenceSensor(AulaEntityBase[AulaChildProfile], SensorEntity):
 
 
 class AulaStatusSensor(_ChildPresenceSensor):
-    """A child's presence status at the institution today, as Aula states it."""
+    """A child's presence status at the institution today, named as the websocket API names it:
+    `other` for a status Aula has that the API does not name."""
 
     _attr_device_class = SensorDeviceClass.ENUM
 
     def __init__(self, coordinator: AulaDataCoordinator, profile: AulaChildProfile) -> None:
         super().__init__(coordinator, context=profile, name="status")
-        self._attr_options = [str(val) for val in StateMetaParser.state_options]
+        self._attr_options = [*PRESENCE_STATUS.values(), OTHER]
         self._profile = profile
         first_name = profile.first_name
         institution_name = profile.institution_profile.institution_name
@@ -99,9 +101,7 @@ class AulaStatusSensor(_ChildPresenceSensor):
         self._attr_native_value = None
 
         if daily_overview is not None:
-            # A status outside the options would keep Home Assistant from adding the entity at all.
-            known = daily_overview.status in StateMetaParser.state_options
-            self._attr_native_value = str(daily_overview.status) if known else None
+            self._attr_native_value = mapped(PRESENCE_STATUS, daily_overview.status)
             statemeta = StateMetaParser.parse_presence(daily_overview.status)
             self._attr_icon = statemeta.icon
             attributes["check_in_time"] = daily_overview.check_in_time
@@ -238,37 +238,19 @@ class StateFlag:
     SPARE_TIME_ACTIVITY = 6
     PRESENT_AT_LOCATION = 7
     CHECKED_OUT = 8
-    RESERVED_1 = 9
-    RESERVED_2 = 10
 
 class PresenceFlag:
     """The states of the presence sensor."""
 
     NOT_PRESENT = "not_present"
     PRESENT = "present"
-    UNKNOWN = "unknown"
 
 class StateMetaParser:
-    """The options of the status and presence sensors, and how a status is shown."""
-
-    state_options: List[int] = [
-        StateFlag.NOT_PRESENT,
-        StateFlag.SICK,
-        StateFlag.REPORTED_ABSCENT,
-        StateFlag.PRESENT,
-        StateFlag.FIELD_TRIP,
-        StateFlag.SLEEPING,
-        StateFlag.SPARE_TIME_ACTIVITY,
-        StateFlag.PRESENT_AT_LOCATION,
-        StateFlag.CHECKED_OUT,
-        StateFlag.RESERVED_1,
-        StateFlag.RESERVED_2,
-    ]
+    """The options of the presence sensor, and how a status is shown."""
 
     precense_options: List[str] = [
         PresenceFlag.NOT_PRESENT,
         PresenceFlag.PRESENT,
-        PresenceFlag.UNKNOWN,
     ]
 
     @staticmethod
@@ -284,7 +266,7 @@ class StateMetaParser:
             case StateFlag.PRESENT | StateFlag.FIELD_TRIP | StateFlag.SLEEPING | StateFlag.PRESENT_AT_LOCATION:
                 return StateMeta( presence = PresenceFlag.PRESENT, icon = "mdi:map-marker" )
             case _:
-                return StateMeta( presence = PresenceFlag.UNKNOWN, icon = "mdi:map-marker-off" )
+                return StateMeta( presence = None, icon = "mdi:map-marker-off" )
 
     @staticmethod
     def parse_presencetimer(status: int|None) -> StateMeta:

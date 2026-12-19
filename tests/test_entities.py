@@ -48,12 +48,19 @@ COMMON_ATTRIBUTES = {"friendly_name", "icon", "device_class", "unit_of_measureme
 
 
 @pytest.mark.parametrize(
-    ("status", "presence"),
-    [(0, "not_present"), (1, "not_present"), (2, "not_present"), (3, "present"), (8, "not_present"), (9, "unknown")],
+    ("status", "presence", "named"),
+    [
+        (0, "not_present", "not_present"),
+        (1, "not_present", "sick"),
+        (2, "not_present", "reported_absent"),
+        (3, "present", "present"),
+        (8, "not_present", "checked_out"),
+        (9, "unknown", "other"),
+    ],
     ids=["not arrived", "sick", "reported absent", "present", "checked out", "unknown"],
 )
-async def test_presence_says_whether_the_child_is_at_the_institution(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, status: int, presence: str
+async def test_presence_says_whether_the_child_is_at_the_institution_and_the_status_names_it_as_the_api_does(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, status: int, presence: str, named: str
 ) -> None:
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=status)]
     await set_up(hass, freezer)
@@ -62,7 +69,22 @@ async def test_presence_says_whether_the_child_is_at_the_institution(
     assert state.state == presence
     status_state = hass.states.get("sensor.aula_status_alma_school")
     assert status_state is not None
-    assert status_state.state == str(status)
+    assert status_state.state == named
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+async def test_the_status_s_states_are_the_api_s_presence_statuses_each_translated(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, language: str
+) -> None:
+    from custom_components.aula_connect.enums import OTHER, PRESENCE_STATUS
+
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
+    await set_up(hass, freezer)
+    state = hass.states.get("sensor.aula_status_alma_school")
+    assert state is not None
+    assert state.attributes["options"] == [*PRESENCE_STATUS.values(), OTHER]
+    translated = json.loads((TRANSLATIONS / f"{language}.json").read_text())["entity"]["sensor"]["status"]["state"]
+    assert list(translated) == state.attributes["options"]
 
 
 @pytest.mark.parametrize("language", ["en", "da"])
@@ -87,7 +109,7 @@ async def test_the_status_shows_where_the_child_is(
     await set_up(hass, freezer)
     state = hass.states.get("sensor.aula_status_alma_school")
     assert state is not None
-    assert state.state == "7"
+    assert state.state == "physical_placement"
     assert state.attributes["location_name"] == "Forest"
     assert state.attributes["location_description"] == "By the lake"
     assert state.attributes["location_icon"] == "tree"
@@ -106,20 +128,21 @@ async def test_the_status_shows_the_new_day_s_from_midnight_not_yesterday_s(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     state = hass.states.get("sensor.aula_status_alma_school")
-    assert state is not None and state.state == "0"
+    assert state is not None and state.state == "not_present"
 
 
-async def test_a_status_aula_has_not_documented_is_unknown(
+async def test_a_status_aula_has_not_documented_is_other_and_its_presence_home_assistant_s_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=12)]
     await set_up(hass, freezer)
     state = hass.states.get("sensor.aula_status_alma_school")
     assert state is not None
-    assert state.state == "unknown"
+    assert state.state == "other"
     assert state.attributes["icon"] == "mdi:map-marker-off"
     presence = hass.states.get("sensor.aula_presence_alma_school")
     assert presence is not None and presence.state == "unknown"
+    assert presence.attributes["options"] == ["not_present", "present"]
 
 
 @pytest.mark.parametrize(

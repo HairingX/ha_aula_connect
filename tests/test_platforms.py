@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+import ast
+from pathlib import Path
+from typing import Any, get_type_hints
 
 from unittest.mock import patch
 
@@ -105,3 +107,34 @@ def test_the_platforms_update_their_entities_in_parallel() -> None:
     from custom_components.aula_connect import binary_sensor, calendar, event, sensor
 
     assert [module.PARALLEL_UPDATES for module in (sensor, binary_sensor, calendar, event)] == [0, 0, 0, 0]
+
+
+def test_each_platform_is_set_up_with_the_callback_of_a_config_entry() -> None:
+    from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+    from custom_components.aula_connect import binary_sensor, calendar, entity, event, image, sensor, todo
+
+    for module in (sensor, binary_sensor, calendar, event, image, todo):
+        hints = get_type_hints(module.async_setup_entry)
+        assert hints["async_add_entities"] is AddConfigEntryEntitiesCallback, module.__name__
+        assert hints["return"] is type(None), module.__name__
+    assert get_type_hints(entity.async_add_child_entities)["async_add_entities"] is AddConfigEntryEntitiesCallback
+
+
+def test_every_constant_s_docstring_follows_the_constant() -> None:
+    """Two strings in a row in the module means one documents nothing."""
+    from custom_components.aula_connect import const
+
+    body = ast.parse(Path(const.__file__).read_text("utf-8")).body
+    for before, after in zip(body, body[1:]):
+        documents = isinstance(after, ast.Expr) and isinstance(after.value, ast.Constant) and isinstance(after.value.value, str)
+        assert not (documents and isinstance(before, ast.Expr)), f"line {after.lineno} documents nothing"
+    names = {
+        target.id: index
+        for index, node in enumerate(body)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    following = body[names["CONF_ENTITY_PREFIX"] + 1]
+    assert isinstance(following, ast.Expr) and isinstance(following.value, ast.Constant)

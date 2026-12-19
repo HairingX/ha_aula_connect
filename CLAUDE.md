@@ -77,9 +77,11 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
   minor version 8, is the shared set's only where chosen. After such a change the calendar's
   events and the notifications are read again in the background, and the event the unread items kept
   is forgotten, to be read anew; none of Aula's notifications is deleted for it.
-- Everything the websocket API sends, an action responds with too, with the same right. A post is read
-  alone (`posts.getById`), which may tell Aula it was read, only by the action `get_post` a user
-  calls; nothing automatic reads one - no coordinator, no subscription, not the unread items.
+- Everything the websocket API sends, an action responds with too, with the same right, but the
+  contact lists: Home Assistant saves an action's response in a trace on disk, and other families'
+  contact details are never on disk. A post is read alone (`posts.getById`), which may tell Aula
+  it was read, only by the action `get_post` a user calls; nothing automatic reads one - no
+  coordinator, no subscription, not the unread items.
 - The messages are read only for a user with the right to read them, and a thread marked
   sensitive never: Aula asks for it to be read in Aula alone. Everything is shown as Aula's own app
   shows it to the family, names of other guardians and children included: in the messages, the

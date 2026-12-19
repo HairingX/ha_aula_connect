@@ -20,6 +20,7 @@ from html import unescape
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import unquote, unquote_plus, urlsplit
 
 from aula_connect.api.aula_errors import (
     AulaCredentialError,
@@ -29,7 +30,9 @@ from aula_connect.api.aula_errors import (
     TimeSlotTakenError,
     WriteUnconfirmedError,
 )
+from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import shown_media
+from aula_connect.widget_probe import CHANGING, CHANGING_WORDS
 from aula_connect.api.models.module import (
     AulaAlbum,
     AulaAlbumMedia,
@@ -1039,6 +1042,7 @@ def _reply(
         refused=None if _can_reply(thread) else _not_repliable(thread.id),
         baseline=_replied_since(hass, runtime, thread, text),
         after=_replied_read(runtime, thread),
+        read={"sensitive": True} if thread.sensitive else {},
         title=thread.subject,
         refusal="message_too_long",
     )
@@ -1080,7 +1084,7 @@ def _plain(html: str) -> str:
     return " ".join(unescape(re.sub(r"<[^>]*>", " ", html)).split())
 
 
-def _newer(message: AulaMessage, than: Mapping[str, Any]) -> bool:
+def _newer(message: AulaMessage | AulaMessagePreview, than: Mapping[str, Any]) -> bool:
     """Whether `message` was sent after the message `than` tells, by its `message_id` and `sent`
     time, or is another sent at the same time."""
     sent, before = _aware(message.send_datetime), dt_util.parse_datetime(str(than["sent"]))
@@ -1096,11 +1100,17 @@ def newest_of(thread: AulaMessageThread) -> dict[str, Any]:
 def replied(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMessageThread, text: str, before: Mapping[str, Any]) -> Check[str | None]:
     """Whether the newest message of the guardian's in the thread is newer than the message
     `before` tells, as `newest_of` tells it, and holds `text`, as plain text, with that message's id
-    where it does; None where `before` tells no message to hold it to."""
+    where it does; None where `before` tells no message to hold it to.
+
+    A sensitive thread's messages are never read: its newest message, as Aula's list of threads
+    tells it, is held to `before` and `text` alone, and where it is newer and its text cannot be told
+    the same, whether it is the reply cannot be told (None)."""
 
     async def check() -> Done[str | None] | bool | None:
         if before.get("sent") is None:
             return None
+        if thread.sensitive:
+            return await _replied_as_listed(hass, runtime, thread, text, before)
         messages = await _aula(hass, runtime, lambda: runtime.client.get_messages(thread))
         guardian, _ = _own(runtime)
         own = [message for message in messages if message.sender is not None and message.sender.institution_profile_id in guardian]
@@ -1110,6 +1120,21 @@ def replied(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMessageTh
         return Done(newest.id) if _plain(newest.text.html) == " ".join(text.split()) else False
 
     return check
+
+
+async def _replied_as_listed(
+    hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMessageThread, text: str, before: Mapping[str, Any]
+) -> Done[str | None] | bool | None:
+    """Whether the newest message of `thread`, read anew from Aula's list of threads, is the reply
+    `text` sent after the message `before` tells: not where nothing is newer, and None where what is
+    newer cannot be told to be it."""
+    listed = (await _aula(hass, runtime, lambda: runtime.client.find_threads([thread.id]))).get(thread.id)
+    newest = None if listed is None else listed.latest_message
+    if newest is None:
+        return None
+    if not _newer(newest, before):
+        return False
+    return Done(newest.id) if newest.text is not None and _plain(newest.text.html) == " ".join(text.split()) else None
 
 
 def _replied_since(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMessageThread, text: str) -> Baseline[str | None]:
@@ -2188,8 +2213,28 @@ async def go_home_with(hass: HomeAssistant, runtime: AulaRuntimeData, child: Aul
     return {"children": [{"name": other.name, "group": other.main_group} for other in found]}
 
 
+def names_change(address: str) -> bool:
+    """Whether a word of `address`'s path or query, as it is written or in its camel-cased parts,
+    tells of a change, by the words the library's probe never reads unasked."""
+    split = urlsplit(address)
+    # Aula's own API names its method in the query, so the query is read as the path is.
+    path = f"{unquote(split.path)} {unquote_plus(split.query)}"
+    whole = re.findall(r"[a-z]+", path.lower())
+    parts = re.findall(r"[a-z]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", path).lower())
+    spaced = f" {' '.join(parts)} "
+    return any(word.startswith(CHANGING) for word in (*whole, *parts)) or any(
+        f" {word} " in spaced or word.replace(" ", "") in whole for word in CHANGING_WORDS
+    )
+
+
 async def probe_widgets(hass: HomeAssistant, runtime: AulaRuntimeData, reads: list[str]) -> dict[str, Any]:
-    """Follow once how each widget with a login of its own logs the guardian in, read what its service names and `reads`, and tell what was found; no value of a secret."""
+    """Follow once how each widget with a login of its own logs the guardian in, read what its service names and `reads`, and tell what was found; no value of a secret.
+
+    Raises:
+        InvalidError: An address of `reads` names a change, and nothing was read.
+    """
+    if changing := next((address for address in reads if names_change(address)), None):
+        raise InvalidError("probe_read_changes", "A probe reads no address that names a change", {"address": changing})
     # The library follows each chain on a session of its own, closed after it: a service's cookies are not Aula's.
     report = await _aula(hass, runtime, lambda: runtime.client.probe_widgets(reads=reads))
     return report.as_dict()
@@ -2229,12 +2274,6 @@ def contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
             item["child_ids"].append(child.id)
             item["default"] = item["default"] or group.default
     return {"contact_groups": list(groups.values())}
-
-
-async def fresh_contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
-    """The groups the entry's children are in, read where a subscription would read them; as `contact_groups`."""
-    await fresh(runtime.contacts_coordinator)
-    return contact_groups(runtime)
 
 
 async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_id: int) -> dict[str, Any]:

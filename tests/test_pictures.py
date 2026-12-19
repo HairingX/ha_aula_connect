@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
@@ -10,10 +12,16 @@ from typing import Any
 from unittest.mock import patch
 
 import aiohttp
+import jwt
 import pytest
 from aula_connect.api.models.aula_gallery_models import AulaAlbum, AulaAlbumMedia, AulaMedia
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.core import HomeAssistant
+from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
+from homeassistant.components.http.auth import STORAGE_KEY
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import CLIENT_ID, MockUser
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
@@ -21,6 +29,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 
 from .fake_aula import FakeAula
+from .targets import entry_id_of
 from .test_calendars import at, set_up
 from .test_family_actions import TRIP
 
@@ -32,6 +41,11 @@ PICTURE = AulaMedia(71, False, None, None, at(24, 9), "https://media.example/71/
 VIDEO = AulaMedia(72, True, None, None, None, "https://media.example/72/m.jpg?Signature=a", None, "https://media.example/72.mp4?Signature=a", [])
 RENEWED = AulaMedia(71, False, None, None, None, "https://media.example/71/m.jpg?Signature=b", "https://media.example/71/l.jpg?Signature=b", "https://media.example/71.jpg?Signature=b", [])
 ADDRESS = re.compile(r"^/api/aula_connect/picture/(?P<entry>[0-9a-zA-Z]+)/(?P<key>[0-9a-f]{32})\?authSig=[\w.-]+$")
+
+
+def _logged(caplog: pytest.LogCaptureFixture, text: str) -> int:
+    """How many times `text` was logged at info or above."""
+    return sum(1 for record in caplog.records if record.levelno >= logging.INFO and text in record.getMessage())
 
 
 def _entry_id(hass: HomeAssistant) -> str:
@@ -285,6 +299,32 @@ async def test_a_picture_is_not_answered_where_aula_cannot_be_read_or_answers_no
         assert (await http.get(cover)).status == 502
 
 
+async def test_a_picture_that_cannot_be_read_is_logged_once_until_one_can_be_again(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [PICTURE], 1)}
+    aula.media = {71: PICTURE}
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", status=403)
+    _serve(aioclient_mock, "https://media.example/71/m.jpg?Signature=a", content=JPEG)
+    await set_up(hass, freezer)
+    media = (await _album(hass, client))["media"][0]
+    http = await hass_client_no_auth()
+    for _ in range(3):
+        assert (await http.get(media["large"])).status == 502
+    assert _logged(caplog, "could not be read") == 1
+    assert (await http.get(media["thumbnail"])).status == 200
+    assert (await http.get(media["thumbnail"])).status == 200
+    assert _logged(caplog, "can be read again") == 1
+    assert (await http.get(media["large"])).status == 502
+    assert _logged(caplog, "could not be read") == 2
+
+
 async def test_a_picture_not_shown_for_a_day_is_forgotten_with_the_signatures_run_out(
     hass: HomeAssistant,
     aula: FakeAula,
@@ -377,3 +417,129 @@ async def test_a_picture_without_an_image_type_is_told_by_its_first_bytes(
     await set_up(hass, freezer)
     answer = await (await hass_client_no_auth()).get((await _album(hass, client))["media"][0]["large"])
     assert (answer.status, answer.headers.get("Content-Type") if status == 200 else None) == (status, kind)
+
+
+def _issuer(address: str) -> str:
+    """The refresh token an address is signed for."""
+    signature = address.split("authSig=")[1]
+    issuer: str = jwt.decode(signature, options={"verify_signature": False})["iss"]
+    return issuer
+
+
+async def _act(hass: HomeAssistant, action: str, user: MockUser | None, **data: Any) -> Any:
+    context = Context(user_id=None if user is None else user.id)
+    return await hass.services.async_call(DOMAIN, action, {"config_entry_id": entry_id_of(hass), **data}, blocking=True, context=context, return_response=True)
+
+
+def _gallery(aula: FakeAula) -> None:
+    aula.albums = [TRIP]
+    aula.album_media = {7: AulaAlbumMedia(TRIP, [PICTURE, VIDEO], 2)}
+    aula.media = {71: PICTURE, 72: VIDEO}
+
+
+async def test_the_gallery_s_actions_answer_with_home_assistant_s_addresses_never_aula_s_links(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_admin_user: MockUser
+) -> None:
+    _gallery(aula)
+    await set_up(hass, freezer)
+    albums = await _act(hass, "get_albums", hass_admin_user)
+    album = await _act(hass, "get_album", hass_admin_user, album_id=7)
+    picture = await _act(hass, "get_media", hass_admin_user, media_id=71)
+    video = await _act(hass, "get_media", hass_admin_user, media_id=72)
+    assert "media.example" not in str([albums, album, picture, video])
+    [cover] = albums["albums"][0]["thumbnails"]
+    assert album["album"]["thumbnails"] == [cover] and _address(cover)
+    shown, filmed = album["media"]
+    assert shown == picture["media"] and all(_address(shown[size]) for size in ("thumbnail", "large", "url"))
+    assert (filmed["thumbnail"], filmed["url"]) == (video["media"]["thumbnail"], None) and _address(filmed["thumbnail"])
+    assert video["media"]["url"] is None
+
+
+async def test_an_action_s_picture_is_signed_for_the_user_calling_and_read_with_their_rights(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_admin_user: MockUser,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    _gallery(aula)
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", content=JPEG, headers={"Content-Type": "image/jpeg"})
+    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["news_read"]})
+    older = await hass.auth.async_create_refresh_token(hass_admin_user, CLIENT_ID)
+    newer = await hass.auth.async_create_refresh_token(hass_admin_user, CLIENT_ID)
+    newer.last_used_at = dt_util.utcnow() + timedelta(minutes=1)
+    large = (await _act(hass, "get_media", hass_admin_user, media_id=71))["media"]["large"]
+    assert _issuer(large) == newer.id != older.id
+    http = await hass_client_no_auth()
+    assert (await http.get(large)).status == 200
+    with pytest.raises(ServiceValidationError):
+        await _act(hass, "get_media", None, media_id=71)
+
+
+async def test_an_action_called_over_http_with_a_long_lived_token_signs_its_pictures_for_that_token(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_admin_user: MockUser,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    _gallery(aula)
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", content=JPEG, headers={"Content-Type": "image/jpeg"})
+    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["news_read"]})
+    assert await async_setup_component(hass, "api", {})
+    token = await hass.auth.async_create_refresh_token(
+        hass_admin_user, client_name="Script", token_type=TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN, access_token_expiration=timedelta(days=1)
+    )
+    http = await hass_client_no_auth()
+    answer = await http.post(
+        f"/api/services/{DOMAIN}/get_media?return_response",
+        json={"config_entry_id": entry_id_of(hass), "media_id": 71},
+        headers={"Authorization": f"Bearer {hass.auth.async_create_access_token(token)}"},
+    )
+    assert answer.status == 200, await answer.text()
+    large = (await answer.json())["service_response"]["media"]["large"]
+    assert _issuer(large) == token.id
+    assert (await http.get(large)).status == 200
+    assert _issuer((await _act(hass, "get_media", hass_admin_user, media_id=71))["media"]["large"]) == token.id
+
+
+async def test_an_automation_s_picture_is_signed_for_home_assistant_s_content_user_with_the_shared_rights(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_admin_user: MockUser,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    _gallery(aula)
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", content=JPEG, headers={"Content-Type": "image/jpeg"})
+    await set_up(hass, freezer)
+    large = (await _act(hass, "get_media", None, media_id=71))["media"]["large"]
+    assert _issuer(large) == hass.data[STORAGE_KEY]
+    assert _issuer((await _act(hass, "get_media", hass_admin_user, media_id=71))["media"]["large"]) == hass.data[STORAGE_KEY]
+    http = await hass_client_no_auth()
+    assert (await http.get(large)).status == 200
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={"shared_rights": [right for right in RIGHTS if right != "gallery_read"]})
+    await hass.async_block_till_done()
+    assert (await http.get(large)).status == 403
+
+
+async def test_an_action_called_through_a_connection_signs_its_pictures_for_that_connection(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_admin_user: MockUser
+) -> None:
+    _gallery(aula)
+    await set_up(hass, freezer)
+    connected = set(hass_admin_user.refresh_tokens)
+    other = await hass.auth.async_create_refresh_token(hass_admin_user, CLIENT_ID)
+    other.last_used_at = dt_util.utcnow()
+    await client.send_json_auto_id(
+        {"type": "call_service", "domain": DOMAIN, "service": "get_media", "service_data": {"config_entry_id": entry_id_of(hass), "media_id": 71}, "return_response": True}
+    )
+    answer = await client.receive_json()
+    assert answer["success"], answer
+    assert _issuer(answer["result"]["response"]["media"]["large"]) in connected

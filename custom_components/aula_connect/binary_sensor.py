@@ -4,7 +4,7 @@ and for each child whether it has school today and tomorrow, and a vacation requ
 from datetime import timedelta
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from typing import Any, List
@@ -38,7 +38,7 @@ _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback):
+async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     """Add the login's unread message, gallery, calendar, post and presence binary sensors where the
     login shares what is unread, and each child's school day and vacation request."""
     coordinator = entry.runtime_data.data_coordinator

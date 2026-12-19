@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,6 +30,7 @@ from homeassistant.components.websocket_api.const import DOMAIN as WEBSOCKET_API
 from homeassistant.const import ATTR_FRIENDLY_NAME, EVENT_STATE_CHANGED
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.helpers.json import json_dumps
 from homeassistant.loader import async_get_integration
 from jsonschema import Draft202012Validator
 from pytest_homeassistant.typing import WebSocketGenerator
@@ -537,6 +538,37 @@ async def test_the_contract_names_the_entities_and_attributes_the_integration_cr
     assert listed == await created_entities(hass, aula, freezer)
 
 
+@pytest.mark.fresh_install
+async def test_each_entity_s_states_and_attributes_are_of_the_types_the_contract_states(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    await created_entities(hass, aula, freezer)
+    listed = {entity["entity_id"]: (index, entity) for index, entity in enumerate(CONTRACT["entities"]["list"])}
+    found: list[str] = []
+    for state in hass.states.async_all():
+        name = state.entity_id.replace("alma_school", "<child>_<institution>").replace("pat_school", "<parent>_<institution>")
+        if name not in listed:
+            continue
+        index, entity = listed[name]
+        attributes = json.loads(json_dumps(state.attributes))
+        if "options" in entity:
+            assert attributes.get("options") == entity["options"], (name, state.state, attributes)
+            assert state.state in entity["options"], name
+        else:
+            assert "options" not in attributes, name
+        for attribute in entity["attributes"]:
+            found += contract.problems(f"/entities/list/{index}/attributes/{attribute}", attributes[attribute])
+    assert found == []
+    assert {state.attributes["check_in_time"] for state in hass.states.async_all("sensor") if "check_in_time" in state.attributes} == {time(8, 5)}
+
+
+def test_an_attribute_of_another_type_than_the_contract_states_is_caught() -> None:
+    [index] = [index for index, entity in enumerate(CONTRACT["entities"]["list"]) if entity["entity_id"].endswith("_status")]
+    assert contract.problems(f"/entities/list/{index}/attributes/check_in_time", "08:05:00") == []
+    assert contract.problems(f"/entities/list/{index}/attributes/check_in_time", "8:05") != []
+    assert contract.problems(f"/entities/list/{index}/attributes/main_group", None) != []
+
+
 async def test_the_event_entities_fire_the_event_types_and_data_the_contract_states(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -627,7 +659,10 @@ BREAKING: list[tuple[Change, str]] = [
     (lambda c: c["actions"].pop("get_event"), "action get_event is gone"),
     (lambda c: c["actions"]["get_event"]["fields"]["required"].append("event_type"), "requires event_type"),
     (lambda c: c["entities"]["list"].pop(0), "is gone"),
-    (lambda c: c["entities"]["list"][0]["attributes"].pop(0), "lost"),
+    (lambda c: c["entities"]["list"][0]["attributes"].pop("main_group"), "lost main_group"),
+    (lambda c: c["entities"]["list"][0]["attributes"].update(check_in_time={"anyOf": [{"type": "null"}, {"type": "integer"}]}), "check_in_time changed its type"),
+    (lambda c: c["entities"]["list"][0]["attributes"].update(main_group={"anyOf": [{"type": "null"}, {"type": "string"}]}), "main_group may be null now"),
+    (lambda c: c["entities"]["list"][0]["options"].remove("checked_out"), "lost the states ['checked_out']"),
     (lambda c: c["entities"]["event"]["data"]["properties"].pop("title"), "sends no title"),
     (lambda c: c["commands"]["aula_connect/sick/check"]["result"]["properties"].update(route={"type": "integer"}), "route changed its type"),
     (lambda c: c["$defs"]["pack_change_request"]["properties"].pop("icon"), "changes[] takes no icon"),
@@ -685,7 +720,8 @@ ADDING: list[Change] = [
     lambda c: c["commands"]["aula_connect/event/get"]["request"]["properties"].update(extra={"type": "string"}),
     lambda c: c["$defs"]["album"]["properties"].update(extra={"type": "string"}),
     lambda c: c["$defs"]["locked"]["enum"].append("holiday"),
-    lambda c: c["entities"]["list"][0]["attributes"].append("extra"),
+    lambda c: c["entities"]["list"][0]["attributes"].update(extra={"type": "string"}),
+    lambda c: c["entities"]["list"][0]["options"].append("extra"),
     lambda c: c.update(api=2, commands={}),
     lambda c: c["limits"].update(comment=300, pickup_name_min=1),
     lambda c: c["$defs"]["repeat"]["enum"].reverse(),

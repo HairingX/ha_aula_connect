@@ -19,7 +19,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinator
-from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.const import DOMAIN, RIGHTS, account_id
 from custom_components.aula_connect.family import FamilyMemory
 
 from .fake_aula import SCHOOL, FakeAula, failing_once
@@ -29,7 +29,7 @@ from .test_init import DATA
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id="account", title="Aula", data={**DATA, "entity_prefix": "Aula"},
+        domain=DOMAIN, unique_id=account_id("parent"), title="Aula", data={**DATA, "entity_prefix": "Aula"},
         options={"shared_rights": RIGHTS}, version=2, minor_version=5
     )
     entry.add_to_hass(hass)

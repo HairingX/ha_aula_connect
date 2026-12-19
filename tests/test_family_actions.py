@@ -745,6 +745,41 @@ async def test_an_administrator_probes_the_widgets_whose_report_is_in_the_diagno
         assert (await async_get_config_entry_diagnostics(hass, entry))["widget_probe"] == _report().as_dict()
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "/api/children/delete",
+        "https://service.example/api/saveAbsence",
+        "/api/Fravaer/Opret",
+        "/api/log-out",
+        "/api/sendMessage?id=1",
+        "/api/?method=presence.deleteVacation",
+        "https://service.example/api?action=delete&id=1",
+        "/api/v1/children?op=save",
+        "/Absence.aspx?cmd=Opret",
+        "/api/?method=presence%2EdeleteVacation",
+    ],
+)
+async def test_a_probe_reads_no_address_that_names_a_change_and_nothing_at_all(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_admin_user: MockUser, address: str
+) -> None:
+    entry_id = await _entry(hass, freezer)
+    aula.probe = _report()
+    reads = {"config_entry_id": entry_id, "reads": ["/api/children", address]}
+    with pytest.raises(ServiceValidationError) as refused:
+        await _call(hass, "probe_widgets", reads, Context(user_id=hass_admin_user.id))
+    assert (refused.value.translation_key, refused.value.translation_placeholders) == ("probe_read_changes", {"address": address})
+    assert "probe_widgets" not in aula.reads
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["/api/children", "/api/posts", "/api/settings", "/api/addresses", "/api/presence/absence", "/api/?method=presence.getVacations&offset=10"],
+)
+def test_an_address_that_names_no_change_is_one_a_probe_reads(address: str) -> None:
+    assert not family_actions.names_change(address)
+
+
 def test_the_school_day_before_monday_is_friday_and_the_school_year_starts_in_august() -> None:
     assert previous_school_day(date(2026, 12, 28)) == date(2026, 12, 25)
     assert previous_school_day(date(2026, 12, 29)) == date(2026, 12, 28)

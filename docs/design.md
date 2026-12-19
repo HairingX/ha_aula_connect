@@ -50,8 +50,11 @@ browser client and shows its QR code on a page of its own:
    that offers to try again. A completed login is kept a minute after the flow ends, so that its
    page sees it complete; one that did not complete is dropped at once.
 
-Logging in again (reauth) and changing the user ID (reconfigure) run the same login and update
-the entry in place.
+Logging in again (reauth) and reconfiguring run the same login and update the entry in place. As
+Home Assistant asks of both, an entry stays the account it is: the flow sets its unique id from the
+user ID given and aborts (`wrong_account`) where it is another's, before any login. An entry from
+before entries were kept by their account, still kept by its name, takes the account it logs in
+with, unless another entry has it.
 
 ## Tokens
 
@@ -482,8 +485,11 @@ kept beside the one that replaced it.
   (`get_media`), the covers with the albums - once for every address asking meanwhile; a picture
   Aula has no more is `404`, and Aula unread or answering with no picture `502`. A video's file
   is Aula's own link, as a browser streams it in ranges. Home Assistant's signing key is made
-  anew at each start, so the addresses change then. The actions answer with Aula's own links:
-  an automation has no browser to keep them.
+  anew at each start, so the addresses change then. The actions answer with the same addresses,
+  signed for the user calling - the refresh token of the connection or the HTTP request they call
+  through, else the one they used last, long-lived ones included - and for an automation, or a user with none, for Home Assistant's content
+  user, who has the rights shared with every user; a video's file is null there, as Home
+  Assistant saves an action's response in a trace on disk, and Aula's links are never in one.
 - The pictures are marked seen as Aula's portal marks them (`removeGalleryNotification`,
   `clearNewMediaIndicators`), each with `gallery_seen`, once, and the notifications are read
   again after, in the background, where any went. `aula_connect/media/mark_seen` takes an entry and
@@ -789,7 +795,9 @@ the guardian's answer and numbers on the event, of the occurrence answered, and 
 booked, or none after declining; the guardian's newest message in the thread, newer than the
 thread's newest message before the reply and holding the text sent as plain text, after which a
 reply found done marks the thread read to that message - `unknown` where the thread told no
-newest message; the request's days as answering it sends them, the times only of a day the child
+newest message. A sensitive thread's messages are never read, as Aula asks: its newest message
+as the list of threads tells it is held to the one before the reply and to the text sent, not done
+where nothing is newer and `unknown` where what is newer cannot be told to be the reply; the request's days as answering it sends them, the times only of a day the child
 comes where the request asks for times; and for a thread read or unread, a post, an album or a
 picture seen, and notifications cleared, the thread's own read mark or Aula's badges, read anew -
 for an album's pictures seen, only the badges of the pictures sent; for notifications cleared,
@@ -1120,7 +1128,7 @@ to-do list of what is important follow a tick made in either.
 
 ## Actions with responses
 
-Everything the websocket API sends, an automation or a script reads through an action that
+Everything the websocket API sends but the contact lists, an automation or a script reads through an action that
 responds (`SupportsResponse.ONLY`), as `calendar.get_events` does, with the same right as the
 websocket command: the user calling's, a script's or an assistant's that of the user it runs for, and an
 automation's the shared set (`access.rights`). Every action that changes something - in Aula or
@@ -1148,7 +1156,7 @@ commands take, as text too, as a template renders them.
 `get_packing` take no right, as the children's days are no right; `get_posts`, `get_post` take
 `news_read`; `get_albums`, `get_album`, `get_media` `gallery_read`; `get_threads`, `get_thread`
 `messages_read`, but `get_threads` with a child `messages_reply`, as `aula_connect/child/thread/list`
-does; `get_contact_groups` and `get_contact_group` `contacts`; `get_notifications` `unread`. The
+does; `get_notifications` `unread`. The
 changes sent to Aula take the right of their websocket command and are sent by it
 (`websocket_api.send_change`), once, with the same read-back and listing; `report_sick`,
 `undo_sick`, `add_vacation`, `delete_vacation`, `answer_vacation_request`, `reply_to_thread`,
@@ -1176,13 +1184,14 @@ itself.
 
 They answer from what the coordinators hold, and read only where the coordinator's own rule
 would read on a subscription (`async_fresh`): the news where none listens to it, the albums once 45
-minutes old, the contact groups once a week old. The threads, the vacation requests and the
+minutes old. The threads, the vacation requests and the
 notifications are the data coordinator's, as last read. An event, a vacation request's days, an
-album's pictures, a thread's messages, a contact list, the opening hours and the vacations are
+album's pictures, a thread's messages, the opening hours and the vacations are
 read as the websocket commands read them. `get_post` reads one post alone (`posts.getById`), which may tell
 Aula the post was read; nothing else does, and its description says so. `get_media` reads one
 picture alone (`gallery.getMediaById`). Home Assistant keeps what an action responds with in an
-automation's trace; the integration writes none of it to disk itself.
+automation's trace; the integration writes none of it to disk itself, and the attachments of
+the posts and the messages are told there without Aula's links, `url` and `thumbnail` null.
 
 Some websocket commands have no action, as they serve a client's screen and not an automation:
 `aula_connect/week/subscribe`, whose day an automation reads with `get_packing` and the
@@ -1198,7 +1207,10 @@ protocol, as an action has no call's key; `aula_connect/child/subscribe`, as an 
 child by its device, chosen through the device selector; `aula_connect/unsettled/subscribe`, as
 `check_change` reads one listed change by its `unsettled_id`; and `aula_connect/pack/preview`,
 which previews a change before it is kept, as `add_pack_change` and `update_pack_standard`
-respond with what they kept.
+respond with what they kept. The contact lists have none, `aula_connect/contact_group/subscribe`
+and `aula_connect/contact_group/get`: Home Assistant saves what an action responds with in an
+automation's or a script's trace, on disk, and other families' names and contact details are kept
+in memory alone.
 
 ## Tests
 

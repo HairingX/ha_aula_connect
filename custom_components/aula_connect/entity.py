@@ -10,7 +10,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from aula_connect.api.models.module import AulaChildProfile
 
@@ -49,7 +49,7 @@ def child_device_info(coordinator: AulaDataCoordinator | AulaCalendarCoordinator
 
 def async_add_child_entities(
     entry: AulaConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
     create: Callable[[AulaChildProfile], Iterable[Entity]],
 ) -> None:
     """Add the entities `create` makes for each child, and for each child a later read finds."""

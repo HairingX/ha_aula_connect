@@ -9,7 +9,7 @@ from aula_connect.api.models.module import AulaChildProfile
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .aula_calendar_coordinator import WEEKLY_PLANS, AulaCalendarCoordinator
 from .aula_data import AulaConfigEntry
@@ -21,7 +21,7 @@ from .family import FamilyMemory
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     """Add each child's list of what is important, where the institution has weekly plans."""
     runtime = entry.runtime_data
     if not runtime.data_coordinator.weekly_plans_supported():

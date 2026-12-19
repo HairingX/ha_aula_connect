@@ -10,6 +10,7 @@ import probatio
 import pytest
 from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation
+from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessage, AulaMessageAttachment
 from aula_connect.api.models.module import (
     AulaAlbumMedia,
     AulaClosedDay,
@@ -17,6 +18,7 @@ from aula_connect.api.models.module import (
     AulaMedia,
     AulaOpeningDay,
     AulaPost,
+    AulaPostAttachment,
     AulaPosts,
     AulaVacation,
     AulaVacationRequestDetail,
@@ -98,10 +100,6 @@ async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: Ho
     assert aula.pages == [1]
     with pytest.raises(probatio.Invalid):
         await _get(hass, "get_thread", thread_id=5, page=-1)
-    assert await _get(hass, "get_contact_groups") == {"contact_groups": [{"id": 61, "name": "3.B", "default": True, "child_ids": [CHILD.id]}]}
-    contacts = await _get(hass, "get_contact_group", contact_group_id=61)
-    assert contacts["contact_group"] == {"id": 61, "name": "3.B"}
-    assert [(child["name"], child["own"]) for child in contacts["children"]] == [("Sam Sample", False)]
     hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-29", **child)
     assert hours["days"] == [{"date": "2026-12-28", "closed": False, "open": "06:30", "close": "17:00"}]
     assert [vacation["id"] for vacation in (await _get(hass, "get_vacations", **child))["vacations"]] == [4]
@@ -111,6 +109,37 @@ async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: Ho
     assert ([item["post_id"] for item in unread["posts"]], [item["media_ids"] for item in unread["pictures"]]) == ([2], [[71]])
     assert [item["thread_id"] for item in unread["messages"]] == [2]
     assert aula.writes == []
+
+
+async def test_the_actions_of_the_news_and_the_messages_answer_with_no_link_of_aula_s(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Home Assistant keeps an action's response in a trace on disk; the websocket API keeps Aula's links."""
+    picture = AulaPostAttachment("Tur.jpg", "https://files.example/tur?Signature=a", "https://files.example/small?Signature=a", True)
+    post = replace(JULEKLIP, attachments=[picture, AulaPostAttachment("Seddel.pdf", "https://files.example/seddel", None, False)])
+    aula.posts = AulaPosts([post], None, False)
+    aula.post = {2: post}
+    attached = [
+        AulaMessageAttachment("Tur.jpg", AulaAttachmentKind.MEDIA, "https://files.example/tur", "https://files.example/small"),
+        AulaMessageAttachment("Brev.pdf", AulaAttachmentKind.FILE, "https://files.example/brev"),
+    ]
+    aula.message_threads = [thread_of(2)]
+    aula.thread_messages = {2: [AulaMessage("m1", "Message", at(26, 8), attachments=attached)]}
+    client = await hass_ws_client(hass)
+    await set_up(hass, freezer)
+    posts = await _get(hass, "get_posts")
+    one = await _get(hass, "get_post", post_id=2)
+    thread = await _get(hass, "get_thread", thread_id=2)
+    assert "files.example" not in str([posts, one, thread])
+    unlinked = [{"name": "Tur.jpg", "url": None, "thumbnail": None, "media": True}, {"name": "Seddel.pdf", "url": None, "thumbnail": None, "media": False}]
+    assert posts["posts"][0]["attachments"] == one["post"]["attachments"] == unlinked
+    assert thread["messages"][0]["attachments"] == [
+        {"name": "Tur.jpg", "kind": "media", "url": None, "thumbnail": None},
+        {"name": "Brev.pdf", "kind": "file", "url": None, "thumbnail": None},
+    ]
+    await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
+    answer = await client.receive_json()
+    assert answer["result"]["messages"][0]["attachments"][0]["url"] == "https://files.example/tur"
 
 
 async def test_reading_the_news_or_albums_by_action_reads_them_as_a_subscription_would(
@@ -141,10 +170,9 @@ async def test_reading_the_news_or_albums_by_action_reads_them_as_a_subscription
 async def test_a_list_aula_cannot_be_read_for_says_so(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
     await set_up(hass, freezer)
     aula.error = ConnectionError("down")
-    for action in ("get_albums", "get_contact_groups"):
-        with pytest.raises(HomeAssistantError) as failed:
-            await _get(hass, action)
-        assert (failed.value.translation_key, failed.value.translation_placeholders) == ("cannot_connect", {"error": "down"})
+    with pytest.raises(HomeAssistantError) as failed:
+        await _get(hass, "get_albums")
+    assert (failed.value.translation_key, failed.value.translation_placeholders) == ("cannot_connect", {"error": "down"})
     aula.error = AulaCredentialError("refused")
     with pytest.raises(HomeAssistantError) as expired:
         await _get(hass, "get_posts")
@@ -210,7 +238,7 @@ async def test_the_actions_take_the_rights_of_the_user_calling_and_an_automation
     owner = Context(user_id=hass_admin_user.id)
     for context in (Context(), Context(user_id=hass_read_only_user.id)):
         assert [post["unread"] for post in (await _get(hass, "get_posts", context=context))["posts"]] == [False]
-        for action in ("get_threads", "get_notifications", "get_albums", "get_contact_groups", "clear_notifications"):
+        for action in ("get_threads", "get_notifications", "get_albums", "clear_notifications"):
             with pytest.raises(ServiceValidationError) as refused:
                 await _get(hass, action, context=context)
             assert refused.value.translation_key == "right_missing", action

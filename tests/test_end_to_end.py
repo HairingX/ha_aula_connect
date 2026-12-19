@@ -264,7 +264,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
         assert api.presence_statuses == {11: 1}
         await hass.async_block_till_done(wait_background_tasks=True)
         status = hass.states.get("sensor.aula_status_alma_school")
-        assert status is not None and status.state == "1"
+        assert status is not None and status.state == "sick"
         await hass.services.async_call(DOMAIN, "undo_sick", targeted(hass, "undo_sick", child), blocking=True)
         assert api.presence_statuses == {11: 0}
 

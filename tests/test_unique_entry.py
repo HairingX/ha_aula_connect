@@ -227,18 +227,80 @@ async def test_a_name_already_used_is_refused(hass: HomeAssistant) -> None:
     assert form["errors"] == {"base": "id_already_in_use"}
 
 
-async def test_reconfiguring_to_an_account_set_up_elsewhere_is_refused(hass: HomeAssistant) -> None:
+def _entry(hass: HomeAssistant, unique_id: str, prefix: str, username: str = "parent") -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id=account("parent"), data={**DATA, "entity_prefix": "Aula"}, version=2, minor_version=2
+        domain=DOMAIN,
+        unique_id=unique_id,
+        data={**DATA, "mitid_username": username, "entity_prefix": prefix},
+        version=2,
+        minor_version=2,
     )
     entry.add_to_hass(hass)
-    MockConfigEntry(
-        domain=DOMAIN, unique_id=account("other"), data={**DATA, "entity_prefix": "B"}, version=2, minor_version=2
-    ).add_to_hass(hass)
+    return entry
+
+
+async def test_reconfiguring_to_another_account_is_refused_before_a_login(hass: HomeAssistant) -> None:
+    entry = _entry(hass, account("parent"), "Aula")
     result = await entry.start_reconfigure_flow(hass)
+    flow: Any = hass.config_entries.flow
+    aborted = await flow.async_configure(result["flow_id"], {"mitid_username": "other"})
+    assert aborted["type"] is FlowResultType.ABORT
+    assert aborted["reason"] == "wrong_account"
+    assert entry.unique_id == account("parent")
+
+
+async def test_reconfiguring_with_the_entry_s_own_user_id_in_another_case_logs_in_as_it(hass: HomeAssistant, mitid_login: Any) -> None:
+    assert await async_setup_component(hass, "http", {})
+    entry = _entry(hass, account("parent"), "Aula")
+    result = await entry.start_reconfigure_flow(hass)
+    flow: Any = hass.config_entries.flow
+    with patch("custom_components.aula_connect.async_setup_entry", return_value=True):
+        await flow.async_configure(result["flow_id"], {"mitid_username": " Parent "})
+        assert (await _finish_login(hass, result["flow_id"]))["reason"] == "reconfigure_successful"
+    assert (entry.unique_id, entry.data["mitid_username"]) == (account("parent"), "parent")
+
+
+async def test_logging_in_again_as_another_account_is_refused_before_a_login(hass: HomeAssistant) -> None:
+    entry = _entry(hass, account("parent"), "Aula", username="")
+    result: dict[str, Any] = dict(await entry.start_reauth_flow(hass))
+    flow: Any = hass.config_entries.flow
+    aborted = await flow.async_configure(result["flow_id"], {"mitid_username": "other"})
+    assert aborted["type"] is FlowResultType.ABORT
+    assert aborted["reason"] == "wrong_account"
+
+
+@pytest.mark.parametrize("start", ["reconfigure", "reauth"])
+async def test_an_entry_from_before_refuses_an_account_set_up_elsewhere(hass: HomeAssistant, start: str) -> None:
+    """An entry kept by its name, not yet by an account, takes the account it logs in with."""
+    entry = _entry(hass, "Aula", "Aula", username="")
+    _entry(hass, account("other"), "B")
+    result: dict[str, Any] = dict(await (entry.start_reconfigure_flow(hass) if start == "reconfigure" else entry.start_reauth_flow(hass)))
     flow: Any = hass.config_entries.flow
     form = await flow.async_configure(result["flow_id"], {"mitid_username": "other"})
     assert form["errors"] == {"base": "account_in_use"}
+
+
+@pytest.mark.parametrize("start", ["reconfigure", "reauth"])
+async def test_an_entry_from_before_takes_the_account_it_logs_in_with(hass: HomeAssistant, mitid_login: Any, start: str) -> None:
+    assert await async_setup_component(hass, "http", {})
+    entry = _entry(hass, "Aula", "Aula", username="")
+    result: dict[str, Any] = dict(await (entry.start_reconfigure_flow(hass) if start == "reconfigure" else entry.start_reauth_flow(hass)))
+    flow: Any = hass.config_entries.flow
+    with patch("custom_components.aula_connect.async_setup_entry", return_value=True):
+        step = await flow.async_configure(result["flow_id"], {"mitid_username": "parent"})
+        if step.get("step_id") == "reauth_confirm":
+            await flow.async_configure(result["flow_id"], {})
+        assert (await _finish_login(hass, result["flow_id"]))["reason"] == f"{start}_successful"
+    assert entry.unique_id == account("parent")
+    assert entry.data["entity_prefix"] == "Aula"
+
+
+async def test_logging_in_again_an_entry_from_before_whose_account_is_set_up_elsewhere_is_refused(hass: HomeAssistant) -> None:
+    entry = _entry(hass, "Aula", "Aula")
+    _entry(hass, account("parent"), "B")
+    result: dict[str, Any] = dict(await entry.start_reauth_flow(hass))
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
 
 
 async def test_logging_in_again_keeps_the_name_and_takes_the_new_tokens(

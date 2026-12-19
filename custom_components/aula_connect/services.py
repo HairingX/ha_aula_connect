@@ -23,7 +23,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_get_config_entry, async_get_device_and_config_entry
 from homeassistant.helpers.typing import VolDictType
 
-from . import access, family_actions
+from . import access, family_actions, pictures
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .devices import device_child
@@ -411,25 +411,41 @@ async def _event(hass: HomeAssistant, called: Called) -> ServiceResponse:
     return {"event": await family_actions.event(hass, called.entry.runtime_data, data["event_id"], called.child, data.get("occurrence"))}
 
 
+def _unlinked(attachments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The attachments without Aula's links, which Home Assistant would keep in a trace on disk."""
+    return [{**attachment, "url": None, "thumbnail": None} for attachment in attachments]
+
+
+def _unlinked_post(post: dict[str, Any]) -> dict[str, Any]:
+    return {**post, "attachments": _unlinked(post["attachments"])}
+
+
 async def _posts(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.fresh_posts(called.entry.runtime_data, _sees_unread(hass, called))
+    answer = await family_actions.fresh_posts(called.entry.runtime_data, _sees_unread(hass, called))
+    return {**answer, "posts": [_unlinked_post(post) for post in answer["posts"]]}
 
 
 async def _post(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.post(hass, called.entry.runtime_data, called.data["post_id"], _sees_unread(hass, called))
+    answer = await family_actions.post(hass, called.entry.runtime_data, called.data["post_id"], _sees_unread(hass, called))
+    return {**answer, "post": _unlinked_post(answer["post"])}
 
 
 async def _albums(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.fresh_albums(called.entry.runtime_data, _sees_unread(hass, called))
+    runtime = called.entry.runtime_data
+    answer = await family_actions.fresh_albums(runtime, _sees_unread(hass, called))
+    return pictures.albums_shown(hass, runtime, answer, pictures.caller_token(hass, called.user))
 
 
 async def _album(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    data = called.data
-    return await family_actions.album(hass, called.entry.runtime_data, data["album_id"], data["page"], _sees_unread(hass, called))
+    data, runtime = called.data, called.entry.runtime_data
+    answer = await family_actions.album(hass, runtime, data["album_id"], data["page"], _sees_unread(hass, called))
+    return pictures.album_shown(hass, runtime, answer, pictures.caller_token(hass, called.user), video_files=False)
 
 
 async def _media(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.media(hass, called.entry.runtime_data, called.data["media_id"], _sees_unread(hass, called))
+    runtime = called.entry.runtime_data
+    answer = await family_actions.media(hass, runtime, called.data["media_id"], _sees_unread(hass, called))
+    return pictures.media_shown(hass, runtime, answer, pictures.caller_token(hass, called.user))
 
 
 async def _threads(hass: HomeAssistant, called: Called) -> ServiceResponse:
@@ -455,15 +471,9 @@ async def _threads(hass: HomeAssistant, called: Called) -> ServiceResponse:
 
 async def _thread(hass: HomeAssistant, called: Called) -> ServiceResponse:
     data = called.data
-    return await family_actions.thread_messages(hass, called.entry.runtime_data, data["thread_id"], _sees_unread(hass, called), data.get("page"))
-
-
-async def _contact_groups(_: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.fresh_contact_groups(called.entry.runtime_data)
-
-
-async def _contact_group(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.contacts(hass, called.entry.runtime_data, called.data["contact_group_id"])
+    answer = await family_actions.thread_messages(hass, called.entry.runtime_data, data["thread_id"], _sees_unread(hass, called), data.get("page"))
+    shown: dict[str, Any] = {**answer, "messages": [{**message, "attachments": _unlinked(message["attachments"])} for message in answer["messages"]]}
+    return shown
 
 
 async def _opening_hours(hass: HomeAssistant, called: Called) -> ServiceResponse:
@@ -587,8 +597,6 @@ ACTIONS: dict[str, Action] = {
         ),
     ),
     "get_thread": _read(_thread, _of_entry({probatio.Required("thread_id"): AULA_ID, probatio.Optional("page"): probatio.Any(None, PAGE)}), "messages_read"),
-    "get_contact_groups": _read(_contact_groups, _of_entry({}), "contacts"),
-    "get_contact_group": _read(_contact_group, _of_entry({probatio.Required("contact_group_id"): AULA_ID}), "contacts"),
     "get_opening_hours": _read(_opening_hours, _of_child({probatio.Required("start"): cv.date, probatio.Required("end"): cv.date})),
     "get_vacations": _read(_vacations, _of_child({})),
     "get_vacation_requests": _read(_vacation_requests, _of_child({})),

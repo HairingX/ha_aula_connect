@@ -14,10 +14,13 @@ from typing import Any
 
 import aiohttp
 from aiohttp import web
-from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
-from homeassistant.components.http.auth import async_sign_path
+from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN, TOKEN_TYPE_NORMAL, User
+from homeassistant.components.http import KEY_HASS_REFRESH_TOKEN_ID, KEY_HASS_USER, HomeAssistantView
+from homeassistant.components.http.auth import STORAGE_KEY, async_sign_path
+from homeassistant.components.websocket_api import current_connection
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.http import current_request
 from yarl import URL
 
 from . import access, family_actions
@@ -46,7 +49,7 @@ CACHE_CONTROL = f"private, max-age={int(timedelta(days=7).total_seconds())}, imm
 TIMEOUT = aiohttp.ClientTimeout(total=30)
 
 MEDIA_SIZES = ("thumbnail", "large", "url")
-"""The fields of a picture's answer that are pictures; a video's file is left as Aula's link."""
+"""The fields of a picture's answer that are pictures; a video's file is no picture."""
 
 
 def _key(entry_id: str, link: str) -> str:
@@ -87,21 +90,48 @@ def _forget(runtime: AulaRuntimeData) -> None:
         del pictures.signed[at]
 
 
+def caller_token(hass: HomeAssistant, user: User | None) -> str:
+    """The refresh token an action's pictures are signed for: of the user calling, the one of the
+    connection or the HTTP request they call through, else the one they used last, long-lived ones
+    included; for an automation, or a user with none, Home Assistant's content user's, which has
+    the rights shared with every user."""
+    if user is not None:
+        connection = current_connection.get()
+        if connection is not None and connection.user.id == user.id and connection.refresh_token_id is not None:
+            return connection.refresh_token_id
+        request = current_request.get()
+        if request is not None and KEY_HASS_REFRESH_TOKEN_ID in request and request[KEY_HASS_USER].id == user.id:
+            requested: str = request[KEY_HASS_REFRESH_TOKEN_ID]
+            return requested
+        tokens = [token for token in user.refresh_tokens.values() if token.token_type in (TOKEN_TYPE_NORMAL, TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN)]
+        if tokens:
+            return max(tokens, key=lambda token: token.last_used_at or token.created_at).id
+    content: str = hass.data[STORAGE_KEY]
+    return content
+
+
 def albums_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str | None) -> dict[str, Any]:
     """The answer of the albums with their covers at addresses signed for the refresh token `token`."""
     _forget(runtime)
     return {**answer, "albums": [_album(hass, runtime, album, token) for album in answer["albums"]]}
 
 
-def album_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str | None) -> dict[str, Any]:
-    """The answer of an album with its cover and its pictures at addresses signed for the refresh token `token`."""
+def album_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str | None, video_files: bool = True) -> dict[str, Any]:
+    """The answer of an album with its cover and its pictures at addresses signed for the refresh
+    token `token`; a video's file is Aula's link, or null without `video_files`."""
     _forget(runtime)
     album = answer["album"]
     return {
         **answer,
         "album": None if album is None else _album(hass, runtime, album, token),
-        "media": [_media(hass, runtime, media, token) for media in answer["media"]],
+        "media": [_media(hass, runtime, media, token, video_files) for media in answer["media"]],
     }
+
+
+def media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str) -> dict[str, Any]:
+    """The answer of a picture or video at addresses signed for the refresh token `token`, a video's file null."""
+    _forget(runtime)
+    return {**answer, "media": _media(hass, runtime, answer["media"], token, False)}
 
 
 def _album(hass: HomeAssistant, runtime: AulaRuntimeData, album: dict[str, Any], token: str | None) -> dict[str, Any]:
@@ -109,11 +139,13 @@ def _album(hass: HomeAssistant, runtime: AulaRuntimeData, album: dict[str, Any],
     return {**album, "thumbnails": covers}
 
 
-def _media(hass: HomeAssistant, runtime: AulaRuntimeData, media: dict[str, Any], token: str | None) -> dict[str, Any]:
+def _media(hass: HomeAssistant, runtime: AulaRuntimeData, media: dict[str, Any], token: str | None, video_files: bool) -> dict[str, Any]:
     shown = dict(media)
     for size in MEDIA_SIZES[:2] if media["video"] else MEDIA_SIZES:
         if (link := media[size]) is not None:
             shown[size] = _signed(hass, runtime, _record(runtime, link, media["id"], size), token)
+    if media["video"] and not video_files:
+        shown["url"] = None
     return shown
 
 
@@ -196,6 +228,22 @@ async def _fetch(hass: HomeAssistant, link: str) -> tuple[bytes, str] | str:
     return content, found
 
 
+def _failed(runtime: AulaRuntimeData, reason: str) -> None:
+    """Log that a picture of the gallery could not be read: once until one can be again."""
+    if runtime.pictures.failing:
+        _LOGGER.debug("A picture of the gallery could not be read either: %s", reason)
+        return
+    _LOGGER.warning("A picture of the gallery could not be read: %s", reason)
+    runtime.pictures.failing = True
+
+
+def _read(runtime: AulaRuntimeData) -> None:
+    """Log that the gallery's pictures can be read again, where one could not."""
+    if runtime.pictures.failing:
+        _LOGGER.info("The gallery's pictures can be read again")
+        runtime.pictures.failing = False
+
+
 class AulaPictureView(HomeAssistantView):
     """A picture of an entry's gallery, for a user who may read the gallery, read from Aula."""
 
@@ -222,12 +270,13 @@ class AulaPictureView(HomeAssistantView):
         if not isinstance(found, tuple):
             # Aula's link has grown old, or Aula refused it: it is read again once.
             if not await _read_again(hass, runtime, link.media_id):
-                _LOGGER.warning("A picture of the gallery could not be read: Aula could not be read for its link")
+                _failed(runtime, "Aula could not be read for its link")
                 return web.Response(status=HTTPStatus.BAD_GATEWAY)
             if (link := links.get(key)) is None:
                 return web.Response(status=HTTPStatus.NOT_FOUND)
             if isinstance(found := await _fetch(hass, link.url), str):
-                _LOGGER.warning("A picture of the gallery could not be read: %s", found)
+                _failed(runtime, found)
                 return web.Response(status=HTTPStatus.BAD_GATEWAY)
+        _read(runtime)
         content, content_type = found
         return web.Response(body=content, content_type=content_type, headers={"Cache-Control": CACHE_CONTROL})

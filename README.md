@@ -174,8 +174,8 @@ allowed once Aula no longer lists it.
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today: Not present, Sick, Reported absent, Present, Field trip, Sleeping, Spare time activity, Present at location or Checked out. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_presence` | Present while the child is at the institution, on a field trip, asleep or at a location; Not present before arriving, when sick or reported absent, at a spare time activity and when checked out; Unknown otherwise. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today, as the websocket API's `status` names it: `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement` (present at a location), `checked_out`, or `other` for a status Aula has that Aula Connect does not name; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_presence` | `present` while the child is at the institution, on a field trip, asleep or at a location; `not_present` before arriving, when sick or reported absent, at a spare time activity and when checked out; Home Assistant's own unknown otherwise; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
 | `sensor.aula_<child>_<institution>_present_duration` | Minutes the child has been checked in today. | `check_in_time`, `check_out_time`, `main_group` |
 | `calendar.aula_<child>_<institution>_events` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
 | `calendar.aula_<child>_<institution>_weekly_plans` | The weekly plan's tasks and comments, one all-day event each. | |
@@ -297,7 +297,9 @@ can, and lets Aula's notifications say when to ask for more.
   not read from Aula again on that device. Where Aula's link is 40 minutes old, or Aula refuses
   it, it is read again first, once for every picture asking meanwhile. A video's file is Aula's
   own link. Home Assistant signs its addresses anew when it starts, so a restart has each device
-  read the pictures it opens once more. The actions answer with Aula's own links.
+  read the pictures it opens once more. The actions answer with the same addresses, signed for
+  the user calling, or for an automation with the rights shared with every user, and never with
+  Aula's links: a video's file is null there.
 - A child's planned coming and going, who may fetch it, and what keeps a day from being planned -
   the institution's hours and closed days, the child's vacations - are read only while a
   websocket subscription listens to them, when it starts and they are a quarter of an hour old,
@@ -333,7 +335,7 @@ automation:
     triggers:
       - trigger: state
         entity_id: sensor.aula_alma_school_status
-        to: "8"
+        to: "checked_out"
     actions:
       - action: notify.notify
         data:
@@ -384,7 +386,9 @@ The calendars show in Home Assistant's own calendar, as every calendar entity do
 - When Aula no longer accepts the login, as happens when it has not been used for a long time,
   Home Assistant says the login has expired. Select **Reconfigure** on the notice and approve
   with MitID again; the entities stay as they are.
-- To log in with another MitID user ID, select **Reconfigure** on the integration's entry.
+- To log in again before that, select **Reconfigure** on the integration's entry. A login stays
+  the MitID account it was set up with: another MitID account is refused there, and is added as
+  a login of its own.
 
 ## Known limitations
 
@@ -394,8 +398,8 @@ The calendars show in Home Assistant's own calendar, as every calendar entity do
   code readers and approving in the app on the phone that shows the page are not supported.
 - The texts Aula Connect adds to calendar events, such as the word for a substitute teacher and the
   one for the age a child turns, are in Danish.
-- Aula reports two presence states whose meaning is not known; the status sensor then shows 9
-  or 10.
+- Aula reports two presence states whose meaning is not known; the status sensor then shows
+  `other`.
 - What is sent to Aula is limited to the actions below. A new message cannot be started, only a
   reply in a thread there is; pick-up times, check-in and check-out cannot be registered.
 - A child reported sick through IST's Tabulex cannot be reported well again from Home
@@ -650,7 +654,8 @@ as Aula told it that day, so that it can be told for the days gone by.
 ## Reading Aula in automations
 
 Everything the websocket API sends, an automation or a script reads with an action that responds, as
-`calendar.get_events` does. A user calls them with their own rights, a script or an assistant
+`calendar.get_events` does, but the contact lists, which no action reads, as Home Assistant keeps
+what an action responds with in a trace on disk. A user calls them with their own rights, a script or an assistant
 with those of the user who starts it or speaks to it, and an automation with the shared ones;
 what is unread is told only to whom may see it. Each takes `config_entry_id`, or, about a child,
 the child's `device_id`, as the actions that change Aula do.
@@ -658,15 +663,13 @@ the child's `device_id`, as the actions that change Aula do.
 | Action | Responds with |
 |--------|---------------|
 | `aula_connect.get_event` | `event`, what Aula tells of one event or invitation alone, read now by `event_id` (as the event entities tell it): its title, times, description, place, organisers, the groups invited, how many were invited and answered (`invited_count`, `answered_count`), the guardian's answer and the `deadline`, the attachments counted (`attachment_count`), and `children`, those of the login's children Aula lists as invited, each `child_id` with the time booked for it - empty where Aula lists none. With a child's `device_id`, `booked` is that child's time. It tells too whether the guardian may answer it (`can_answer`) and with what (`answer_options`), how many may come and have said they come where it asks (`participants`), the occurrence read of a repeating event and whether the series may be answered at once (`series`), and a meeting's times, each as it concerns that child (`meeting`). With `occurrence`, a day, it reads that occurrence of a repeating event. Any user. |
-| `aula_connect.get_posts` | The newest 20 posts of the news, as `aula_connect/post/subscribe` sends them. They are read when no subscription listens to the news, as a subscription would read them. Takes the right to read the news. |
-| `aula_connect.get_post` | One post by `post_id`, read alone from Aula. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
-| `aula_connect.get_albums` | The newest 20 albums, as `aula_connect/album/subscribe` sends them; read again once 45 minutes old. Takes the right to see the pictures. |
-| `aula_connect.get_album` | An album, `media_count`, how many pictures and videos it has, and the `page` of 12 of them, from 0, the newest first, as Aula's web app reads them, with `more`, whether a page follows. Takes the right to see the pictures. |
-| `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula. Takes the right to see the pictures. |
+| `aula_connect.get_posts` | The newest 20 posts of the news, as `aula_connect/post/subscribe` sends them, but that an attachment's `url` and `thumbnail` are null, as Aula's links are never in an action's response. They are read when no subscription listens to the news, as a subscription would read them. Takes the right to read the news. |
+| `aula_connect.get_post` | One post by `post_id`, read alone from Aula, its attachments without links as for `get_posts`. **Reading a post alone may tell Aula the post was read**; nothing in Aula Connect reads one but this action. Takes the right to read the news. |
+| `aula_connect.get_albums` | The newest 20 albums, as `aula_connect/album/subscribe` sends them; read again once 45 minutes old. The pictures are at Home Assistant's own addresses, for the user calling, or for an automation with the rights shared with every user. Takes the right to see the pictures. |
+| `aula_connect.get_album` | An album, `media_count`, how many pictures and videos it has, and the `page` of 12 of them, from 0, the newest first, as Aula's web app reads them, with `more`, whether a page follows. The pictures are at Home Assistant's own addresses, as for `get_albums`; a video's file is null, as Aula's link to it is never in an action's response. Takes the right to see the pictures. |
+| `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula, at Home Assistant's own addresses as for `get_album`. Takes the right to see the pictures. |
 | `aula_connect.get_threads` | The newest threads as last read, as `aula_connect/thread/subscribe` sends them, and `more`, whether Aula has more further back; with `page` (from 0, the newest), that page of the threads, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. With a child's `device_id`, the threads about the child that can be replied in, and the one remembered for it, as `aula_connect/child/thread/list` answers, `thread_ids` found further back too; that takes the right to reply instead, and no `page`. |
-| `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. Takes the right to read the messages. |
-| `aula_connect.get_contact_groups` | `contact_groups`, the groups the children are in, each with its `id` and `name`. Takes the right to the contact lists. |
-| `aula_connect.get_contact_group` | The `contact_group` `contact_group_id` and every child of its contact list (`own` for the household's own) with their guardians. Takes the right to the contact lists. |
+| `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. An attachment's `url` and `thumbnail` are null, as for `get_posts`. Takes the right to read the messages. |
 | `aula_connect.get_opening_hours` | The child's institution's closed days, each from `start` to the day before `end`, and its hours from `start` to the day before `end`, at most 62 days. Any user. |
 | `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
 | `aula_connect.get_vacation_requests` | `vacation_requests`, the child's vacation requests, each from `start` to the day before `end`, every weekday with the answer Aula has. Any user. |
@@ -773,7 +776,7 @@ loads and answers, to learn how a child could be reported sick there. It follows
 browser does, but never into Aula's, MitID's or UniLogin's own logins; reads the scripts of the
 page it ends at; and reads with GET the addresses the service's own code names, but never one
 whose name tells of a change, such as delete, save, send or report. With `reads`, it also reads
-the addresses given. It responds with how each step, page and answer is built - host, path,
+the addresses given, and refuses any whose path or query tells of a change, reading nothing. It responds with how each step, page and answer is built - host, path,
 status, the names of fields and cookies, a page's title and headings, the scripts' text, and
 each JSON answer by its shape and pseudonymised as the diagnostics pseudonymise Aula's - never a
 value of a token, cookie or field. It posts nothing but each login's own forms. Only an

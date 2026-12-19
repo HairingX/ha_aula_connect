@@ -105,9 +105,11 @@ def _thread(arguments: Mapping[str, Any]) -> str:
     return f"{arguments.get('entry_id')}:{arguments.get('thread_id')}"
 
 
-def _reply(arguments: Mapping[str, Any], _: Mapping[str, Any], __: list[int], ___: str) -> list[Touch]:
+def _reply(arguments: Mapping[str, Any], read: Mapping[str, Any], __: list[int], ___: str) -> list[Touch]:
     text = one_line(arguments.get("text"))
-    return [_touch(f"reply:{_thread(arguments)}", None, text), _touch(f"read:{_thread(arguments)}", None, f"reply:{text}")]
+    replied = _touch(f"reply:{_thread(arguments)}", None, text)
+    # A reply marks its thread read, but a sensitive thread's, which is left as Aula has it.
+    return [replied] if read.get("sensitive") else [replied, _touch(f"read:{_thread(arguments)}", None, f"reply:{text}")]
 
 
 def _read(arguments: Mapping[str, Any], _: Mapping[str, Any], __: list[int], ___: str) -> list[Touch]:

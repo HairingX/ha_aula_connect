@@ -137,6 +137,7 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `plan_day_weekend` | `date`: The day refused, `YYYY-MM-DD`. |
 | `plan_outside_hours` | `open`: When the institution opens, `HH:MM`.; `close`: When the institution closes, `HH:MM`. |
 | `post_not_found` | `post_id`: The post's id asked for. |
+| `probe_read_changes` | `address`: The address asked to be read that names a change. |
 | `request_conflict` | none |
 | `right_missing` | `right`: The right missing. |
 | `sick_report_final` | none |
@@ -163,8 +164,8 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `aula_connect/album/subscribe` | subscription | `gallery_read` | `get_albums` |
 | `aula_connect/child/subscribe` | subscription |  |  |
 | `aula_connect/child/thread/list` | command | `messages_reply` | `get_threads` |
-| `aula_connect/contact_group/get` | command | `contacts` | `get_contact_group` |
-| `aula_connect/contact_group/subscribe` | subscription | `contacts` | `get_contact_groups` |
+| `aula_connect/contact_group/get` | command | `contacts` |  |
+| `aula_connect/contact_group/subscribe` | subscription | `contacts` |  |
 | `aula_connect/event/answer` | change | `event_answers` | `answer_event` |
 | `aula_connect/event/get` | command |  | `get_event` |
 | `aula_connect/go_home_with/list` | command | `presence_plans` | `get_go_home_with` |
@@ -449,7 +450,7 @@ A command, since revision 1. It takes the right `messages_reply`. The action `ge
 
 A group's contact list: every child in Aula's order, each with its guardians and what each lets Aula show; kept in memory a week at the most.
 
-A command, since revision 1. It takes the right `contacts`. The action `get_contact_group` does the same.
+A command, since revision 1. It takes the right `contacts`.
 
 **Request**
 
@@ -501,7 +502,7 @@ A command, since revision 1. It takes the right `contacts`. The action `get_cont
 
 The groups the login's children are in, for their contact lists; read when a subscription starts and they are a week old.
 
-A subscription, since revision 1. It takes the right `contacts`. The action `get_contact_groups` does the same.
+A subscription, since revision 1. It takes the right `contacts`.
 
 **Request**
 
@@ -1954,8 +1955,8 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 | `messages[].attachments` | list of object | yes |  |
 | `messages[].attachments[].name` | text | yes |  |
 | `messages[].attachments[].kind` | [attachment_kind](#attachment_kind) | yes |  |
-| `messages[].attachments[].url` | text or null | yes | Null for a document, which opens in Aula alone, and for one Aula does not have available. |
-| `messages[].attachments[].thumbnail` | text or null | yes |  |
+| `messages[].attachments[].url` | text or null | yes | Aula's link. Null for a document, which opens in Aula alone, for one Aula does not have available, and in an action's response. |
+| `messages[].attachments[].thumbnail` | text or null | yes | Aula's link to a smaller picture; null in an action's response. |
 
 **Errors**
 
@@ -3091,8 +3092,8 @@ A post of the news feed.
 | `comment_count` | integer, at least 0 | yes |  |
 | `attachments` | list of object | yes |  |
 | `attachments[].name` | text | yes |  |
-| `attachments[].url` | text or null | yes |  |
-| `attachments[].thumbnail` | text or null | yes |  |
+| `attachments[].url` | text or null | yes | Aula's link; null in an action's response. |
+| `attachments[].thumbnail` | text or null | yes | Aula's link to a smaller picture; null in an action's response. |
 | `attachments[].media` | boolean | yes |  |
 | `child_ids` | list of [aula_id](#aula_id) | yes | The children Aula relates it to; none for every child. |
 
@@ -3123,7 +3124,7 @@ A picture or a video.
 | `time` | [instant](#instant) or null | yes |  |
 | `thumbnail` | text or null | yes |  |
 | `large` | text or null | yes |  |
-| `url` | text or null | yes | Home Assistant's own address, signed for the user; a video's is Aula's link. |
+| `url` | text or null | yes | Home Assistant's own address, signed for the user; a video's is Aula's link, and null in an action's response. |
 | `by` | text or null | yes |  |
 | `tagged` | list of text | yes | The names of every child tagged. |
 | `child_ids` | list of [aula_id](#aula_id) | yes | The login's children tagged. |
@@ -3181,6 +3182,12 @@ Something to be removed with the next major API, kept meanwhile.
 | `name` | text | yes | Its name: a command's or an action's in full, an entity's id pattern, or for a field or an attribute, its owner's name, `#` and the field's path. |
 | `since` | integer, at least 1 | yes | The revision of the API it was deprecated in. |
 
+### attribute_time
+
+A time of day as a state attribute holds it, HH:MM:SS, in the institution's local time.
+
+text matching `^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?$`.
+
 ## Actions
 
 | Action | Response | Right |
@@ -3201,8 +3208,6 @@ Something to be removed with the next major API, kept meanwhile.
 | `aula_connect.delete_vacation` | optional | `vacations` |
 | `aula_connect.get_album` | only | `gallery_read` |
 | `aula_connect.get_albums` | only | `gallery_read` |
-| `aula_connect.get_contact_group` | only | `contacts` |
-| `aula_connect.get_contact_groups` | only | `contacts` |
 | `aula_connect.get_event` | only |  |
 | `aula_connect.get_go_home_with` | only | `presence_plans` |
 | `aula_connect.get_media` | only | `gallery_read` |
@@ -3549,43 +3554,6 @@ It only answers. It takes the right `gallery_read`. It does what `aula_connect/a
 **Response**
 
 as `aula_connect/album/subscribe` answers.
-
-**Errors**: `cannot_connect`, `login_expired`, `right_missing`.
-
-### `aula_connect.get_contact_group`
-
-Read a group's contact list.
-
-It only answers. It takes the right `contacts`. It does what `aula_connect/contact_group/get` does.
-
-**Fields**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `config_entry_id` | text | yes | The login's config entry. |
-| `contact_group_id` | [aula_id](#aula_id) | yes |  |
-
-**Response**
-
-as `aula_connect/contact_group/get` answers.
-
-**Errors**: `cannot_connect`, `contact_group_not_found`, `login_expired`, `right_missing`.
-
-### `aula_connect.get_contact_groups`
-
-Read the groups of the contact lists.
-
-It only answers. It takes the right `contacts`. It does what `aula_connect/contact_group/subscribe` does.
-
-**Fields**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `config_entry_id` | text | yes | The login's config entry. |
-
-**Response**
-
-as `aula_connect/contact_group/subscribe` answers.
 
 **Errors**: `cannot_connect`, `login_expired`, `right_missing`.
 
@@ -3977,13 +3945,13 @@ It only answers. For an administrator.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `config_entry_id` | text | yes | The login's config entry. |
-| `reads` | list of text | no |  |
+| `reads` | list of text | no | Addresses to read too, with GET; one whose path or query names a change is refused, and nothing is read. |
 
 **Response**
 
 object.
 
-**Errors**: `cannot_connect`, `login_expired`.
+**Errors**: `cannot_connect`, `login_expired`, `probe_read_changes`.
 
 ### `aula_connect.read`
 
@@ -4138,38 +4106,38 @@ as `aula_connect/pack/standard/update` answers.
 
 ## Entities
 
-| Entity | One per | Attributes |
-| --- | --- | --- |
-| `sensor.aula_<child>_<institution>_status` | child | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_presence` | child | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_present_duration` | child | `check_in_time`, `check_out_time`, `main_group` |
-| `calendar.aula_<child>_<institution>_events` | child |  |
-| `calendar.aula_<child>_<institution>_weekly_plans` | child |  |
-| `calendar.aula_<child>_<institution>_birthdays` | child |  |
-| `calendar.aula_<child>_<institution>_easyiq_weekly_plans` | child |  |
-| `calendar.aula_<child>_<institution>_newsletter` | child |  |
-| `image.aula_<child>_<institution>_picture` | child | `child_id` |
-| `todo.aula_<child>_<institution>_important` | child |  |
-| `binary_sensor.aula_<child>_<institution>_school_today` | child | `start`, `end` |
-| `binary_sensor.aula_<child>_<institution>_school_tomorrow` | child | `start`, `end` |
-| `sensor.aula_<child>_<institution>_school_start` | child |  |
-| `sensor.aula_<child>_<institution>_school_end` | child |  |
-| `binary_sensor.aula_<child>_<institution>_vacation_request` | child | `count`, `deadline` |
-| `calendar.aula_events_<parent>_<institution>` | parent |  |
-| `binary_sensor.aula_unread_message` | login | `total`, `subject`, `text`, `timestamp`, `recipients`, `sensitive`, `muted`, `marked` |
-| `binary_sensor.aula_unread_post` | login | `total`, `alert`, `title` |
-| `binary_sensor.aula_unread_calendar` | login | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
-| `binary_sensor.aula_unread_gallery` | login | `total` |
-| `binary_sensor.aula_unread_presence` | login | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
-| `event.aula_calendar` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_schedule` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_presence` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_messages` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_posts` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_pictures` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_documents` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_administration` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_file_scanning` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| Entity | One per | States | Attributes |
+| --- | --- | --- | --- |
+| `sensor.aula_<child>_<institution>_status` | child | `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement`, `checked_out`, `other` | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `location_description`: text or null; `location_icon`: text or null; `location_name`: text or null; `main_group`: text |
+| `sensor.aula_<child>_<institution>_presence` | child | `not_present`, `present` | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `main_group`: text |
+| `sensor.aula_<child>_<institution>_present_duration` | child |  | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `main_group`: text |
+| `calendar.aula_<child>_<institution>_events` | child |  |  |
+| `calendar.aula_<child>_<institution>_weekly_plans` | child |  |  |
+| `calendar.aula_<child>_<institution>_birthdays` | child |  |  |
+| `calendar.aula_<child>_<institution>_easyiq_weekly_plans` | child |  |  |
+| `calendar.aula_<child>_<institution>_newsletter` | child |  |  |
+| `image.aula_<child>_<institution>_picture` | child |  | `child_id`: [aula_id](#aula_id) |
+| `todo.aula_<child>_<institution>_important` | child |  |  |
+| `binary_sensor.aula_<child>_<institution>_school_today` | child |  | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
+| `binary_sensor.aula_<child>_<institution>_school_tomorrow` | child |  | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
+| `sensor.aula_<child>_<institution>_school_start` | child |  |  |
+| `sensor.aula_<child>_<institution>_school_end` | child |  |  |
+| `binary_sensor.aula_<child>_<institution>_vacation_request` | child |  | `count`: integer, at least 0; `deadline`: [day](#day) or null |
+| `calendar.aula_events_<parent>_<institution>` | parent |  |  |
+| `binary_sensor.aula_unread_message` | login |  | `total`: integer, at least 0; `subject`: text or null; `text`: text or null; `timestamp`: [instant](#instant) or null; `recipients`: text or null; `sensitive`: boolean; `muted`: boolean; `marked`: boolean |
+| `binary_sensor.aula_unread_post` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null |
+| `binary_sensor.aula_unread_calendar` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null; `all_day`: boolean or null; `start_datetime`: [instant](#instant) or null; `end_datetime`: [instant](#instant) or null |
+| `binary_sensor.aula_unread_gallery` | login |  | `total`: integer, at least 0 |
+| `binary_sensor.aula_unread_presence` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null; `text`: text or null; `start_datetime`: [instant](#instant) or null; `end_datetime`: [instant](#instant) or null |
+| `event.aula_calendar` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_schedule` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_presence` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_messages` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_posts` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_pictures` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_documents` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_administration` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_file_scanning` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
 
 ### Event data
 
