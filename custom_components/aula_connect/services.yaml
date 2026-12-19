@@ -418,6 +418,13 @@ save_plan:
         object:
     repeat: *repeat
     repeat_end: *repeat_end
+    scope:
+      selector:
+        select:
+          translation_key: plan_scope
+          options:
+            - day
+            - series
 delete_plan_repeat:
   fields:
     device_id: *child

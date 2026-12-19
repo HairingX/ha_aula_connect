@@ -103,7 +103,7 @@ def arrange(api: SimulatedAulaApi) -> None:
             "childId": 11,
             "title": "Vinterferie",
             "startDate": REQUEST_START.isoformat(),
-            "endDate": (REQUEST_START + timedelta(days=4)).isoformat(),
+            "endDate": (REQUEST_START + timedelta(days=1)).isoformat(),
             "responseDeadline": (REQUEST_START - timedelta(days=1)).isoformat(),
             "noteToGuardian": "",
             "isEditable": True,
@@ -329,6 +329,8 @@ async def test_a_plan_found_saved_after_an_error_is_held_to_what_was_sent_not_to
     def arranged(api: SimulatedAulaApi) -> None:
         arrange(api)
         api.presence_modules = {**api.presence_modules, **modules}
+        if "exit_type" not in plan:
+            api.presence_ways = dict.fromkeys(api.presence_ways, False)
 
     async with set_up(hass, arranged) as (_, api):
         [entry] = hass.config_entries.async_entries(DOMAIN)

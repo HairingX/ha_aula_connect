@@ -43,7 +43,7 @@ from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
 from custom_components.aula_connect.notifications import EVENT_TYPES, Kind
 from custom_components.aula_connect.packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS
-from custom_components.aula_connect.presence_plans import PLAN_DAYS, PLAN_TYPES
+from custom_components.aula_connect.presence_plans import PLAN_DAYS, PLAN_SCOPES, PLAN_TYPES
 from custom_components.aula_connect.unsettled import OUTCOMES_KEPT
 from scripts import api_doc
 
@@ -237,11 +237,11 @@ def test_an_error_without_a_translation_is_the_integrations_where_the_contract_t
 
 
 def test_a_text_the_contract_counts_after_stripping_is_refused_without_a_translation_by_its_stripped_length() -> None:
-    pickup = "aula_connect/pickup/create"
-    request = {"entry_id": "entry", "child_ids": [1], "request_key": "k"}
-    untold = {"type": "result", "success": False, "error": {"code": "invalid_format", "message": "length of value must be at least 2"}}
-    assert contract.answer_problems(pickup, untold, {**request, "name": " L "}) == []
-    assert contract.answer_problems(pickup, untold, {**request, "name": "Lu"}) == [f"{pickup} refused a request its contract takes with invalid_format and no translation"]
+    reply = "aula_connect/thread/reply"
+    request = {"entry_id": "entry", "thread_id": 1, "request_key": "k"}
+    untold = {"type": "result", "success": False, "error": {"code": "invalid_format", "message": "length of value must be at least 1"}}
+    assert contract.answer_problems(reply, untold, {**request, "text": "  "}) == []
+    assert contract.answer_problems(reply, untold, {**request, "text": "Hi"}) == [f"{reply} refused a request its contract takes with invalid_format and no translation"]
 
 
 def test_what_the_integration_sends_is_held_to_the_contract_as_a_client_reads_it(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -539,6 +539,7 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     assert set(enums.REPEAT.values()) == set(AulaRepeatPattern)
     assert {pattern: name for name, pattern in enums.REPEAT.items()} == enums.REPEAT_OF
     assert defs["exit_type"]["enum"] == list(PLAN_TYPES)
+    assert defs["plan_scope"]["enum"] == list(PLAN_SCOPES)
     assert defs["event_answer"]["enum"] == list(EVENT_ANSWERS)
     assert (defs["pack_change_kind"]["enum"], defs["where_kind"]["enum"]) == (CHANGE_KINDS, WHERE_KINDS)
     assert set(defs["change_group"]["enum"]) == {group for groups in KINDS.values() for group in groups}
@@ -709,7 +710,7 @@ BREAKING: list[tuple[Change, str]] = [
     (lambda c: c["commands"]["aula_connect/sick/check"]["result"]["properties"].update(route={"type": "integer"}), "route changed its type"),
     (lambda c: c["$defs"]["pack_change_request"]["properties"].pop("icon"), "changes[] takes no icon"),
     (lambda c: _spare_time(c)["properties"].pop("comment"), "spare_time takes no comment"),
-    (lambda c: _spare_time(c)["required"].append("comment"), "spare_time requires comment"),
+    (lambda c: _spare_time(c).update(required=["comment"]), "spare_time requires comment"),
     (lambda c: _plan_save(c)["properties"]["repeat"].update(default="weekly"), "repeat changed its default"),
     (lambda c: _plan_save(c)["properties"].update(comment={"type": "string", "maxLength": 250}), "comment takes no null"),
     (lambda c: c["commands"]["aula_connect/vacation/create"]["request"]["properties"]["comment"]["anyOf"][1].update(maxLength=200), "maxLength 200"),

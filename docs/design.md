@@ -444,7 +444,8 @@ kept beside the one that replaced it.
   read that fails at the start is `home_assistant_error`.
 - `aula_connect/plan/save` takes an entry, a child, `date`, `exit_type`, `entry`, `exit`,
   `exit_with`, `self_decider_start`, `self_decider_end`, `comment`, `spare_time` (`start`, `end`,
-  `comment`), `repeat` (`never` without one) and `repeat_end`, the day after the series' last, and,
+  `comment`), `repeat` (`never` without one), `repeat_end`, the day after the series' last, and
+  `scope` (`day` or `series`, required where the date's plan is a day of a series), and,
   with `presence_plans`, saves the plan (`presence.updatePresenceTemplate`), refused as
   `service_validation_error` with `plan_day_` and the day's `locked` where it cannot be planned,
   `plan_day_unsupported` where the plan it holds has a way home or a repeat the API does not name.
@@ -453,8 +454,9 @@ kept beside the one that replaced it.
   repeat would overwrite, or null - asking Aula nothing for `never`.
   `aula_connect/plan/repeat/delete` takes the child, `plan_id` and `date` and ends the repeat the
   day before (`presence.deleteRepeatingPresenceTemplate`).
-  `aula_connect/pickup/create` takes an entry, `child_ids` and `name` and saves the name
-  (`presence.savePickupNames`); `aula_connect/pickup/delete` takes an entry
+  `aula_connect/pickup/create` takes an entry, `child_ids` and `name` and saves the name,
+  stripped (`presence.savePickupNames`), or sends nothing where each child has it already;
+  `aula_connect/pickup/delete` takes an entry
   and `pickup_id`, one of `others`, and deletes it (`presence.deletePickupResponsible`), the
   child it is for found in what is kept or else read; `aula_connect/go_home_with/list`
   takes the child and answers `children`, each `name` and `group`
@@ -507,9 +509,11 @@ kept beside the one that replaced it.
   (`calendar.removeBlockingOrResponseToTimeSlot`): where a time is named,
   the meeting is read first and the time must be the one booked for the child, or it is
   `service_validation_error` (`meeting_time_not_booked`) and nothing is sent. All take
-  `event_answers`. The library reads the event before each and refuses, before sending, what
-  Aula's portal would not send (`service_validation_error`, `event_not_answerable` for an answer
-  and `invalid_request` otherwise);
+  `event_answers`. An answer reads the event first, `not_found` where Aula tells nothing of it,
+  and refuses the scope and the numbers as `check_event_answer` does. The library reads the event
+  before each and refuses, before sending, what else Aula's portal would not send
+  (`service_validation_error`, `event_not_answerable` for an answer and `invalid_request`
+  otherwise);
   a time taken, as read or as Aula answers 409, is `slot_taken`. Each is sent once; after it, the
   event kept for the unread items is forgotten, and the calendar's events (`async_read_events_soon`,
   which makes them due) and the notifications are read again in the background. No notification
@@ -1183,12 +1187,28 @@ read again.
 
 Aula's portal keeps a day from being planned that has passed, is in a weekend, is more than a
 year ahead, is closed, or is on vacation, and holds a time the guardian may set to the
-institution's hours that day, where it tells them (`general_opening_hours`,
+institution's hours that day, both included, where it tells them (`general_opening_hours`,
 `specific_opening_hours`): the entry time, and the exit time or a self-decider's interval. The
 library checks the rest - custody, the way home offered, the times in order, the comments' length
-- but not these, so before a plan is saved, the day's hours, the closed days, the vacations and
-the configuration are read anew, and a day or a time they refuse is not sent
+- but not these, so before a plan is saved, the day's hours, the closed days, the vacations, the
+configuration and the day's plan are read anew, with who may fetch the child for `picked_up_by`
+and whom it may go home with for `go_home_with`, and a day or a time they refuse is not sent
 (`service_validation_error`, a `plan_day_` key or `plan_outside_hours`).
+
+Every check a client would make of a change before sending it is made here instead, as a pure
+function over what its `prepare_*` reads anew, raising `RefusedError` with the key and exactly
+the placeholders the contract declares for it, in the order a client would find the problems:
+`check_plan` (a field the plan lacks, times out of order or outside the hours, a repeat's end, a
+name to add, a child to go home with not listed), `check_pickup_name`, `check_vacation`,
+`check_request_answer` (which reads the hours of the request's period) and `check_event_answer`
+(which reads the event first). The library's own `ValueError`s stay the last guard, as
+`invalid_request` or `event_not_answerable`. A plan is then built as Aula's portal sends it
+(`build_plan_request`): without what the institution does not offer and the times the way home
+does not take, and a single day of a series (`scope` `day`) as not repeating, with the series'
+end. A name to fetch the child that matches, by its `name_key`, no guardian and no name saved for
+it is saved first (`presence.savePickupNames`), in the same change, as the portal does; a change
+whose name is saved but whose plan is not is read back by its plan. `pickup/create` of a name
+every child asked has already sends nothing, and is done.
 That a repeat overwrites the plans its overlap names is Aula's text, not yet tried on a real
 account.
 

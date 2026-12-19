@@ -133,8 +133,13 @@ def _plan(child: Any, plan: PlanTouch) -> list[Touch]:
     return [Touch(key=f"plan:{child}", child=child, part=None, start=None, end=None, plan=plan)]
 
 
+def _plan_repeat(arguments: Mapping[str, Any]) -> str:
+    """How a plan saved with `arguments` repeats: never for a single day of a series."""
+    return "never" if arguments.get("scope") == "day" else arguments.get("repeat") or "never"
+
+
 def _plan_save(arguments: Mapping[str, Any], read: Mapping[str, Any], _: list[int], __: str) -> list[Touch]:
-    repeat = arguments.get("repeat") or "never"
+    repeat = _plan_repeat(arguments)
     plan = PlanTouch(day=arguments["date"], series=repeat != "never", repeat=repeat, to=_last_day(arguments.get("repeat_end")), plan_id=read.get("plan_id"))
     child = arguments.get("child_id")
     named = arguments.get("exit_with") if arguments.get("exit_type") == "picked_up_by" else None
@@ -321,7 +326,7 @@ def _days(command: str, arguments: Mapping[str, Any], read: Mapping[str, Any], d
         case "vacation/delete" | "vacation_request/answer":
             return read.get("start"), _day_after(read.get("end"))
         case "plan/save":
-            repeat = arguments.get("repeat") or "never"
+            repeat = _plan_repeat(arguments)
             return arguments.get("date"), _day_after(arguments.get("date")) if repeat == "never" else arguments.get("repeat_end")
         case "plan/repeat/delete":
             return arguments.get("date"), _day_after(read.get("repeat_to"))
@@ -339,7 +344,7 @@ def about(command: str, arguments: Mapping[str, Any], read: Mapping[str, Any], d
     told.update({name: arguments.get(name) for name in ABOUT.get(command, ())})
     match command:
         case "plan/save":
-            told["repeat"] = arguments.get("repeat") or "never"
+            told["repeat"] = _plan_repeat(arguments)
         case "plan/repeat/delete":
             told["repeat"] = read.get("repeat") or "weekly"
         case _:

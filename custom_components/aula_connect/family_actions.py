@@ -22,6 +22,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote, unquote_plus, urlsplit
 
+from aula_connect.api.aula_proxy_client import PICKUP_NAME_MAX_LENGTH, PICKUP_NAME_MIN_LENGTH
 from aula_connect.api.aula_errors import (
     AulaCredentialError,
     NoSickReportRouteError,
@@ -39,7 +40,9 @@ from aula_connect.api.models.module import (
     AulaChildProfile,
     AulaEventDetail,
     AulaEventInvitation,
+    AulaGoHomeWithChild,
     AulaMedia,
+    AulaOpeningDay,
     AulaPost,
     AulaProfile,
     AulaMessage,
@@ -47,11 +50,14 @@ from aula_connect.api.models.module import (
     AulaNotification,
     AulaThreadRecipient,
     AulaPresenceActivityType,
+    AulaPickupResponsibles,
     AulaPresenceConfiguration,
+    AulaPresencePlan,
     AulaPresencePlanChange,
     AulaRepeatPattern,
     AulaSickReportRoute,
     AulaVacationDay,
+    AulaVacationRequestDetail,
     EVENT_ANSWERS,
 )
 from homeassistant.components.websocket_api.const import (
@@ -71,11 +77,14 @@ from homeassistant.util import dt as dt_util
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, PLANS, REQUEST_DAYS, VACATION_REQUESTS, VACATIONS, daily_inputs
 from .child_day import (
+    Bounds,
     DayInputs,
+    InstitutionDay,
     day_locked,
     hours_by_day,
     institution_on,
     name_key,
+    one_year_after,
     plan_bounds,
     request_bounds,
     request_day_locked,
@@ -1809,16 +1818,41 @@ async def vacations(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaCh
     return {"vacations": vacations_of(replace(day_inputs(runtime, child), vacations=found))}
 
 
+def check_vacation(start: date, end: date, today: date) -> None:
+    """Check a vacation from `start` to the day before `end` as Aula's portal holds it, on `today`.
+
+    Raises:
+        RefusedError: It starts before today, ends before it starts, or ends more than a year
+            after it starts (`vacation_period`, with its `reason`).
+    """
+    reason = None
+    if start < today:
+        reason = "start_past"
+    elif end <= start:
+        reason = "end_before_start"
+    elif end - timedelta(days=1) > one_year_after(start):
+        reason = "end_too_far"
+    if reason is not None:
+        raise RefusedError("vacation_period", f"Not sent: the vacation's days cannot be registered ({reason})", {"reason": reason})
+
+
 async def prepare_add_vacation(
     hass: HomeAssistant, runtime: AulaRuntimeData, children: list[AulaChildProfile], start: date, end: date, comment: str
 ) -> Prepared[None]:
-    """Register a vacation for the children, `start` to `end` included; the children's plans are
-    read again after, in the background."""
-
+    """Register a vacation for the children, `start` to the day before `end`; the children's plans
+    are read again after, in the background. It is refused where `check_vacation` refuses it
+    (`RefusedError`)."""
+    last = end - timedelta(days=1)
+    refused = None
+    try:
+        check_vacation(start, end, institution_today())
+    except RefusedError as err:
+        refused = err
     return Prepared(
-        vacation_added(hass, runtime, children, start, end),
-        lambda: runtime.client.add_vacation(children, start, end, comment),
+        vacation_added(hass, runtime, children, start, last),
+        lambda: runtime.client.add_vacation(children, start, last, comment),
         _answering(),
+        refused=refused,
         after=_plans_read(runtime, [child.id for child in children]),
     )
 
@@ -1937,16 +1971,23 @@ async def prepare_answer_vacation_request(
     days: Sequence[AulaVacationDay],
     comment: str,
 ) -> Prepared[None]:
-    """Answer the child's vacation request day by day. It is refused (`NotFoundError`) where the
-    child has no such request."""
+    """Answer the child's vacation request day by day; the request and the institution's hours of
+    its period are read first. It is refused where the child has no such request
+    (`NotFoundError`), or where `check_request_answer` refuses the answer (`RefusedError`)."""
     client = runtime.client
     detail = await _aula(hass, runtime, lambda: client.get_vacation_request(response_id))
-    missing = None
+    missing: FamilyActionError | None = None
     read: dict[str, Any] = {}
     if detail is None or detail.child_id != child.id:
         missing = NotFoundError("vacation_request_not_found", "The child has no vacation request with that id", {"vacation_request_id": str(response_id)})
     else:
-        read = {"start": detail.start_date.isoformat(), "end": detail.end_date.isoformat()}
+        first, last = detail.start_date, detail.end_date
+        read = {"start": first.isoformat(), "end": last.isoformat()}
+        opening = await _aula(hass, runtime, lambda: client.get_opening_hours([child], first, last))
+        try:
+            check_request_answer(detail, days, hours_by_day(opening, child.institution_code, first, last), institution_today())
+        except RefusedError as err:
+            missing = err
     known = runtime.data_coordinator.data.vacation_requests
     title = next((request.title for request in known if request.response_id == response_id), None)
 
@@ -1958,6 +1999,54 @@ async def prepare_answer_vacation_request(
         after=_reading(runtime, VACATION_REQUESTS, REQUEST_DAYS, NOTIFICATIONS),
         read=read,
         title=title,
+    )
+
+
+def _request_refusal(key: str, message: str, day: date, **more: str) -> RefusedError:
+    return RefusedError(key, f"Not sent: {message} on {day.isoformat()}", {"date": day.isoformat(), **more})
+
+
+def check_request_answer(
+    detail: AulaVacationRequestDetail, days: Sequence[AulaVacationDay], hours: Mapping[date, AulaOpeningDay | None], today: date
+) -> None:
+    """Check an answer to a vacation request as Aula's portal holds it, on `today`, with the
+    institution's `hours` of the request's period: no day it keeps from being answered is
+    answered, every other weekday of the period is, and where the request asks for times, each day
+    the child comes has both, the entry first, within the day's bounds, both included.
+
+    Raises:
+        RefusedError: The first problem, in that order, on the first day it is found.
+    """
+    deadline = detail.response_deadline
+    answered = {day.day: day for day in days}
+    for day in sorted(answered):
+        if (locked := request_day_locked(day, today, hours.get(day), deadline)) is not None:
+            raise _request_refusal("vacation_request_day_locked", "the day cannot be answered", day, reason=locked)
+    for day in _weekdays(detail.start_date, detail.end_date):
+        if day not in answered and request_day_locked(day, today, hours.get(day), deadline) is None:
+            raise _request_refusal("vacation_request_day_unanswered", "the day is not answered", day)
+    if not detail.is_presence_times_required:
+        return
+    coming = [answered[day] for day in sorted(answered) if answered[day].is_coming]
+    for each in coming:
+        if each.entry_time is None or each.exit_time is None:
+            raise _request_refusal("vacation_request_times_missing", "the day needs its entry and exit times", each.day)
+    for each in coming:
+        if cast(time, each.entry_time) >= cast(time, each.exit_time):
+            raise _request_refusal("plan_times_order", "entry is not before exit", each.day, first="entry", then="exit")
+    for each in coming:
+        bounds = request_bounds(hours.get(each.day))
+        for field_name, at in (("entry", cast(time, each.entry_time)), ("exit", cast(time, each.exit_time))):
+            if not bounds["earliest"] <= at.strftime("%H:%M") <= bounds["latest"]:
+                raise _outside_hours(bounds, field_name, each.day)
+
+
+def _outside_hours(bounds: Bounds, field_name: str, day: date) -> RefusedError:
+    first, last = bounds["earliest"], bounds["latest"]
+    return RefusedError(
+        "plan_outside_hours",
+        f"Not sent: {field_name} is outside the institution's hours on {day.isoformat()}, {first} to {last}",
+        {"open": first, "close": last, "field": field_name, "date": day.isoformat()},
     )
 
 
@@ -2020,35 +2109,177 @@ async def plan_overlap(
     return {"overlap": {"start": found.start.isoformat(), "end": _day_after(found.end)}}
 
 
-def _outside(hours: tuple[time, time], change: AulaPresencePlanChange, fields: dict[str, bool]) -> bool:
-    """Whether a time of `change` the guardian may set is outside `hours`, as Aula's portal holds it."""
-    first, last = hours
-
-    def out(at: time | None) -> bool:
-        return at is not None and not first <= at <= last
-
-    if fields["entry"] and out(change.entry_time):
-        return True
-    if not fields["exit"]:
-        return False
-    if change.activity_type is AulaPresenceActivityType.SELF_DECIDER:
-        return out(change.self_decider_start) or out(change.self_decider_end)
-    return out(change.exit_time)
+def _words(text: str | None) -> str:
+    """A text by its words, one space between each; empty for none."""
+    return " ".join((text or "").split())
 
 
-async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, change: AulaPresencePlanChange) -> Prepared[None]:
-    """Save the child's plan for a day, and from it on where it repeats, once, as Aula's portal
-    saves it; the child's plans are read again after, in the background.
-
-    The child's institution's hours and closed days, the child's vacations, and its plan that day,
-    for the plan it was part of, are read first, as the library does not hold the day to them; the
-    days of its vacation requests are those last read. It is refused where the guardian has no custody of
-    the child, the day cannot be planned or holds a way home the API does not name, Aula tells nothing of how the child comes and goes, or a
-    time the guardian may set is outside the institution's hours that day (`RefusedError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
-    back.
+def check_pickup_name(name: str) -> None:
+    """Check a name to save as one who may fetch a child as Aula takes it, by its length once stripped.
 
     Raises:
-        RefusedError: The plan breaks another of Aula's rules.
+        RefusedError: It is shorter than PICKUP_NAME_MIN_LENGTH or longer than PICKUP_NAME_MAX_LENGTH
+            (`pickup_name_length`).
+    """
+    if not PICKUP_NAME_MIN_LENGTH <= len(name.strip()) <= PICKUP_NAME_MAX_LENGTH:
+        raise RefusedError(
+            "pickup_name_length",
+            f"Not sent: a name to fetch the child is from {PICKUP_NAME_MIN_LENGTH} to {PICKUP_NAME_MAX_LENGTH} characters",
+            {"min": str(PICKUP_NAME_MIN_LENGTH), "max": str(PICKUP_NAME_MAX_LENGTH)},
+        )
+
+
+def known_pickup(name: str, pickup: AulaPickupResponsibles) -> bool:
+    """Whether `name` is, by its `name_key`, a person Aula relates to the child or a name saved to fetch it."""
+    key = name_key(name)
+    return any(name_key(other.name) == key for other in (*pickup.related_persons, *pickup.suggestions))
+
+
+def going_with(name: str, listed: Sequence[AulaGoHomeWithChild]) -> AulaGoHomeWithChild | None:
+    """The child of `listed` that `name` names, by its `name_key`; None where it names none."""
+    key = name_key(name)
+    return next((other for other in listed if name_key(other.name) == key), None)
+
+
+def _missing(field_name: str) -> RefusedError:
+    return RefusedError("plan_field_missing", f"Not sent: the plan needs its {field_name}", {"field": field_name})
+
+
+def _order(first: str, then: str, day: date) -> RefusedError:
+    return RefusedError(
+        "plan_times_order", f"Not sent: {first} is not before {then} on {day.isoformat()}", {"first": first, "then": then, "date": day.isoformat()}
+    )
+
+
+def _repeat_end(reason: str, end: date) -> RefusedError:
+    return RefusedError("plan_repeat_end", f"Not sent: the repeat cannot end so ({reason})", {"reason": reason, "day": end.isoformat()})
+
+
+def check_plan(
+    change: AulaPresencePlanChange,
+    scope: str | None,
+    plan_before: AulaPresencePlan | None,
+    configuration: AulaPresenceConfiguration,
+    institution: InstitutionDay,
+    pickup: AulaPickupResponsibles | None,
+    go_home_with: Sequence[AulaGoHomeWithChild] | None,
+    today: date,
+) -> None:
+    """Check a day's plan as Aula's portal holds it, on `today`, with the day's plan before it, the
+    child's presence configuration and institution that day, who may fetch the child and whom it
+    may go home with, where read: what the plan takes is there - the scope of a day of a series,
+    the way home where one is offered, the exit, whom with and the times of each - the times are in
+    order and within the day's general or specific hours, both included, a name to add is as long
+    as Aula takes, and a repeat ends from the day to a year after `today`.
+
+    Raises:
+        RefusedError: The first problem, in that order.
+    """
+    day = change.day
+    kind = change.activity_type
+    fields = fields_of(configuration)
+    if plan_before is not None and plan_before.repeats and scope is None:
+        raise _missing("scope")
+    if kind is None and configuration.activity_types():
+        raise _missing("exit_type")
+    leaves = kind not in (None, AulaPresenceActivityType.SELF_DECIDER)
+    if fields["exit"] and leaves and change.exit_time is None:
+        raise _missing("exit")
+    named = _words(change.exit_with)
+    if kind is AulaPresenceActivityType.PICKED_UP_BY:
+        if not named:
+            raise _missing("exit_with")
+        if pickup is not None and not known_pickup(named, pickup):
+            check_pickup_name(named)
+    if kind is AulaPresenceActivityType.GO_HOME_WITH:
+        if not named:
+            raise _missing("exit_with")
+        if go_home_with is not None and going_with(named, go_home_with) is None:
+            raise RefusedError("plan_go_home_with_unknown", "Not sent: the child cannot go home with one not listed", {"name": named})
+    times: list[tuple[str, time]] = []
+    if kind is AulaPresenceActivityType.SELF_DECIDER:
+        start, end = change.self_decider_start, change.self_decider_end
+        if start is None:
+            raise _missing("self_decider_start")
+        if end is None:
+            raise _missing("self_decider_end")
+        if start >= end:
+            raise _order("self_decider_start", "self_decider_end", day)
+        times += [("self_decider_start", start), ("self_decider_end", end)]
+    if fields["entry"]:
+        if change.entry_time is None:
+            raise _missing("entry")
+        times.insert(0, ("entry", change.entry_time))
+    if fields["exit"] and leaves and change.exit_time is not None:
+        times.append(("exit", change.exit_time))
+    for (first, at), (then, later) in zip(times, times[1:]):
+        # The entry may be the start of a self-decider's interval, as Aula's portal takes it.
+        if at > later or (at == later and (first, then) != ("entry", "self_decider_start")):
+            raise _order(first, then, day)
+    bounds = plan_bounds(institution)
+    if bounds is not None:
+        for field_name, at in times:
+            if not bounds["earliest"] <= at.strftime("%H:%M") <= bounds["latest"]:
+                raise _outside_hours(bounds, field_name, day)
+    spare = change.spare_time_activity
+    if fields["spare_time"] and spare is not None:
+        if spare.start_time is None or spare.end_time is None:
+            raise _missing("spare_time")
+        if spare.start_time >= spare.end_time:
+            raise _order("spare_time.start", "spare_time.end", day)
+    if scope != "day" and change.repeat_pattern is not AulaRepeatPattern.NEVER and change.repeat_to is not None:
+        if change.repeat_to < day:
+            raise _repeat_end("before_day", day + timedelta(days=1))
+        if change.repeat_to > (furthest := one_year_after(today)):
+            raise _repeat_end("too_far", furthest + timedelta(days=1))
+
+
+def build_plan_request(
+    change: AulaPresencePlanChange, scope: str | None, plan_before: AulaPresencePlan | None, fields: Mapping[str, bool]
+) -> AulaPresencePlanChange:
+    """The plan Aula's portal would save of `change`: without the fields the institution does not
+    offer, the times the way home does not take, nor whom with for a way home that names none; a
+    single day of a series as not repeating, with the series' end."""
+    kind = change.activity_type
+    leaves = kind not in (None, AulaPresenceActivityType.SELF_DECIDER)
+    alone = kind is AulaPresenceActivityType.SELF_DECIDER
+    repeat, repeat_to = change.repeat_pattern, change.repeat_to
+    if scope == "day":
+        repeat = AulaRepeatPattern.NEVER
+        repeat_to = plan_before.repeat_to if plan_before is not None and plan_before.repeats else None
+    elif repeat is AulaRepeatPattern.NEVER:
+        repeat_to = None
+    return AulaPresencePlanChange(
+        day=change.day,
+        activity_type=kind,
+        entry_time=change.entry_time if fields["entry"] else None,
+        exit_time=change.exit_time if fields["exit"] and leaves else None,
+        exit_with=(_words(change.exit_with) or None) if kind in (AulaPresenceActivityType.PICKED_UP_BY, AulaPresenceActivityType.GO_HOME_WITH) else None,
+        self_decider_start=change.self_decider_start if alone else None,
+        self_decider_end=change.self_decider_end if alone else None,
+        comment=change.comment,
+        spare_time_activity=change.spare_time_activity if fields["spare_time"] else None,
+        repeat_pattern=repeat,
+        repeat_to=repeat_to,
+    )
+
+
+async def prepare_save_plan(
+    hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, change: AulaPresencePlanChange, scope: str | None = None
+) -> Prepared[None]:
+    """Save the child's plan for a day, and from it on where it repeats, once, as Aula's portal
+    saves it, built by `build_plan_request`; a single day of a series where `scope` is "day". Where
+    the child is to be fetched by a name Aula knows none of for it, the name is saved first, under
+    the same change, as Aula's portal does. The child's plans are read again after, in the
+    background.
+
+    The child's institution's hours and closed days, the child's vacations, its plan that day, for
+    the plan it was part of, and who may fetch it or whom it may go home with are read first, as
+    the library does not hold the day to them; the days of its vacation requests are those last
+    read. It is refused where the guardian has no custody of the child, the day cannot be planned
+    or holds a way home the API does not name, Aula tells nothing of how the child comes and goes,
+    or `check_plan` refuses it (`RefusedError`). Where Aula tells nothing of how the child comes and
+    goes, nothing reads it back.
     """
     client = runtime.client
     day = change.day
@@ -2057,6 +2288,13 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     vacations = await _aula(hass, runtime, lambda: client.get_vacations([child]))
     configurations = await _aula(hass, runtime, lambda: client.get_presence_configurations([child]))
     planned = await _aula(hass, runtime, lambda: client.get_presence_plans([child], day, day))
+    pickup: AulaPickupResponsibles | None = None
+    listed: list[AulaGoHomeWithChild] | None = None
+    if change.activity_type is AulaPresenceActivityType.PICKED_UP_BY:
+        found = await _aula(hass, runtime, lambda: client.get_pickup_responsibles([child]))
+        pickup = next((each for each in found if each.child_id == child.id), AulaPickupResponsibles(child.id, [], []))
+    elif change.activity_type is AulaPresenceActivityType.GO_HOME_WITH:
+        listed = await _aula(hass, runtime, lambda: client.get_go_home_with(child))
     before = next((plan for plan in planned if plan.child_id == child.id and plan.day == day), None)
     read: dict[str, Any] = {"plan_id": None if before is None else before.id}
     code = child.institution_code
@@ -2067,8 +2305,6 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     locked = day_locked(inputs, day, before is not None and before.on_vacation)
     if locked is None and before is not None and not supported(before):
         locked = "unsupported"
-    bounds = plan_bounds(institution_on(code, day, hours, closed))
-    held = None if bounds is None else (time.fromisoformat(bounds["earliest"]), time.fromisoformat(bounds["latest"]))
     configuration = next((found for found in configurations if found.child_id == child.id), None)
     refused = _no_custody([child])
     if refused is None and locked is not None:
@@ -2077,13 +2313,25 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     if configuration is None:
         missing = RefusedError("invalid_request", "Not sent: Aula tells nothing of how the child comes and goes", {"reason": "no presence configuration"})
         return Prepared(_untold, None, _answering(), refused=refused or missing, after=after, read=read)
-    if refused is None and held is not None and _outside(held, change, fields_of(configuration)):
-        first, last = (at.strftime("%H:%M") for at in held)
-        refused = RefusedError("plan_outside_hours", f"Not sent: a time is outside the institution's hours, {first} to {last}", {"open": first, "close": last})
+    if refused is None:
+        try:
+            check_plan(change, scope, before, configuration, institution_on(code, day, hours, closed), pickup, listed, today)
+        except RefusedError as err:
+            refused = err
+    if listed is not None and (other := going_with(_words(change.exit_with), listed)) is not None:
+        change = replace(change, exit_with=other.exit_with)
+    request = build_plan_request(change, scope, before, fields_of(configuration))
+    name = request.exit_with
+    new = pickup is not None and name is not None and not known_pickup(name, pickup)
+
+    async def send() -> None:
+        if new:
+            await client.add_pickup_name([child], cast(str, name))
+        await client.save_presence_plan(child, request)
 
     return Prepared(
-        plan_saved(hass, runtime, child, change, configuration),
-        lambda: client.save_presence_plan(child, change),
+        plan_saved(hass, runtime, child, request, configuration),
+        send,
         _answering(),
         refused=refused,
         after=after,
@@ -2142,31 +2390,37 @@ def plan_repeat_deleted(hass: HomeAssistant, runtime: AulaRuntimeData, child: Au
 
 
 async def prepare_add_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, children: Sequence[AulaChildProfile], name: str) -> Prepared[None]:
-    """Save `name` as one who may fetch the children, once; who may fetch them is read again
-    after, in the background.
+    """Save `name`, without the spaces around it, as one who may fetch the children, once; who may
+    fetch them is read first, and again after, in the background. Where it is, by its `name_key`,
+    a person Aula relates to each of the children or a name saved to fetch it already, nothing is
+    sent, and it is done.
 
-    It is refused where the guardian has no custody of one of the children (`RefusedError`).
-
-    Raises:
-        RefusedError: The name is shorter than 2 characters or longer than 100.
+    It is refused where the guardian has no custody of one of the children, or `check_pickup_name`
+    refuses the name (`RefusedError`).
     """
-    return Prepared(
-        pickup_added(hass, runtime, children, name),
-        lambda: runtime.client.add_pickup_name(list(children), name),
-        _answering(),
-        refused=_no_custody(children),
-        after=_plans_read(runtime, [child.id for child in children]),
-        title=" ".join(name.split()),
-    )
+    name = _words(name)
+    after = _plans_read(runtime, [child.id for child in children])
+    refused = _no_custody(children)
+    if refused is None:
+        try:
+            check_pickup_name(name)
+        except RefusedError as err:
+            refused = err
+    send: Callable[[], Awaitable[None]] | None = lambda: runtime.client.add_pickup_name(list(children), name)
+    if refused is None:
+        found = await _aula(hass, runtime, lambda: runtime.client.get_pickup_responsibles(list(children)))
+        if all(any(each.child_id == child.id and known_pickup(name, each) for each in found) for child in children):
+            send = None
+    return Prepared(pickup_added(hass, runtime, children, name), send, _answering(), refused=refused, after=after, title=name)
 
 
 def pickup_added(hass: HomeAssistant, runtime: AulaRuntimeData, children: Sequence[AulaChildProfile], name: str) -> Check:
-    """Whether `name`, its spacing aside, is among the others who may fetch each of the children."""
+    """Whether `name`, by its `name_key`, may fetch each of the children: a person Aula relates to
+    it, or a name saved to fetch it."""
 
     async def check() -> bool:
         found = await _aula(hass, runtime, lambda: runtime.client.get_pickup_responsibles(list(children)))
-        named = {(each.child_id, name_key(other.name)) for each in found for other in each.suggestions}
-        return all((child.id, name_key(name)) in named for child in children)
+        return all(any(each.child_id == child.id and known_pickup(name, each) for each in found) for child in children)
 
     return check
 
@@ -2395,15 +2649,10 @@ def _participants(detail: AulaEventDetail, invitation: AulaEventInvitation | Non
     """How many may come and have said they come, and the guardian's own numbers, where the event asks."""
     if not detail.asks_participants:
         return None
-    most = detail.max_participants or None
-    taken = detail.actual_participants
-    earlier = 0
-    if invitation is not None and invitation.response == "accepted":
-        earlier = (invitation.adults or 0) + (invitation.children or 0)
     return {
-        "max": most,
-        "taken": taken,
-        "max_answer": None if most is None else max(min(most, most - (taken or 0) + earlier), 0),
+        "max": detail.max_participants or None,
+        "taken": detail.actual_participants,
+        "max_answer": _room(detail, invitation),
         "adult_count": None if invitation is None else invitation.adults,
         "child_count": None if invitation is None else invitation.children,
     }
@@ -2574,19 +2823,65 @@ async def prepare_answer_event(
 ) -> Prepared[None]:
     """Answer the guardian's invitation to the event `event_id`, once, as Aula's portal does: for
     the occurrence on `occurrence` of a repeating event, or for the whole event, with how many
-    adults and children come where it asks.
+    adults and children come where it asks. The event is read first; it is refused where Aula has
+    no such event (`NotFoundError`), or where `check_event_answer` refuses the answer
+    (`RefusedError`).
 
     Raises:
-        RefusedError: The event cannot be answered so, as Aula's portal holds it
+        RefusedError: The event cannot be answered so by another of Aula's rules
             (`event_not_answerable`); nothing was sent.
     """
+    refused: FamilyActionError | None = None
+    try:
+        detail = await _read_event(hass, runtime, event_id, occurrence)
+        check_event_answer(detail, detail.invitation_of(_guardian(runtime)), answer, occurrence, adults, children)
+    except (NotFoundError, RefusedError) as err:
+        refused = err
     return Prepared(
         event_answered(hass, runtime, event_id, answer, occurrence, adults, children),
         lambda: runtime.client.answer_event(event_id, answer, occurrence, adults, children),
         _answering(),
+        refused=refused,
         after=_event_read(runtime, event_id),
         refusal="event_not_answerable",
     )
+
+
+def check_event_answer(
+    detail: AulaEventDetail, invitation: AulaEventInvitation | None, answer: str, occurrence: date | None, adults: int | None, children: int | None
+) -> None:
+    """Check an answer to an event the guardian is invited to, no meeting, as Aula's portal holds
+    it: a repeating event Aula does not let be answered whole is answered for an occurrence, and
+    where the event asks how many come, at least one comes to an acceptance, and no more than
+    there is room for with the guardian's own earlier acceptance. Any other event is left to the
+    library's rules.
+
+    Raises:
+        RefusedError: The first problem, in that order.
+    """
+    if detail.has_time_slots or invitation is None:
+        return
+    if occurrence is None and detail.repeating and not detail.can_answer_for_series:
+        raise RefusedError("event_answer_scope_missing", "Not sent: the series cannot be answered at once; answer an occurrence", {})
+    if not detail.asks_participants or answer != "accepted":
+        return
+    coming = (adults or 0) + (children or 0)
+    if coming == 0:
+        raise RefusedError("event_participants_none", "Not sent: at least one comes to an acceptance", {})
+    room = _room(detail, invitation)
+    if room is not None and coming > room:
+        raise RefusedError("event_participants_too_many", f"Not sent: there is room for {room}", {"room": str(room)})
+
+
+def _room(detail: AulaEventDetail, invitation: AulaEventInvitation | None) -> int | None:
+    """How many the guardian may answer come, their own earlier acceptance counted as room; None where there is no limit."""
+    most = detail.max_participants or None
+    if most is None:
+        return None
+    earlier = 0
+    if invitation is not None and invitation.response == "accepted":
+        earlier = (invitation.adults or 0) + (invitation.children or 0)
+    return max(min(most, most - (detail.actual_participants or 0) + earlier), 0)
 
 
 def event_answered(

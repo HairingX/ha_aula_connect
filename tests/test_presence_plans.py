@@ -95,7 +95,7 @@ NOTHING_PLANNED: dict[str, Any] = {
     "self_decider": None, "spare_time": None, "comment": None, "outside_opening_hours": False, "series": None,
 }
 
-SAVE: dict[str, Any] = {"date": "2026-12-30", "exit_type": "picked_up_by", "entry": "08:00", "exit": "15:30", "exit_with": "Mor"}
+SAVE: dict[str, Any] = {"date": "2026-12-30", "exit_type": "picked_up_by", "entry": "08:00", "exit": "15:30", "exit_with": "Kim Sample"}
 """A plan the made-up child's institution takes, for Wednesday."""
 
 
@@ -598,6 +598,7 @@ async def test_a_plan_is_saved_once_and_the_plans_are_read_again_after(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_ws_client: WebSocketGenerator
 ) -> None:
     watcher = await hass_ws_client(hass)
+    aula.presence_configurations[0].modules["spare_time_activity"] = AulaPresencePermission.EDITABLE
     await set_up(hass, freezer)
     shown, _ = await _subscribe(watcher, hass)
     saved = await _result(
@@ -615,7 +616,7 @@ async def test_a_plan_is_saved_once_and_the_plans_are_read_again_after(
                     AulaPresenceActivityType.PICKED_UP_BY,
                     time(8),
                     time(15, 30),
-                    "Mor",
+                    "Kim Sample",
                     None,
                     None,
                     "Bedstemor henter",
@@ -645,9 +646,11 @@ async def test_a_plan_sent_again_with_null_or_the_default_for_a_field_left_out_a
     assert conflict["translation_key"] == "request_conflict"
 
 
-async def test_a_plan_with_no_way_home_is_sent_as_none(
+async def test_a_plan_with_no_way_home_where_none_is_offered_is_sent_as_none(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
+    editable = AulaPresencePermission.EDITABLE
+    aula.presence_configurations = [AulaPresenceConfiguration(CHILD.id, {"drop_off_time": editable, "pickup_times": editable})]
     await set_up(hass, freezer)
     await _result(client, _child(hass, "plan/save", date="2026-12-30", exit_type=None, entry="08:00"))
     [(_, (_, change))] = aula.writes
@@ -686,7 +689,7 @@ async def test_a_day_that_cannot_be_planned_is_not_sent(
         {"entry": "06:00"},
         {"exit": "17:30"},
         {"exit_type": "self_decider", "self_decider_start": "14:00", "self_decider_end": "17:30"},
-        {"exit_type": "self_decider", "self_decider_start": "06:00", "self_decider_end": "15:00"},
+        {"exit_type": "self_decider", "entry": "06:00", "self_decider_start": "06:00", "self_decider_end": "15:00"},
     ],
 )
 async def test_a_time_outside_the_institutions_hours_is_not_sent(

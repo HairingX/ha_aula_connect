@@ -75,8 +75,8 @@ from .family_actions import (
 from .notifications import Kind
 from .family import FamilyMemory
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, subject_key, thing_key
-from .child_day import YEARS_AHEAD, CalendarRead, is_support, one_year_after
-from .presence_plans import PLAN_DAYS, PLAN_TYPES, weeks_of
+from .child_day import YEARS_AHEAD, CalendarRead, is_support
+from .presence_plans import PLAN_DAYS, PLAN_SCOPES, PLAN_TYPES, weeks_of
 from .unsettled import OUTCOMES_KEPT, declared, unsettled_of
 from . import unread_items
 
@@ -189,8 +189,9 @@ TEXT_ID = probatio.All(str, probatio.Length(max=ID_MAX_LENGTH))
 PLAN_COMMENT = probatio.All(str, probatio.Length(max=PLAN_COMMENT_MAX_LENGTH))
 """A day's plan's comment, or its spare time activity's, no longer than Aula takes."""
 
-PICKUP_NAME = probatio.All(str, probatio.Strip, probatio.Length(min=PICKUP_NAME_MIN_LENGTH, max=PICKUP_NAME_MAX_LENGTH))
-"""A name who may fetch a child, as long as Aula takes it without the spaces around it."""
+PICKUP_NAME = probatio.All(str, probatio.Length(max=PICKUP_NAME_MAX_LENGTH))
+"""A name who may fetch a child, no longer than Aula takes it; one too short once stripped is refused
+by its own translation, not here."""
 
 REPLY_TEXT = probatio.All(str, probatio.Strip, probatio.Length(min=1, max=MESSAGE_MAX_LENGTH))
 """A reply's text, bounded coarsely: the library counts it as Aula does, once escaped."""
@@ -501,10 +502,11 @@ PLAN_FIELDS: VolDictType = {
     probatio.Optional("self_decider_end"): CLOCK,
     probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT),
     probatio.Optional("spare_time"): probatio.Any(
-        None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT)}
+        None, {probatio.Optional("start"): CLOCK, probatio.Optional("end"): CLOCK, probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT)}
     ),
     probatio.Optional("repeat", default="never"): probatio.In(list(REPEAT)),
     probatio.Optional("repeat_end"): probatio.Any(None, cv.date),
+    probatio.Optional("scope"): probatio.Any(None, probatio.In(list(PLAN_SCOPES))),
 }
 """A day's plan as a client sends it, beside its day."""
 PLAN_SAVE_SCHEMA: VolDictType = {**_child_schema("aula_connect/plan/save", date=cv.date), **PLAN_FIELDS}
@@ -553,7 +555,7 @@ def plan_change(day: date, fields: Mapping[str, Any]) -> AulaPresencePlanChange:
         self_decider_start=fields.get("self_decider_start"),
         self_decider_end=fields.get("self_decider_end"),
         comment=fields.get("comment"),
-        spare_time_activity=None if spare is None else AulaSpareTimeActivity(spare["start"], spare["end"], spare.get("comment")),
+        spare_time_activity=None if spare is None else AulaSpareTimeActivity(spare.get("start"), spare.get("end"), spare.get("comment")),
         repeat_pattern=REPEAT[fields.get("repeat", "never")],
         repeat_to=last_day(fields.get("repeat_end")),
     )
@@ -600,15 +602,8 @@ async def _reply(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[st
 
 
 async def _add_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
-    start: date = data["start"]
-    after = one_year_after(start) + timedelta(days=1)
-    if not start < data["end"] <= after:
-        days = str((after - start).days)
-        raise InvalidError("invalid_period", f"The period must run forward and be at most {days} days", {"days": days})
     children = _children(hass, runtime, data)
-    # Aula takes a vacation's last day; the API's end is the day after it.
-    end: date = data["end"] - timedelta(days=1)
-    return await family_actions.prepare_add_vacation(hass, runtime, children, start, end, data.get("comment") or "")
+    return await family_actions.prepare_add_vacation(hass, runtime, children, data["start"], data["end"], data.get("comment") or "")
 
 
 async def _delete_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
@@ -622,7 +617,7 @@ async def _answer_request(hass: HomeAssistant, runtime: AulaRuntimeData, data: M
 
 
 async def _save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
-    return await family_actions.prepare_save_plan(hass, runtime, _child(hass, runtime, data), plan_change(data["date"], data))
+    return await family_actions.prepare_save_plan(hass, runtime, _child(hass, runtime, data), plan_change(data["date"], data), data.get("scope"))
 
 
 async def _delete_repeat(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:

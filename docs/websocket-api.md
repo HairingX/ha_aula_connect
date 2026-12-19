@@ -137,7 +137,7 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `plan_day_unsupported` | `date`: The day refused, `YYYY-MM-DD`. |
 | `plan_day_vacation` | `date`: The day refused, `YYYY-MM-DD`. |
 | `plan_day_weekend` | `date`: The day refused, `YYYY-MM-DD`. |
-| `plan_outside_hours` | `open`: When the institution opens, `HH:MM`.; `close`: When the institution closes, `HH:MM`. |
+| `plan_outside_hours` | `open`: The earliest time the day takes, `HH:MM`.; `close`: The latest time the day takes, `HH:MM`.; `field`: The time outside them: `entry`, `exit`, `self_decider_start` or `self_decider_end`.; `date`: The day refused, `YYYY-MM-DD`. |
 | `post_not_found` | `post_id`: The post's id asked for. |
 | `probe_read_changes` | `address`: The address asked to be read that names a change. |
 | `request_conflict` | none |
@@ -155,6 +155,18 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `unsettled_not_found` | none |
 | `vacation_not_found` | `vacation_id`: The vacation's id asked for. |
 | `vacation_request_not_found` | `vacation_request_id`: The vacation request's id asked for. |
+| `plan_field_missing` | `field`: What the plan lacks: `scope`, `exit_type`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `entry` or `spare_time`. |
+| `plan_times_order` | `first`: The time that must come first: `entry`, `self_decider_start` or `spare_time.start`.; `then`: The time it must come before: `exit`, `self_decider_start`, `self_decider_end` or `spare_time.end`.; `date`: The day refused, `YYYY-MM-DD`. |
+| `plan_repeat_end` | `reason`: `before_day`, before the plan's day, or `too_far`, more than a year ahead.; `day`: Excluded: the earliest end the repeat takes for `before_day`, the latest for `too_far`, `YYYY-MM-DD`. |
+| `pickup_name_length` | `min`: The fewest characters a name has once stripped.; `max`: The most. |
+| `plan_go_home_with_unknown` | `name`: The name given, by its words. |
+| `vacation_period` | `reason`: `start_past`, it starts before today; `end_before_start`, it ends before it starts; or `end_too_far`, more than a year after it starts. |
+| `vacation_request_day_unanswered` | `date`: The weekday of the request left unanswered, `YYYY-MM-DD`. |
+| `vacation_request_times_missing` | `date`: The day the child comes without its entry or exit, `YYYY-MM-DD`. |
+| `vacation_request_day_locked` | `date`: The day answered that cannot be, `YYYY-MM-DD`.; `reason`: Why, as a request's day's `locked` tells it: `today_or_past`, `closed` or `deadline`. |
+| `event_answer_scope_missing` | none |
+| `event_participants_none` | none |
+| `event_participants_too_many` | `room`: How many may still come, the guardian's own earlier acceptance counted. |
 
 ## Commands
 
@@ -578,6 +590,9 @@ A change, since revision 1. It takes the right `event_answers`. The action `answ
 | `not_allowed` | `right_missing` | `right` |
 | `not_found` | `event_not_found` | `event_id` |
 | `service_validation_error` | `event_not_answerable` | `reason` |
+| `service_validation_error` | `event_answer_scope_missing` |  |
+| `service_validation_error` | `event_participants_none` |  |
+| `service_validation_error` | `event_participants_too_many` | `room` |
 | `not_sent` | `not_sent` | `error` |
 | `not_sent` | `not_written` | `error` |
 | `not_done` | `not_done` |  |
@@ -1301,7 +1316,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `add
 | --- | --- | --- | --- |
 | `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
-| `name` | text, 2 to 100 characters | yes | Counted after stripping. |
+| `name` | text, at most 100 characters | yes | Stripped before it is saved; 2 characters at least once stripped (`pickup_name`), else `pickup_name_length`. |
 | `request_key` | [request_key](#request_key) | yes |  |
 
 **Answer**
@@ -1319,6 +1334,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `add
 | `not_allowed` | `right_missing` | `right` |
 | `service_validation_error` | `no_custody` |  |
 | `service_validation_error` | `invalid_request` | `reason` |
+| `service_validation_error` | `pickup_name_length` | `min`, `max` |
 | `not_sent` | `not_sent` | `error` |
 | `not_sent` | `not_written` | `error` |
 | `not_done` | `not_done` |  |
@@ -1495,11 +1511,12 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |
 | `spare_time` | object or null | no |  |
-| `spare_time.start` | [time_of_day_request](#time_of_day_request) | yes |  |
-| `spare_time.end` | [time_of_day_request](#time_of_day_request) | yes |  |
+| `spare_time.start` | [time_of_day_request](#time_of_day_request) or null | no |  |
+| `spare_time.end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `spare_time.comment` | text, at most 250 characters or null | no |  |
 | `repeat` | [repeat](#repeat) | no | Default `"never"`. |
 | `repeat_end` | [day](#day) or null | no | Excluded; null for no end. |
+| `scope` | [plan_scope](#plan_scope) or null | no | Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day. Else `plan_field_missing`. |
 
 **Answer**
 
@@ -1521,9 +1538,14 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `service_validation_error` | `plan_day_closed` | `date` |
 | `service_validation_error` | `plan_day_vacation` | `date` |
 | `service_validation_error` | `plan_day_unsupported` | `date` |
-| `service_validation_error` | `plan_outside_hours` | `open`, `close` |
+| `service_validation_error` | `plan_outside_hours` | `open`, `close`, `field`, `date` |
 | `service_validation_error` | `invalid_request` | `reason` |
 | `not_found` | `pickup_not_found` | `pickup_id` |
+| `service_validation_error` | `plan_field_missing` | `field` |
+| `service_validation_error` | `plan_times_order` | `first`, `then`, `date` |
+| `service_validation_error` | `plan_repeat_end` | `reason`, `day` |
+| `service_validation_error` | `pickup_name_length` | `min`, `max` |
+| `service_validation_error` | `plan_go_home_with_unknown` | `name` |
 | `not_sent` | `not_sent` | `error` |
 | `not_sent` | `not_written` | `error` |
 | `not_done` | `not_done` |  |
@@ -2341,7 +2363,7 @@ A change, since revision 1. It takes the right `vacations`. The action `add_vaca
 | `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
 | `start` | [day](#day) | yes |  |
-| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`. |
+| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. After `start`, which is today or later, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `vacation_period`. |
 | `request_key` | [request_key](#request_key) | yes |  |
 | `comment` | text, at most 250 characters or null | no | The comment sent with it; null or left out for none. |
 
@@ -2359,7 +2381,7 @@ A change, since revision 1. It takes the right `vacations`. The action `add_vaca
 | `not_found` | `child_not_found` | `child_id` |
 | `not_allowed` | `right_missing` | `right` |
 | `service_validation_error` | `invalid_request` | `reason` |
-| `invalid_format` | `invalid_period` | `days` |
+| `service_validation_error` | `vacation_period` | `reason` |
 | `not_sent` | `not_sent` | `error` |
 | `not_sent` | `not_written` | `error` |
 | `not_done` | `not_done` |  |
@@ -2490,6 +2512,11 @@ A change, since revision 1. It takes the right `vacation_requests`. The action `
 | `not_allowed` | `right_missing` | `right` |
 | `service_validation_error` | `invalid_request` | `reason` |
 | `not_found` | `vacation_request_not_found` | `vacation_request_id` |
+| `service_validation_error` | `vacation_request_day_locked` | `date`, `reason` |
+| `service_validation_error` | `vacation_request_day_unanswered` | `date` |
+| `service_validation_error` | `vacation_request_times_missing` | `date` |
+| `service_validation_error` | `plan_times_order` | `first`, `then`, `date` |
+| `service_validation_error` | `plan_outside_hours` | `open`, `close`, `field`, `date` |
 | `not_sent` | `not_sent` | `error` |
 | `not_sent` | `not_written` | `error` |
 | `not_done` | `not_done` |  |
@@ -3446,6 +3473,14 @@ An open enum: it may gain values.
 
 `published`, `empty`, `none`
 
+### plan_scope
+
+What saving a day of a series changes: the day alone, or the series from it.
+
+A closed enum: a client sends it.
+
+`day`, `series`
+
 ## Actions
 
 | Action | Response | Right |
@@ -3528,13 +3563,13 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `device_id` | list of text, 1 to 20 items | yes | The children's devices, all of one login. |
-| `name` | text, 2 to 100 characters | yes | Counted after stripping. |
+| `name` | text, at most 100 characters | yes | Stripped before it is saved; 2 characters at least once stripped (`pickup_name`), else `pickup_name_length`. |
 
 **Response**
 
 as `aula_connect/pickup/create` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_name_length`, `right_missing`, `unsettled`.
 
 ### `aula_connect.add_vacation`
 
@@ -3548,14 +3583,14 @@ It answers where asked to. It takes the right `vacations`. It does what `aula_co
 | --- | --- | --- | --- |
 | `device_id` | list of text, 1 to 20 items | yes | The children's devices, all of one login. |
 | `start` | [day](#day) | yes |  |
-| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`. |
+| `end` | [day](#day) | yes | Excluded: a one-day vacation ends the day after. After `start`, which is today or later, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `vacation_period`. |
 | `comment` | text, at most 250 characters or null | no | The comment sent with it; null or left out for none. |
 
 **Response**
 
 as `aula_connect/vacation/create` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_period`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`, `vacation_period`.
 
 ### `aula_connect.answer_event`
 
@@ -3578,7 +3613,7 @@ It answers where asked to. It takes the right `event_answers`. It does what `aul
 
 as `aula_connect/event/answer` answers.
 
-**Errors**: `cannot_connect`, `entry_not_loaded`, `event_not_answerable`, `event_not_found`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `entry_not_loaded`, `event_answer_scope_missing`, `event_not_answerable`, `event_not_found`, `event_participants_none`, `event_participants_too_many`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `unsettled`.
 
 ### `aula_connect.answer_vacation_request`
 
@@ -3603,7 +3638,7 @@ It answers where asked to. It takes the right `vacation_requests`. It does what 
 
 as `aula_connect/vacation_request/answer` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `vacation_request_not_found`, `right_missing`, `unsettled`, `invalid_request`, `device_not_child`.
+**Errors**: `cannot_connect`, `child_not_found`, `entry_not_loaded`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `vacation_request_not_found`, `right_missing`, `unsettled`, `invalid_request`, `device_not_child`, `vacation_request_day_locked`, `vacation_request_day_unanswered`, `vacation_request_times_missing`, `plan_times_order`, `plan_outside_hours`.
 
 ### `aula_connect.book_meeting_time`
 
@@ -4295,17 +4330,18 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |
 | `spare_time` | object or null | no |  |
-| `spare_time.start` | [time_of_day_request](#time_of_day_request) | yes |  |
-| `spare_time.end` | [time_of_day_request](#time_of_day_request) | yes |  |
+| `spare_time.start` | [time_of_day_request](#time_of_day_request) or null | no |  |
+| `spare_time.end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `spare_time.comment` | text, at most 250 characters or null | no |  |
 | `repeat` | [repeat](#repeat) | no | Default `"never"`. |
 | `repeat_end` | [day](#day) or null | no | Excluded; null for no end. |
+| `scope` | [plan_scope](#plan_scope) or null | no | Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day. Else `plan_field_missing`. |
 
 **Response**
 
 as `aula_connect/plan/save` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_unsupported`, `plan_day_vacation`, `plan_day_weekend`, `plan_outside_hours`, `right_missing`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `pickup_name_length`, `pickup_not_found`, `plan_day_closed`, `plan_day_past`, `plan_day_too_far`, `plan_day_unsupported`, `plan_day_vacation`, `plan_day_weekend`, `plan_field_missing`, `plan_go_home_with_unknown`, `plan_outside_hours`, `plan_repeat_end`, `plan_times_order`, `right_missing`, `unsettled`.
 
 ### `aula_connect.set_pack_thing_icon`
 

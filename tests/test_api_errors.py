@@ -32,6 +32,7 @@ from .fake_aula import CHILD, PARENT, FakeAula
 from .test_calendars import NOW, set_up
 from .test_family_entities import message_thread
 from .test_unsettled import STORE, started_with
+from .test_websocket_api import event_detail
 from .targets import targeted
 from .keys import send_keyed
 
@@ -130,6 +131,7 @@ async def test_a_sick_report_without_custody_is_refused_where_aula_takes_it_and_
 async def test_an_answer_to_an_invitation_aula_would_not_take_says_the_invitation_cannot_be_answered_so(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
+    aula.event_details[5] = event_detail(id=5)
     await set_up(hass, freezer)
     aula.error = ValueError("The deadline of the event has passed")
     refused = await _error(client, _command(hass, "event/answer", event_id=5, answer="accepted"))
@@ -240,7 +242,6 @@ def test_the_id_validator_takes_an_integer_and_refuses_a_boolean() -> None:
         ("vacation/create", {**VACATION, "child_ids": list(range(1, MAX_CHILDREN + 2))}),
         ("plan/save", {"child_id": CHILD.id, "date": "2027-01-06", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}),
         ("plan/save", {"child_id": CHILD.id, "date": "2027-01-06", "spare_time": {"start": "14:00", "end": "15:00", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}}),
-        ("pickup/create", {"child_ids": [CHILD.id], "name": " L "}),
         ("pickup/create", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
         ("thread/reply", {"thread_id": 1, "text": " \n "}),
         ("thread/reply", {"thread_id": 1, "text": "x" * (MESSAGE_MAX_LENGTH + 1)}),
@@ -284,7 +285,6 @@ SPARE_TIME = {"start": "14:00", "end": "15:00", "comment": "x" * (PLAN_COMMENT_M
         ("reply_to_thread", {"thread_id": 1, "text": "x" * (MESSAGE_MAX_LENGTH + 1)}),
         ("save_plan", {"child_id": CHILD.id, "date": "2027-01-06", "comment": "x" * (PLAN_COMMENT_MAX_LENGTH + 1)}),
         ("save_plan", {"child_id": CHILD.id, "date": "2027-01-06", "spare_time": SPARE_TIME}),
-        ("add_pickup", {"child_ids": [CHILD.id], "name": " L "}),
         ("add_pickup", {"child_ids": [CHILD.id], "name": "x" * (PICKUP_NAME_MAX_LENGTH + 1)}),
         ("delete_vacation", {"vacation_id": 0}),
         ("delete_vacation", {"vacation_id": True}),

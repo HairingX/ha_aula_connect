@@ -229,7 +229,7 @@ async def test_a_change_responds_where_asked_and_is_done_all_the_same_where_not(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, service: str, data: dict[str, Any], written: str | None
 ) -> None:
     aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 1, 1), date(2027, 1, 1), None, True)]
-    aula.vacation_request_details = {1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 15), date(2027, 2, 19), None, False, True, None, [])}
+    aula.vacation_request_details = {1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 15), date(2027, 2, 15), None, False, True, None, [])}
     await set_up(hass, freezer)
     packing = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing
     if service == "delete_pack_change":
