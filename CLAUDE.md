@@ -6,6 +6,30 @@ notifications as sensors, binary sensors and calendars, logged in through MitID.
 the login and the API - is modelled by the `aula_connect` library; this repository only turns it
 into Home Assistant devices and entities. How and why it is built as it is: `docs/design.md`.
 
+## The division of work
+
+Agreed with the owner, and broken only where the owner has approved it:
+
+- This integration delivers facts; it never decides what is shown, or when. It reads Aula, parses
+  its raw values and combines its answers into facts a client uses as they are: whether a child
+  came on a day and when, has gone and when, is sick, absent or on a trip; whether a day is a
+  school day, closed and by what, a vacation or a weekend; what may be changed and why not. Every
+  fact is whole: all that belongs to one state is sent together, for the date it is about, null
+  where it is not known, and never a field that is true only when combined with another. Every
+  client then shows the same thing without rules of its own.
+- What is shown is the client's: which child, which day, when to move on to the next one, the
+  words and the layout. A client asks for a child and a day; the integration answers for that day
+  and never assumes the day is today or picks one for it. Only the entities, which are today by
+  Home Assistant's nature, are of today, made by the same functions as the API's facts.
+- Aula's quirks are absorbed here: a leftover from another day, a value that means one thing
+  only beside another. When Aula changes, the library or this integration changes, and the API
+  stays the same: it is designed to last for years, not grown.
+- A value Aula sends that is not known - a new status, say 25 - is sent as unknown, never
+  guessed, and raised once as a repair issue naming the field and the value, so it is found and
+  mapped.
+- The library parses Aula's shapes into typed values, keeping unknown apart from none; this
+  integration combines them into facts, one function per fact.
+
 ## This integration
 
 - Responses captured from a real Aula account hold children's personal data, and are never
