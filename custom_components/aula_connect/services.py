@@ -411,12 +411,23 @@ async def _event(hass: HomeAssistant, called: Called) -> ServiceResponse:
     return {"event": await family_actions.event(hass, called.entry.runtime_data, data["event_id"], called.child, data.get("occurrence"))}
 
 
+def _unlinked(attachments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The attachments without Aula's links, which Home Assistant would keep in a trace on disk."""
+    return [{**attachment, "url": None, "thumbnail": None} for attachment in attachments]
+
+
+def _unlinked_post(post: dict[str, Any]) -> dict[str, Any]:
+    return {**post, "attachments": _unlinked(post["attachments"])}
+
+
 async def _posts(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.fresh_posts(called.entry.runtime_data, _sees_unread(hass, called))
+    answer = await family_actions.fresh_posts(called.entry.runtime_data, _sees_unread(hass, called))
+    return {**answer, "posts": [_unlinked_post(post) for post in answer["posts"]]}
 
 
 async def _post(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.post(hass, called.entry.runtime_data, called.data["post_id"], _sees_unread(hass, called))
+    answer = await family_actions.post(hass, called.entry.runtime_data, called.data["post_id"], _sees_unread(hass, called))
+    return {**answer, "post": _unlinked_post(answer["post"])}
 
 
 async def _albums(hass: HomeAssistant, called: Called) -> ServiceResponse:
@@ -460,7 +471,8 @@ async def _threads(hass: HomeAssistant, called: Called) -> ServiceResponse:
 
 async def _thread(hass: HomeAssistant, called: Called) -> ServiceResponse:
     data = called.data
-    return await family_actions.thread_messages(hass, called.entry.runtime_data, data["thread_id"], _sees_unread(hass, called), data.get("page"))
+    answer = await family_actions.thread_messages(hass, called.entry.runtime_data, data["thread_id"], _sees_unread(hass, called), data.get("page"))
+    return {**answer, "messages": [{**message, "attachments": _unlinked(message["attachments"])} for message in answer["messages"]]}
 
 
 async def _opening_hours(hass: HomeAssistant, called: Called) -> ServiceResponse:

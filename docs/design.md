@@ -1190,7 +1190,8 @@ album's pictures, a thread's messages, the opening hours and the vacations are
 read as the websocket commands read them. `get_post` reads one post alone (`posts.getById`), which may tell
 Aula the post was read; nothing else does, and its description says so. `get_media` reads one
 picture alone (`gallery.getMediaById`). Home Assistant keeps what an action responds with in an
-automation's trace; the integration writes none of it to disk itself.
+automation's trace; the integration writes none of it to disk itself, and the attachments of
+the posts and the messages are told there without Aula's links, `url` and `thumbnail` null.
 
 Some websocket commands have no action, as they serve a client's screen and not an automation:
 `aula_connect/week/subscribe`, whose day an automation reads with `get_packing` and the

@@ -1955,8 +1955,8 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 | `messages[].attachments` | list of object | yes |  |
 | `messages[].attachments[].name` | text | yes |  |
 | `messages[].attachments[].kind` | [attachment_kind](#attachment_kind) | yes |  |
-| `messages[].attachments[].url` | text or null | yes | Null for a document, which opens in Aula alone, and for one Aula does not have available. |
-| `messages[].attachments[].thumbnail` | text or null | yes |  |
+| `messages[].attachments[].url` | text or null | yes | Aula's link. Null for a document, which opens in Aula alone, for one Aula does not have available, and in an action's response. |
+| `messages[].attachments[].thumbnail` | text or null | yes | Aula's link to a smaller picture; null in an action's response. |
 
 **Errors**
 
@@ -3092,8 +3092,8 @@ A post of the news feed.
 | `comment_count` | integer, at least 0 | yes |  |
 | `attachments` | list of object | yes |  |
 | `attachments[].name` | text | yes |  |
-| `attachments[].url` | text or null | yes |  |
-| `attachments[].thumbnail` | text or null | yes |  |
+| `attachments[].url` | text or null | yes | Aula's link; null in an action's response. |
+| `attachments[].thumbnail` | text or null | yes | Aula's link to a smaller picture; null in an action's response. |
 | `attachments[].media` | boolean | yes |  |
 | `child_ids` | list of [aula_id](#aula_id) | yes | The children Aula relates it to; none for every child. |
 

@@ -1725,7 +1725,8 @@
                   {
                     "type": "string"
                   }
-                ]
+                ],
+                "description": "Aula's link; null in an action's response."
               },
               "thumbnail": {
                 "anyOf": [
@@ -1735,7 +1736,8 @@
                   {
                     "type": "string"
                   }
-                ]
+                ],
+                "description": "Aula's link to a smaller picture; null in an action's response."
               },
               "media": {
                 "type": "boolean"
@@ -8233,7 +8235,7 @@
                             "type": "string"
                           }
                         ],
-                        "description": "Null for a document, which opens in Aula alone, and for one Aula does not have available."
+                        "description": "Aula's link. Null for a document, which opens in Aula alone, for one Aula does not have available, and in an action's response."
                       },
                       "thumbnail": {
                         "anyOf": [
@@ -8243,7 +8245,8 @@
                           {
                             "type": "string"
                           }
-                        ]
+                        ],
+                        "description": "Aula's link to a smaller picture; null in an action's response."
                       }
                     },
                     "additionalProperties": false,
