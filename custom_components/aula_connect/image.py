@@ -11,7 +11,7 @@ from aula_connect.api.models.module import AulaChildProfile
 from homeassistant.components.image import ImageEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry
@@ -30,7 +30,7 @@ CACHED_FOR = timedelta(minutes=10)
 DOWNLOAD_TIMEOUT = timedelta(seconds=10)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     """Add each child's picture."""
     async_add_child_entities(entry, async_add_entities, lambda child: [AulaPictureImage(hass, entry, child)])
 

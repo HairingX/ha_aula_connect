@@ -4,7 +4,7 @@ from calendar import isleap
 from datetime import datetime, timedelta, date
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.dt import now
 from typing import Any, List
 import logging
@@ -100,7 +100,7 @@ def booked_time_slot(institution: AulaInstitutionProfile, event: AulaCalendarEve
     return None
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     """Add the calendars of the entry's profiles and children, each kind where Aula offers it."""
     data_coordinator = entry.runtime_data.data_coordinator
     calendar_coordinator = entry.runtime_data.calendar_coordinator

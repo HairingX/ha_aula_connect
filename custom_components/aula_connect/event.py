@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import NOTIFICATIONS, AulaDataCoordinator
@@ -30,7 +30,7 @@ def has_events(entry: AulaConfigEntry, kind: Kind) -> bool:
     return shares(entry, "unread") and (kind not in READS or shares(entry, READS[kind]))
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     """Add the login's event entity of each kind of Aula's notifications it tells."""
     runtime = entry.runtime_data
     async_add_entities(
