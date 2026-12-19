@@ -107,3 +107,41 @@ def test_every_selector_translated_is_one_an_action_or_the_setup_offers(language
     flows = "\n".join(path.read_text(encoding="utf-8") for path in TRANSLATIONS.parent.glob("*flow*.py"))
     offered = _selector_keys(yaml.safe_load(SERVICES.read_text("utf-8"))) | set(re.findall(r'translation_key="([a-z_]+)"', flows))
     assert set(json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))["selector"]) == offered
+
+
+PROPER = frozenset({"Aula", "EasyIQ", "ID", "IDs", "MitID"})
+"""The words a name in sentence case starts with a capital letter in the middle of it."""
+
+
+def _entity_names(language: str) -> list[str]:
+    """Every name of an entity and of an attribute, and every state's."""
+    entities = cast(dict[str, dict[str, dict[str, Any]]], _texts(language)["entity"])
+    names: list[str] = []
+    for platform in entities.values():
+        for entity in platform.values():
+            names += [entity["name"], *entity.get("state", {}).values()]
+            for attribute in entity.get("state_attributes", {}).values():
+                names += [attribute["name"], *attribute.get("state", {}).values()]
+    return names
+
+
+def _texts(language: str) -> dict[str, Any]:
+    return json.loads((TRANSLATIONS / f"{language}.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+def test_every_entity_attribute_and_state_is_named_in_sentence_case(language: str) -> None:
+    for name in _entity_names(language):
+        words = re.sub(r"\{\w+\}", "", name).replace("-", " ").split()
+        assert all(word[0].islower() or word in PROPER or word[0].isdigit() for word in words[1:]), name
+
+
+@pytest.mark.parametrize("language", ["en", "da"])
+def test_every_event_entity_names_its_device_and_every_event_type_it_fires(language: str) -> None:
+    from custom_components.aula_connect.notifications import EVENT_TYPES, OTHER
+
+    events = cast(dict[str, dict[str, Any]], _texts(language)["entity"]["event"])
+    for key, entity in events.items():
+        attributes = entity["state_attributes"]
+        assert "device_id" in attributes, key
+        assert set(attributes["event_type"]["state"]) == {*EVENT_TYPES, OTHER}, key

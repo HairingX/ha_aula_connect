@@ -93,7 +93,7 @@
   "entity": {
     "binary_sensor": {
       "unread_calendar": {
-        "name": "Ulæst Kalender",
+        "name": "Ulæst kalender",
         "state_attributes": {
           "all_day": {
             "name": "Heldag"
@@ -116,7 +116,7 @@
         }
       },
       "unread_gallery": {
-        "name": "Ulæst Galleri",
+        "name": "Ulæst galleri",
         "state_attributes": {
           "total": {
             "name": "Total"
@@ -124,7 +124,7 @@
         }
       },
       "unread_message": {
-        "name": "Ulæst Besked",
+        "name": "Ulæst besked",
         "state_attributes": {
           "recipients": {
             "name": "Modtagere"
@@ -153,7 +153,7 @@
         }
       },
       "unread_post": {
-        "name": "Ulæst Opslag",
+        "name": "Ulæst opslag",
         "state_attributes": {
           "title": {
             "name": "Titel"
@@ -167,7 +167,7 @@
         }
       },
       "unread_presence": {
-        "name": "Ulæst Tilstedeværelse",
+        "name": "Ulæst tilstedeværelse",
         "state_attributes": {
           "title": {
             "name": "Titel"
@@ -190,7 +190,7 @@
         }
       },
       "school_today": {
-        "name": "Skole I Dag",
+        "name": "Skole i dag",
         "state_attributes": {
           "start": {
             "name": "Start"
@@ -201,7 +201,7 @@
         }
       },
       "school_tomorrow": {
-        "name": "Skole I Morgen",
+        "name": "Skole i morgen",
         "state_attributes": {
           "start": {
             "name": "Start"
@@ -234,7 +234,7 @@
         "name": "Begivenheder {name} {institution}"
       },
       "easyiq_weekplan": {
-        "name": "EasyIQ Ugeplaner"
+        "name": "EasyIQ-ugeplaner"
       },
       "newsletter": {
         "name": "Ugebrev"
@@ -253,16 +253,16 @@
         },
         "state_attributes": {
           "check_in_time": {
-            "name": "Check-in Tid"
+            "name": "Check-in-tid"
           },
           "check_in_time_expected": {
-            "name": "Check-in Tid Forventet"
+            "name": "Forventet check-in-tid"
           },
           "check_out_time": {
-            "name": "Check-out Tid"
+            "name": "Check-out-tid"
           },
           "check_out_time_expected": {
-            "name": "Check-out Tid Forventet"
+            "name": "Forventet check-out-tid"
           },
           "exit_with": {
             "name": "Hentes af"
@@ -276,13 +276,13 @@
         }
       },
       "presence_duration": {
-        "name": "Tilstede Varighed",
+        "name": "Tid til stede",
         "state_attributes": {
           "check_in_time": {
-            "name": "Check-in Tid"
+            "name": "Check-in-tid"
           },
           "check_out_time": {
-            "name": "Check-out Tid"
+            "name": "Check-out-tid"
           },
           "main_group": {
             "name": "Hovedgruppe"
@@ -306,16 +306,16 @@
         },
         "state_attributes": {
           "check_in_time": {
-            "name": "Check-in Tid"
+            "name": "Check-in-tid"
           },
           "check_in_time_expected": {
-            "name": "Check-in Tid Forventet"
+            "name": "Forventet check-in-tid"
           },
           "check_out_time": {
-            "name": "Check-out Tid"
+            "name": "Check-out-tid"
           },
           "check_out_time_expected": {
-            "name": "Check-out Tid Forventet"
+            "name": "Forventet check-out-tid"
           },
           "exit_with": {
             "name": "Hentes af"
@@ -363,8 +363,79 @@
       "calendar": {
         "name": "Kalender",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -404,8 +475,79 @@
       "schedule": {
         "name": "Skema",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -445,8 +587,79 @@
       "presence": {
         "name": "Komme/gå",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -486,8 +699,79 @@
       "messages": {
         "name": "Beskeder",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -527,8 +811,79 @@
       "posts": {
         "name": "Opslag",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -568,8 +923,79 @@
       "pictures": {
         "name": "Billeder",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -609,8 +1035,79 @@
       "documents": {
         "name": "Dokumenter",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -650,8 +1147,79 @@
       "administration": {
         "name": "Administration",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"
@@ -691,8 +1259,79 @@
       "file_scanning": {
         "name": "Filscanning",
         "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "new_message_private_inbox": "Ny besked",
+              "new_message_common_inbox": "Ny besked i en fælles indbakke",
+              "new_sensitive_message_private_inbox": "Ny følsom besked",
+              "new_sensitive_message_common_inbox": "Ny følsom besked i en fælles indbakke",
+              "added_to_common_inbox": "Tilføjet til en fælles indbakke",
+              "removed_from_common_inbox": "Fjernet fra en fælles indbakke",
+              "invited_to_event_no_response_required": "Inviteret til en begivenhed",
+              "invited_to_event_response_required": "Inviteret til en begivenhed, svar ønskes",
+              "substitute_added": "Vikar tilføjet",
+              "lesson_note_changed": "Lektionsnote ændret",
+              "invited_to_repeating_event": "Inviteret til en gentagen begivenhed",
+              "event_changed_no_response_required": "Begivenhed ændret",
+              "event_changed_response_required": "Begivenhed ændret, svar ønskes",
+              "event_cancelled_no_reason": "Begivenhed aflyst",
+              "invited_to_parental_meeting": "Inviteret til forældremøde",
+              "invited_to_school_home_meeting": "Inviteret til skole-hjem-samtale",
+              "invited_to_performance_meeting": "Inviteret til en udviklingssamtale",
+              "granted_rights_for_other_calendar": "Fået rettigheder til en anden kalender",
+              "removed_rights_for_others_calendar": "Rettigheder til en anden kalender fjernet",
+              "lost_room_because_of_external_scheduling": "Lokale mistet til en anden booking",
+              "someone_else_responded_to_event": "En anden har svaret på en begivenhed",
+              "someone_else_removed_your_response_to_event": "En anden har fjernet dit svar",
+              "post_shared_with_me": "Opslag delt",
+              "post_was_removed_from_group_by_admin": "Opslag fjernet fra en gruppe",
+              "post_was_deleted": "Opslag slettet",
+              "dashboard_was_updated": "Aulas overblik opdateret",
+              "album_shared": "Album delt",
+              "new_media": "Nye billeder",
+              "media_added_to_album": "Billeder tilføjet et album",
+              "tagged_in_media": "Tagget i et billede",
+              "new_common_file": "Ny fælles fil",
+              "updated_sharing_common_file": "Deling af fælles fil ændret",
+              "new_or_updated_common_file": "Fælles fil ny eller ændret",
+              "new_or_updated_secure_document": "Sikkert dokument nyt eller ændret",
+              "vacation_response_required": "Ferieanmodning at besvare",
+              "vacation_request_cancelled_no_reason": "Ferieanmodning annulleret",
+              "post_was_reported": "Opslag anmeldt",
+              "media_was_reported": "Billede anmeldt",
+              "comment_was_reported": "Kommentar anmeldt",
+              "event_cancelled_by_someone_else": "Begivenhed aflyst af en anden",
+              "event_changed_by_someone_else": "Begivenhed ændret af en anden",
+              "widget_notification": "Notifikation fra en widget",
+              "invited_to_exception_event": "Inviteret til en ændret forekomst",
+              "invited_to_single_occurrence_of_event": "Inviteret til én forekomst af en begivenhed",
+              "single_occurrence_event_cancelled_no_reason": "Én forekomst af en begivenhed aflyst",
+              "invited_to_survey": "Inviteret til en undersøgelse",
+              "deletion_rules_info": "Sletteregler",
+              "resource_reservation_declined": "Booking af en ressource afvist",
+              "general_information_sent": "Generel information sendt",
+              "new_post_comment": "Ny kommentar til et opslag",
+              "file_scan_failed_post": "Filscanning mislykkedes: opslag",
+              "file_scan_failed_event": "Filscanning mislykkedes: begivenhed",
+              "file_scan_failed_event_occurrence_exception": "Filscanning mislykkedes: ændret forekomst",
+              "file_scan_failed_private_inbox_message": "Filscanning mislykkedes: besked",
+              "file_scan_failed_otp_inbox_message": "Filscanning mislykkedes: besked til en fælles indbakke",
+              "file_scan_failed_common_inbox_message": "Filscanning mislykkedes: besked i en fælles indbakke",
+              "file_scan_failed_internal_secure_document": "Filscanning mislykkedes: sikkert dokument",
+              "file_scan_failed_external_secure_file": "Filscanning mislykkedes: sikker fil",
+              "file_scan_failed_album": "Filscanning mislykkedes: album",
+              "file_scan_failed_profile_picture": "Filscanning mislykkedes: profilbillede",
+              "file_scan_failed_common_file": "Filscanning mislykkedes: fælles fil",
+              "failed_esdh_export": "Eksport til journalsystemet mislykkedes",
+              "other": "Andet"
+            }
+          },
           "config_entry_id": {
             "name": "Aula-konto"
+          },
+          "device_id": {
+            "name": "Barnets enhed"
           },
           "child_id": {
             "name": "Barnets id"

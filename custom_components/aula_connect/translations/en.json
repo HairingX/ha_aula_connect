@@ -93,10 +93,10 @@
   "entity": {
     "binary_sensor": {
       "unread_calendar": {
-        "name": "Unread Calendar",
+        "name": "Unread calendar",
         "state_attributes": {
           "all_day": {
-            "name": "All Day"
+            "name": "All day"
           },
           "end_datetime": {
             "name": "End"
@@ -116,7 +116,7 @@
         }
       },
       "unread_gallery": {
-        "name": "Unread Gallery",
+        "name": "Unread gallery",
         "state_attributes": {
           "total": {
             "name": "Total"
@@ -124,7 +124,7 @@
         }
       },
       "unread_message": {
-        "name": "Unread Message",
+        "name": "Unread message",
         "state_attributes": {
           "recipients": {
             "name": "Recipients"
@@ -153,7 +153,7 @@
         }
       },
       "unread_post": {
-        "name": "Unread Post",
+        "name": "Unread post",
         "state_attributes": {
           "title": {
             "name": "Title"
@@ -167,7 +167,7 @@
         }
       },
       "unread_presence": {
-        "name": "Unread Presence",
+        "name": "Unread presence",
         "state_attributes": {
           "title": {
             "name": "Title"
@@ -190,7 +190,7 @@
         }
       },
       "school_today": {
-        "name": "School Today",
+        "name": "School today",
         "state_attributes": {
           "start": {
             "name": "Start"
@@ -201,7 +201,7 @@
         }
       },
       "school_tomorrow": {
-        "name": "School Tomorrow",
+        "name": "School tomorrow",
         "state_attributes": {
           "start": {
             "name": "Start"
@@ -212,7 +212,7 @@
         }
       },
       "vacation_request": {
-        "name": "Vacation Request",
+        "name": "Vacation request",
         "state_attributes": {
           "count": {
             "name": "Count"
@@ -234,41 +234,41 @@
         "name": "Events {name} {institution}"
       },
       "easyiq_weekplan": {
-        "name": "EasyIQ Weekly Plans"
+        "name": "EasyIQ weekly plans"
       },
       "newsletter": {
         "name": "Newsletter"
       },
       "weekly_plan": {
-        "name": "Weekly Plans"
+        "name": "Weekly plans"
       }
     },
     "sensor": {
       "presence": {
         "name": "Presence",
         "state": {
-          "not_present": "Not Present",
+          "not_present": "Not present",
           "present": "Present",
           "unknown": "Unknown"
         },
         "state_attributes": {
           "check_in_time": {
-            "name": "Check-in Time"
+            "name": "Check-in time"
           },
           "check_in_time_expected": {
-            "name": "Check-in Time Expected"
+            "name": "Check-in time expected"
           },
           "check_out_time": {
-            "name": "Check-out Time"
+            "name": "Check-out time"
           },
           "check_out_time_expected": {
-            "name": "Check-out Time Expected"
+            "name": "Check-out time expected"
           },
           "exit_with": {
-            "name": "Exit With"
+            "name": "Exit with"
           },
           "institution_name": {
-            "name": "Institution Name"
+            "name": "Institution name"
           },
           "main_group": {
             "name": "Main group"
@@ -276,13 +276,13 @@
         }
       },
       "presence_duration": {
-        "name": "Present Duration",
+        "name": "Present duration",
         "state_attributes": {
           "check_in_time": {
-            "name": "Check-in Time"
+            "name": "Check-in time"
           },
           "check_out_time": {
-            "name": "Check-out Time"
+            "name": "Check-out time"
           },
           "main_group": {
             "name": "Main group"
@@ -306,31 +306,31 @@
         },
         "state_attributes": {
           "check_in_time": {
-            "name": "Check-in Time"
+            "name": "Check-in time"
           },
           "check_in_time_expected": {
-            "name": "Check-in Time Expected"
+            "name": "Check-in time expected"
           },
           "check_out_time": {
-            "name": "Check-out Time"
+            "name": "Check-out time"
           },
           "check_out_time_expected": {
-            "name": "Check-out Time Expected"
+            "name": "Check-out time expected"
           },
           "exit_with": {
-            "name": "Exit With"
+            "name": "Exit with"
           },
           "institution_name": {
-            "name": "Institution Name"
+            "name": "Institution name"
           },
           "location_description": {
-            "name": "Location Description"
+            "name": "Location description"
           },
           "location_icon": {
-            "name": "Location Icon"
+            "name": "Location icon"
           },
           "location_name": {
-            "name": "Location Name"
+            "name": "Location name"
           },
           "main_group": {
             "name": "Main group"
@@ -338,10 +338,10 @@
         }
       },
       "school_start": {
-        "name": "School Start"
+        "name": "School start"
       },
       "school_end": {
-        "name": "School End"
+        "name": "School end"
       }
     },
     "image": {
@@ -363,8 +363,79 @@
       "calendar": {
         "name": "Calendar",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -404,8 +475,79 @@
       "schedule": {
         "name": "Schedule",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -445,8 +587,79 @@
       "presence": {
         "name": "Presence",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -486,8 +699,79 @@
       "messages": {
         "name": "Messages",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -527,8 +811,79 @@
       "posts": {
         "name": "Posts",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -568,8 +923,79 @@
       "pictures": {
         "name": "Pictures",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -609,8 +1035,79 @@
       "documents": {
         "name": "Documents",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -650,8 +1147,79 @@
       "administration": {
         "name": "Administration",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
@@ -691,8 +1259,79 @@
       "file_scanning": {
         "name": "File scanning",
         "state_attributes": {
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "new_message_private_inbox": "New message",
+              "new_message_common_inbox": "New message in a shared inbox",
+              "new_sensitive_message_private_inbox": "New sensitive message",
+              "new_sensitive_message_common_inbox": "New sensitive message in a shared inbox",
+              "added_to_common_inbox": "Added to a shared inbox",
+              "removed_from_common_inbox": "Removed from a shared inbox",
+              "invited_to_event_no_response_required": "Invited to an event",
+              "invited_to_event_response_required": "Invited to an event, answer needed",
+              "substitute_added": "Substitute added",
+              "lesson_note_changed": "Lesson note changed",
+              "invited_to_repeating_event": "Invited to a repeating event",
+              "event_changed_no_response_required": "Event changed",
+              "event_changed_response_required": "Event changed, answer needed",
+              "event_cancelled_no_reason": "Event cancelled",
+              "invited_to_parental_meeting": "Invited to a parents' meeting",
+              "invited_to_school_home_meeting": "Invited to a school-home meeting",
+              "invited_to_performance_meeting": "Invited to a performance meeting",
+              "granted_rights_for_other_calendar": "Given rights to another calendar",
+              "removed_rights_for_others_calendar": "Rights to another calendar removed",
+              "lost_room_because_of_external_scheduling": "Room lost to another booking",
+              "someone_else_responded_to_event": "Someone else answered an event",
+              "someone_else_removed_your_response_to_event": "Someone else removed your answer",
+              "post_shared_with_me": "Post shared",
+              "post_was_removed_from_group_by_admin": "Post removed from a group",
+              "post_was_deleted": "Post deleted",
+              "dashboard_was_updated": "Aula's overview updated",
+              "album_shared": "Album shared",
+              "new_media": "New pictures",
+              "media_added_to_album": "Pictures added to an album",
+              "tagged_in_media": "Tagged in a picture",
+              "new_common_file": "New shared file",
+              "updated_sharing_common_file": "Shared file's sharing changed",
+              "new_or_updated_common_file": "Shared file new or changed",
+              "new_or_updated_secure_document": "Secure document new or changed",
+              "vacation_response_required": "Vacation request to answer",
+              "vacation_request_cancelled_no_reason": "Vacation request cancelled",
+              "post_was_reported": "Post reported",
+              "media_was_reported": "Picture reported",
+              "comment_was_reported": "Comment reported",
+              "event_cancelled_by_someone_else": "Event cancelled by someone else",
+              "event_changed_by_someone_else": "Event changed by someone else",
+              "widget_notification": "Widget notification",
+              "invited_to_exception_event": "Invited to a changed occurrence",
+              "invited_to_single_occurrence_of_event": "Invited to one occurrence of an event",
+              "single_occurrence_event_cancelled_no_reason": "One occurrence of an event cancelled",
+              "invited_to_survey": "Invited to a survey",
+              "deletion_rules_info": "Deletion rules",
+              "resource_reservation_declined": "Booking of a resource declined",
+              "general_information_sent": "General information sent",
+              "new_post_comment": "New comment on a post",
+              "file_scan_failed_post": "File scan failed: post",
+              "file_scan_failed_event": "File scan failed: event",
+              "file_scan_failed_event_occurrence_exception": "File scan failed: changed occurrence",
+              "file_scan_failed_private_inbox_message": "File scan failed: message",
+              "file_scan_failed_otp_inbox_message": "File scan failed: message to a shared inbox",
+              "file_scan_failed_common_inbox_message": "File scan failed: message in a shared inbox",
+              "file_scan_failed_internal_secure_document": "File scan failed: secure document",
+              "file_scan_failed_external_secure_file": "File scan failed: secure file",
+              "file_scan_failed_album": "File scan failed: album",
+              "file_scan_failed_profile_picture": "File scan failed: profile picture",
+              "file_scan_failed_common_file": "File scan failed: shared file",
+              "failed_esdh_export": "Export to the case archive failed",
+              "other": "Other"
+            }
+          },
           "config_entry_id": {
             "name": "Aula account"
+          },
+          "device_id": {
+            "name": "Child's device"
           },
           "child_id": {
             "name": "Child ID"
