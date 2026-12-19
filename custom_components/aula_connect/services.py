@@ -23,7 +23,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_get_config_entry, async_get_device_and_config_entry
 from homeassistant.helpers.typing import VolDictType
 
-from . import access, family_actions, pictures
+from . import access, family_actions, listing, pictures
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .devices import device_child
@@ -516,8 +516,9 @@ async def _packing(_: HomeAssistant, called: Called) -> ServiceResponse:
     return answer
 
 
-async def _plans(_: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.plans(called.entry.runtime_data, _child(called), called.data["start"], called.data["end"])
+async def _plans(hass: HomeAssistant, called: Called) -> ServiceResponse:
+    child = _child(called)
+    return await family_actions.plans(called.entry.runtime_data, child, called.data["start"], called.data["end"], listing.times_listed(hass, called.user, child.id))
 
 
 async def _plan_overlap(hass: HomeAssistant, called: Called) -> ServiceResponse:

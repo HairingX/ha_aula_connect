@@ -19,6 +19,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.packing import thing_key
 from custom_components.aula_connect.packing_store import async_move_standard
 from custom_components.aula_connect.unsettled import unsettled_of
 
@@ -37,13 +38,26 @@ STANDARD: dict[str, Any] = {"shared_rights": RIGHTS, "things": THINGS, "packing"
 
 BAG: dict[str, Any] = {
     "name": "Idrætstaske",
+    "key": "idrætstaske",
     "icon": "mdi:bag-personal",
     "subject": "IDR",
+    "subject_key": "idræt",
     "contents": [{"name": "Håndklæde", "icon": None}],
     "changed": False,
+    "change_ids": [],
     "packed": False,
 }
-SHOES: dict[str, Any] = {"name": "Indesko", "icon": None, "subject": "IDR", "contents": [], "changed": True, "packed": False}
+SHOES: dict[str, Any] = {
+    "name": "Indesko",
+    "key": "indesko",
+    "icon": None,
+    "subject": "IDR",
+    "subject_key": "idræt",
+    "contents": [],
+    "changed": True,
+    "change_ids": [],
+    "packed": False,
+}
 KEYS = count(1)
 
 
@@ -187,6 +201,10 @@ async def _nothing_sent(client: MockHAClientWebSocket) -> None:
     assert (await client.receive_json())["type"] == "pong"
 
 
+def _key(name: str | None) -> str | None:
+    return None if name is None else thing_key(name)
+
+
 def _made(change: dict[str, Any], **fields: Any) -> dict[str, Any]:
     """The change as it is kept, with the id and the time it was made as given."""
     return {
@@ -194,11 +212,13 @@ def _made(change: dict[str, Any], **fields: Any) -> dict[str, Any]:
         "child_ids": [CHILD.id],
         "start": "2026-12-28",
         "end": "2026-12-29",
-        "ends": None,
+        "until": fields.get("end", "2026-12-29"),
         "kind": "replace",
         "where": {"kind": "subject", "name": "Idræt"},
         "thing": "Indesko",
+        "thing_key": _key(fields.get("thing", "Indesko")),
         "replaces": "Idrætstaske",
+        "replaces_key": _key(fields.get("replaces", "Idrætstaske")),
         "icon": None,
         "author": "Mock User",
         "created": change["created"],
@@ -217,13 +237,23 @@ async def test_the_days_bring_what_the_standard_and_its_changes_say_sent_again_a
     answer, days = await _result_and_days(client, _change(hass))
     made = answer["changes"][0]
     assert made == _made(made) and datetime.fromisoformat(made["created"]) == at(28, 10)
-    assert (days["pack"], days["changes"]) == ({"2026-12-28": [SHOES], "2026-12-29": []}, [{**made, "ends": "2026-12-29"}])
+    assert (days["pack"], days["changes"]) == ({"2026-12-28": [{**SHOES, "change_ids": [made["id"]]}], "2026-12-29": []}, [made])
 
     pencils = _item(kind="add", where={"kind": "subject", "name": "Dansk"}, thing="Penalhus", replaces=None)
     answer, days = await _result_and_days(client, _standard(hass, [pencils]))
-    penalhus: dict[str, Any] = {"name": "Penalhus", "icon": None, "subject": "Dansk", "contents": [], "changed": False, "packed": False}
+    penalhus: dict[str, Any] = {
+        "name": "Penalhus",
+        "key": "penalhus",
+        "icon": None,
+        "subject": "Dansk",
+        "subject_key": "dansk",
+        "contents": [],
+        "changed": False,
+        "change_ids": [],
+        "packed": False,
+    }
     assert answer == {}
-    assert days["pack"] == {"2026-12-28": [SHOES], "2026-12-29": [penalhus]}
+    assert days["pack"] == {"2026-12-28": [{**SHOES, "change_ids": [made["id"]]}], "2026-12-29": [penalhus]}
 
     answer, days = await _result_and_days(client, {"type": "aula_connect/pack/change/delete", "entry_id": _entry_id(hass), "change_id": made["id"]})
     assert answer == {}
@@ -236,15 +266,24 @@ async def test_the_days_name_the_standard_s_things_with_their_icons_in_order_sen
 ) -> None:
     await _set_up(hass, aula, freezer)
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
-    assert days["things"] == [{"name": "Idrætstaske", "icon": "mdi:bag-personal"}, {"name": "Håndklæde", "icon": None}]
+    assert days["things"] == [
+        {"name": "Idrætstaske", "key": "idrætstaske", "icon": "mdi:bag-personal", "icon_settable": False},
+        {"name": "Håndklæde", "key": "håndklæde", "icon": None, "icon_settable": False},
+    ]
     shoes = _item(kind="add", where={"kind": "day"}, thing="Indesko", replaces=None, icon="mdi:shoe-sneaker")
     _, days = await _result_and_days(client, _standard(hass, [shoes]))
     assert days["things"] == [
-        {"name": "Idrætstaske", "icon": "mdi:bag-personal"},
-        {"name": "Håndklæde", "icon": None},
-        {"name": "Indesko", "icon": "mdi:shoe-sneaker"},
+        {"name": "Idrætstaske", "key": "idrætstaske", "icon": "mdi:bag-personal", "icon_settable": False},
+        {"name": "Håndklæde", "key": "håndklæde", "icon": None, "icon_settable": False},
+        {"name": "Indesko", "key": "indesko", "icon": "mdi:shoe-sneaker", "icon_settable": False},
     ]
-    assert days["pack"]["2026-12-28"][1] == {"name": "Indesko", "icon": "mdi:shoe-sneaker", "subject": None, "contents": [], "changed": False, "packed": False}
+    assert days["pack"]["2026-12-28"][1] == {
+        **SHOES,
+        "icon": "mdi:shoe-sneaker",
+        "subject": None,
+        "subject_key": None,
+        "changed": False,
+    }
 
 
 async def test_a_change_gives_the_thing_it_brings_its_icon_and_the_days_show_it_with_the_things_typed(
@@ -256,13 +295,13 @@ async def test_a_change_gives_the_thing_it_brings_its_icon_and_the_days_show_it_
     answer, days = await _result_and_days(client, _change(hass, icon="mdi:shoe-sneaker"))
     made = answer["changes"][0]
     assert made == _made(made, icon="mdi:shoe-sneaker")
-    assert days["pack"]["2026-12-28"] == [{**SHOES, "icon": "mdi:shoe-sneaker"}]
-    assert days["changes"] == [{**made, "ends": "2026-12-29"}]
-    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker", "last_used": "2026-12-28"}]
+    assert days["pack"]["2026-12-28"] == [{**SHOES, "icon": "mdi:shoe-sneaker", "change_ids": [made["id"]]}]
+    assert days["changes"] == [made]
+    assert days["used"] == [{"name": "Indesko", "key": "indesko", "icon": "mdi:shoe-sneaker", "icon_settable": True, "last_used": "2026-12-28"}]
     freezer.tick(timedelta(days=1))
     later, days = await _result_and_days(client, _change(hass, start="2026-12-29", end="2026-12-30"))
     assert later["changes"][0]["created"].startswith("2026-12-29")
-    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker", "last_used": "2026-12-29"}]
+    assert days["used"] == [{"name": "Indesko", "key": "indesko", "icon": "mdi:shoe-sneaker", "icon_settable": True, "last_used": "2026-12-29"}]
 
 
 async def test_a_thing_s_icon_is_set_and_taken_away_wherever_it_is_brought(
@@ -274,14 +313,14 @@ async def test_a_thing_s_icon_is_set_and_taken_away_wherever_it_is_brought(
     answer, days = await _result_and_days(client, _icon(hass, "HÅNDKLÆDE", "mdi:shower"))
     assert answer == {"thing": {"name": "Håndklæde", "icon": "mdi:shower"}}
     assert days["pack"]["2026-12-28"][0]["icon"] == "mdi:shower"
-    assert days["changes"][0] == {**made, "icon": "mdi:shower", "ends": "2026-12-29"}
+    assert days["changes"][0] == {**made, "icon": "mdi:shower"}
     assert {"name": "Håndklæde", "icon": "mdi:shower"} in (await _saved_after_a_while(hass, freezer, hass_storage))["things"]
     assert await _result(client, _icon(hass, "håndklæde", "mdi:shower")) == answer
     await _nothing_sent(client)
 
     answer, days = await _result_and_days(client, _icon(hass, "Idrætstaske", None))
     assert answer == {"thing": {"name": "Idrætstaske", "icon": None}}
-    assert days["things"][0] == {"name": "Idrætstaske", "icon": None}
+    assert days["things"][0] == {"name": "Idrætstaske", "key": "idrætstaske", "icon": None, "icon_settable": False}
     for icon, thing, code, key in (("mdi:Shower", "Håndklæde", "invalid_format", "pack_change_icon"), ("mdi:hat", "Hue", "not_found", "thing_not_found")):
         error = await _refused(client, _icon(hass, thing, icon))
         assert (error["code"], error["translation_key"]) == (code, key)
@@ -294,7 +333,49 @@ async def test_a_change_until_further_notice_ends_where_a_later_one_of_the_same_
     first = (await _result(client, _change(hass, end=None)))["changes"][0]
     later = (await _result(client, _change(hass, end=None, start="2026-12-30", thing="Udesko")))["changes"][0]
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-01")
-    assert days["changes"] == [{**first, "ends": "2026-12-30"}, {**later, "ends": None}]
+    assert days["changes"] == [{**first, "until": "2026-12-30"}, later]
+
+
+async def test_pack_change_until_is_the_first_day_it_no_longer_applies(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    monday = (await _result(client, _change(hass)))["changes"][0]
+    first = (await _result(client, _change(hass, end=None, thing="Sko")))["changes"][0]
+    assert (monday["until"], first["until"]) == ("2026-12-29", None)
+    later = (await _result(client, _change(hass, end=None, start="2026-12-30", thing="Udesko")))["changes"][0]
+    assert later["until"] is None
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-01")
+    assert [(change["thing"], change["end"], change["until"]) for change in days["changes"]] == [
+        ("Indesko", "2026-12-29", "2026-12-29"),
+        ("Sko", None, "2026-12-30"),
+        ("Udesko", None, None),
+    ]
+    assert all("ends" not in change for change in days["changes"])
+
+
+async def test_pack_change_keys_match_things(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
+    answer, days = await _result_and_days(client, _change(hass, thing=" Indesko ", replaces="IDRÆTSTASKE"))
+    made = answer["changes"][0]
+    assert (made["thing_key"], made["replaces_key"]) == ("indesko", "idrætstaske")
+    [shoes] = days["pack"]["2026-12-28"]
+    assert (shoes["key"], shoes["subject_key"], shoes["change_ids"]) == ("indesko", "idræt", [made["id"]])
+    assert days["things"] == [
+        {"name": "Idrætstaske", "key": "idrætstaske", "icon": "mdi:bag-personal", "icon_settable": False},
+        {"name": "Håndklæde", "key": "håndklæde", "icon": None, "icon_settable": False},
+    ]
+    assert [(used["key"], used["icon_settable"]) for used in days["used"]] == [("indesko", True)]
+    socks = _item(kind="add", where={"kind": "thing", "name": "indesko"}, thing="Sokker", replaces=None)
+    answer, days = await _result_and_days(client, _changes(hass, [socks]))
+    added = answer["changes"][0]
+    assert (added["thing_key"], added["replaces_key"]) == ("sokker", None)
+    assert [(item["key"], item["change_ids"]) for item in days["pack"]["2026-12-28"]] == [("indesko", [made["id"], added["id"]])]
+    removed = (await _result(client, _change(hass, kind="remove", thing=None, start="2026-12-29", end="2026-12-30")))["changes"][0]
+    assert (removed["thing_key"], removed["replaces_key"]) == (None, "idrætstaske")
 
 
 @pytest.mark.parametrize(
@@ -609,7 +690,7 @@ async def test_a_change_made_again_after_a_later_one_decides_again(
     again = (await _result(client, _change(hass)))["changes"][0]
     assert _packing(hass).changes == [made, other, again]
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2026-12-29")
-    assert days["pack"]["2026-12-28"] == [SHOES]
+    assert days["pack"]["2026-12-28"] == [{**SHOES, "change_ids": [again["id"]]}]
 
 
 async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_day(
@@ -623,13 +704,13 @@ async def test_the_actions_change_what_is_packed_as_the_user_calling_and_tell_a_
     water_change = {"kind": "add", "where": {"kind": "subject", "name": "Idræt"}, "thing": "Vand", "icon": "mdi:cup-water"}
     [automated] = (await _call(hass, "add_pack_change", {**change, "changes": [water_change]}))["changes"]
     assert automated == _made(automated, kind="add", thing="Vand", replaces=None, author=None, icon="mdi:cup-water")
-    water: dict[str, Any] = {"name": "Vand", "icon": "mdi:cup-water", "subject": "IDR", "contents": [], "changed": True, "packed": False}
+    water: dict[str, Any] = {**SHOES, "name": "Vand", "key": "vand", "icon": "mdi:cup-water", "change_ids": [automated["id"]]}
 
     monday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-28"})
     assert monday == {
         "date": "2026-12-28",
-        "pack": [SHOES, water],
-        "changes": [{**made, "ends": "2026-12-29"}, {**automated, "ends": "2026-12-29"}],
+        "pack": [{**SHOES, "change_ids": [made["id"]]}, water],
+        "changes": [made, automated],
     }
     await _call(hass, "delete_pack_change", {"change_id": made["id"]})
     tuesday = await _call(hass, "get_packing", {"child_id": CHILD.id, "date": "2026-12-29"})
@@ -704,11 +785,12 @@ async def test_a_version_1_store_is_brought_up_to_date_each_change_s_icon_given_
     hass_storage[_store_key(hass)] = {"version": 1, "minor_version": 1, "key": _store_key(hass), "data": [old, recent, costume, plain]}
     assert await hass.config_entries.async_setup(entry_id)
     await hass.async_block_till_done()
-    shown = {"child_ids": [CHILD.id], "start": "2026-12-01", "ends": None, "where": {"kind": "day", "name": None}, "author": None, "created": "2026-11-01T08:00:00+00:00"}
+    shown = {"child_ids": [CHILD.id], "start": "2026-12-01", "where": {"kind": "day", "name": None}, "author": None, "created": "2026-11-01T08:00:00+00:00"}
+    added = {"kind": "add", "replaces": None, "replaces_key": None, "icon": "mdi:drama-masks"}
     assert _packing(hass).changes == [
-        {**shown, "id": "recent", "end": "2026-12-15", "kind": "remove", "thing": None, "replaces": "Madpakke", "icon": None},
-        {**shown, "id": "costume", "end": None, "kind": "add", "thing": "Kostume", "replaces": None, "icon": "mdi:drama-masks"},
-        {**shown, "id": "plain", "end": None, "kind": "add", "where": drama, "thing": "kostume", "replaces": None, "icon": "mdi:drama-masks", "created": "2026-11-02T08:00:00+00:00"},
+        {**shown, "id": "recent", "end": "2026-12-15", "until": "2026-12-15", "kind": "remove", "thing": None, "thing_key": None, "replaces": "Madpakke", "replaces_key": "madpakke", "icon": None},
+        {**shown, **added, "id": "costume", "end": None, "until": None, "thing": "Kostume", "thing_key": "kostume"},
+        {**shown, **added, "id": "plain", "end": None, "until": None, "where": drama, "thing": "kostume", "thing_key": "kostume", "created": "2026-11-02T08:00:00+00:00"},
     ]
     await _packing(hass).async_save()
     saved = hass_storage[_store_key(hass)]
@@ -831,7 +913,7 @@ async def test_the_standard_is_changed_for_each_child_chosen_rule_by_rule_leavin
     assert answer == {}
     [bag] = days["pack"]["2026-12-28"]
     assert bag["contents"] == [{"name": "Badehåndklæde", "icon": "mdi:shower"}]
-    assert days["changes"] == [{**later, "ends": None}]
+    assert days["changes"] == [later]
     assert [(rule["where"]["name"], rule["things"], rule["reach"], rule["children"]) for rule in _packing(hass).standard] == [
         ("Idrætstaske", ["Håndklæde"], "except", [CHILD.id]),
         ("Idræt", ["Idrætstaske"], "all", []),
@@ -861,7 +943,7 @@ async def test_a_preview_shows_a_thing_added_with_what_it_holds_and_the_changes_
     soap = _item(kind="add", where={"kind": "thing", "name": "Idrætstaske"}, thing="Sæbe", replaces=None, icon="mdi:hand-wash")
     answer = await _result(client, _preview(hass, "2026-12-29", [bag, soap]))
     contents = [{"name": "Håndklæde", "icon": None}, {"name": "Sæbe", "icon": "mdi:hand-wash"}]
-    assert answer == {"children": [{"child_id": CHILD.id, "pack": [{**BAG, "subject": None, "contents": contents, "changed": True}], "idle": []}]}
+    assert answer == {"children": [{"child_id": CHILD.id, "pack": [{**BAG, "subject": None, "subject_key": None, "contents": contents, "changed": True}], "idle": []}]}
     await _nothing_sent(client)
     assert await _saved_after_a_while(hass, freezer, hass_storage) == saved
     assert (_packing(hass).changes, [thing["name"] for thing in _packing(hass).things]) == ([], ["Idrætstaske", "Håndklæde"])

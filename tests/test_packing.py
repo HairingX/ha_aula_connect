@@ -122,15 +122,18 @@ def test_a_thing_shows_what_it_holds_for_the_child_one_level_deep() -> None:
     [bag] = day_pack(things, rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
     assert bag == {
         "name": "Idrætstaske",
+        "key": "idrætstaske",
         "icon": "mdi:bag-personal",
         "subject": "Idræt",
+        "subject_key": "idræt",
         "contents": [{"name": "Håndklæde", "icon": "mdi:shower-head"}, {"name": "Voks", "icon": None}],
         "changed": False,
+        "change_ids": [],
     }
     [bag] = day_pack(things, rules, [], BO, MONDAY, [Lesson("Idræt", None)])
     assert [content["name"] for content in bag["contents"]] == ["Håndklæde", "Hårelastik"]
     [plain] = day_pack(things, [rule("Idræt", "Bold")], [], BO, MONDAY, [Lesson("Idræt", None)])
-    assert plain == {"name": "Bold", "icon": None, "subject": "Idræt", "contents": [], "changed": False}
+    assert plain == {"name": "Bold", "key": "bold", "icon": None, "subject": "Idræt", "subject_key": "idræt", "contents": [], "changed": False, "change_ids": []}
 
 
 def test_a_thing_reached_from_itself_at_any_depth_is_left_out() -> None:

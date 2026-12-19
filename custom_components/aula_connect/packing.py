@@ -92,13 +92,16 @@ class Content(TypedDict):
 
 
 class PackItem(TypedDict):
-    """A thing a child brings on a day."""
+    """A thing a child brings on a day, with the ids of the changes of the day that touch it."""
 
     name: str
+    key: str
     icon: str | None
     subject: str | None
+    subject_key: str | None
     contents: list[Content]
     changed: bool
+    change_ids: list[str]
 
 
 def _text(value: object) -> str | None:
@@ -455,6 +458,18 @@ class _Day:
         ]
         return max(found, key=lambda change: change.order) if found else None
 
+    def _touching(self, key: str, held: Mapping[str, str]) -> list[str]:
+        """The ids of the changes of the day that touch the thing `key`: that bring it where they
+        apply, or change what it holds."""
+        found = list[_Dated]()
+        for item in sorted(self._won.values(), key=lambda item: item.order):
+            kind, part = item.part[0], item.part[1]
+            applies = kind == "thing" or (part in held if kind == "subject" else bool(held) or item.start == item.end)
+            brings = item.change["kind"] != "remove" and thing_key(item.change["thing"] or "") == key and applies
+            if brings or (kind == "thing" and part == key):
+                found.append(item)
+        return [item.change["id"] for item in found]
+
     def _decided(self, subject: str | None, title: str | None, items: Iterable[str]) -> list[tuple[str | None, str, bool]]:
         rows = list[tuple[str | None, str, bool]]()
         for item in items:
@@ -489,10 +504,13 @@ class _Day:
             contents, touched = self._contents(name)
             shown[thing_key(name)] = {
                 "name": self._name(name),
+                "key": thing_key(name),
                 "icon": self._icon(name),
                 "subject": subject,
+                "subject_key": None if subject is None else subject_key(subject),
                 "contents": contents,
                 "changed": changed or touched,
+                "change_ids": self._touching(thing_key(name), held),
             }
         return list(shown.values())
 

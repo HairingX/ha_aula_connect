@@ -150,7 +150,7 @@ async def test_a_request_day_locked_as_vacation_is_refused_by_plan_save(hass: Ho
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     await entry.runtime_data.plans.async_fresh(CHILD, [first])
-    answer = plans_answer(entry.runtime_data, CHILD, first, first + timedelta(days=7))
+    answer = plans_answer(entry.runtime_data, CHILD, first, first + timedelta(days=7), lambda _: [])
     assert [day["locked"] for day in answer["days"][:3]] == [None, "vacation", None]
     with pytest.raises(ServiceValidationError) as refused:
         await _act(hass, "save_plan", {"child_id": CHILD.id, "date": tuesday.isoformat()})

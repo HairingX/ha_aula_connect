@@ -3,6 +3,7 @@ newest read of a date is taken, a subscription's own before the daily one of the
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -102,11 +103,14 @@ def child_facts(runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, 
     }
 
 
-def plans_answer(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
+def plans_answer(
+    runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date, listed: Callable[[date], list[str]]
+) -> dict[str, Any]:
     """The child's days from `start` to the day before `end`, weekends too, each with its plan, why
-    it cannot be planned and the hours a plan is held to, the ways it may go home, the times the
-    guardian may set, whether they have custody of it, who may fetch it, as last read, and the
-    times and names used of the days remembered.
+    it cannot be planned, the hours a plan is held to and the ids `listed` gives of the listed
+    changes of its times that cover it, the ways it may go home, the times the guardian may set,
+    whether they have custody of it, who may fetch it, as last read, and the times and names used
+    of the days remembered.
 
     A plan whose way home or repeat the API does not name is locked as `unsupported`, so that it is
     not saved over."""
@@ -120,7 +124,7 @@ def plans_answer(runtime: AulaRuntimeData, child: AulaChildProfile, start: date,
         if raw is not None and not supported(raw):
             locked = "unsupported"
         institution = institution_on(child.institution_code, day, inputs.hours, inputs.closed)
-        days.append({"date": day.isoformat(), "plan": planned_on(inputs, day), "locked": locked, "bounds": plan_bounds(institution)})
+        days.append({"date": day.isoformat(), "plan": planned_on(inputs, day), "locked": locked, "bounds": plan_bounds(institution), "listed": listed(day)})
     kept = runtime.plans.kept(child.id)
     pickup = None if kept is None else kept.pickup
     configuration = None if kept is None else kept.configuration

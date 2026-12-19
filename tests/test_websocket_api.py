@@ -246,7 +246,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
     assert days == {
         "start": "2026-12-28",
         "end": "2027-01-11",
-        "week_plan": True,
+        "weeks": [{"start": "2026-12-28", "plan": "published"}, {"start": "2027-01-04", "plan": "empty"}],
         "lessons": [
             {
                 "id": 2,
@@ -256,6 +256,9 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "teachers": [],
                 "location": None,
                 "status": "normal",
+                "held": True,
+                "support": False,
+                "subject_key": "art",
             },
             {
                 "id": 1,
@@ -265,6 +268,9 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "teachers": ["Jane Doe"],
                 "location": "Room 4",
                 "status": "substitute",
+                "held": True,
+                "support": False,
+                "subject_key": "math",
             },
         ],
         "events": [
@@ -297,6 +303,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "title": None,
                 "content": "Bring boots",
                 "subject": "",
+                "subject_key": None,
                 "group": "3A",
                 "author": "",
                 "done": False,
@@ -308,6 +315,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
                 "title": "Homework",
                 "content": "<p>Pages 4-5</p>",
                 "subject": "Dansk",
+                "subject_key": "dansk",
                 "group": "3A",
                 "author": "JD",
                 "done": False,
@@ -325,15 +333,57 @@ async def test_a_kind_or_status_aula_adds_is_sent_as_other(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.events[SCHOOL.id] = [
-        _lesson(1, "Math", at(29, 9), at(29, 10), lesson=AulaCalendarEventLesson("L1", "cancelled", [])),
+        _lesson(1, "Math", at(29, 9), at(29, 10), lesson=AulaCalendarEventLesson("L1", "postponed", [])),
         event(4, "Fair", at(30, 9), at(30, 10), type="fair"),
     ]
     aula.weekly_plans = [_plan(AulaDailyPlan(date(2026, 12, 29), [_task(41, "Sing", type="poll")]))]
     await set_up(hass, freezer)
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-04")
-    assert [lesson["status"] for lesson in days["lessons"]] == ["other"]
+    assert [(lesson["status"], lesson["held"]) for lesson in days["lessons"]] == [("unknown", None)]
     assert [item["type"] for item in days["events"]] == ["other"]
     assert [task["type"] for task in days["tasks"]] == ["other"]
+
+
+async def test_lessons_are_held_but_cancelled_and_support_is_two_teachers(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    statuses = ["", "substitute", "cancelled", "absent", "toBeDeleted", "will_be_updated", "moved"]
+    aula.events[SCHOOL.id] = [
+        _lesson(index + 1, "IDR", at(29, 8 + index), at(29, 9 + index), lesson=AulaCalendarEventLesson("L1", status, []))
+        for index, status in enumerate(statuses)
+    ] + [_lesson(9, "2Lær", at(30, 8), at(30, 9))]
+    aula.weekly_plans = [_plan(AulaDailyPlan(date(2026, 12, 29), [_task(41, "Read", pill="Dansk"), _task(42, "Hi", pill="")]))]
+    await set_up(hass, freezer)
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-04")
+    assert [(lesson["status"], lesson["held"], lesson["support"], lesson["subject_key"]) for lesson in days["lessons"]] == [
+        ("normal", True, False, "idræt"),
+        ("substitute", True, False, "idræt"),
+        ("cancelled", False, False, "idræt"),
+        ("absent", True, False, "idræt"),
+        ("to_be_deleted", True, False, "idræt"),
+        ("will_be_updated", True, False, "idræt"),
+        ("unknown", None, False, "idræt"),
+        ("normal", True, True, "2lærere"),
+    ]
+    assert [task["subject_key"] for task in days["tasks"]] == ["dansk", None]
+
+
+async def test_week_plan_status(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.weekly_plans = [_plan(AulaDailyPlan(date(2026, 12, 29), [_task(41, "Read")]))]
+    await set_up(hass, freezer)
+    days = await _subscribe(client, _entry_id(hass), "2026-12-30", "2027-01-11")
+    assert days["weeks"] == [{"start": "2026-12-28", "plan": "published"}, {"start": "2027-01-04", "plan": "empty"}]
+    assert "week_plan" not in days
+    with patch.object(aula, "get_weekly_plans", side_effect=ConnectionError("down")):
+        days = await _subscribe(client, _entry_id(hass), "2027-01-11", "2027-01-18")
+    assert (days["weeks"], days["tasks"]) == ([{"start": "2027-01-11", "plan": None}], None)
+    aula.widgets = set()
+    await hass.config_entries.async_reload(_entry_id(hass))
+    assert [(await client.receive_json())["event"] for _ in range(2)] == [{"ended": True}] * 2
+    days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-04")
+    assert days["weeks"] == [{"start": "2026-12-28", "plan": "none"}]
 
 
 async def test_a_meeting_not_yet_booked_or_without_times_to_book_spans_its_days(
@@ -404,7 +454,7 @@ async def test_an_institution_without_weekly_plans_has_no_tasks_or_birthdays(
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-11")
 
     assert [lesson["title"] for lesson in days["lessons"]] == ["Math"]
-    assert (days["week_plan"], days["tasks"], days["birthdays"]) == (False, [], [])
+    assert (days["weeks"], days["tasks"], days["birthdays"]) == ([{"start": "2026-12-28", "plan": "none"}, {"start": "2027-01-04", "plan": "none"}], [], [])
 
 
 async def test_days_aula_cannot_be_read_for_are_left_empty_and_said_so_once(
@@ -782,8 +832,11 @@ async def test_an_event_tells_its_details_the_guardian_s_answer_and_the_child_s_
         "deadline": at(25, 23).isoformat(),
         "deadline_passed": True,
         "answer": "accepted",
+        "answered": True,
         "answered_at": at(20, 10).isoformat(),
         "can_answer": False,
+        "awaits_answer": False,
+        "overdue": False,
         "answer_options": ["accepted", "declined"],
         "participants": None,
         "series": None,
@@ -807,7 +860,7 @@ async def test_an_event_tells_which_of_the_entry_s_children_aula_lists_as_invite
     await client.send_json_auto_id({"type": "aula_connect/event/get", "entry_id": _entry_id(hass), "event_id": 3})
     result = (await client.receive_json())["result"]["event"]
     booked = {"start": at(29, 14, 15).isoformat(), "end": at(29, 14, 30).isoformat(), "location": "Room 4"}
-    assert (result["booked"], result["children"]) == (None, [{"child_id": CHILD.id, "booked": booked}])
+    assert (result["booked"], result["children"]) == (None, [{"child_id": CHILD.id, "booked": booked, "needs_booking": False}])
     await client.send_json_auto_id({"type": "aula_connect/event/get", "entry_id": _entry_id(hass), "event_id": 4})
     assert (await client.receive_json())["result"]["event"]["children"] == []
 

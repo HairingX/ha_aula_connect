@@ -37,7 +37,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.aula_connect import const, enums, family_actions, websocket_api
 from custom_components.aula_connect.aula_data import AulaRuntimeData
-from custom_components.aula_connect.child_day import HOURS_KIND, PHASE
+from custom_components.aula_connect.child_day import HOURS_KIND, LESSON_STATUS, PHASE, YEARS_AHEAD, lesson_status
 from custom_components.aula_connect.clash import KINDS
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
@@ -448,6 +448,29 @@ async def test_info_answers_the_contracts_api_and_revision(
     assert told == {_registered_bare(name): groups for name, groups in CONTRACT["groups"].items()}
 
 
+async def test_info_names_the_time_zone_limits_and_notification_kinds(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_ws_client: WebSocketGenerator
+) -> None:
+    client = await hass_ws_client(hass)
+    await set_up(hass, freezer)
+    await client.send_json_auto_id({"type": "aula_connect/info"})
+    info = (await client.receive_json())["result"]
+    assert info["time_zone"] == "Europe/Copenhagen"
+    assert info["limits"] == CONTRACT["limits"]
+    assert (info["limits"]["day_days"], info["limits"]["plan_ahead_years"]) == (21, 1)
+    assert info["notification_kinds"] == {
+        "calendar": {"clearable": True, "clears": ["calendar"]},
+        "schedule": {"clearable": False, "clears": []},
+        "presence": {"clearable": True, "clears": ["presence"]},
+        "messages": {"clearable": True, "clears": ["messages"]},
+        "posts": {"clearable": True, "clears": ["posts", "file_scanning"]},
+        "pictures": {"clearable": True, "clears": ["pictures"]},
+        "documents": {"clearable": True, "clears": ["documents"]},
+        "administration": {"clearable": False, "clears": []},
+        "file_scanning": {"clearable": True, "clears": ["posts", "file_scanning"]},
+    }
+
+
 async def test_info_names_each_deprecation_by_its_kind_name_and_revision(
     hass: HomeAssistant,
     aula: FakeAula,
@@ -486,6 +509,12 @@ def test_the_limits_are_those_the_code_and_the_library_hold() -> None:
     assert (limits["pack_text"], limits["icon"]) == (websocket_api.PACK_TEXT_MAX_LENGTH, websocket_api.ICON_MAX_LENGTH)
     assert limits["text_id"] == websocket_api.ID_MAX_LENGTH
     assert limits["day_days"] == websocket_api.MAX_DAYS
+    assert limits["vacation_years"] == limits["plan_ahead_years"] == YEARS_AHEAD
+    assert (limits["child_ids"], limits["thread_ids"], limits["vacation_request_days"]) == (
+        websocket_api.MAX_CHILDREN, websocket_api.MAX_THREADS, websocket_api.MAX_ANSWERED_DAYS
+    )
+    assert limits["request_key"] == websocket_api.REQUEST_KEY_MAX_LENGTH
+    assert dict(websocket_api.LIMITS) == limits
     assert limits["request_kept_seconds"] == OUTCOMES_KEPT.total_seconds()
 
 
@@ -516,7 +545,6 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     tables = {
         "sick_route": enums.SICK_ROUTE,
         "task_type": enums.TASK_TYPE,
-        "lesson_status": enums.LESSON_STATUS,
         "calendar_event_type": enums.CALENDAR_EVENT_TYPE,
         "event_answer_read": enums.EVENT_ANSWER,
         "message_kind": enums.MESSAGE_KIND,
@@ -531,6 +559,8 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     assert set(defs["presence_state"]["enum"]) == {*PHASE, "unknown"}
     assert set(defs["presence_phase"]["enum"]) == {*PHASE.values(), "unknown"}
     assert set(defs["hours_kind"]["enum"]) == {*HOURS_KIND.values(), "unknown"}
+    assert defs["lesson_status"]["enum"] == [*dict.fromkeys(LESSON_STATUS.values()), "unknown"]
+    assert CONTRACT["enums"]["lesson_status"]["fallback"] == lesson_status("a status Aula adds")
 
 
 def test_the_contract_names_the_entities_and_attributes_the_readme_does() -> None:

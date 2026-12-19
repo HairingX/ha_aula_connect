@@ -27,9 +27,6 @@ SICK_ROUTE: Mapping[str, str] = {
 TASK_TYPE: Mapping[str, str] = {AulaWeeklyPlanTaskType.TASK: "task", AulaWeeklyPlanTaskType.COMMENT: "comment"}
 """A weekly plan task's kind, by Aula's value."""
 
-LESSON_STATUS: Mapping[str | None, str] = {None: "normal", "normal": "normal", "substitute": "substitute"}
-"""A lesson's status, by Aula's value; one Aula tells none of is held as normal."""
-
 CALENDAR_EVENT_TYPE: Mapping[str, str] = {
     AulaCalendarEventType.EVENT: "event",
     AulaCalendarEventType.HOLIDAY: "holiday",

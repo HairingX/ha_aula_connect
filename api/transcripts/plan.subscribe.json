@@ -35,7 +35,8 @@
                   "series": null
                 },
                 "locked": null,
-                "bounds": null
+                "bounds": null,
+                "listed": []
               },
               {
                 "date": "2026-12-29",
@@ -70,7 +71,8 @@
                   }
                 },
                 "locked": null,
-                "bounds": null
+                "bounds": null,
+                "listed": []
               },
               {
                 "date": "2026-12-30",
@@ -96,31 +98,36 @@
                   "series": null
                 },
                 "locked": "vacation",
-                "bounds": null
+                "bounds": null,
+                "listed": []
               },
               {
                 "date": "2026-12-31",
                 "plan": null,
                 "locked": "closed",
-                "bounds": null
+                "bounds": null,
+                "listed": []
               },
               {
                 "date": "2027-01-01",
                 "plan": null,
                 "locked": "vacation",
-                "bounds": null
+                "bounds": null,
+                "listed": []
               },
               {
                 "date": "2027-01-02",
                 "plan": null,
                 "locked": "weekend",
-                "bounds": null
+                "bounds": null,
+                "listed": []
               },
               {
                 "date": "2027-01-03",
                 "plan": null,
                 "locked": "weekend",
-                "bounds": null
+                "bounds": null,
+                "listed": []
               }
             ],
             "types": [

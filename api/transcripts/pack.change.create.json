@@ -34,14 +34,16 @@
                 ],
                 "start": "2026-12-28",
                 "end": "2026-12-29",
-                "ends": null,
+                "until": "2026-12-29",
                 "kind": "replace",
                 "where": {
                   "kind": "subject",
                   "name": "Idræt"
                 },
                 "thing": "Indesko",
+                "thing_key": "indesko",
                 "replaces": "Idrætstaske",
+                "replaces_key": "idrætstaske",
                 "icon": null,
                 "author": "Mock User",
                 "created": "2026-12-28T09:00:00+00:00"
@@ -85,14 +87,16 @@
                 ],
                 "start": "2026-12-28",
                 "end": "2026-12-29",
-                "ends": null,
+                "until": "2026-12-29",
                 "kind": "replace",
                 "where": {
                   "kind": "subject",
                   "name": "Idræt"
                 },
                 "thing": "Indesko",
+                "thing_key": "indesko",
                 "replaces": "Idrætstaske",
+                "replaces_key": "idrætstaske",
                 "icon": null,
                 "author": "Mock User",
                 "created": "2026-12-28T09:00:00+00:00"

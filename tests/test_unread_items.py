@@ -31,7 +31,7 @@ from custom_components.aula_connect.unsettled import unsettled_of
 
 from .fake_aula import CHILD, FakeAula
 from .test_calendars import at, set_up, without
-from .test_family_actions import TRIP, album_note, tagged_note
+from .test_family_actions import TRIP, album_note, tagged_note, thread_of
 from .test_family_entities import invitation, message_thread, note, vacation_request
 from .test_websocket_api import event_detail
 from .keys import send_keyed
@@ -105,18 +105,18 @@ async def test_a_kind_s_unread_items_are_told_one_by_one_an_event_read_once_for_
     aula.notifications = [invitation("5"), invitation("6"), invitation("7", badge=False), _substitute(9)]
     await set_up(hass, freezer)
     answer = await _result(client, hass, "notification/list", kind="calendar")
-    assert (answer["kind"], answer["clearable"]) == ("calendar", True)
+    assert answer["kind"] == "calendar"
     [first, second] = answer["notifications"]
     assert (first["key"], first["event_type"], first["time"], first["event_id"], first["title"]) == (
         "InvitedToEventResponseRequired:5", "invited_to_event_response_required", at(28, 9).isoformat(), 5, "Play"
     )
     assert first["child_id"] == CHILD.id
-    assert first["event"]["children"] == [{"child_id": CHILD.id, "booked": first["event"]["children"][0]["booked"]}]
+    assert first["event"]["children"] == [{"child_id": CHILD.id, "booked": first["event"]["children"][0]["booked"], "needs_booking": False}]
     assert second["event"] == first["event"]
     assert (first["occurrence"], second["occurrence"]) == (None, None)
     assert aula.reads.count("get_event") == 1
     schedule = await _result(client, hass, "notification/list", kind="schedule")
-    assert (schedule["clearable"], [(item["title"], item["event"]) for item in schedule["notifications"]]) == (False, [("Dansk", None)])
+    assert [(item["title"], item["event"]) for item in schedule["notifications"]] == [("Dansk", None)]
     assert aula.reads.count("get_event") == 2
     assert "get_post" not in aula.reads
     assert aula.writes == []
@@ -209,7 +209,7 @@ async def test_a_vacation_request_and_a_thread_are_told_from_what_was_read(
         (2, "Juleferie", None),
     ]
     [thread] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
-    assert (thread["key"], thread["thread_id"], thread["time"], thread["thread"]) == ("3", 3, at(28, 9).isoformat(), None)
+    assert (thread["key"], thread["thread_id"], thread["time"], thread["thread"]["subject"], thread["thread"]["text"]) == ("3", 3, at(28, 9).isoformat(), "Thread 3", None)
     hass.config_entries.async_update_entry(hass.config_entries.async_entries(DOMAIN)[0], options={"shared_rights": RIGHTS})
     await hass.async_block_till_done()
     [thread] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
@@ -397,3 +397,56 @@ async def test_clearing_by_an_automation_takes_the_shared_rights(
     )
     assert answer == {"after_error": False, "cleared": [{"kind": "calendar", "count": 1}], "threads_unread": None}
     assert aula.writes == [("clear_notifications", (["calendar"],))]
+
+
+async def _unread(client: MockHAClientWebSocket, hass: HomeAssistant) -> dict[str, Any]:
+    """What the unread subscription sends at once."""
+    assert await _result(client, hass, "unread/subscribe") is None
+    return (await client.receive_json())["event"]
+
+
+async def test_unread_counts_badges_only_posts_once(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.notifications = [
+        _post(2),
+        note(AulaPostSharedWithMeNotification, "PostSharedWithMe", "Posts", "2-again", post_id=2),
+        note(AulaPostSharedWithMeNotification, "PostSharedWithMe", "Posts", "3", badge=False, post_id=3),
+        album_note(7, 71),
+        album_note(7, 72),
+        _added(9),
+        _request(1),
+    ]
+    aula.message_threads = [message_thread(3, "m3"), message_thread(4, "m4", read=True)]
+    await set_up(hass, freezer)
+    sent = await _unread(client, hass)
+    assert [item["post_id"] for item in sent["unread"]["posts"]] == [2, 2]
+    assert sent["counts"] == {
+        "calendar": 0,
+        "schedule": 0,
+        "presence": 1,
+        "messages": 1,
+        "posts": 1,
+        "pictures": 3,
+        "documents": 0,
+        "administration": 0,
+        "file_scanning": 0,
+    }
+    pictures = (await _result(client, hass, "notification/list", kind="pictures"))["notifications"]
+    assert [item["unseen_count"] for item in pictures] == [2, 1]
+    listed = await _result(client, hass, "notification/list", kind="posts")
+    assert "clearable" not in listed
+    assert [item["unseen_count"] for item in listed["notifications"]] == [0, 0]
+
+
+async def test_a_thread_unread_is_always_told_its_text_only_to_who_reads_the_messages(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(3)]
+    await set_up(hass, freezer, options=without("messages_read"))
+    [item] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
+    assert (item["thread"]["id"], item["thread"]["subject"], item["thread"]["text"]) == (3, "Tråd 3", None)
+    hass.config_entries.async_update_entry(hass.config_entries.async_entries(DOMAIN)[0], options={"shared_rights": RIGHTS})
+    await hass.async_block_till_done()
+    [item] = (await _result(client, hass, "notification/list", kind="messages"))["notifications"]
+    assert item["thread"]["text"] == "<p>Hej</p>"

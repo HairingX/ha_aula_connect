@@ -61,9 +61,10 @@ from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import API, API_REVISION, DEPRECATED, DOMAIN, INSTITUTION_ZONE, institution_midnight
 from .day_facts import child_days, child_facts, plans_answer
 from .devices import child_identifier
-from .enums import CALENDAR_EVENT_TYPE, LESSON_STATUS, REPEAT, TASK_TYPE, mapped
+from .enums import CALENDAR_EVENT_TYPE, REPEAT, TASK_TYPE, mapped
 from .entity import child_unique_id
 from .family_actions import (
+    MAX_HOURS_DAYS,
     FamilyActionError,
     InvalidError,
     NotFoundError,
@@ -73,10 +74,10 @@ from .family_actions import (
 )
 from .notifications import Kind
 from .family import FamilyMemory
-from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, thing_key
-from .child_day import CalendarRead, one_year_after
-from .presence_plans import PLAN_TYPES, weeks_of
-from .unsettled import declared, unsettled_of
+from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, subject_key, thing_key
+from .child_day import YEARS_AHEAD, CalendarRead, is_support, lesson_held, lesson_status, one_year_after
+from .presence_plans import PLAN_DAYS, PLAN_TYPES, weeks_of
+from .unsettled import OUTCOMES_KEPT, declared, unsettled_of
 from . import unread_items
 
 MAX_DAYS = 21
@@ -105,6 +106,35 @@ ICON_MAX_LENGTH = 100
 
 ID_MAX_LENGTH = 64
 """The longest id a request gives as a text: a config entry's, a change's, a task's."""
+
+REQUEST_KEY_MAX_LENGTH = 64
+"""The longest key a client gives a change by."""
+
+LIMITS: Mapping[str, int] = {
+    "week_days": MAX_DAYS,
+    "plan_days": PLAN_DAYS,
+    "opening_hours_days": MAX_HOURS_DAYS,
+    "child_ids": MAX_CHILDREN,
+    "thread_ids": MAX_THREADS,
+    "vacation_request_days": MAX_ANSWERED_DAYS,
+    "pack_changes": MAX_PACK_CHANGES,
+    "comment": VACATION_COMMENT_MAX_LENGTH,
+    "pickup_name_min": PICKUP_NAME_MIN_LENGTH,
+    "pickup_name_max": PICKUP_NAME_MAX_LENGTH,
+    "reply_text": MESSAGE_MAX_LENGTH,
+    "participants": PARTICIPANTS_MAX,
+    "request_key": REQUEST_KEY_MAX_LENGTH,
+    "vacation_request_comment": VACATION_REQUEST_COMMENT_MAX_LENGTH,
+    "exit_with": EXIT_WITH_MAX_LENGTH,
+    "pack_text": PACK_TEXT_MAX_LENGTH,
+    "icon": ICON_MAX_LENGTH,
+    "vacation_years": YEARS_AHEAD,
+    "request_kept_seconds": int(OUTCOMES_KEPT.total_seconds()),
+    "text_id": ID_MAX_LENGTH,
+    "day_days": MAX_DAYS,
+    "plan_ahead_years": YEARS_AHEAD,
+}
+"""The limits a request is held to, by the names the API gives them."""
 
 
 def not_boolean[T](value: T) -> T:
@@ -299,7 +329,7 @@ PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Optional("replaces"): probatio.Any(None, PACK_TEXT),
     probatio.Optional("icon"): probatio.Any(None, ICON),
 }
-REQUEST_KEY = probatio.All(str, probatio.Length(min=1, max=64))
+REQUEST_KEY = probatio.All(str, probatio.Length(min=1, max=REQUEST_KEY_MAX_LENGTH))
 """A client's key of the user's call that sends a change."""
 PACK_CHANGES = probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=1, max=MAX_PACK_CHANGES))
 PACK_CHANGE_CREATE_SCHEMA: VolDictType = {
@@ -682,9 +712,11 @@ REQUEST_SCHEMA: VolDictType = {
 @_websocket_command(INFO_SCHEMA)
 @_async_response
 async def ws_info(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Answer with the API's version and revision, the integration's version, the groups each
-    change that can clash alters, by its command without `aula_connect/`, as a listed change names
-    it, and what is deprecated, each by its kind and name."""
+    """Answer with the API's version and revision, the integration's version, the institutions'
+    time zone, the limits a request is held to, whether each kind of what is unread is cleared at
+    once and with which kinds, the groups each change that can clash alters, by its command
+    without `aula_connect/`, as a listed change names it, and what is deprecated, each by its kind
+    and name."""
     integration = await async_get_integration(hass, DOMAIN)
     groups = {command: sorted(kinds) for command, kinds in sorted(clash.KINDS.items()) if kinds}
     connection.send_result(
@@ -694,6 +726,8 @@ async def ws_info(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
             "revision": API_REVISION,
             "version": str(integration.version),
             "time_zone": str(INSTITUTION_ZONE),
+            "limits": dict(LIMITS),
+            "notification_kinds": unread_items.notification_kinds(),
             "change_groups": groups,
             "deprecated": [dict(item) for item in DEPRECATED],
         },
@@ -1876,7 +1910,7 @@ class _WeekSubscription(_ChildSubscription):
         return {
             **read,
             **brought,
-            "lessons": None if lessons is None else [{**lesson, "status": mapped(LESSON_STATUS, lesson["status"])} for lesson in lessons],
+            "lessons": None if lessons is None else [_lesson(lesson) for lesson in lessons],
             "tasks": ticked_tasks(runtime.memory, self._child.id, read["tasks"]),
             # What is brought for a lesson is not known while the lessons are not.
             "pack": None if lessons is None else packed_days(runtime.memory, self._child.id, brought["pack"]),
@@ -1897,9 +1931,16 @@ class _WeekSubscription(_ChildSubscription):
             self.async_send()
 
 
+def _lesson(read: Mapping[str, Any]) -> dict[str, Any]:
+    """A lesson as read, with its status as the API names it, whether it is held, whether it is a
+    second teacher in another lesson, and its subject's key."""
+    status = lesson_status(read["status"])
+    return {**read, "status": status, "held": lesson_held(status), "support": is_support(read["title"]), "subject_key": subject_key(read["title"])}
+
+
 class _PlansSubscription(_ChildSubscription):
-    """Sends a child's planned coming and going each time what is kept of it, or the child's
-    profile, changes; nothing before it is answered."""
+    """Sends a child's planned coming and going each time what is kept of it, the child's profile
+    or the changes listed change; nothing before it is answered."""
 
     def __init__(
         self,
@@ -1913,14 +1954,23 @@ class _PlansSubscription(_ChildSubscription):
         super().__init__(hass, connection, msg_id, entry, child)
         self._days = days
         self._remove_listeners.append(entry.runtime_data.data_coordinator.async_listen_days(self.async_send))
+        self._remove_listeners.append(unsettled_of(hass).async_listen(self._async_listing_changed))
 
     @callback
     def _async_data_updated(self) -> None:
         if self._entry.runtime_data.data_coordinator.last_update_success:
             self.async_send()
 
+    @callback
+    def _async_listing_changed(self) -> None:
+        """Send the days sent last again with the listed changes as they are now, where they changed."""
+        if self._sent is not None:
+            listed = listing.times_listed(self._hass, self._connection.user, self._child.id)
+            self._deliver({**self._sent, "days": [{**day, "listed": listed(date.fromisoformat(day["date"]))} for day in self._sent["days"]]})
+
     async def _payload(self) -> dict[str, Any]:
-        return plans_answer(self._entry.runtime_data, self._current_child(), *self._days)
+        child = self._current_child()
+        return plans_answer(self._entry.runtime_data, child, *self._days, listing.times_listed(self._hass, self._connection.user, child.id))
 
 
 def _midnight(day: date) -> datetime:
@@ -2024,6 +2074,23 @@ def packed_days(memory: FamilyMemory, child_id: int, pack: Mapping[str, list[Any
     return days
 
 
+def _weeks(days: Days) -> list[date]:
+    """The Monday of each week the days meet, in order."""
+    monday = days[0] - timedelta(days=days[0].weekday())
+    return [monday + timedelta(days=7 * week) for week in range((days[1] - monday + timedelta(days=6)).days // 7)]
+
+
+def _week_plan(monday: date, tasks: list[dict[str, Any]] | None, supported: bool) -> str | None:
+    """The weekly plan of the week from `monday`: published where a task or a note of it is among
+    `tasks`, empty where none is, none without weekly plans, and None where they could not be read."""
+    if not supported:
+        return "none"
+    if tasks is None:
+        return None
+    after = monday + timedelta(days=7)
+    return "published" if any(monday <= date.fromisoformat(task["date"]) < after for task in tasks) else "empty"
+
+
 async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> dict[str, Any]:
     """The child's lessons, other events, weekly plan tasks and birthdays from the first day to the day before the last.
 
@@ -2035,13 +2102,17 @@ async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days
     birthdays: list[dict[str, Any]] | None = []
     # The weekly plan widget brings the birthday calendar too.
     week_plan = entry.runtime_data.data_coordinator.weekly_plans_supported()
+    weeks = _weeks(days)
+    planned: list[dict[str, Any]] | None = None
     if week_plan:
-        tasks = await _async_tasks(entry, child, days)
+        # Whether a week's plan is published is told by the whole week, though only the days asked for are sent.
+        planned = await _async_tasks(entry, child, (weeks[0], weeks[-1] + timedelta(days=7)))
+        tasks = None if planned is None else [task for task in planned if days[0] <= date.fromisoformat(task["date"]) < days[1]]
         birthdays = await _async_birthdays(entry, child, days)
     return {
         "start": days[0].isoformat(),
         "end": days[1].isoformat(),
-        "week_plan": week_plan,
+        "weeks": [{"start": monday.isoformat(), "plan": _week_plan(monday, planned, week_plan)} for monday in weeks],
         "lessons": lessons,
         "events": events,
         "tasks": tasks,
@@ -2139,6 +2210,7 @@ async def _async_tasks(entry: AulaConfigEntry, child: AulaChildProfile, days: Da
                         "title": task.title,
                         "content": task.content,
                         "subject": task.pill,
+                        "subject_key": subject_key(task.pill) or None,
                         "group": task.group,
                         "author": task.author,
                     }))

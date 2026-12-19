@@ -94,7 +94,9 @@
                 "text": null,
                 "read": false,
                 "sensitive": false,
-                "child_ids": [],
+                "child_ids": [
+                  11
+                ],
                 "started_by": "Karen Lund",
                 "can_reply": true,
                 "participants": []

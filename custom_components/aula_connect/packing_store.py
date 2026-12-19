@@ -27,6 +27,7 @@ from .packing import (
     day_pack,
     ends,
     kept,
+    last_day,
     named_things,
     standard_applied,
     standard_from_options,
@@ -35,6 +36,9 @@ from .packing import (
     used_things,
 )
 from .unsettled import OUTCOMES_KEPT
+
+PREVIEW = "preview-"
+"""How the id of a change only previewed begins."""
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
@@ -229,20 +233,25 @@ class PackingStore:
         """The things the rules name, each with its icon or None."""
         return list(self._things)
 
-    def _shown(self, change: Change, ended: date | None = None) -> dict[str, Any]:
+    def _shown(self, change: Change, child: int | None = None) -> dict[str, Any]:
         """`change` as it is told: its children as `child_ids`, its days from `start` to the day
-        before `end`, None until further notice, with `ends`, the day after `ended`, where a later
-        change ends it, and the icon of the thing it brings, None where it has none."""
+        before `end`, None until further notice, with `until`, the first day it no longer applies -
+        to `child`, where given, else to any of its children - by its own end or where a later
+        change of the same part takes over, the keys of the things it names, and the icon of the
+        thing it brings, None where it has none."""
+        last = last_day(self._changes, change) if child is None else ends(self._changes, change, child)
         return {
             "id": change["id"],
             "child_ids": change["children"],
             "start": change["from"],
             "end": _after(change["to"]),
-            "ends": _after(ended),
+            "until": _after(last),
             "kind": change["kind"],
             "where": change["where"],
             "thing": change["thing"],
+            "thing_key": None if change["thing"] is None else thing_key(change["thing"]),
             "replaces": change["replaces"],
+            "replaces_key": None if change["replaces"] is None else thing_key(change["replaces"]),
             "icon": self._icon(change["thing"]),
             "author": change["author"],
             "created": change["created"],
@@ -458,7 +467,7 @@ class PackingStore:
                 return day_pack(things, rules, self._changes, child, day, held)
             dated: list[Change] = [
                 {
-                    "id": f"preview-{index}",
+                    "id": f"{PREVIEW}{index}",
                     "children": [child],
                     "from": day.isoformat(),
                     "to": day.isoformat(),
@@ -471,7 +480,8 @@ class PackingStore:
                 }
                 for index, (kind, where, thing, replaces, _) in enumerate(tried)
             ]
-            return day_pack(things, self._standard, [*self._changes, *dated], child, day, held)
+            tried_pack = day_pack(things, self._standard, [*self._changes, *dated], child, day, held)
+            return [{**item, "change_ids": [found for found in item["change_ids"] if not found.startswith(PREVIEW)]} for item in tried_pack]
 
         found = pack(None)
         return found, [index for index in range(len(checked)) if pack(index) == found]
@@ -495,9 +505,11 @@ class PackingStore:
         while day < after:
             pack[day.isoformat()] = day_pack(self._things, self._standard, self._changes, child, day, held.get(day, []))
             day += timedelta(days=1)
-        changes = [
-            self._shown(change, ends(self._changes, change, child))
-            for change in covering(self._changes, child, first, after - timedelta(days=1))
+        changes = [self._shown(change, child) for change in covering(self._changes, child, first, after - timedelta(days=1))]
+        # A thing of the standard keeps the icon set for it; a change bringing it chooses none.
+        things = [
+            {"name": thing["name"], "key": thing_key(thing["name"]), "icon": thing["icon"], "icon_settable": False}
+            for thing in standard_things(self._things, self._standard)
         ]
-        things = [{"name": thing["name"], "icon": thing["icon"]} for thing in standard_things(self._things, self._standard)]
-        return {"pack": pack, "changes": changes, "things": things, "used": used_things(self._things, self._standard, self._changes, child)}
+        used = [{**thing, "key": thing_key(thing["name"]), "icon_settable": True} for thing in used_things(self._things, self._standard, self._changes, child)]
+        return {"pack": pack, "changes": changes, "things": things, "used": used}
