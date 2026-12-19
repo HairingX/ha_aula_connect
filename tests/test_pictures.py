@@ -16,9 +16,11 @@ import jwt
 import pytest
 from aula_connect.api.models.aula_gallery_models import AulaAlbum, AulaAlbumMedia, AulaMedia
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
 from homeassistant.components.http.auth import STORAGE_KEY
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import CLIENT_ID, MockUser
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
@@ -474,6 +476,35 @@ async def test_an_action_s_picture_is_signed_for_the_user_calling_and_read_with_
     assert (await http.get(large)).status == 200
     with pytest.raises(ServiceValidationError):
         await _act(hass, "get_media", None, media_id=71)
+
+
+async def test_an_action_called_over_http_with_a_long_lived_token_signs_its_pictures_for_that_token(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    hass_admin_user: MockUser,
+    hass_client_no_auth: ClientFactory,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    _gallery(aula)
+    _serve(aioclient_mock, "https://media.example/71/l.jpg?Signature=a", content=JPEG, headers={"Content-Type": "image/jpeg"})
+    hass.states.async_set("person.pat", "home", {"user_id": hass_admin_user.id})
+    await set_up(hass, freezer, options={"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["news_read"]})
+    assert await async_setup_component(hass, "api", {})
+    token = await hass.auth.async_create_refresh_token(
+        hass_admin_user, client_name="Script", token_type=TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN, access_token_expiration=timedelta(days=1)
+    )
+    http = await hass_client_no_auth()
+    answer = await http.post(
+        f"/api/services/{DOMAIN}/get_media?return_response",
+        json={"config_entry_id": entry_id_of(hass), "media_id": 71},
+        headers={"Authorization": f"Bearer {hass.auth.async_create_access_token(token)}"},
+    )
+    assert answer.status == 200, await answer.text()
+    large = (await answer.json())["service_response"]["media"]["large"]
+    assert _issuer(large) == token.id
+    assert (await http.get(large)).status == 200
+    assert _issuer((await _act(hass, "get_media", hass_admin_user, media_id=71))["media"]["large"]) == token.id
 
 
 async def test_an_automation_s_picture_is_signed_for_home_assistant_s_content_user_with_the_shared_rights(

@@ -14,12 +14,13 @@ from typing import Any
 
 import aiohttp
 from aiohttp import web
-from homeassistant.auth.models import TOKEN_TYPE_NORMAL, User
-from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
+from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN, TOKEN_TYPE_NORMAL, User
+from homeassistant.components.http import KEY_HASS_REFRESH_TOKEN_ID, KEY_HASS_USER, HomeAssistantView
 from homeassistant.components.http.auth import STORAGE_KEY, async_sign_path
 from homeassistant.components.websocket_api import current_connection
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.http import current_request
 from yarl import URL
 
 from . import access, family_actions
@@ -91,13 +92,18 @@ def _forget(runtime: AulaRuntimeData) -> None:
 
 def caller_token(hass: HomeAssistant, user: User | None) -> str:
     """The refresh token an action's pictures are signed for: of the user calling, the one of the
-    connection they call through, else the one they used last; for an automation, or a user with
-    none, Home Assistant's content user's, which has the rights shared with every user."""
+    connection or the HTTP request they call through, else the one they used last, long-lived ones
+    included; for an automation, or a user with none, Home Assistant's content user's, which has
+    the rights shared with every user."""
     if user is not None:
         connection = current_connection.get()
         if connection is not None and connection.user.id == user.id and connection.refresh_token_id is not None:
             return connection.refresh_token_id
-        tokens = [token for token in user.refresh_tokens.values() if token.token_type == TOKEN_TYPE_NORMAL]
+        request = current_request.get()
+        if request is not None and KEY_HASS_REFRESH_TOKEN_ID in request and request[KEY_HASS_USER].id == user.id:
+            requested: str = request[KEY_HASS_REFRESH_TOKEN_ID]
+            return requested
+        tokens = [token for token in user.refresh_tokens.values() if token.token_type in (TOKEN_TYPE_NORMAL, TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN)]
         if tokens:
             return max(tokens, key=lambda token: token.last_used_at or token.created_at).id
     content: str = hass.data[STORAGE_KEY]
