@@ -124,8 +124,9 @@ Agreed with the owner, and broken only where the owner has approved it:
   never logged.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked done, the things ticked packed each day, the times and the
-  name who fetched it each day read was planned with, to tell those used most, and when each
-  child came and went each day as Aula told it that day - is in a private Store per entry, kept
+  name who fetched it each day read was planned with, to tell those used most, the record of
+  each date Aula's overview of a child was dated to - its status, times and when it was read, never
+  the comment or the location - and the dates a lesson was held - is in a private Store per entry, kept
   60 days and removed with the entry. A tick is never told to Aula, and takes no right: every user
   ticks, the children too. The ids of the notifications seen, never their
   text, are in another private Store per entry, removed with it, so that each item Aula notifies
