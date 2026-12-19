@@ -18,6 +18,7 @@ from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.util.hass_dict import HassKey
 import probatio
 
 from .auth_session import AuthSession, auth_sessions, mitid_status
@@ -58,6 +59,20 @@ USERNAME_SCHEMA = probatio.Schema({probatio.Required(CONF_MITID_USERNAME): cv.st
 # an unknown type; these are the types they have.
 _entity_selector: Callable[[selector.EntitySelectorConfig], object] = getattr(selector, "EntitySelector")
 _select_selector: Callable[[selector.SelectSelectorConfig], object] = getattr(selector, "SelectSelector")
+
+LOGIN_PAGES: HassKey[bool] = HassKey(f"{DOMAIN}_login_pages")
+"""Whether the login pages are registered, which Home Assistant's router keeps until it stops."""
+
+
+def _register_login_pages(hass: HomeAssistant) -> None:
+    """Register the MitID login page and what it asks, once."""
+    if hass.data.get(LOGIN_PAGES):
+        return
+    hass.http.register_view(AulaAuthView(hass))
+    hass.http.register_view(AulaAuthStatusView(hass))
+    hass.http.register_view(AulaAuthSelectIdentityView(hass))
+    hass.data[LOGIN_PAGES] = True
+
 
 def owner_schema(person: str | None) -> probatio.Schema:
     """Whom the login belongs to, `person` offered; none for a login everyone uses."""
@@ -248,9 +263,7 @@ class AulaCustomConfigFlow(_RightsSteps, ConfigFlow, domain=DOMAIN):
 
     def _start_login(self) -> None:
         """Start a MitID login in the background, and the pages that show it."""
-        self.hass.http.register_view(AulaAuthView(self.hass))
-        self.hass.http.register_view(AulaAuthStatusView(self.hass))
-        self.hass.http.register_view(AulaAuthSelectIdentityView(self.hass))
+        _register_login_pages(self.hass)
 
         http_session = aula_session(self.hass, auto_cleanup=False)
         client = AulaLoginClient(http_session, mitid_username=self._mitid_username, auth_method=AUTH_METHOD_APP)

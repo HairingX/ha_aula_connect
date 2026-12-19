@@ -387,3 +387,20 @@ async def test_a_login_set_up_by_no_person_offers_no_one(hass: HomeAssistant, lo
     done = await flow.async_configure(flow_id, {})
     await hass.async_block_till_done()
     assert (done["type"], done["options"]) == (FlowResultType.CREATE_ENTRY, {"shared_rights": DEFAULT_SHARED_RIGHTS})
+
+
+def _auth_routes(hass: HomeAssistant) -> int:
+    return sum(1 for resource in hass.http.app.router.resources() if resource.canonical.startswith("/api/aula_connect/auth/"))
+
+
+async def test_the_login_pages_are_registered_once_however_often_a_login_starts(hass: HomeAssistant, login: Any) -> None:
+    login.outcome = refuse
+    flow_id = await _start(hass)
+    await run_flow(hass, flow_id, {"id": "Aula", "mitid_username": "parent"})
+    registered = _auth_routes(hass)
+    assert registered == 3
+    flow: Any = hass.config_entries.flow
+    await flow.async_configure(flow_id, {})
+    await hass.async_block_till_done()
+    await run_flow(hass, await _start(hass), {"id": "Other", "mitid_username": "other"})
+    assert _auth_routes(hass) == registered
