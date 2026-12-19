@@ -54,13 +54,7 @@ rules:
     comment: >-
       Calendars, the school day entities and the lists of what is important register with their coordinator
       in async_added_to_hass and unregister in async_will_remove_from_hass.
-  entity-unique-id:
-    status: todo
-    comment: >-
-      Every entity has a unique id, but a child's entities' ids are the login's name, the entity's
-      key and the child's first name and institution's name, which Aula may change. Keying them on
-      the child's id instead changes the unique ids of every installation, which is agreed with the
-      users first.
+  entity-unique-id: done
   has-entity-name: done
   runtime-data: done
   test-before-configure:

@@ -12,13 +12,13 @@ from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from aula_connect.api.models.module import AulaChildProfile
+from aula_connect.api.models.module import AulaChildProfile, AulaInstitutionProfile
 
 from .rights import shares
 from .aula_data import AulaConfigEntry
 from .aula_calendar_coordinator import EVENTS, AulaCalendarCoordinator, AulaCalendarCoordinatorData
 from .aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
-from .const import CONF_ENTITY_PREFIX, DOMAIN, MANUFACTURER
+from .const import CONF_ENTITY_PREFIX, DOMAIN, IMPORTANT, MANUFACTURER
 from .devices import child_device_name, child_identifier
 
 CONTEXT_TYPE = TypeVar("CONTEXT_TYPE")
@@ -77,6 +77,57 @@ def unique_id(coordinator: AulaDataCoordinator | AulaCalendarCoordinator, key: s
     return f"{entry.data[CONF_ENTITY_PREFIX]}_{key}"
 
 
+CHILD_KEYS = frozenset(
+    {
+        "birthdays",
+        "easyiq_weekplan",
+        "events",
+        IMPORTANT,
+        "newsletter",
+        "picture",
+        "presence",
+        "presence_duration",
+        "school_end",
+        "school_start",
+        "school_today",
+        "school_tomorrow",
+        "status",
+        "vacation_request",
+        "weekly_plan",
+    }
+)
+"""The keys of a child's entities."""
+
+
+def keyed_on_child(entity_prefix: str, key: str, child_id: int) -> str:
+    """The unique id of the entity `key` of the child `child_id`, of the entry set up under `entity_prefix`."""
+    assert key in CHILD_KEYS
+    return f"{entity_prefix}_{key}_{child_id}"
+
+
+def child_unique_id(coordinator: AulaDataCoordinator | AulaCalendarCoordinator, key: str, child: AulaChildProfile) -> str:
+    """The unique id of a child's entity: the name the entry was set up under, the key and the
+    child's Aula id, which stays as the child or its institution is renamed."""
+    entry = coordinator.config_entry
+    assert entry is not None
+    return keyed_on_child(entry.data[CONF_ENTITY_PREFIX], key, child.id)
+
+
+def keyed_on_parent(entity_prefix: str, key: str, institution_profile_id: int) -> str:
+    """The unique id of the entity `key` of the parent whose profile at an institution is
+    `institution_profile_id`, of the entry set up under `entity_prefix`."""
+    return f"{entity_prefix}_{key}_{institution_profile_id}"
+
+
+def parent_unique_id(coordinator: AulaDataCoordinator | AulaCalendarCoordinator, key: str, institution: AulaInstitutionProfile) -> str:
+    """The unique id of an entity of a parent at an institution: the name the entry was set up
+    under, the key and the Aula id of the parent's profile at the institution, which stays as the
+    parent or the institution is renamed."""
+    entry = coordinator.config_entry
+    assert entry is not None
+    return keyed_on_parent(entry.data[CONF_ENTITY_PREFIX], key, institution.id)
+
+
 def told(coordinator: AulaDataCoordinator, read: str) -> bool:
     """Whether an entity of the login may tell `read`, as every user reads an entity."""
     entry: AulaConfigEntry | None = coordinator.config_entry
@@ -96,10 +147,12 @@ class AulaEntityBase(Entity, Generic[CONTEXT_TYPE]):
         self.coordinator = coordinator
         self.coordinator_context = context
         self._attr_translation_key = name
-        self._attr_unique_id = unique_id(coordinator, name)
-        self._attr_device_info = (
-            child_device_info(coordinator, context) if isinstance(context, AulaChildProfile) else device_info(coordinator)
-        )
+        if isinstance(context, AulaChildProfile):
+            self._attr_unique_id = child_unique_id(coordinator, name, context)
+            self._attr_device_info = child_device_info(coordinator, context)
+        else:
+            self._attr_unique_id = unique_id(coordinator, name)
+            self._attr_device_info = device_info(coordinator)
 
     async def async_added_to_hass(self) -> None:
         """Follow the coordinator's updates while the entity is in Home Assistant."""
@@ -135,18 +188,22 @@ class AulaEntityBase(Entity, Generic[CONTEXT_TYPE]):
 
 
 class AulaCalendarEntityBase(Entity):
-    """A calendar entity that shows what the calendar coordinator read."""
+    """A calendar entity that shows what the calendar coordinator read, of the login or of `child`."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
     _reads: str
     """The kind of calendar the entity shows; it is unavailable while that is unreadable."""
 
-    def __init__(self, coordinator: AulaCalendarCoordinator, name: str) -> None:
+    def __init__(self, coordinator: AulaCalendarCoordinator, name: str, child: AulaChildProfile | None = None) -> None:
         self.coordinator = coordinator
         self._attr_translation_key = name
-        self._attr_unique_id = unique_id(coordinator, name)
-        self._attr_device_info = device_info(coordinator)
+        if child is not None:
+            self._attr_unique_id = child_unique_id(coordinator, name, child)
+            self._attr_device_info = child_device_info(coordinator, child)
+        else:
+            self._attr_unique_id = unique_id(coordinator, name)
+            self._attr_device_info = device_info(coordinator)
         self._attr_available = self._available()
 
     def _available(self) -> bool:
@@ -174,11 +231,6 @@ class AulaCalendarEntityBase(Entity):
     @abstractmethod
     def _handle_data_updated(self, data: AulaCalendarCoordinatorData) -> bool:
         """Take in what the coordinator read; True if it changed anything for the entity."""
-
-
-def child_unique_id(coordinator: AulaDataCoordinator | AulaCalendarCoordinator, key: str, child: AulaChildProfile) -> str:
-    """The unique id of a child's entity: the login's, the key, the child's first name and its institution's name."""
-    return f"{unique_id(coordinator, key)}_{child.first_name}_{child.institution_profile.institution_name}"
 
 
 class AulaChildEventsEntity(Entity):

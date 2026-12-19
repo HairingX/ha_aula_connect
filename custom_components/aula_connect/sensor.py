@@ -78,9 +78,6 @@ class AulaStatusSensor(_ChildPresenceSensor):
         super().__init__(coordinator, context=profile, name="status")
         self._attr_options = [*PRESENCE_STATUS.values(), OTHER]
         self._profile = profile
-        first_name = profile.first_name
-        institution_name = profile.institution_profile.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
@@ -125,9 +122,6 @@ class AulaPresenceSensor(_ChildPresenceSensor):
         super().__init__(coordinator, context=profile, name="presence")
         self._attr_options = [str(val) for val in StateMetaParser.precense_options]
         self._profile = profile
-        first_name = profile.first_name
-        institution_name = profile.institution_profile.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
@@ -179,9 +173,6 @@ class AulaPresenceDurationSensor(_ChildPresenceSensor):
     def __init__(self, coordinator: AulaDataCoordinator, profile: AulaChildProfile) -> None:
         super().__init__(coordinator, name="presence_duration", context=profile)
         self._profile = profile
-        first_name = profile.first_name
-        institution_name = profile.institution_profile.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:

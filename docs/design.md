@@ -29,7 +29,27 @@ is a credential and the unique id is shown in places a credential is not. The en
 - `entity_prefix`, the name the user gave the entry, which starts every entity's unique id.
 
 The unique ids keep the name, not the account, so that an entry made unique per account later
-(version 2.2) kept its entities.
+(version 2.2) kept its entities. An entity's unique id is that name and the entity's key; a
+child's entity's adds the child's Aula id (`AulaChildProfile.id`, the child at one institution),
+and a parent's calendar the Aula id of the parent's profile at the institution
+(`AulaInstitutionProfile.id`), never a first name or an institution's name, which Aula may
+change: a child, a parent or an institution renamed keeps its entities.
+
+An entry of minor version 9 or older keyed these entities on the first name and the institution's
+name. Keying them on Aula's ids takes the children and parents Aula lists, so it is done at every
+setup, once Aula has been read and before the platforms add their entities, which would otherwise
+make new ones beside the old; the entry's migration stops at minor version 9, and the first setup
+brings it to 10. An entity on a child's device of the entry is known by the device's identifier,
+which holds the child's id, whatever Aula calls the child now; any other entity - on the login's
+device, as the releases before the children's devices had them, or on none - by the names Aula
+lists now, an entity no entry holds included, as the entry takes it over by its unique id. The
+key is the longest of a child's keys the unique id begins with, as `presence_duration` begins
+with `presence`. Each entity keeps its entity id, name, area, icon and options, and moves onto
+its child's device when the platform adds it. An entity of the entry with a child's key that
+cannot be keyed anew - its child or parent no longer listed, or its new unique id another
+entity's - keeps its own, and they are logged together, at the setup that brings the entry to
+minor version 10 alone; none is removed. An entity already keyed on its id is left as it is, so
+keying anew again changes nothing more.
 
 ## Logging in
 

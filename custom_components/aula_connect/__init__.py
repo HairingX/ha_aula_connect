@@ -21,10 +21,10 @@ from aula_connect.client import AulaClient
 from aula_connect.login import AulaLoginClient
 
 from .aula_data import AulaConfigEntry, AulaRuntimeData
-from .aula_data_coordinator import AulaDataCoordinator
+from .aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
 from .aula_calendar_coordinator import AulaCalendarCoordinator
-from .devices import listed_device
-from .entity import device_info
+from .devices import device_child, listed_device
+from .entity import CHILD_KEYS, device_info, keyed_on_child, keyed_on_parent
 from . import family_actions
 from .event import has_events
 from .family import FamilyMemory
@@ -109,6 +109,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool:
     """Set up the entry's Aula client, its coordinators and its platforms.
 
+    The entities of the entry's children and parents still keyed on their names are keyed on their
+    Aula ids, once Aula has been read and before the platforms are set up. An entry of a minor
+    version before 10 logs those that cannot be, and becomes minor version 10.
+
     Raises:
         ConfigEntryAuthFailed: The entry has no access token; logging in again is asked for.
     """
@@ -183,6 +187,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
         hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, device_switched, event_filter=_disabled_by_changed)
     )
 
+    # Before the platforms add their entities, which would otherwise make new ones beside those keyed on names.
+    left = _key_on_aula_ids(hass, entry, data_coordinator.data)
+    if entry.minor_version < 10:
+        if left:
+            _LOGGER.warning(
+                "Left the unique ids of %s as they were: Aula lists no child or parent of them, or another entity has the one keyed on its Aula id",
+                ", ".join(left),
+            )
+        hass.config_entries.async_update_entry(entry, minor_version=10)
     _remove_unshared(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     @callback
@@ -282,6 +295,10 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
     The rights added since, each set chosen gets, but those that change Aula, which only the
     owner's set chosen gets; the rights retired, neither keeps. The standard of what to bring moves
     from the options to the entry's store of what is brought, before the changes it holds.
+
+    Minor version 10 keys the entities of each child and parent on their Aula ids in place of
+    their names, which takes the children and parents Aula lists: it is reached at setup, once
+    Aula has been read, so an entry is brought to minor version 9 here.
     """
     if entry.version != 2:
         return False
@@ -329,6 +346,56 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
         await async_move_standard(hass, entry.entry_id, entry.options.get(CONF_THINGS) or [], entry.options.get(CONF_PACKING) or [])
         hass.config_entries.async_update_entry(entry, options=options, minor_version=9)
     return True
+
+
+@callback
+def _key_on_aula_ids(hass: HomeAssistant, entry: AulaConfigEntry, data: AulaDataCoordinatorData) -> list[str]:
+    """Key each entity of a child or of a parent at an institution of `entry` on its Aula id in
+    place of the names it was keyed on, keeping its entity id and settings.
+
+    An entity on a child's device of the entry is known by the device; any other by the names in
+    `data`. An entity no entry holds is keyed anew too, as the entry takes it over by its unique
+    id.
+
+    Returns:
+        The entity ids of the entry's entities with a child's key that cannot be keyed anew, which
+        keep their own: their child or parent is not in `data`, or another entity has their new
+        unique id.
+    """
+    prefix = entry.data[CONF_ENTITY_PREFIX]
+    named = {
+        f"{prefix}_{key}_{child.first_name}_{child.institution_profile.institution_name}": keyed_on_child(prefix, key, child.id)
+        for child in data.listed_children
+        for key in CHILD_KEYS
+    } | {
+        f"{prefix}_events_{profile.first_name}_{institution.institution_name}": keyed_on_parent(prefix, "events", institution.id)
+        for profile in data.profiles
+        for institution in profile.institution_profiles
+    }
+    # "presence_duration" begins with "presence", so the longest key the unique id begins with is its own.
+    keys = sorted(CHILD_KEYS, key=len, reverse=True)
+    devices = dr.async_get(hass)
+    registry = er.async_get(hass)
+    left = list[str]()
+    for entity in list(registry.entities.values()):
+        if entity.platform != DOMAIN or entity.config_entry_id not in (None, entry.entry_id):
+            continue
+        key = next((key for key in keys if entity.unique_id.startswith(f"{prefix}_{key}_")), None)
+        device = devices.async_get(entity.device_id) if entity.device_id is not None else None
+        child = device_child(device, entry.entry_id) if isinstance(device, dr.ChildDeviceEntry) else None
+        if child is not None:
+            new_unique_id = None if key is None else keyed_on_child(prefix, key, child)
+        else:
+            new_unique_id = named.get(entity.unique_id)
+        if new_unique_id == entity.unique_id:
+            continue
+        if new_unique_id is not None and registry.async_get_entity_id(entity.domain, DOMAIN, new_unique_id) is None:
+            registry.async_update_entity(entity.entity_id, new_unique_id=new_unique_id)
+        elif entity.config_entry_id == entry.entry_id and (
+            child is not None or (key is not None and not entity.unique_id.removeprefix(f"{prefix}_{key}_").isdigit())
+        ):
+            left.append(entity.entity_id)
+    return left
 
 
 class _NewEntityId(TypedDict, total=False):

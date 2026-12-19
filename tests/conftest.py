@@ -26,7 +26,7 @@ from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.family_actions import FamilyActionError
 
 from . import contract
-from .fake_aula import PARENT, FakeAula
+from .fake_aula import CHILD, PARENT, PARENT_AT_SCHOOL, FakeAula
 
 INSTALLED = {
     "binary_sensor.aula_school_today_alma_school": "Aula_school_today_Alma_School",
@@ -63,9 +63,12 @@ INSTALLED_SECOND = {
 
 MIGRATED = {
     entity_id.replace("_homework_", "_important_"): unique_id.replace("_homework_", "_important_")
+    .replace("_Alma_School", f"_{CHILD.id}")
+    .replace("_Pat_School", f"_{PARENT_AT_SCHOOL.id}")
     for entity_id, unique_id in INSTALLED.items()
 }
-"""Every entity of INSTALLED once the entry is up to date: the list of homework renamed to what is important."""
+"""Every entity of INSTALLED once the entry is up to date: the list of homework renamed to what is
+important, and the child's and the parent's entities keyed on their Aula ids."""
 
 
 @pytest.fixture(autouse=True)

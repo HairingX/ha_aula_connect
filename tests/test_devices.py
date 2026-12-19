@@ -24,6 +24,7 @@ from custom_components.aula_connect.const import DOMAIN
 from .conftest import MIGRATED
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
 from .test_calendars import set_up
+from .test_unique_ids import keyed, released, set_up_entries
 from .test_init import DATA
 from .keys import send_keyed
 
@@ -108,8 +109,10 @@ async def test_an_installation_keeps_every_entity_id_and_unique_id_on_the_childs
             continue
         entity = registry.async_get(entity_id)
         assert entity is not None and entity.unique_id == unique_id, entity_id
-        on_child = unique_id.endswith("_Alma_School")
+        on_child = unique_id.endswith(f"_{CHILD.id}")
         assert (entity.device_id == child_device.id) is on_child, entity_id
+    on_child_device = {entity_id for entity_id, unique_id in MIGRATED.items() if unique_id.endswith(f"_{CHILD.id}")}
+    assert set(_entity_ids(hass, child_device.id)) == on_child_device
     presence = hass.states.get("sensor.aula_presence_alma_school")
     assert presence is not None and presence.attributes["friendly_name"] == "Alma · School Presence"
     unread = hass.states.get("binary_sensor.aula_unread_message")
@@ -118,23 +121,17 @@ async def test_an_installation_keeps_every_entity_id_and_unique_id_on_the_childs
     assert parent is not None and parent.attributes["friendly_name"] == "Aula Events Pat School"
 
 
-RELEASED = {
-    "sensor.aula_status_alma_school": "Aula_status_Alma_School",
-    "sensor.aula_presence_alma_school": "Aula_presence_Alma_School",
-    "sensor.aula_present_duration_alma_school": "Aula_presence_duration_Alma_School",
-    "calendar.aula_events_alma_school": "Aula_events_Alma_School",
-    "calendar.aula_weekly_plans_alma_school": "Aula_weekly_plan_Alma_School",
-    "calendar.aula_birthdays_alma_school": "Aula_birthdays_Alma_School",
-    "calendar.aula_easyiq_weekly_plans_alma_school": "Aula_easyiq_weekplan_Alma_School",
-    "calendar.aula_newsletter_alma_school": "Aula_newsletter_Alma_School",
-    "calendar.aula_events_pat_school": "Aula_events_Pat_School",
-    "binary_sensor.aula_unread_message": "Aula_unread_message",
-    "binary_sensor.aula_unread_post": "Aula_unread_post",
-    "binary_sensor.aula_unread_calendar": "Aula_unread_calendar",
-    "binary_sensor.aula_unread_gallery": "Aula_unread_gallery",
-    "binary_sensor.aula_unread_presence": "Aula_unread_presence",
+RELEASED_DAY = {
+    "sensor.{}_status_alma_school": "status",
+    "sensor.{}_presence_alma_school": "presence",
+    "sensor.{}_present_duration_alma_school": "presence_duration",
+    "calendar.{}_events_alma_school": "events",
+    "calendar.{}_weekly_plans_alma_school": "weekly_plan",
+    "calendar.{}_birthdays_alma_school": "birthdays",
+    "calendar.{}_easyiq_weekly_plans_alma_school": "easyiq_weekplan",
+    "calendar.{}_newsletter_alma_school": "newsletter",
 }
-"""Every entity an installation of the last release had, by its entity id, with its unique id."""
+"""The child's entities of the last release that every user reads, by their entity id, with their key."""
 
 
 @pytest.mark.fresh_install
@@ -142,17 +139,16 @@ async def test_an_installation_of_the_last_release_keeps_every_entity_working_an
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
-    registry = er.async_get(hass)
-    for entity_id, unique_id in RELEASED.items():
-        domain, object_id = entity_id.split(".")
-        registry.async_get_or_create(domain, DOMAIN, unique_id, suggested_object_id=object_id)
-    await set_up(hass, freezer, options={}, minor_version=2)
+    await set_up_entries(hass, freezer, released(hass, "Aula", minor_version=2, options={}, child_keys=RELEASED_DAY, child_device=False))
     entry = _entry(hass)
-    assert (entry.state, entry.version, entry.minor_version) == (ConfigEntryState.LOADED, 2, 9)
+    assert (entry.state, entry.version, entry.minor_version) == (ConfigEntryState.LOADED, 2, 10)
     assert dict(entry.options) == {"shared_rights": ["news_read", "gallery_read", "contacts", "pack_changes", "unread"]}
-    for entity_id, unique_id in RELEASED.items():
+    registry = er.async_get(hass)
+    child_device = _device(hass, CHILD)
+    for entity_id, unique_id in keyed("Aula", RELEASED_DAY).items():
         entity = registry.async_get(entity_id)
         assert entity is not None and entity.unique_id == unique_id, entity_id
+        assert (entity.device_id == child_device.id) is unique_id.endswith(f"_{CHILD.id}"), entity_id
         state = hass.states.get(entity_id)
         assert state is not None and state.state != "unavailable", entity_id
     assert aula.writes == []

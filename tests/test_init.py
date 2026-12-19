@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
 from custom_components.aula_connect.const import CONF_ACCESS_TOKEN, DOMAIN
 
 DATA = {
@@ -27,12 +28,13 @@ DATA = {
 
 @pytest.fixture
 def offline() -> Iterator[None]:
-    """Setup without reaching Aula: no first refresh, no platforms."""
+    """Setup without reaching Aula: a first read that finds nothing, no platforms."""
+
+    async def no_first_refresh(coordinator: AulaDataCoordinator) -> None:
+        coordinator.data = AulaDataCoordinatorData("Aula", 23, [], [], [], [], [])
+
     with (
-        patch(
-            "custom_components.aula_connect.AulaDataCoordinator.async_config_entry_first_refresh",
-            AsyncMock(),
-        ),
+        patch("custom_components.aula_connect.AulaDataCoordinator.async_config_entry_first_refresh", no_first_refresh),
         patch(
             "custom_components.aula_connect.AulaCalendarCoordinator.async_config_entry_first_refresh",
             AsyncMock(),

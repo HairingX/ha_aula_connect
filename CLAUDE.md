@@ -14,8 +14,10 @@ into Home Assistant devices and entities. How and why it is built as it is: `doc
 - It is a new integration under the domain `aula_connect`, replacing `HairingX/aula` (the domain
   `aula`, which other integrations use too): nothing is taken over from an installation of it,
   which is set up anew. An existing installation of this one keeps its entities: a unique id is
-  the name the entry was set up under (`entity_prefix`) and the entity's key, and changing one is
-  agreed with the user first.
+  the name the entry was set up under (`entity_prefix`), the entity's key and, for a child's or a
+  parent's entity, Aula's id of the child or of the parent's profile at the institution, never a
+  name Aula may change; changing one is agreed with the user first, and an entry brought up to
+  date moves the entities it had to it.
 - The README names every entity and attribute, and a test holds it to them.
 - Aula is asked as little as it can be: its notifications, read every 5 minutes, say when to
   read the rest, and what is read only when looked at - the news, the albums, the contact lists -
