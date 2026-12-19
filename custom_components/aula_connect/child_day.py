@@ -1,5 +1,5 @@
 """A child's day as facts: Aula's undated daily overview dated, and each fact of a date made by
-one pure function from what was read, so that every client and every entity reads the same.
+one pure function from what was read.
 
 Every date and time of day is the institutions' own, in `INSTITUTION_ZONE`. A fact whose inputs
 were not read is None; what Aula sends that is not known is `unknown`.
@@ -93,7 +93,7 @@ CLOSED_DAY = "closed_day"
 OPEN_KINDS = ("general", "specific")
 
 HELD_LESSONS = frozenset({"", "normal", "substitute", "absent", "tobedeleted", "willbeupdated"})
-"""Aula's lesson statuses that are held, as `_lesson_status` reads them."""
+"""Aula's lesson statuses that are held, by their name without underscores, case-folded."""
 CANCELLED_LESSON = "cancelled"
 SUPPORT_LESSON = subject_key("2 lærere")
 
@@ -686,9 +686,11 @@ def _since(inputs: DayInputs, day: date, status: int) -> str:
     for offset in range(1, SINCE_DAYS + 1):
         earlier = day - timedelta(days=offset)
         record = inputs.records.get(earlier)
-        if record is not None and record.status != status:
+        # A child reported sick through Tabulex keeps Aula's status 0 on its sick days.
+        reported = status == AulaPresenceStatus.SICK and _sick_day(inputs, earlier)
+        if record is not None and record.status != status and not (reported and record.status == AulaPresenceStatus.NOT_PRESENT):
             break
-        if record is not None or (status == AulaPresenceStatus.SICK and _sick_day(inputs, earlier)):
+        if record is not None or reported:
             since = earlier
     return since.isoformat()
 
@@ -789,17 +791,17 @@ def series_of(plan: AulaPresencePlan) -> Series | None:
 
 def _nothing_planned() -> Plan:
     return {
-    "id": None,
-    "entry": None,
-    "exit": None,
-    "leaves_by": None,
-    "exit_type": None,
-    "exit_with": None,
-    "self_decider": None,
-    "spare_time": None,
-    "comment": None,
-    "outside_opening_hours": False,
-    "series": None,
+        "id": None,
+        "entry": None,
+        "exit": None,
+        "leaves_by": None,
+        "exit_type": None,
+        "exit_with": None,
+        "self_decider": None,
+        "spare_time": None,
+        "comment": None,
+        "outside_opening_hours": False,
+        "series": None,
     }
 
 
@@ -828,10 +830,14 @@ def plan_of(plan: AulaPresencePlan | None, pickup: AulaPickupResponsibles | None
 
 
 def planned_on(inputs: DayInputs, day: date) -> Plan | None:
-    """The child's plan of `day`; None where the institution takes no care of it then, or the plans were not read for it."""
+    """The child's plan of `day`; None where the institution takes no care of it then, the plans were
+    not read for it, or Aula registers no presence of the child and holds no plan of it that day."""
     if care_day(inputs, day) is not True or day not in inputs.plans:
         return None
-    return plan_of(inputs.plans[day], inputs.pickup)
+    plan = inputs.plans[day]
+    if plan is None and inputs.registers_presence is False:
+        return None
+    return plan_of(plan, inputs.pickup)
 
 
 # Sick reports

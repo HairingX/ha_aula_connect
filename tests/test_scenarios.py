@@ -6,7 +6,6 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from aula_connect.api.models.module import (
@@ -280,14 +279,13 @@ async def test_s8_a_weekday_in_a_closed_period_is_closed_with_its_holiday(
 async def test_s9_a_child_aula_registers_no_presence_of_is_not_registered(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, connect: Callable[[], Awaitable[MockHAClientWebSocket]]
 ) -> None:
-    """Aula lists no hours and no daily overview of the child, and refuses its plans."""
+    """Aula lists no hours, no daily overview and no plans of the child."""
     monday = date(2026, 12, 14)
     aula.routes = {CHILD.id: AulaSickReportRoute.TABULEX}
     aula.events[SCHOOL.id] = lessons(monday, 6, cancelled=1)
-    with patch.object(aula, "get_presence_plans", AsyncMock(side_effect=ConnectionError("no presence module"))):
-        await start(hass, freezer, at(monday, 9))
-        await read(hass, aula, freezer, at(monday, 10))
-        [day] = await days(connect, hass, monday, monday + timedelta(days=1))
+    await start(hass, freezer, at(monday, 9))
+    await read(hass, aula, freezer, at(monday, 10))
+    [day] = await days(connect, hass, monday, monday + timedelta(days=1))
     assert (day["kind"], day["attends"], day["institution"]) == ("school", True, {"open": None, "hours": None, "closure": None})
     assert day["school"] == {"lessons": 5, "cancelled": 1, "unknown": 0, "start": "2026-12-14T08:00:00+01:00", "end": "2026-12-14T12:45:00+01:00"}
     assert (day["planned"], day["presence"]) == (None, presence("not_registered", "none"))

@@ -49,6 +49,8 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.todo import AulaImportantList
 
+from . import contract
+from .contract import CONTRACT
 from .fake_aula import CHILD, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 
@@ -164,6 +166,17 @@ async def test_a_vacation_request_awaiting_an_answer_is_counted_with_its_first_d
     await _read_again(hass)
     state = _state(hass, "binary_sensor.aula_vacation_request_alma_school")
     assert (state.state, state.attributes["count"], state.attributes["deadline"]) == ("off", 0, None)
+
+
+async def test_the_vacation_request_count_is_null_until_the_requests_are_read(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    with patch.object(aula, "get_vacation_requests", AsyncMock(side_effect=ConnectionError("down"))):
+        await set_up(hass, freezer)
+    state = _state(hass, "binary_sensor.aula_vacation_request_alma_school")
+    assert (state.state, state.attributes["count"]) == ("unknown", None)
+    [index] = [index for index, entity in enumerate(CONTRACT["entities"]["list"]) if entity["entity_id"].endswith("_vacation_request")]
+    assert contract.problems(f"/entities/list/{index}/attributes/count", state.attributes["count"]) == []
 
 
 async def test_the_vacation_requests_keep_what_was_last_read_while_they_cannot_be_read(

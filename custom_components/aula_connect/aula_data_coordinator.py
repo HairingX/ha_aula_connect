@@ -6,7 +6,6 @@ from typing import Any, List
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_point_in_time
 from homeassistant.util import dt as dt_util
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -19,7 +18,8 @@ from .redact import error_text
 from .notifications import notified_threads, unread_threads, unread_vacation_requests
 from .rights import used
 from .schedule import LOOK_AHEAD, presence_due
-from .const import ANOMALY_HELP, ANOMALY_WINDOW, CONF_REPORT_NEW, DOMAIN, anomaly_issue_id, institution_midnight, institution_now
+from .const import ANOMALY_HELP, ANOMALY_WINDOW, CONF_REPORT_NEW, DOMAIN, anomaly_issue_id, institution_now
+from .midnight import async_track_midnight
 from .retry import read_twice
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -175,7 +175,9 @@ class _Bookkeeping:
     details_read: dict[int, date] = field(default_factory=lambda: dict[int, date]())
     """The day each vacation request's days were last read on, by its response id."""
     unanswered: dict[int, bool] = field(default_factory=lambda: dict[int, bool]())
-    """Whether each vacation request waited for an answer when its days were last read."""
+    """Whether each vacation request waited for an answer when its days were last asked for."""
+    details_failed: dict[int, datetime] = field(default_factory=lambda: dict[int, datetime]())
+    """When reading each vacation request's days last failed, by its response id; none where it did not."""
     routes_read: datetime | None = None
     mismatches: int = 0
     """How many times the unread threads read did not match the notifications of messages."""
@@ -183,7 +185,12 @@ class _Bookkeeping:
     def copy(self) -> _Bookkeeping:
         """A copy to change, apart from this one."""
         return replace(
-            self, read_at=dict(self.read_at), notified=dict(self.notified), details_read=dict(self.details_read), unanswered=dict(self.unanswered)
+            self,
+            read_at=dict(self.read_at),
+            notified=dict(self.notified),
+            details_read=dict(self.details_read),
+            unanswered=dict(self.unanswered),
+            details_failed=dict(self.details_failed),
         )
 
 
@@ -330,22 +337,15 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
     def async_follow_days(self) -> CALLBACK_TYPE:
         """Tell the day listeners and read Aula at each of the institutions' midnights, as the
         children's days begin anew; returns how to stop."""
-        stop: list[CALLBACK_TYPE] = []
-
-        @callback
-        def arm() -> None:
-            stop[:] = [async_track_point_in_time(self.hass, midnight, institution_midnight(institution_now().date() + timedelta(days=1)))]
 
         async def midnight(_: datetime) -> None:
-            arm()
             for listener in list(self._day_listeners):
                 listener()
             # A daily overview read at midnight would date the day before's status to the new date.
             self._forced = self._midnight = True
             await super(AulaDataCoordinator, self).async_request_refresh()
 
-        arm()
-        return lambda: stop[0]()
+        return async_track_midnight(self.hass, midnight)
 
     @callback
     def async_listen_days(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
@@ -372,6 +372,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
     def has_read(self, part: str) -> bool:
         """Whether `part` was ever read from Aula, rather than left empty as it could not be."""
         return part in self._book.read_at
+
+    def read_at(self, part: str) -> datetime | None:
+        """When `part` was last read from Aula; None where it never was."""
+        return self._book.read_at.get(part)
 
     @callback
     def async_subscribe(self, what: str) -> CALLBACK_TYPE:
@@ -464,7 +468,10 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
                 book.notified[VACATION_REQUESTS] = unread_vacation_requests(notifications)
                 found["request_days"] = await self._read_request_days(book, requests, data.request_days, now, REQUEST_DAYS in parts)
         if children and parts & {VACATIONS, PLANS}:
-            found.update(await self._read_daily(book, children, now, {}, parts & {VACATIONS, PLANS}))
+            failed = dict[str, str]()
+            found.update(await self._read_daily(book, children, now, failed, parts & {VACATIONS, PLANS}))
+            for what, text in failed.items():
+                _LOGGER.warning("Aula could not be read for %s: %s", what, text)
         if DAILY_OVERVIEWS in parts and children:
             overviews = await part(DAILY_OVERVIEWS, lambda: self._client.get_daily_overviews(data.profiles))
             if overviews is not None:
@@ -716,34 +723,34 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         again: bool,
     ) -> dict[int, AulaVacationRequestDetail | None]:
         """The answered days of each vacation request: read where first listed, where its answer was
-        given or taken since, once a day, and all where `again`; none of a request ended long ago."""
+        given or taken since, once a day, and all where `again`; one that failed an hour after it
+        failed; none of a request ended long ago."""
         today = now.date()
         days = dict[int, AulaVacationRequestDetail | None]()
         for request in requests:
             if request.end_date < today - REQUEST_DAYS_KEPT:
                 continue
             key = request.response_id
-            due = (
-                again
-                or key not in kept
-                or kept[key] is None
-                or book.details_read.get(key) != today
-                or book.unanswered.get(key) != request.missing_answer
-            )
+            flipped = book.unanswered.get(key, request.missing_answer) != request.missing_answer
+            failed_at = book.details_failed.get(key)
+            waiting = failed_at is not None and now - failed_at < SICK_ROUTES_INTERVAL
+            due = again or flipped or (not waiting and (key not in kept or kept[key] is None or book.details_read.get(key) != today))
             if not due:
-                days[key] = kept[key]
+                days[key] = kept.get(key)
                 continue
+            book.unanswered[key] = request.missing_answer
             try:
                 days[key] = await self._client.get_vacation_request(key)
             except AulaCredentialError:
                 raise
             except Exception as ex:
-                _LOGGER.warning("Aula could not be read for %s: %s", REQUEST_DAYS, self.failures.failed(REQUEST_DAYS, ex))
+                _LOGGER.warning("Aula could not be read for %s: %s", REQUEST_DAYS, self.failures.failed(REQUEST_DAYS, ex, key))
                 days[key] = None
+                book.details_failed[key] = now
                 continue
-            self.failures.read(REQUEST_DAYS)
+            self.failures.read(REQUEST_DAYS, key)
             book.details_read[key] = today
-            book.unanswered[key] = request.missing_answer
+            book.details_failed.pop(key, None)
         return days
 
     async def _sick_routes(

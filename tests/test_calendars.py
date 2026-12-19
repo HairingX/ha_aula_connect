@@ -78,12 +78,13 @@ async def set_up(
     loads: bool = True,
     options: dict[str, Any] | None = None,
     minor_version: int = 2,
+    time_zone: str = "Europe/Copenhagen",
 ) -> None:
     """Set up an entry of the made-up account at a Monday morning in Copenhagen, every change allowed unless `options` say otherwise.
 
-    The entry is of `minor_version`, from before its rights unless it says otherwise.
+    The entry is of `minor_version`, from before its rights unless it says otherwise, in a Home Assistant of `time_zone`.
     """
-    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    await hass.config.async_set_time_zone(time_zone)
     freezer.move_to(NOW)
     entry = MockConfigEntry(
         domain=DOMAIN,

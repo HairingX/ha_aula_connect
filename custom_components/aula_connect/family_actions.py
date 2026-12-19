@@ -69,7 +69,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry, AulaRuntimeData
-from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, PLANS, REQUEST_DAYS, VACATION_REQUESTS, VACATIONS
+from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, PLANS, REQUEST_DAYS, VACATION_REQUESTS, VACATIONS, daily_inputs
 from .child_day import DayInputs, day_locked, hours_by_day, institution_on, name_key, plan_bounds, sick_report_on, vacations_of
 from .const import DOMAIN, INSTITUTION_ZONE, institution_midnight, institution_now, institution_today
 from .day_facts import custody_of, day_inputs, plans_answer
@@ -1993,7 +1993,8 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     saves it; the child's plans are read again after, in the background.
 
     The child's institution's hours and closed days, the child's vacations, and its plan that day,
-    for the plan it was part of, are read first, as the library does not hold the day to them. It is refused where the guardian has no custody of
+    for the plan it was part of, are read first, as the library does not hold the day to them; the
+    days of its vacation requests are those last read. It is refused where the guardian has no custody of
     the child, the day cannot be planned or holds a way home the API does not name, Aula tells nothing of how the child comes and goes, or a
     time the guardian may set is outside the institution's hours that day (`RefusedError`). Where Aula tells nothing of how the child comes and goes, nothing reads it
     back.
@@ -2012,8 +2013,10 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     read: dict[str, Any] = {"plan_id": None if before is None else before.id}
     code = child.institution_code
     hours = hours_by_day(opening, code, day, day)
-    inputs = DayInputs(child=child, today=institution_today(), hours=hours, closed=closed, vacations=vacations, requests=[])
-    locked = day_locked(inputs, day)
+    today = institution_today()
+    requests = daily_inputs(runtime.data_coordinator.data, runtime.memory, child, today, False).requests
+    inputs = DayInputs(child=child, today=today, hours=hours, closed=closed, vacations=vacations, requests=requests)
+    locked = day_locked(inputs, day, before is not None and before.on_vacation)
     if locked is None and before is not None and not supported(before):
         locked = "unsupported"
     bounds = plan_bounds(institution_on(code, day, hours, closed))

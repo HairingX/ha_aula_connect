@@ -1,17 +1,16 @@
-"""The inputs of a child's facts merged from what each reader holds, and the facts made of them for
-the API and the entities alike: the newest read of a date is taken, a subscription's own before
-the daily one."""
+"""The inputs of a child's facts merged from what each reader holds, and the facts made of them: the
+newest read of a date is taken, a subscription's own before the daily one of the same moment."""
 
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from aula_connect.api.models.module import AulaChildProfile, AulaOpeningDay, AulaPresencePlan
 
 from .aula_data import AulaRuntimeData
-from .aula_data_coordinator import daily_inputs
+from .aula_data_coordinator import CLOSED_DAYS, OPENING_HOURS, PLANS, VACATIONS, daily_inputs
 from .child_day import (
     CalendarRead,
     ChildDay,
@@ -55,17 +54,28 @@ def day_inputs(runtime: AulaRuntimeData, child: AulaChildProfile, calendar: Cale
         return inputs
     hours: dict[date, AulaOpeningDay | None] = dict(inputs.hours)
     plans: dict[date, AulaPresencePlan | None] = dict(inputs.plans)
+    hours_read, plans_read = coordinator.read_at(OPENING_HOURS), coordinator.read_at(PLANS)
     for monday, week in kept.weeks.items():
         opening = {found.day: found for found in week.opening}
         planned = {found.day: found for found in week.plans}
         for offset in range(7):
             day = monday + timedelta(days=offset)
-            hours[day] = opening.get(day)
-            plans[day] = planned.get(day)
+            if day not in hours or _newer(week.read_at, hours_read):
+                hours[day] = opening.get(day)
+            if day not in plans or _newer(week.read_at, plans_read):
+                plans[day] = planned.get(day)
     inputs = replace(inputs, hours=hours, plans=plans, pickup=kept.pickup)
-    if kept.read_at is not None:
-        inputs = replace(inputs, closed=kept.closed, vacations=kept.vacations)
+    if kept.read_at is not None and _newer(kept.read_at, coordinator.read_at(CLOSED_DAYS)):
+        inputs = replace(inputs, closed=kept.closed)
+    if kept.read_at is not None and _newer(kept.read_at, coordinator.read_at(VACATIONS)):
+        inputs = replace(inputs, vacations=kept.vacations)
     return inputs
+
+
+def _newer(read_at: datetime, than: datetime | None) -> bool:
+    """Whether a read at `read_at` is as new as one at `than`, or newer; a subscription's read is
+    taken before the daily one of the same moment."""
+    return than is None or read_at >= than
 
 
 def child_days(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date, calendar: CalendarRead | None = None) -> list[ChildDay]:

@@ -488,10 +488,12 @@ async def test_a_change_listed_is_kept_on_disk_before_it_is_sent_and_the_list_re
     assert STORE not in hass_storage
 
 
+@pytest.mark.parametrize("time_zone", ["Europe/Copenhagen", "America/New_York"])
 async def test_a_sick_report_leaves_the_list_at_the_end_of_its_day(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket, time_zone: str
 ) -> None:
-    await set_up(hass, freezer)
+    """Its day is Copenhagen's, whatever Home Assistant's zone."""
+    await set_up(hass, freezer, time_zone=time_zone)
     listed = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     assert _statuses(await _subscribe(watcher)) == ["unknown"]
     freezer.move_to(NOW.replace(hour=0) + timedelta(days=1))

@@ -533,6 +533,17 @@ def test_presence_module_off_is_not_registered_but_a_tabulex_sick_day_is_sick() 
     assert facts.presence_on(replace(found, registers_presence=None, records=recorded(registration(MONDAY, 0))), MONDAY)["state"] == "not_arrived"
 
 
+def test_tabulex_sick_day_is_sick_where_the_presence_module_registers_the_child() -> None:
+    tuesday = date(2026, 12, 15)
+    records = recorded(registration(date(2026, 12, 11), 8, time(8), time(15)), registration(MONDAY, 0), registration(tuesday, 0))
+    found = inputs(tuesday, route=AulaSickReportRoute.TABULEX, sick_days=frozenset({MONDAY, tuesday}), records=records)
+    assert facts.presence_on(found, tuesday) == {
+        "state": "sick", "phase": "not_coming", "since": "2026-12-14", "check_in": None, "check_out": None, "location": None, "comment": None
+    }
+    came = replace(found, records={**records, MONDAY: registration(MONDAY, 3, time(8))})
+    assert facts.presence_on(came, tuesday)["since"] == "2026-12-15"
+
+
 def test_a_failed_overview_read_makes_todays_state_null() -> None:
     found = inputs(overview_failed=True, records=recorded(registration(MONDAY, 3, time(8))))
     assert facts.presence_on(found, MONDAY)["state"] is None
@@ -566,6 +577,14 @@ def test_planned_is_the_days_plan_with_its_person() -> None:
     assert nothing is not None and set(nothing.values()) == {None, False} and nothing["outside_opening_hours"] is False
     assert facts.planned_on(inputs(plans={}), MONDAY) is None
     assert facts.planned_on(inputs(plans={date(2026, 12, 19): plan(date(2026, 12, 19))}), date(2026, 12, 19)) is None
+
+
+def test_a_child_aula_registers_no_presence_of_has_no_plan() -> None:
+    found = inputs(registers_presence=False, plans={MONDAY: None})
+    assert facts.planned_on(found, MONDAY) is None
+    assert facts.planned_on(replace(found, registers_presence=None), MONDAY) is not None
+    held = facts.planned_on(replace(found, plans={MONDAY: plan(MONDAY)}), MONDAY)
+    assert held is not None and held["id"] == 5501
 
 
 def test_default_times_are_never_planned() -> None:

@@ -1050,6 +1050,14 @@ of the list.
 
 ## A child's day
 
+The integration delivers whole facts for any child and date a client asks for; it never chooses the
+day, nor how it is shown. A client chooses which date to show and how, and reads the facts as given,
+combining no fields into a fact of its own: its next school day is the first date with
+`attends: true`, and lateness is its own comparison of its clock with `planned.entry`. The few
+facts that are as of now - a date's `presence` ahead or passed, the pending vacation requests, the
+sick report, what can be answered or planned - are computed anew at Copenhagen's midnight and sent
+where they changed.
+
 A child's day is a set of facts of one date (`child_day.py`): what kind of day it is and whether
 the child attends, its institution's hours and closure, a holiday, a vacation, the lessons, the
 plan and the presence. Each fact is one pure function of what was read (`DayInputs`), made the
@@ -1063,7 +1071,8 @@ institutions closed for the Christmas holiday, where two children were shown as 
 at Friday's check-out times. So each overview is dated once, as it is read (`dated_overview`),
 on every path that reads it, and kept as the date's record in the family's memory (Store version
 2: `records`, the status, the times, when it was read and whether after the close). It is dated
-to today only where today is a care day; a status brings only the times it stands for - none for
+to the date of the read unless a closure covers it or it is a Saturday or Sunday without hours of
+its own; a status brings only the times it stands for - none for
 0, 1 and 2, the check-in for 3 to 7, both for 8 - and a status Aula does not know brings none. A
 status 0 read after the close does not replace a record of 3 to 8, as Aula was seen to reset the
 status after the day and keep the times. The location and the comment are kept in memory for
@@ -1073,7 +1082,8 @@ today alone. Version 1's undated times are dropped by the Store's migration.
 covers it (a closed day in Aula, or hours marked closed), a vacation covers it, or it is a
 Saturday or Sunday whose hours were read and are neither general nor specific; true where none
 of these holds and the closed days, the hours and the vacations were read; null otherwise. It
-never reads the calendar. Where it is false, the day has no plan and its presence is `off`.
+never reads the calendar. Where it is false, the day has no plan and its presence is `off`. A child
+Aula registers no presence of has no plan on a date Aula holds none of it.
 
 **`kind`** is the first row that holds, in order; where a row is reached whose input was not
 read, it is null:
@@ -1091,8 +1101,9 @@ read, it is null:
 | 9 | `weekday` | a weekday, and the child has no timetable |
 
 `attends` is true for `school`, `open` and `weekday`, false for `vacation`, `closed`, `weekend`,
-`holiday` and `no_school`, and null otherwise. Whether a child has a timetable is whether the
-memory holds a held lesson in the last 60 days (`held`); null until it covers them.
+`holiday` and `no_school`, and null otherwise. Whether a child has a timetable is whether a held
+lesson is in the calendar read around today or in the memory's last 60 days (`held`); false only
+where neither has one and the memory covers 60 days, null until it does.
 
 **`presence`** is the first row that holds, in order: null on today where the overviews cannot be
 read; `sick` or `absent` by the record's status 1 or 2, unless the day is no care day; the state

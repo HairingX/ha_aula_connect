@@ -177,7 +177,7 @@ allowed once Aula no longer lists it.
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.aula_<child>_<institution>_status` | The child's presence today, as the websocket API's `presence.state` names it: `upcoming`, `not_arrived`, `did_not_come`, `present`, `sleeping`, `field_trip`, `spare_time_activity`, `physical_placement` (present at a location), `gone`, `sick`, `absent`, `vacation`, `off` (a day the child does not attend) or `not_registered` (Aula does not register the child's presence); shown translated. Home Assistant's own unknown where it cannot be known; a status Aula has that Aula Connect does not know is unknown, and raises a repair issue. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group`, `date`, `phase`, `since` |
+| `sensor.aula_<child>_<institution>_status` | The child's presence today, as the websocket API's `presence.state` names it: `upcoming`, `not_arrived`, `did_not_come`, `present`, `sleeping`, `field_trip`, `spare_time_activity`, `physical_placement` (present at a location), `gone`, `sick`, `absent`, `vacation`, `off` (a day the child does not attend) or `not_registered` (Aula does not register the child's presence); shown translated. Home Assistant's own unknown where it cannot be known; a status Aula has that Aula Connect does not know is unknown. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group`, `date`, `phase`, `since` |
 | `sensor.aula_<child>_<institution>_presence` | The phase of the child's presence today, as `presence.phase` names it: `expected`, `in_care`, `gone`, `not_coming` or `none`; shown translated. Home Assistant's own unknown where it cannot be known. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
 | `sensor.aula_<child>_<institution>_present_duration` | Minutes from today's check-in to its check-out, or to now while the child is in care; unknown otherwise. | `check_in_time`, `check_out_time`, `main_group` |
 | `calendar.aula_<child>_<institution>_events` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
@@ -191,7 +191,7 @@ allowed once Aula no longer lists it.
 | `binary_sensor.aula_<child>_<institution>_school_tomorrow` | The same for tomorrow. | `start`, `end` |
 | `sensor.aula_<child>_<institution>_school_start` | When the child's first held lesson today starts, where today's kind is `school`; unknown otherwise. | |
 | `sensor.aula_<child>_<institution>_school_end` | When the child's last held lesson today ends, where today's kind is `school`; unknown otherwise. | |
-| `binary_sensor.aula_<child>_<institution>_vacation_request` | On while the institution waits for an answer to a vacation request that can still be answered: `count` of them, and the first `deadline`. | `count`, `deadline` |
+| `binary_sensor.aula_<child>_<institution>_vacation_request` | On while the institution waits for an answer to a vacation request that can still be answered: `count` of them, null until the requests are read, and the first `deadline`. | `count`, `deadline` |
 
 Every child entity shows the child's day today as the websocket API's `aula_connect/day/subscribe`
 sends it, made by the same functions. `check_in_time` and `check_out_time` are today's own, never
@@ -285,7 +285,7 @@ can, and lets Aula's notifications say when to ask for more.
   came, a check-out only once it has gone, and nothing on a day the child does not attend, such as
   a closed day or a weekend, as Aula then still tells the last day the child was registered. Each
   day's registration is remembered 60 days, so a past day keeps when the child came and went. A
-  status read at or after the institution's close does not replace the day's.
+  status 0 read at or after the close does not replace a record that says the child came or went.
   The hours, the closed days, the vacations and today's and tomorrow's plans are read once a day,
   and again an hour after a read fails; an institution that tells no hours in Aula is taken as
   open until 18. The minutes present count on in Home Assistant between reads.

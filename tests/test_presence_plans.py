@@ -100,6 +100,12 @@ SAVE: dict[str, Any] = {"date": "2026-12-30", "exit_type": "picked_up_by", "entr
 
 
 @pytest.fixture
+def registered(aula: FakeAula) -> None:
+    """Aula registers the made-up child's presence, as its institution uses the presence module."""
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.CHECKED_OUT)]
+
+
+@pytest.fixture
 async def client(hass: HomeAssistant, hass_ws_client: WebSocketGenerator) -> MockHAClientWebSocket:
     """A websocket client, connected before a test moves the clock on."""
     return await hass_ws_client(hass)
@@ -182,6 +188,7 @@ async def _call(hass: HomeAssistant, service: str, data: dict[str, Any], context
 
 
 @pytest.mark.transcript("a week of plans")
+@pytest.mark.usefixtures("registered")
 async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planned_and_who_may_fetch_it(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -775,6 +782,7 @@ async def test_the_overlap_of_a_repeat_is_asked_and_a_plan_that_does_not_repeat_
     assert aula.writes == []
 
 
+@pytest.mark.usefixtures("registered")
 async def test_a_repeat_is_deleted_from_a_day_once_and_the_plans_are_read_again_after(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

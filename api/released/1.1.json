@@ -3054,7 +3054,7 @@
               "$ref": "#/$defs/plan"
             }
           ],
-          "description": "The date's plan; null where the child does not attend the institution that day, or the plans were not read."
+          "description": "The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day."
         },
         "presence": {
           "type": "object",
@@ -7694,7 +7694,7 @@
                       "$ref": "#/$defs/plan"
                     }
                   ],
-                  "description": "The date's plan; null where the child does not attend the institution that day, or the plans were not read."
+                  "description": "The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day."
                 },
                 "locked": {
                   "anyOf": [
@@ -13962,8 +13962,16 @@
         "scope": "child",
         "attributes": {
           "count": {
-            "type": "integer",
-            "minimum": 0
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ],
+            "description": "How many vacation requests wait for an answer and can still be answered; null until the requests are read."
           },
           "deadline": {
             "anyOf": [

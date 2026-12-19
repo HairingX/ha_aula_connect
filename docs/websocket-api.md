@@ -1541,7 +1541,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `end` | [day](#day) | yes |  |
 | `days` | list of object | yes |  |
 | `days[].date` | [day](#day) | yes |  |
-| `days[].plan` | [plan](#plan) or null | yes | The date's plan; null where the child does not attend the institution that day, or the plans were not read. |
+| `days[].plan` | [plan](#plan) or null | yes | The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day. |
 | `days[].locked` | [locked](#locked) or null | yes |  |
 | `days[].bounds` | object or null | yes | The institution's general or specific hours of the date, both included, a plan's times are held to; null otherwise. |
 | `days[].bounds.earliest` | [time_of_day](#time_of_day) | yes |  |
@@ -3354,7 +3354,7 @@ What a date is for a child, as facts.
 | `school.unknown` | integer, at least 0 | yes | Lessons of a status Aula Connect does not know. |
 | `school.start` | [instant](#instant) or null | yes | The first held lesson's. |
 | `school.end` | [instant](#instant) or null | yes | The last held lesson's. |
-| `planned` | [plan](#plan) or null | yes | The date's plan; null where the child does not attend the institution that day, or the plans were not read. |
+| `planned` | [plan](#plan) or null | yes | The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day. |
 | `presence` | object | yes |  |
 | `presence.state` | [presence_state](#presence_state) or null | yes | Null where nothing was read on the date, or it cannot be known. |
 | `presence.phase` | [presence_phase](#presence_phase) or null | yes |  |
@@ -4342,7 +4342,7 @@ as `aula_connect/child/subscribe` answers.
 | `binary_sensor.aula_<child>_<institution>_school_tomorrow` | child | On where the date's kind is school; off for any other kind; unknown where the kind is not known. | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
 | `sensor.aula_<child>_<institution>_school_start` | child | Today's first or last held lesson, where the kind of today is school; unknown otherwise. |  |
 | `sensor.aula_<child>_<institution>_school_end` | child | Today's first or last held lesson, where the kind of today is school; unknown otherwise. |  |
-| `binary_sensor.aula_<child>_<institution>_vacation_request` | child |  | `count`: integer, at least 0; `deadline`: [day](#day) or null |
+| `binary_sensor.aula_<child>_<institution>_vacation_request` | child |  | `count`: integer, at least 0 or null; `deadline`: [day](#day) or null |
 | `calendar.aula_events_<parent>_<institution>` | parent |  |  |
 | `binary_sensor.aula_unread_message` | login |  | `total`: integer, at least 0; `subject`: text or null; `text`: text or null; `timestamp`: [instant](#instant) or null; `recipients`: text or null; `sensitive`: boolean; `muted`: boolean; `marked`: boolean |
 | `binary_sensor.aula_unread_post` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null |
