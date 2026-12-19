@@ -247,8 +247,11 @@
       "presence": {
         "name": "Presence",
         "state": {
-          "not_present": "Not present",
-          "present": "Present"
+          "expected": "Expected",
+          "in_care": "In care",
+          "gone": "Gone",
+          "not_coming": "Not coming",
+          "none": "None"
         },
         "state_attributes": {
           "check_in_time": {
@@ -291,16 +294,20 @@
       "status": {
         "name": "Status",
         "state": {
-          "not_present": "Not present",
-          "sick": "Sick",
-          "reported_absent": "Reported absent",
+          "upcoming": "Upcoming",
+          "not_arrived": "Not arrived",
           "present": "Present",
-          "field_trip": "Field trip",
           "sleeping": "Sleeping",
+          "field_trip": "Field trip",
           "spare_time_activity": "Spare time activity",
           "physical_placement": "Present at location",
-          "checked_out": "Checked out",
-          "other": "Other"
+          "gone": "Gone",
+          "sick": "Sick",
+          "absent": "Absent",
+          "vacation": "Vacation",
+          "did_not_come": "Did not come",
+          "off": "Off",
+          "not_registered": "Not registered"
         },
         "state_attributes": {
           "check_in_time": {
@@ -314,6 +321,9 @@
           },
           "check_out_time_expected": {
             "name": "Check-out time expected"
+          },
+          "date": {
+            "name": "Date"
           },
           "exit_with": {
             "name": "Exit with"
@@ -332,6 +342,12 @@
           },
           "main_group": {
             "name": "Main group"
+          },
+          "phase": {
+            "name": "Phase"
+          },
+          "since": {
+            "name": "Since"
           }
         }
       },
@@ -1466,7 +1482,7 @@
       "message": "No rule of what is brought names {thing}."
     },
     "no_custody": {
-      "message": "Aula lets only a guardian with custody of the child change its coming and going or who may fetch it."
+      "message": "Aula lets only a guardian with custody of the child, or extended access to it, change its coming and going, who may fetch it, or report it sick."
     },
     "plan_day_past": {
       "message": "Nothing was sent to Aula: {date} has passed."
@@ -1921,6 +1937,34 @@
         "page": {
           "name": "Page",
           "description": "The page of threads the thread was listed on, as Get threads answers it; it is looked for there first."
+        }
+      }
+    },
+    "get_days": {
+      "name": "Get days",
+      "description": "Responds with the facts of each of the child's days in a period of at most 21 days, weekends included: the kind of day, whether the child attends, the institution's hours or closure, a holiday, a vacation, the lessons, the plan, the presence and whether a message was written. What is older than a quarter of an hour is read first; what cannot be read is null.",
+      "fields": {
+        "device_id": {
+          "name": "Child",
+          "description": "The child's device."
+        },
+        "start": {
+          "name": "Start",
+          "description": "The first day."
+        },
+        "end": {
+          "name": "End",
+          "description": "The day after the last."
+        }
+      }
+    },
+    "get_child": {
+      "name": "Get child",
+      "description": "Responds with the child as read through its login: its name, institution, picture, guardian, the rights of the user calling, and the facts of the child that are no date's: whether Aula registers its presence, its sick route and sick report, the vacation requests waiting for an answer and whether it has a timetable.",
+      "fields": {
+        "device_id": {
+          "name": "Child",
+          "description": "The child's device."
         }
       }
     },

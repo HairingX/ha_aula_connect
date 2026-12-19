@@ -153,7 +153,7 @@ async def test_a_setup_logs_in_with_mitid_and_reads_aula(hass: HomeAssistant, ke
         assert entry.data["access_token"] in login.refresh_tokens.values()
         presence = hass.states.get("sensor.aula_presence_alma_school")
         assert presence is not None
-        assert presence.state == "present"
+        assert presence.state == "in_care"
         assert hass.states.get("calendar.aula_weekly_plans_alma_school") is not None
         assert "presence.getDailyOverview" in api.requests
 
@@ -391,6 +391,7 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
     def arrange(api: SimulatedAulaApi) -> None:
         api.presence_modules = {"drop_off_time": "editable", "pickup_times": "editable"}
         api.closed_days = []
+        api.daily_overviews = [{"id": 1, "institutionProfile": {"id": 11, "institutionCode": "S1", "institutionName": "School"}, "status": 0}]
 
     async with set_up(hass, arrange) as (_, api):
         [entry] = hass.config_entries.async_entries(DOMAIN)
@@ -401,13 +402,15 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
             return await hass.services.async_call(DOMAIN, service, targeted(hass, service, data), blocking=True, return_response=True)
 
         plans = await call("get_plans", week)
-        assert [day["plan"] for day in plans["days"]] == [None] * 7
+        nothing = {"id": None, "entry": None, "exit": None, "leaves_by": None, "exit_type": None, "exit_with": None,
+                   "self_decider": None, "spare_time": None, "comment": None, "outside_opening_hours": False, "series": None}
+        assert [day["plan"] for day in plans["days"]] == [nothing] * 6 + [None]
         assert (plans["types"], plans["fields"], plans["custody"]) == (
             ["picked_up_by", "self_decider", "send_home", "go_home_with"],
             {"entry": True, "exit": True, "spare_time": False},
             True,
         )
-        assert plans["pickup"] == {"parents": [{"name": "Pat Example", "relation": "Mor"}], "others": []}
+        assert plans["pickup"] == {"parents": [{"name": "Pat Example", "relation": "Mor", "key": "pat example"}], "others": []}
 
         assert await call("add_pickup", {"config_entry_id": entry.entry_id, "child_ids": [11], "name": "Kim Sample"}) == {"after_error": False}
         [suggestion] = api.pickup_suggestions
@@ -417,10 +420,10 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
         await hass.async_block_till_done(wait_background_tasks=True)
         plans = await call("get_plans", week)
         day = plans["days"][2]["plan"]
-        assert (day["exit_type"], day["entry"], day["exit"], day["exit_with"], day["comment"], day["repeat"]) == (
-            "picked_up_by", "08:00", "15:30", "Kim Sample", "Tandlæge", "weekly"
+        assert (day["exit_type"], day["entry"], day["exit"], day["exit_with"]["text"], day["exit_with"]["kind"], day["comment"], day["series"]["repeat"]) == (
+            "picked_up_by", "08:00", "15:30", "Kim Sample", "pickup_name", "Tandlæge", "weekly"
         )
-        assert plans["pickup"]["others"] == [{"id": suggestion["id"], "name": "Kim Sample"}]
+        assert plans["pickup"]["others"] == [{"id": suggestion["id"], "name": "Kim Sample", "key": "kim sample"}]
         assert await call("get_go_home_with", child) == {"children": [{"name": "Bo Sample", "group": "3A"}]}
 
         later = wednesday + timedelta(days=7)

@@ -117,6 +117,16 @@ async def test_a_name_who_fetches_deleted_without_custody_is_a_service_validatio
     assert aula.writes == []
 
 
+@pytest.mark.parametrize("command", ["sick/report", "sick/undo"])
+async def test_a_sick_report_without_custody_is_refused_where_aula_takes_it_and_nothing_is_sent(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, command: str
+) -> None:
+    aula.parent = replace(PARENT, children=[replace(CHILD, has_custody_or_extended_access=False)])
+    await set_up(hass, freezer)
+    assert _told(await _error(client, _child(hass, command))) == ("service_validation_error", "no_custody", {})
+    assert aula.writes == []
+
+
 async def test_an_answer_to_an_invitation_aula_would_not_take_says_the_invitation_cannot_be_answered_so(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -170,8 +180,9 @@ NOTHING: dict[str, str] = {}
 
 SUBSCRIPTIONS_REFUSED: list[tuple[str, dict[str, Any], tuple[str, str, dict[str, str]]]] = [
     ("post/subscribe", {"entry_id": "nope"}, ("not_found", "entry_not_loaded", NOTHING)),
-    ("today/subscribe", {"entry_id": "nope", "child_id": CHILD.id}, ("not_found", "entry_not_loaded", NOTHING)),
-    ("today/subscribe", {"child_id": 99}, ("not_found", "child_not_found", {"child_id": "99"})),
+    ("day/subscribe", {"entry_id": "nope", "child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-29"}, ("not_found", "entry_not_loaded", NOTHING)),
+    ("day/subscribe", {"child_id": 99, "start": "2026-12-28", "end": "2026-12-29"}, ("not_found", "child_not_found", {"child_id": "99"})),
+    ("day/subscribe", {"child_id": CHILD.id, "start": "2026-12-28", "end": "2027-01-19"}, ("invalid_format", "invalid_period", {"days": "21"})),
     ("week/subscribe", {"entry_id": "nope", "child_id": CHILD.id, "start": "2026-12-28", "end": "2027-01-04"}, ("not_found", "entry_not_loaded", NOTHING)),
     ("week/subscribe", {"child_id": 99, "start": "2026-12-28", "end": "2027-01-04"}, ("not_found", "child_not_found", {"child_id": "99"})),
     ("week/subscribe", {"child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-28"}, ("invalid_format", "invalid_period", {"days": "21"})),

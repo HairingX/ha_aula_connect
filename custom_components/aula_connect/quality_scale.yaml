@@ -76,8 +76,8 @@ rules:
     status: done
     comment: >-
       A part of Aula read twice in a row without success makes the entities that show it
-      unavailable, and the presence sensors are unavailable without a daily overview for their
-      child.
+      unavailable: the presence sensors while the daily overviews cannot be read. Where a fact
+      cannot be known, its entity is unknown instead.
   integration-owner: done
   log-when-unavailable:
     status: done

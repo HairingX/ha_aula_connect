@@ -1,0 +1,1869 @@
+{
+  "S1 a closed Saturday with Friday's times carried": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-18",
+        "end": "2026-12-21"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-18",
+            "end": "2026-12-21",
+            "days": [
+              {
+                "date": "2026-12-18",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "13:00",
+                    "kind": "specific"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 4,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-18T08:00:00+01:00",
+                  "end": "2026-12-18T11:45:00+01:00"
+                },
+                "planned": {
+                  "id": 5502,
+                  "entry": "07:45",
+                  "exit": "13:00",
+                  "leaves_by": "13:00",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "gone",
+                  "phase": "gone",
+                  "since": null,
+                  "check_in": "07:45",
+                  "check_out": "12:53",
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-19",
+                "kind": "closed",
+                "attends": false,
+                "institution": {
+                  "open": false,
+                  "hours": null,
+                  "closure": {
+                    "reason": "closed_period",
+                    "name": "Juleferie",
+                    "start": "2026-12-19",
+                    "end": "2027-01-02"
+                  }
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": null,
+                "presence": {
+                  "state": "off",
+                  "phase": "none",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-20",
+                "kind": "closed",
+                "attends": false,
+                "institution": {
+                  "open": false,
+                  "hours": null,
+                  "closure": {
+                    "reason": "closed_period",
+                    "name": "Juleferie",
+                    "start": "2026-12-19",
+                    "end": "2027-01-02"
+                  }
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": null,
+                "presence": {
+                  "state": "off",
+                  "phase": "none",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S10 in care, field trip": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-17",
+        "end": "2026-12-18"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-17",
+            "end": "2026-12-18",
+            "days": [
+              {
+                "date": "2026-12-17",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "field_trip",
+                  "phase": "in_care",
+                  "since": null,
+                  "check_in": "08:05",
+                  "check_out": null,
+                  "location": null,
+                  "comment": "Tur i skoven, husk gummistøvler"
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S10 in care, physical placement": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-17",
+        "end": "2026-12-18"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-17",
+            "end": "2026-12-18",
+            "days": [
+              {
+                "date": "2026-12-17",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "physical_placement",
+                  "phase": "in_care",
+                  "since": null,
+                  "check_in": "08:05",
+                  "check_out": null,
+                  "location": {
+                    "name": "Gymnastiksalen",
+                    "description": null,
+                    "icon": null
+                  },
+                  "comment": "Tur i skoven, husk gummistøvler"
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S10 in care, sleeping": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-17",
+        "end": "2026-12-18"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-17",
+            "end": "2026-12-18",
+            "days": [
+              {
+                "date": "2026-12-17",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "sleeping",
+                  "phase": "in_care",
+                  "since": null,
+                  "check_in": "08:05",
+                  "check_out": null,
+                  "location": null,
+                  "comment": "Tur i skoven, husk gummistøvler"
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S10 in care, spare time activity": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-17",
+        "end": "2026-12-18"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-17",
+            "end": "2026-12-18",
+            "days": [
+              {
+                "date": "2026-12-17",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "spare_time_activity",
+                  "phase": "in_care",
+                  "since": null,
+                  "check_in": "08:05",
+                  "check_out": null,
+                  "location": null,
+                  "comment": "Tur i skoven, husk gummistøvler"
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S11 a date a week ahead": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-07",
+        "end": "2026-12-14"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-07",
+            "end": "2026-12-14",
+            "days": [
+              {
+                "date": "2026-12-07",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "15:00",
+                    "kind": "specific"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 6,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-07T08:00:00+01:00",
+                  "end": "2026-12-07T13:45:00+01:00"
+                },
+                "planned": {
+                  "id": 7702,
+                  "entry": "07:45",
+                  "exit": "14:00",
+                  "leaves_by": "14:00",
+                  "exit_type": "go_home_with",
+                  "exit_with": {
+                    "text": "Oliver Jensen (3.A)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "child",
+                    "pickup_id": null,
+                    "key": "oliver jensen"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": {
+                    "repeat": "every_2_weeks",
+                    "start": "2026-11-23",
+                    "end": null,
+                    "parity": "even"
+                  }
+                },
+                "presence": {
+                  "state": "upcoming",
+                  "phase": "expected",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-08",
+                "kind": "no_school",
+                "attends": false,
+                "institution": {
+                  "open": null,
+                  "hours": null,
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "upcoming",
+                  "phase": "expected",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-09",
+                "kind": "no_school",
+                "attends": false,
+                "institution": {
+                  "open": null,
+                  "hours": null,
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "upcoming",
+                  "phase": "expected",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-10",
+                "kind": "no_school",
+                "attends": false,
+                "institution": {
+                  "open": null,
+                  "hours": null,
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "upcoming",
+                  "phase": "expected",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-11",
+                "kind": "no_school",
+                "attends": false,
+                "institution": {
+                  "open": null,
+                  "hours": null,
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "upcoming",
+                  "phase": "expected",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-12",
+                "kind": "weekend",
+                "attends": false,
+                "institution": {
+                  "open": null,
+                  "hours": null,
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": null,
+                "presence": {
+                  "state": "off",
+                  "phase": "none",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-13",
+                "kind": "weekend",
+                "attends": false,
+                "institution": {
+                  "open": null,
+                  "hours": null,
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": null,
+                "presence": {
+                  "state": "off",
+                  "phase": "none",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S12 past dates": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-11-30",
+        "end": "2026-12-05"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-11-30",
+            "end": "2026-12-05",
+            "days": [
+              {
+                "date": "2026-11-30",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "gone",
+                  "phase": "gone",
+                  "since": null,
+                  "check_in": "07:50",
+                  "check_out": "15:20",
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-01",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "sick",
+                  "phase": "not_coming",
+                  "since": "2026-12-01",
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-02",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "gone",
+                  "phase": "gone",
+                  "since": null,
+                  "check_in": "07:58",
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-03",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "did_not_come",
+                  "phase": "not_coming",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              },
+              {
+                "date": "2026-12-04",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": null,
+                  "phase": null,
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S2 to S4 a Monday before check-in, checked in and gone": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-14",
+        "end": "2026-12-15"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-14",
+            "end": "2026-12-15",
+            "days": [
+              {
+                "date": "2026-12-14",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 6,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-14T08:00:00+01:00",
+                  "end": "2026-12-14T13:45:00+01:00"
+                },
+                "planned": {
+                  "id": 5501,
+                  "entry": "07:45",
+                  "exit": "15:30",
+                  "leaves_by": "15:30",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "not_arrived",
+                  "phase": "expected",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-14",
+        "end": "2026-12-15"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-14",
+            "end": "2026-12-15",
+            "days": [
+              {
+                "date": "2026-12-14",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 6,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-14T08:00:00+01:00",
+                  "end": "2026-12-14T13:45:00+01:00"
+                },
+                "planned": {
+                  "id": 5501,
+                  "entry": "07:45",
+                  "exit": "15:30",
+                  "leaves_by": "15:30",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "present",
+                  "phase": "in_care",
+                  "since": null,
+                  "check_in": "07:52",
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-14",
+        "end": "2026-12-15"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-14",
+            "end": "2026-12-15",
+            "days": [
+              {
+                "date": "2026-12-14",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 6,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-14T08:00:00+01:00",
+                  "end": "2026-12-14T13:45:00+01:00"
+                },
+                "planned": {
+                  "id": 5501,
+                  "entry": "07:45",
+                  "exit": "15:30",
+                  "leaves_by": "15:30",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "gone",
+                  "phase": "gone",
+                  "since": null,
+                  "check_in": "07:52",
+                  "check_out": "15:31",
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-14",
+        "end": "2026-12-15"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-14",
+            "end": "2026-12-15",
+            "days": [
+              {
+                "date": "2026-12-14",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 6,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-14T08:00:00+01:00",
+                  "end": "2026-12-14T13:45:00+01:00"
+                },
+                "planned": {
+                  "id": 5501,
+                  "entry": "07:45",
+                  "exit": "15:30",
+                  "leaves_by": "15:30",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "gone",
+                  "phase": "gone",
+                  "since": null,
+                  "check_in": "07:52",
+                  "check_out": "15:31",
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S5 sick": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-15",
+        "end": "2026-12-16"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-15",
+            "end": "2026-12-16",
+            "days": [
+              {
+                "date": "2026-12-15",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 7,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-15T08:00:00+01:00",
+                  "end": "2026-12-15T14:45:00+01:00"
+                },
+                "planned": {
+                  "id": 5501,
+                  "entry": "07:45",
+                  "exit": "15:30",
+                  "leaves_by": "15:30",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "sick",
+                  "phase": "not_coming",
+                  "since": "2026-12-15",
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-15",
+        "end": "2026-12-17"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-15",
+            "end": "2026-12-17",
+            "days": [
+              {
+                "date": "2026-12-15",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 7,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": "2026-12-15T08:00:00+01:00",
+                  "end": "2026-12-15T14:45:00+01:00"
+                },
+                "planned": {
+                  "id": 5501,
+                  "entry": "07:45",
+                  "exit": "15:30",
+                  "leaves_by": "15:30",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "sick",
+                  "phase": "not_coming",
+                  "since": "2026-12-15",
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": true
+              },
+              {
+                "date": "2026-12-16",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "sick",
+                  "phase": "not_coming",
+                  "since": "2026-12-15",
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S6 absent": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-16",
+        "end": "2026-12-17"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-16",
+            "end": "2026-12-17",
+            "days": [
+              {
+                "date": "2026-12-16",
+                "kind": "open",
+                "attends": true,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": {
+                  "id": 6601,
+                  "entry": "08:00",
+                  "exit": "15:00",
+                  "leaves_by": "15:00",
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Pat Example (Mor)",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": "guardian",
+                    "pickup_id": null,
+                    "key": "pat example"
+                  },
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
+                "presence": {
+                  "state": "absent",
+                  "phase": "not_coming",
+                  "since": "2026-12-16",
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S7 vacation, absent": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-17",
+        "end": "2026-12-18"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-17",
+            "end": "2026-12-18",
+            "days": [
+              {
+                "date": "2026-12-17",
+                "kind": "vacation",
+                "attends": false,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": {
+                  "source": "registered",
+                  "vacation_id": 4711,
+                  "vacation_request_id": null,
+                  "start": "2026-12-17",
+                  "end": "2026-12-19",
+                  "title": null,
+                  "comment": "Hos bedsteforældre",
+                  "editable": true
+                },
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": null,
+                "presence": {
+                  "state": "vacation",
+                  "phase": "not_coming",
+                  "since": "2026-12-17",
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S7 vacation, not arrived": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-17",
+        "end": "2026-12-18"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-17",
+            "end": "2026-12-18",
+            "days": [
+              {
+                "date": "2026-12-17",
+                "kind": "vacation",
+                "attends": false,
+                "institution": {
+                  "open": true,
+                  "hours": {
+                    "open": "06:30",
+                    "close": "17:00",
+                    "kind": "general"
+                  },
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": {
+                  "source": "registered",
+                  "vacation_id": 4711,
+                  "vacation_request_id": null,
+                  "start": "2026-12-17",
+                  "end": "2026-12-19",
+                  "title": null,
+                  "comment": "Hos bedsteforældre",
+                  "editable": true
+                },
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": null,
+                "presence": {
+                  "state": "vacation",
+                  "phase": "not_coming",
+                  "since": "2026-12-17",
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S8 a weekday holiday in a closed period": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-22",
+        "end": "2026-12-23"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-22",
+            "end": "2026-12-23",
+            "days": [
+              {
+                "date": "2026-12-22",
+                "kind": "closed",
+                "attends": false,
+                "institution": {
+                  "open": false,
+                  "hours": null,
+                  "closure": {
+                    "reason": "closed_period",
+                    "name": "Juleferie",
+                    "start": "2026-12-19",
+                    "end": "2027-01-02"
+                  }
+                },
+                "holiday": {
+                  "event_id": 90210,
+                  "title": "Juleferie"
+                },
+                "vacation": null,
+                "school": {
+                  "lessons": 0,
+                  "cancelled": 0,
+                  "unknown": 0,
+                  "start": null,
+                  "end": null
+                },
+                "planned": null,
+                "presence": {
+                  "state": "off",
+                  "phase": "none",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "S9 the presence module is off": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_id": 11,
+        "start": "2026-12-14",
+        "end": "2026-12-15"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "start": "2026-12-14",
+            "end": "2026-12-15",
+            "days": [
+              {
+                "date": "2026-12-14",
+                "kind": "school",
+                "attends": true,
+                "institution": {
+                  "open": null,
+                  "hours": null,
+                  "closure": null
+                },
+                "holiday": null,
+                "vacation": null,
+                "school": {
+                  "lessons": 5,
+                  "cancelled": 1,
+                  "unknown": 0,
+                  "start": "2026-12-14T08:00:00+01:00",
+                  "end": "2026-12-14T12:45:00+01:00"
+                },
+                "planned": null,
+                "presence": {
+                  "state": "not_registered",
+                  "phase": "none",
+                  "since": null,
+                  "check_in": null,
+                  "check_out": null,
+                  "location": null,
+                  "comment": null
+                },
+                "wrote": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

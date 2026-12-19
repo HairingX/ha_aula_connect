@@ -68,6 +68,7 @@ A limit whose name ends in `_min` is the least a request may give; every other i
 | `vacation_years` | 1 |
 | `request_kept_seconds` | 86400 |
 | `text_id` | 64 |
+| `day_days` | 21 |
 
 ## Groups of changes
 
@@ -203,7 +204,6 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `aula_connect/thread/mark_unread` | change | `messages_mark_read` | `mark_thread_unread` |
 | `aula_connect/thread/reply` | change | `messages_reply` | `reply_to_thread` |
 | `aula_connect/thread/subscribe` | subscription | `messages_read` | `get_threads` |
-| `aula_connect/today/subscribe` | subscription |  |  |
 | `aula_connect/unread/subscribe` | subscription | `unread` | `get_notifications` |
 | `aula_connect/unsettled/check` | command |  | `check_change` |
 | `aula_connect/unsettled/subscribe` | subscription |  |  |
@@ -213,6 +213,7 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `aula_connect/vacation_request/answer` | change | `vacation_requests` | `answer_vacation_request` |
 | `aula_connect/vacation_request/list` | command |  | `get_vacation_requests` |
 | `aula_connect/week/subscribe` | subscription |  |  |
+| `aula_connect/day/subscribe` | subscription |  | `get_days` |
 
 ### `aula_connect/album/get`
 
@@ -369,7 +370,7 @@ It ends with `{"ended": true}` when the login is unloaded.
 
 ### `aula_connect/child/subscribe`
 
-The children of every loaded login, the user's own logins first, then in entry order; sent anew when rights, devices, entries, persons, profiles or pictures change. It never ends.
+The children of every loaded login, the user's own logins first, then in entry order, each with the facts of it that are no date's; sent anew when rights, devices, entries, persons, profiles, pictures or those facts change, and at the institutions' midnight. It never ends.
 
 A subscription, since revision 1.
 
@@ -393,6 +394,11 @@ An empty object.
 | `children[].guardian` | text | yes | The name of the login's guardian. |
 | `children[].own` | boolean | yes | Whether the login is the user's own: theirs, or no one's. |
 | `children[].rights` | list of [right](#right) | yes | What the user may do through the login. |
+| `children[].registers_presence` | boolean or null | yes | Whether the latest daily overviews read list the child; null until read. |
+| `children[].sick_route` | [sick_route](#sick_route) or null | yes | Null until read. |
+| `children[].sick_report` | [sick_report](#sick_report) or null | yes | Null until the route is read, and while the latest overview read fails. |
+| `children[].vacation_requests_pending` | integer, at least 0 or null | yes | The vacation requests waiting for an answer; null until read. |
+| `children[].timetable` | boolean or null | yes | Whether the child has lessons: true where a held lesson is read around today or was in the last 60 days; false where none was in 60 days; null until then. |
 
 It never ends.
 
@@ -680,6 +686,7 @@ An empty object.
 | `version` | text | yes | The integration's version. |
 | `change_groups` | map of text to list of [change_group](#change_group) | yes | Each change command's groups; two changes clash where their groups meet. |
 | `deprecated` | list of [deprecation](#deprecation) | yes | What is to be removed with the next major API, as the contract's `deprecations` lists it. |
+| `time_zone` | `"Europe/Copenhagen"` | yes | The time zone of every day and time of day the API sends or takes. |
 
 **Errors**
 
@@ -988,7 +995,7 @@ A command, since revision 1. It takes the right `unread`.
 
 ### `aula_connect/opening_hours/get`
 
-The child's institution's closed days and its hours from start to end.
+The child's institution's closed days, and the institution on each date from start to end.
 
 A command, since revision 1. The action `get_opening_hours` does the same.
 
@@ -1011,9 +1018,7 @@ A command, since revision 1. The action `get_opening_hours` does the same.
 | `closed_days[].end` | [day](#day) | yes | Excluded. |
 | `days` | list of object | yes |  |
 | `days[].date` | [day](#day) | yes |  |
-| `days[].closed` | boolean | yes |  |
-| `days[].open` | [time_of_day](#time_of_day) or null | yes |  |
-| `days[].close` | [time_of_day](#time_of_day) or null | yes |  |
+| `days[].institution` | [institution_day](#institution_day) | yes |  |
 
 **Errors**
 
@@ -1513,7 +1518,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 
 ### `aula_connect/plan/subscribe`
 
-A child's coming and going, every day of the range, weekends included; read again while subscribed once a quarter of an hour old.
+A child's coming and going, every day of the range, weekends included; read again while subscribed once a quarter of an hour old, and sent anew at the institutions' midnight.
 
 A subscription, since revision 1. The action `get_plans` does the same.
 
@@ -1536,29 +1541,11 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `end` | [day](#day) | yes |  |
 | `days` | list of object | yes |  |
 | `days[].date` | [day](#day) | yes |  |
-| `days[].plan` | object or null | yes |  |
-| `days[].plan.id` | [aula_id](#aula_id) or null | yes | The plan's id, which a series is deleted by; null where Aula tells none. |
-| `days[].plan.exit_type` | [exit_type](#exit_type) or null | yes | Null where none is set, or where Aula names one Aula Connect cannot read; null too, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for. |
-| `days[].plan.entry` | [time_of_day](#time_of_day) or null | yes |  |
-| `days[].plan.exit` | [time_of_day](#time_of_day) or null | yes |  |
-| `days[].plan.exit_with` | text or null | yes |  |
-| `days[].plan.self_decider_start` | [time_of_day](#time_of_day) or null | yes |  |
-| `days[].plan.self_decider_end` | [time_of_day](#time_of_day) or null | yes |  |
-| `days[].plan.comment` | text or null | yes |  |
-| `days[].plan.spare_time` | object or null | yes |  |
-| `days[].plan.spare_time.start` | [time_of_day](#time_of_day) | yes |  |
-| `days[].plan.spare_time.end` | [time_of_day](#time_of_day) | yes |  |
-| `days[].plan.spare_time.comment` | text or null | yes |  |
-| `days[].plan.repeat` | [repeat](#repeat) or null | yes | How the plan repeats: `never` too where Aula names a repeat Aula Connect cannot read; null, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for. |
-| `days[].plan.repeat_start` | [day](#day) or null | yes |  |
-| `days[].plan.repeat_end` | [day](#day) or null | yes | Excluded; null for no end. |
-| `days[].plan.entry_is_default` | boolean | yes |  |
-| `days[].plan.exit_is_default` | boolean | yes |  |
-| `days[].plan.outside_opening_hours` | boolean | yes |  |
-| `days[].presence` | object or null | yes |  |
-| `days[].presence.check_in` | [time_of_day](#time_of_day) or null | yes |  |
-| `days[].presence.check_out` | [time_of_day](#time_of_day) or null | yes |  |
+| `days[].plan` | [plan](#plan) or null | yes | The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day. |
 | `days[].locked` | [locked](#locked) or null | yes |  |
+| `days[].bounds` | object or null | yes | The institution's general or specific hours of the date, both included, a plan's times are held to; null otherwise. |
+| `days[].bounds.earliest` | [time_of_day](#time_of_day) | yes |  |
+| `days[].bounds.latest` | [time_of_day](#time_of_day) | yes |  |
 | `types` | list of [exit_type](#exit_type) | yes | The ways home the child offers, in Aula's order. |
 | `fields` | object | yes | What the family may set. |
 | `fields.entry` | boolean | yes |  |
@@ -1569,9 +1556,11 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `pickup.parents` | list of object | yes |  |
 | `pickup.parents[].name` | text | yes |  |
 | `pickup.parents[].relation` | text or null | yes |  |
+| `pickup.parents[].key` | text | yes | The name's identity: its words joined by single spaces, case-folded. |
 | `pickup.others` | list of object | yes |  |
 | `pickup.others[].id` | [aula_id](#aula_id) | yes |  |
 | `pickup.others[].name` | text | yes |  |
+| `pickup.others[].key` | text | yes | The name's identity: its words joined by single spaces, case-folded. |
 | `often` | object | yes | The times and names used in the days kept, most used first. |
 | `often.entry` | list of object | yes |  |
 | `often.entry[].value` | text | yes |  |
@@ -1754,7 +1743,7 @@ A command, since revision 1.
 
 ### `aula_connect/sick/check`
 
-What reporting the child sick would do, found without sending anything.
+How the child is reported sick and whether it can be now, found without sending anything; through Aula the overviews are read first, and through Tabulex the child is looked up.
 
 A command, since revision 1. It takes the right `sick_reports`. The action `check_sick_report` does the same.
 
@@ -1770,9 +1759,7 @@ A command, since revision 1. It takes the right `sick_reports`. The action `chec
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `route` | [sick_route](#sick_route) | yes |  |
-| `child_found` | boolean | yes |  |
-| `same_institution` | boolean or null | yes | Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name, and where there is no route (`none`). |
-| `sick_today` | boolean or null | yes |  |
+| `sick_report` | [sick_report](#sick_report) | yes |  |
 
 **Errors**
 
@@ -1819,6 +1806,7 @@ A change, since revision 1. It takes the right `sick_reports`. The action `repor
 | `not_found` | `entry_not_loaded` |  |
 | `not_found` | `child_not_found` | `child_id` |
 | `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `no_custody` |  |
 | `service_validation_error` | `no_sick_route` |  |
 | `service_validation_error` | `sick_report_unprepared` |  |
 | `service_validation_error` | `invalid_request` | `reason` |
@@ -1866,6 +1854,7 @@ A change, since revision 1. It takes the right `sick_reports`. The action `undo_
 | `not_found` | `entry_not_loaded` |  |
 | `not_found` | `child_not_found` | `child_id` |
 | `not_allowed` | `right_missing` | `right` |
+| `service_validation_error` | `no_custody` |  |
 | `service_validation_error` | `sick_report_final` |  |
 | `service_validation_error` | `invalid_request` | `reason` |
 | `not_sent` | `not_sent` | `error` |
@@ -2191,56 +2180,6 @@ It ends with `{"ended": true}` when the login is unloaded.
 {"id": 1, "type": "aula_connect/thread/subscribe", "entry_id": "x"}
 ```
 
-### `aula_connect/today/subscribe`
-
-A child's day today: presence, the sick report's route and memory, and the vacation requests pending; sent anew each time the login's data is read.
-
-A subscription, since revision 1.
-
-**Request**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
-| `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
-
-**Answer**: `null`, then the events.
-
-**Event**
-
-| Field | Type | Always | Description |
-| --- | --- | --- | --- |
-| `presence` | object or null | yes | The child's presence today, as Aula's daily overview tells it; null where none of today's is read, and on a day the child's institution is not open - one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for - as Aula then tells the last day the child was registered. Where the hours could not be read and no closed day names today, the overview is taken as today's. |
-| `presence.status` | [presence_status](#presence_status) | yes |  |
-| `presence.check_in` | [time_of_day](#time_of_day) or null | yes |  |
-| `presence.check_out` | [time_of_day](#time_of_day) or null | yes |  |
-| `presence.planned_entry` | [time_of_day](#time_of_day) or null | yes | As the family planned it; never Aula's default. |
-| `presence.planned_exit` | [time_of_day](#time_of_day) or null | yes |  |
-| `presence.exit_with` | text or null | yes |  |
-| `sick` | object | yes |  |
-| `sick.route` | [sick_route](#sick_route) | yes |  |
-| `sick.sick_today` | boolean | yes | Whether the child is sick today: as Aula's daily overview tells it, or, where none of today's is read, as Aula Connect remembers it reported. |
-| `sick.since` | [day](#day) or null | yes | The first school day of the sickness that goes on to today or to the school day before; null where the child is sick on neither. |
-| `sick.wrote_yesterday` | boolean | yes | Whether a message about the child was sent through Aula Connect on the weekday before today: weekends skipped, holidays counted as school days. |
-| `vacation_requests_pending` | integer, at least 0 | yes | How many of the child's vacation requests wait for an answer and can still be answered today. |
-
-It ends with `{"ended": true}` when the login is unloaded, or when the child's device is disabled.
-
-**Errors**
-
-| Code | Translation key | Placeholders |
-| --- | --- | --- |
-| `not_found` | `entry_not_loaded` |  |
-| `not_found` | `child_not_found` | `child_id` |
-| `home_assistant_error` | `cannot_connect` | `error` |
-| `home_assistant_error` | `login_expired` |  |
-
-**Example**
-
-```json
-{"id": 1, "type": "aula_connect/today/subscribe", "entry_id": "x", "child_id": 1}
-```
-
 ### `aula_connect/unread/subscribe`
 
 What Aula's notifications leave unread to the login's guardian, by kind; of the messages, the threads unread by their own read mark. The posts are counted once per `post_id`, an item without one not counted; every other kind per item.
@@ -2447,7 +2386,7 @@ A change, since revision 1. It takes the right `vacations`. The action `delete_v
 
 ### `aula_connect/vacation/list`
 
-The vacations registered for the child.
+The child's vacations: those registered, and each run of a vacation request's days answered not coming that no registration covers.
 
 A command, since revision 1. The action `get_vacations` does the same.
 
@@ -2462,12 +2401,7 @@ A command, since revision 1. The action `get_vacations` does the same.
 
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
-| `vacations` | list of object | yes |  |
-| `vacations[].id` | [aula_id](#aula_id) | yes |  |
-| `vacations[].start` | [day](#day) | yes |  |
-| `vacations[].end` | [day](#day) | yes | Excluded. |
-| `vacations[].comment` | text or null | yes |  |
-| `vacations[].editable` | boolean | yes |  |
+| `vacations` | list of [vacation](#vacation) | yes | In order of start. |
 
 **Errors**
 
@@ -2664,6 +2598,47 @@ It ends with `{"ended": true}` when the login is unloaded, or when the child's d
 {"id": 1, "type": "aula_connect/week/subscribe", "entry_id": "x", "child_id": 1, "start": "2026-12-14", "end": "2026-12-21"}
 ```
 
+### `aula_connect/day/subscribe`
+
+The facts of each of a child's dates in the range, weekends included, past, today or ahead; sent anew each time one changes, and at the institutions' midnight. The plans, hours, closed days and vacations of the range's weeks are read while subscribed, once a quarter of an hour old, and its calendar with them; a read that fails leaves the facts as the last good read made them, null where there was none.
+
+A subscription, since revision 1. The action `get_days` does the same.
+
+**Request**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
+| `child_id` | [aula_id](#aula_id) | yes | The child, by Aula's id of it. |
+| `start` | [day](#day) | yes |  |
+| `end` | [day](#day) | yes | Excluded; at most day_days after start. |
+
+**Answer**: `null`, then the events.
+
+**Event**
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `start` | [day](#day) | yes |  |
+| `end` | [day](#day) | yes |  |
+| `days` | list of [child_day](#child_day) | yes | Every date of the range, in order. |
+
+It ends with `{"ended": true}` when the login is unloaded, or when the child's device is disabled.
+
+**Errors**
+
+| Code | Translation key | Placeholders |
+| --- | --- | --- |
+| `not_found` | `entry_not_loaded` |  |
+| `not_found` | `child_not_found` | `child_id` |
+| `invalid_format` | `invalid_period` | `days` |
+
+**Example**
+
+```json
+{"id": 1, "type": "aula_connect/day/subscribe", "entry_id": "x", "child_id": 1, "start": "2026-12-14", "end": "2026-12-21"}
+```
+
 ## Types
 
 ### aula_id
@@ -2715,14 +2690,6 @@ Sent once when a subscription about one login ends; nothing follows it.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `ended` | `true` | yes |  |
-
-### presence_status
-
-What Aula says about the child today.
-
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
-
-`not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement`, `checked_out`, `other`
 
 ### sick_route
 
@@ -2782,11 +2749,11 @@ An open enum: it may gain values.
 
 ### locked
 
-Why a day cannot be planned.
+Why a day cannot be planned; never the kind of day.
 
 An open enum: it may gain values.
 
-`past`, `weekend`, `vacation`, `closed`, `too_far`, `unsupported`
+`past`, `weekend`, `vacation`, `closed`, `too_far`, `unsupported`, `no_custody`
 
 ### event_answer_read
 
@@ -3188,6 +3155,219 @@ A time of day as a state attribute holds it, HH:MM:SS, in the institution's loca
 
 text matching `^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?$`.
 
+### day_kind
+
+What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know.
+
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
+
+`vacation`, `school`, `closed`, `open`, `weekend`, `holiday`, `no_school`, `weekday`, `unknown`
+
+### presence_state
+
+The child's presence on the date: expected on a date ahead or before arriving; did not come once the institution closed; in care; gone home; sick, absent or on vacation; off on a day it does not attend; not registered where Aula does not register its presence. `unknown` for a status Aula Connect does not know.
+
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
+
+`upcoming`, `not_arrived`, `did_not_come`, `present`, `sleeping`, `field_trip`, `spare_time_activity`, `physical_placement`, `gone`, `sick`, `absent`, `vacation`, `off`, `not_registered`, `unknown`
+
+### presence_phase
+
+The phase of the presence state.
+
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
+
+`expected`, `in_care`, `gone`, `not_coming`, `none`, `unknown`
+
+### hours_kind
+
+Aula's kind of opening hours for the date: its general hours, changed hours for the date, or its placeholder, which carries no times.
+
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
+
+`general`, `specific`, `default`, `unknown`
+
+### closure_reason
+
+What closes the institution: one of Aula's closed days, a named period; or an opening-hours day of Aula's kind closed day.
+
+An open enum: it may gain values.
+
+`closed_period`, `closed_day`
+
+### vacation_source
+
+Where a vacation comes from: the family's registration, or the days of a vacation request answered not coming.
+
+An open enum: it may gain values.
+
+`registered`, `request`
+
+### person_kind
+
+Whom a way home names: a guardian of the child, a name saved to fetch it, or a child it goes home with.
+
+An open enum: it may gain values.
+
+`guardian`, `pickup_name`, `child`
+
+### sick_report_block
+
+Why the child cannot be reported sick now.
+
+An open enum: it may gain values.
+
+`no_route`, `no_custody`, `already_reported`, `child_not_found`, `other_institution`
+
+### exit_type_read
+
+A way home as read from Aula; `exit_type` is the one a plan is saved with.
+
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
+
+`picked_up_by`, `self_decider`, `send_home`, `go_home_with`, `unknown`
+
+### repeat_read
+
+A plan's repeat as read from Aula; `repeat` is the one a plan is saved with.
+
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
+
+`never`, `weekly`, `every_2_weeks`, `unknown`
+
+### week_parity
+
+Aula's label of a series repeating every 2 weeks: the ISO week number of its start, even or odd.
+
+An open enum: it may gain values.
+
+`even`, `odd`
+
+### institution_day
+
+The child's institution on a date.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `open` | boolean or null | yes | False where a closure covers the date, whatever hours Aula lists; true for general or specific hours; null otherwise. |
+| `hours` | object or null | yes | Null where Aula lists no hours for the date, and where a closure covers it; the default kind carries no times. |
+| `hours.open` | [time_of_day](#time_of_day) or null | yes |  |
+| `hours.close` | [time_of_day](#time_of_day) or null | yes |  |
+| `hours.kind` | [hours_kind](#hours_kind) | yes |  |
+| `closure` | object or null | yes | What closes the institution on the date; a closed day has no name, start or end. |
+| `closure.reason` | [closure_reason](#closure_reason) | yes |  |
+| `closure.name` | text or null | yes |  |
+| `closure.start` | [day](#day) or null | yes |  |
+| `closure.end` | [day](#day) or null | yes | Excluded. |
+
+### person
+
+Whom a way home names.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `text` | text | yes | Aula's text as it is. |
+| `name` | text or null | yes |  |
+| `relation` | text or null | yes |  |
+| `group` | text or null | yes |  |
+| `kind` | [person_kind](#person_kind) or null | yes | Null where the text matches no guardian, name saved to fetch the child, or child. |
+| `pickup_id` | [aula_id](#aula_id) or null | yes | Where it is a name saved to fetch the child. |
+| `key` | text or null | yes | The name's identity: its words joined by single spaces, case-folded. |
+
+### series
+
+How a plan repeats.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `repeat` | [repeat_read](#repeat_read) | yes |  |
+| `start` | [day](#day) | yes |  |
+| `end` | [day](#day) or null | yes | Excluded; null for no end. |
+| `parity` | [week_parity](#week_parity) or null | yes | Only for every_2_weeks. |
+
+### plan
+
+A child's plan for a day; read with nothing planned, every field null or false.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `id` | [aula_id](#aula_id) or null | yes | The plan's id, which a series is deleted by; the dates of one series share it. |
+| `entry` | [time_of_day](#time_of_day) or null | yes | Null where Aula's time is its default. |
+| `exit` | [time_of_day](#time_of_day) or null | yes | Null for a child that decides itself, and for Aula's default. |
+| `leaves_by` | [time_of_day](#time_of_day) or null | yes | The exit, or the end of a self-decider's interval. |
+| `exit_type` | [exit_type_read](#exit_type_read) or null | yes |  |
+| `exit_with` | [person](#person) or null | yes |  |
+| `self_decider` | object or null | yes |  |
+| `self_decider.start` | [time_of_day](#time_of_day) | yes |  |
+| `self_decider.end` | [time_of_day](#time_of_day) | yes |  |
+| `spare_time` | object or null | yes |  |
+| `spare_time.start` | [time_of_day](#time_of_day) or null | yes |  |
+| `spare_time.end` | [time_of_day](#time_of_day) or null | yes |  |
+| `spare_time.comment` | text or null | yes |  |
+| `comment` | text or null | yes |  |
+| `outside_opening_hours` | boolean | yes | Aula's own flag. |
+| `series` | [series](#series) or null | yes | Null where the plan does not repeat. |
+
+### vacation
+
+A vacation of the child: the family's registration, or a run of a request's days answered not coming.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `source` | [vacation_source](#vacation_source) | yes |  |
+| `vacation_id` | [aula_id](#aula_id) or null | yes | A registration's; null for a request. |
+| `vacation_request_id` | [aula_id](#aula_id) or null | yes | The request's response id; null for a registration. |
+| `start` | [day](#day) | yes |  |
+| `end` | [day](#day) | yes | Excluded. |
+| `title` | text or null | yes | The request's title; null for a registration. |
+| `comment` | text or null | yes | The guardian's own comment. |
+| `editable` | boolean | yes | Whether Aula lets it be deleted; false for a request. |
+
+### sick_report
+
+Whether the child can be reported sick, or the report taken back, now.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `reported` | boolean | yes | Through Aula, where the latest overview read says sick; through Tabulex, where Aula Connect reported the child sick today. |
+| `can_report` | boolean | yes | Where there is a route, the child is not reported already, through Aula the guardian has custody or extended access, and through Tabulex no check found it missing or at another institution. |
+| `cannot_report` | [sick_report_block](#sick_report_block) or null | yes | Why not; null where it can be reported. |
+| `can_undo` | boolean | yes | Where the child is reported through Aula, and the guardian has custody or extended access. |
+
+### child_day
+
+What a date is for a child, as facts.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `date` | [day](#day) | yes |  |
+| `kind` | [day_kind](#day_kind) or null | yes | Null where an input the kind needs is not read. |
+| `attends` | boolean or null | yes | True for school, open and weekday; false for vacation, closed, weekend, holiday and no_school; null where the kind is null or unknown. |
+| `institution` | [institution_day](#institution_day) | yes |  |
+| `holiday` | object or null | yes | A holiday event of the calendar covering the date. |
+| `holiday.event_id` | [aula_id](#aula_id) | yes |  |
+| `holiday.title` | text | yes |  |
+| `vacation` | [vacation](#vacation) or null | yes | The child's vacation covering the date. |
+| `school` | object or null | yes | The child's lessons; null where the calendar was not read for the date. |
+| `school.lessons` | integer, at least 0 | yes | Held: every lesson but a cancelled one; no support lesson. |
+| `school.cancelled` | integer, at least 0 | yes |  |
+| `school.unknown` | integer, at least 0 | yes | Lessons of a status Aula Connect does not know. |
+| `school.start` | [instant](#instant) or null | yes | The first held lesson's. |
+| `school.end` | [instant](#instant) or null | yes | The last held lesson's. |
+| `planned` | [plan](#plan) or null | yes | The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day. |
+| `presence` | object | yes |  |
+| `presence.state` | [presence_state](#presence_state) or null | yes | Null where nothing was read on the date, or it cannot be known. |
+| `presence.phase` | [presence_phase](#presence_phase) or null | yes |  |
+| `presence.since` | [day](#day) or null | yes | The first date of a sickness or absence the date is in; a vacation's start. |
+| `presence.check_in` | [time_of_day](#time_of_day) or null | yes | Of this date, with a state that says the child came. |
+| `presence.check_out` | [time_of_day](#time_of_day) or null | yes | Of this date, where it is gone. |
+| `presence.location` | object or null | yes | Where the child is cared for; on the institutions' today only. |
+| `presence.location.name` | text | yes |  |
+| `presence.location.description` | text or null | yes |  |
+| `presence.location.icon` | text or null | yes |  |
+| `presence.comment` | text or null | yes | Aula's daily comment, with a state that says the child came; on the institutions' today only. |
+| `wrote` | boolean | yes | Whether a message about the child was sent through Aula Connect on the date. |
+
 ## Actions
 
 | Action | Response | Right |
@@ -3235,6 +3415,8 @@ text matching `^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?$`.
 | `aula_connect.set_pack_thing_icon` | optional | `pack_changes` |
 | `aula_connect.undo_sick` | optional | `sick_reports` |
 | `aula_connect.update_pack_standard` | optional | `pack_changes` |
+| `aula_connect.get_days` | only |  |
+| `aula_connect.get_child` | only |  |
 
 ### `aula_connect.add_pack_change`
 
@@ -4013,7 +4195,7 @@ It answers where asked to. It takes the right `sick_reports`. It does what `aula
 
 as `aula_connect/sick/report` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_sick_route`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_unprepared`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `no_sick_route`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_unprepared`, `unsettled`.
 
 ### `aula_connect.save_plan`
 
@@ -4083,7 +4265,7 @@ It answers where asked to. It takes the right `sick_reports`. It does what `aula
 
 as `aula_connect/sick/undo` answers.
 
-**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_final`, `unsettled`.
+**Errors**: `cannot_connect`, `child_not_found`, `device_not_child`, `entry_not_loaded`, `invalid_request`, `login_expired`, `no_custody`, `not_done`, `not_sent`, `not_written`, `outcome_unknown`, `right_missing`, `sick_report_final`, `unsettled`.
 
 ### `aula_connect.update_pack_standard`
 
@@ -4104,13 +4286,51 @@ as `aula_connect/pack/standard/update` answers.
 
 **Errors**: `child_not_found`, `device_not_child`, `pack_change_icon`, `pack_change_replaces`, `pack_change_thing`, `pack_change_where`, `right_missing`.
 
+### `aula_connect.get_days`
+
+Read the facts of a child's days.
+
+It only answers. It does what `aula_connect/day/subscribe` does.
+
+**Fields**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `device_id` | text | yes | The child's device. |
+| `start` | [day](#day) | yes |  |
+| `end` | [day](#day) | yes | Excluded; at most day_days after start. |
+
+**Response**
+
+as `aula_connect/day/subscribe` answers.
+
+**Errors**: `child_not_found`, `device_not_child`, `invalid_period`.
+
+### `aula_connect.get_child`
+
+Read a child as the children subscribed to send it.
+
+It only answers.
+
+**Fields**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `device_id` | text | yes | The child's device. |
+
+**Response**
+
+as `aula_connect/child/subscribe` answers.
+
+**Errors**: `child_not_found`, `device_not_child`.
+
 ## Entities
 
 | Entity | One per | States | Attributes |
 | --- | --- | --- | --- |
-| `sensor.aula_<child>_<institution>_status` | child | `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement`, `checked_out`, `other`. Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered. | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `location_description`: text or null; `location_icon`: text or null; `location_name`: text or null; `main_group`: text |
-| `sensor.aula_<child>_<institution>_presence` | child | `not_present`, `present`. Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered. | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `main_group`: text |
-| `sensor.aula_<child>_<institution>_present_duration` | child | Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered. | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `main_group`: text |
+| `sensor.aula_<child>_<institution>_status` | child | `upcoming`, `not_arrived`, `did_not_come`, `present`, `sleeping`, `field_trip`, `spare_time_activity`, `physical_placement`, `gone`, `sick`, `absent`, `vacation`, `off`, `not_registered`. The child's presence state today, as the day's facts tell it; unknown where it is not known. | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `location_description`: text or null; `location_icon`: text or null; `location_name`: text or null; `main_group`: text; `date`: [day](#day); `phase`: [presence_phase](#presence_phase) or null; `since`: [day](#day) or null |
+| `sensor.aula_<child>_<institution>_presence` | child | `expected`, `gone`, `in_care`, `none`, `not_coming`. The phase of the child's presence today; unknown where it is not known. | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `main_group`: text |
+| `sensor.aula_<child>_<institution>_present_duration` | child | Minutes from today's check-in to its check-out, or to now while the child is in care; unknown otherwise. | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `main_group`: text |
 | `calendar.aula_<child>_<institution>_events` | child |  |  |
 | `calendar.aula_<child>_<institution>_weekly_plans` | child |  |  |
 | `calendar.aula_<child>_<institution>_birthdays` | child |  |  |
@@ -4118,11 +4338,11 @@ as `aula_connect/pack/standard/update` answers.
 | `calendar.aula_<child>_<institution>_newsletter` | child |  |  |
 | `image.aula_<child>_<institution>_picture` | child |  | `child_id`: [aula_id](#aula_id) |
 | `todo.aula_<child>_<institution>_important` | child |  |  |
-| `binary_sensor.aula_<child>_<institution>_school_today` | child |  | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
-| `binary_sensor.aula_<child>_<institution>_school_tomorrow` | child |  | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
-| `sensor.aula_<child>_<institution>_school_start` | child |  |  |
-| `sensor.aula_<child>_<institution>_school_end` | child |  |  |
-| `binary_sensor.aula_<child>_<institution>_vacation_request` | child |  | `count`: integer, at least 0; `deadline`: [day](#day) or null |
+| `binary_sensor.aula_<child>_<institution>_school_today` | child | On where the date's kind is school; off for any other kind; unknown where the kind is not known. | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
+| `binary_sensor.aula_<child>_<institution>_school_tomorrow` | child | On where the date's kind is school; off for any other kind; unknown where the kind is not known. | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
+| `sensor.aula_<child>_<institution>_school_start` | child | Today's first or last held lesson, where the kind of today is school; unknown otherwise. |  |
+| `sensor.aula_<child>_<institution>_school_end` | child | Today's first or last held lesson, where the kind of today is school; unknown otherwise. |  |
+| `binary_sensor.aula_<child>_<institution>_vacation_request` | child |  | `count`: integer, at least 0 or null; `deadline`: [day](#day) or null |
 | `calendar.aula_events_<parent>_<institution>` | parent |  |  |
 | `binary_sensor.aula_unread_message` | login |  | `total`: integer, at least 0; `subject`: text or null; `text`: text or null; `timestamp`: [instant](#instant) or null; `recipients`: text or null; `sensitive`: boolean; `muted`: boolean; `marked`: boolean |
 | `binary_sensor.aula_unread_post` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null |

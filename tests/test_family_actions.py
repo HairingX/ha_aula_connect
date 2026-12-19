@@ -31,6 +31,9 @@ from aula_connect.api.models.module import (
     AulaMedia,
     AulaDailyOverview,
     AulaOpeningDay,
+    AulaPresenceActivityType,
+    AulaPresencePlan,
+    AulaRepeatPattern,
     AulaPost,
     AulaPostAttachment,
     AulaContact,
@@ -53,13 +56,14 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant.common import MockConfigEntry, MockUser
+from pytest_homeassistant.common import MockConfigEntry, MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.aula_connect import family_actions, unread_items, websocket_api
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.day_facts import child_days
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
-from custom_components.aula_connect.family import FamilyMemory, previous_school_day, school_year_start
+from custom_components.aula_connect.family import FamilyMemory, school_year_start
 from custom_components.aula_connect.unsettled import unsettled_of
 
 from .contract import CONTRACT
@@ -115,110 +119,74 @@ def _child(hass: HomeAssistant, command: str, **fields: Any) -> dict[str, Any]:
     return {"type": f"aula_connect/{command}", "entry_id": _entry_id(hass), "child_id": CHILD.id, **fields}
 
 
-async def _today(client: MockHAClientWebSocket, hass: HomeAssistant) -> tuple[int, dict[str, Any]]:
-    answer = await _ask(client, _child(hass, "today/subscribe"))
+async def _days(client: MockHAClientWebSocket, hass: HomeAssistant, start: str = "2026-12-28", end: str = "2026-12-29") -> tuple[int, dict[str, Any]]:
+    answer = await _ask(client, _child(hass, "day/subscribe", start=start, end=end))
     assert answer["success"], answer
     message = await client.receive_json()
     assert (message["id"], message["type"]) == (answer["id"], "event")
     return answer["id"], message["event"]
 
 
-async def test_the_day_today_tells_presence_sickness_and_requests_to_answer(
+async def test_the_child_s_day_tells_its_presence_and_plan_and_the_child_its_route_and_requests(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.daily_overviews = [
-        AulaDailyOverview(
-            id=1,
-            institution_profile=SCHOOL,
-            status=3,
-            check_in_time=time(7, 55),
-            check_in_time_expected=time(8, 0),
-            check_out_time_expected=time(15, 30),
-            exit_with="Mormor",
-        )
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3, check_in_time=time(7, 55))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 28), "general_opening_hours", time(6, 30), time(17, 0))]
+    aula.presence_plans = [
+        AulaPresencePlan(5, CHILD.id, date(2026, 12, 28), AulaPresenceActivityType.PICKED_UP_BY, time(8), time(15, 30), "Kim Sample",
+                         None, None, None, None, AulaRepeatPattern.NEVER, date(2026, 12, 28), None, False, False, False, False)
     ]
     aula.vacation_requests = [vacation_request(1)]
     aula.routes = {CHILD.id: AulaSickReportRoute.AULA}
     await set_up(hass, freezer)
-    _, today = await _today(client, hass)
-    assert today == {
-        "presence": {
-            "status": "present",
-            "check_in": "07:55",
-            "check_out": None,
-            "planned_entry": "08:00",
-            "planned_exit": "15:30",
-            "exit_with": "Mormor",
-        },
-        "sick": {"route": "aula", "sick_today": False, "since": None, "wrote_yesterday": False},
-        "vacation_requests_pending": 1,
+    _, days = await _days(client, hass)
+    [today] = days["days"]
+    assert (today["date"], today["kind"], today["attends"]) == ("2026-12-28", "open", True)
+    assert today["presence"] == {
+        "state": "present", "phase": "in_care", "since": None, "check_in": "07:55", "check_out": None, "location": None, "comment": None,
     }
+    assert today["planned"] is not None
+    planned = today["planned"]
+    assert (planned["entry"], planned["exit"], planned["leaves_by"], planned["exit_type"]) == ("08:00", "15:30", "15:30", "picked_up_by")
+    assert planned["exit_with"] == {"text": "Kim Sample", "name": None, "relation": None, "group": None, "kind": "pickup_name", "pickup_id": 31, "key": "kim sample"}
 
 
-@pytest.mark.parametrize(
-    ("default_in", "default_out", "planned"),
-    [
-        (True, True, (None, None)),
-        (False, False, ("08:00", "15:30")),
-        (True, False, (None, "15:30")),
-        (None, True, ("08:00", None)),
-    ],
-    ids=["both_default", "both_planned", "default_entry", "default_exit"],
-)
-async def test_the_day_today_tells_only_the_times_the_family_planned_never_aula_s_defaults(
-    hass: HomeAssistant,
-    aula: FakeAula,
-    freezer: FrozenDateTimeFactory,
-    client: MockHAClientWebSocket,
-    default_in: bool | None,
-    default_out: bool | None,
-    planned: tuple[str | None, str | None],
-) -> None:
-    aula.daily_overviews = [
-        AulaDailyOverview(
-            id=1,
-            institution_profile=SCHOOL,
-            status=0,
-            check_in_time_expected=time(8, 0),
-            check_out_time_expected=time(15, 30),
-            is_default_check_in_time_expected=default_in,
-            is_default_check_out_time_expected=default_out,
-        )
-    ]
-    await set_up(hass, freezer)
-    _, today = await _today(client, hass)
-    assert (today["presence"]["planned_entry"], today["presence"]["planned_exit"]) == planned
-
-
-async def test_the_day_today_is_sent_again_at_each_read_until_the_entry_is_unloaded(
+async def test_the_child_s_days_are_sent_again_at_each_read_until_the_entry_is_unloaded(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
     await set_up(hass, freezer)
-    msg_id, today = await _today(client, hass)
-    assert today["presence"] is None and today["sick"]["route"] == "aula"
+    msg_id, days = await _days(client, hass)
+    assert days["days"][0]["presence"]["state"] == "not_arrived"
 
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
     coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
     await coordinator.async_read_everything()
     message = await client.receive_json()
     assert message["id"] == msg_id
-    assert message["event"]["sick"] == {"route": "aula", "sick_today": True, "since": "2026-12-28", "wrote_yesterday": False}
+    assert message["event"]["days"][0]["presence"]["state"] == "sick"
+    assert message["event"]["days"][0]["presence"]["since"] == "2026-12-28"
 
     with patch.object(aula, "login", AsyncMock(side_effect=ConnectionError("down"))):
         await coordinator.async_read_everything()
+    message = await client.receive_json()
+    assert message["id"] == msg_id
+    assert message["event"]["days"][0]["presence"]["state"] is None
 
     assert await hass.config_entries.async_unload(_entry_id(hass))
     message = await client.receive_json()
     assert (message["id"], message["event"]) == (msg_id, {"ended": True})
 
 
-async def test_the_day_today_is_sent_no_more_while_the_child_is_gone_and_is_refused_for_an_unknown_child(
+async def test_the_child_s_days_are_sent_no_more_while_the_child_is_gone_and_are_refused_for_an_unknown_child(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    assert (await _error(client, _child(hass, "today/subscribe", child_id=99)))["code"] == "not_found"
-    assert (await _error(client, {**_child(hass, "today/subscribe"), "entry_id": "nope"}))["code"] == "not_found"
-    msg_id, _ = await _today(client, hass)
+    period = {"start": "2026-12-28", "end": "2026-12-29"}
+    assert (await _error(client, _child(hass, "day/subscribe", child_id=99, **period)))["code"] == "not_found"
+    assert (await _error(client, {**_child(hass, "day/subscribe", **period), "entry_id": "nope"}))["code"] == "not_found"
+    assert (await _error(client, _child(hass, "day/subscribe", start="2026-12-28", end="2027-01-20")))["code"] == "invalid_format"
+    msg_id, _ = await _days(client, hass)
     aula.parent.children.clear()
     try:
         await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_read_everything()
@@ -234,11 +202,14 @@ async def test_reporting_sick_sends_it_once_remembers_the_day_and_reads_presence
 ) -> None:
     await set_up(hass, freezer)
     reads = aula.reads.count("get_sick_report_route")
+    overviews = aula.reads.count("get_daily_overviews")
     assert await _result(client, _child(hass, "sick/report")) == {"after_error": False, "route": "aula"}
     assert aula.writes == [("report_sick", (CHILD.id,))]
     assert aula.reads.count("get_sick_report_route") == reads
-    _, today = await _today(client, hass)
-    assert today["sick"]["sick_today"] and today["sick"]["since"] == "2026-12-28"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert aula.reads.count("get_daily_overviews") > overviews
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    assert entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 28))
 
     assert await _result(client, _child(hass, "sick/undo")) == {"after_error": False, "route": "aula"}
     assert aula.writes[-1] == ("undo_sick", (CHILD.id,))
@@ -258,31 +229,31 @@ async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
 
     freezer.move_to(at(29, 0, 5))
-    with patch.object(aula, "get_daily_overviews", AsyncMock(side_effect=ConnectionError("down"))):
-        await coordinator.async_refresh()
-    today = family_actions.today(entry.runtime_data, CHILD)
-    assert today["presence"] is None
-    assert today["sick"] == {"route": "aula", "sick_today": False, "since": "2026-12-28", "wrote_yesterday": False}
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    [sick, today] = child_days(entry.runtime_data, CHILD, date(2026, 12, 28), date(2026, 12, 30))
+    assert (sick["presence"]["state"], sick["presence"]["since"]) == ("sick", "2026-12-28")
+    assert today["presence"]["state"] is None
     assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
     state = hass.states.get("sensor.aula_status_alma_school")
-    assert state is not None and state.state == "unavailable"
+    assert state is not None and state.state == "unknown"
 
-    freezer.move_to(at(29, 0, 10))
+    freezer.move_to(at(29, 8))
     await coordinator.async_refresh()
-    today = family_actions.today(entry.runtime_data, CHILD)
-    assert today["presence"]["status"] == "not_present" and not today["sick"]["sick_today"]
+    [today] = child_days(entry.runtime_data, CHILD, date(2026, 12, 29), date(2026, 12, 30))
+    assert today["presence"]["state"] == "not_arrived"
     assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
 
 
-async def test_the_overviews_kept_from_before_midnight_are_not_today_s_until_a_round_reads_them(
+async def test_the_overview_read_before_midnight_is_not_the_new_day_s_record(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     freezer.move_to(at(29, 0, 1))
-    today = family_actions.today(entry.runtime_data, CHILD)
-    assert today["presence"] is None and not today["sick"]["sick_today"]
+    [today] = child_days(entry.runtime_data, CHILD, date(2026, 12, 29), date(2026, 12, 30))
+    assert today["presence"]["state"] is None
 
 
 @pytest.mark.parametrize(
@@ -297,8 +268,8 @@ async def test_a_child_reported_sick_another_way_is_not_reported(
 ) -> None:
     aula.routes = {CHILD.id: route}
     await set_up(hass, freezer)
-    _, today = await _today(client, hass)
-    assert today["sick"]["route"] == route.value
+    [child] = (await _shown(client, {"type": "aula_connect/child/subscribe"}))["children"]
+    assert child["sick_route"] == route.value
     error = await _error(client, _child(hass, "sick/report"))
     assert (error["code"], error["message"]) == (code, message)
 
@@ -437,8 +408,8 @@ async def test_a_reply_is_sent_in_a_thread_about_the_child_only_and_remembered(
     assert answer["remembered"] == {"thread_id": 1, "stale": False}
 
     freezer.move_to(at(29, 8))
-    _, today = await _today(client, hass)
-    assert today["sick"]["wrote_yesterday"] is True
+    _, days = await _days(client, hass, end="2026-12-30")
+    assert [day["wrote"] for day in days["days"]] == [True, False]
 
 
 async def test_a_reply_in_a_sensitive_thread_about_the_child_leaves_it_as_aula_has_it(
@@ -527,7 +498,12 @@ async def test_vacations_are_listed_added_and_deleted(
     ]
     await set_up(hass, freezer)
     assert await _result(client, _child(hass, "vacation/list")) == {
-        "vacations": [{"id": 7, "start": "2027-07-05", "end": "2027-07-24", "comment": "Sommerferie", "editable": True}]
+        "vacations": [
+            {
+                "source": "registered", "vacation_id": 7, "vacation_request_id": None, "start": "2027-07-05", "end": "2027-07-24",
+                "title": None, "comment": "Sommerferie", "editable": True,
+            }
+        ]
     }
     add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": "2027-07-24"}
     assert await _result(client, {**add, "request_key": "vacation-1"}) == {"after_error": False}
@@ -780,15 +756,13 @@ def test_an_address_that_names_no_change_is_one_a_probe_reads(address: str) -> N
     assert not family_actions.names_change(address)
 
 
-def test_the_school_day_before_monday_is_friday_and_the_school_year_starts_in_august() -> None:
-    assert previous_school_day(date(2026, 12, 28)) == date(2026, 12, 25)
-    assert previous_school_day(date(2026, 12, 29)) == date(2026, 12, 28)
+def test_the_school_year_starts_in_august() -> None:
     assert school_year_start(date(2026, 12, 28)) == date(2026, 8, 1)
     assert school_year_start(date(2027, 3, 1)) == date(2026, 8, 1)
     assert school_year_start(date(2026, 8, 1)) == date(2026, 8, 1)
 
 
-async def test_a_sickness_goes_back_over_the_weekend_and_old_days_are_forgotten(
+async def test_the_sick_days_are_kept_sixty_days_and_old_days_are_forgotten(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory
 ) -> None:
     await hass.config.async_set_time_zone("Europe/Copenhagen")
@@ -798,9 +772,7 @@ async def test_a_sickness_goes_back_over_the_weekend_and_old_days_are_forgotten(
     for day in (date(2026, 9, 1), date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 25)):
         memory.note_sick(CHILD.id, day)
     memory.note_sick(CHILD.id, date(2026, 12, 25))
-    assert memory.sick_since(CHILD.id, date(2026, 12, 28), sick_today=True) == date(2026, 12, 23)
-    assert memory.sick_since(CHILD.id, date(2026, 12, 28), sick_today=False) == date(2026, 12, 23)
-    assert memory.sick_since(CHILD.id, date(2026, 12, 30), sick_today=False) is None
+    assert memory.sick_days(CHILD.id) == frozenset({date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 25)})
     memory.forget_sick(CHILD.id, date(2026, 12, 1))
     memory.tick(CHILD.id, "1", date(2026, 9, 1), True)
     memory.note_wrote(CHILD.id, 5, at(28, 9))
@@ -835,7 +807,7 @@ async def test_the_thread_written_in_is_forgotten_sixty_days_after_it_was_writte
     assert later.thread(CHILD.id) is None
 
 
-async def test_a_child_seen_sick_in_the_presence_read_is_remembered_and_its_route_read_hourly(
+async def test_a_child_seen_sick_in_the_presence_read_is_kept_in_its_record_and_its_route_read_hourly(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [
@@ -845,7 +817,7 @@ async def test_a_child_seen_sick_in_the_presence_read_is_remembered_and_its_rout
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     memory = entry.runtime_data.memory
-    assert memory.was_sick(CHILD.id, date(2026, 12, 28)) and not memory.was_sick(99, date(2026, 12, 28))
+    assert memory.records(CHILD.id)[date(2026, 12, 28)].status == 1 and memory.records(99) == {}
     routes = aula.reads.count("get_sick_report_route")
     coordinator = entry.runtime_data.data_coordinator
     await coordinator.async_read_everything()
@@ -935,7 +907,8 @@ async def test_checking_a_sick_report_sends_nothing(
     await set_up(hass, freezer)
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
     answer = await hass.services.async_call(DOMAIN, "check_sick_report", targeted(hass, "check_sick_report", child), blocking=True, return_response=True)
-    assert answer == {"route": route.value, "child_found": found, "same_institution": True if found else None, "sick_today": False}
+    block = None if found else "no_route"
+    assert answer == {"route": route.value, "sick_report": {"reported": False, "can_report": found, "cannot_report": block, "can_undo": False}}
     assert aula.writes == []
     await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
     assert (await client.receive_json())["result"] == answer
@@ -963,7 +936,7 @@ async def test_the_diagnostics_tell_what_reporting_each_child_sick_would_do_as_y
         entry.runtime_data.client, "responses", MagicMock(return_value={}), create=True
     ):
         diagnostics = await async_get_config_entry_diagnostics(hass, entry)
-        assert diagnostics["sick_report_checks"] == [{"route": "tabulex", "child_found": True, "same_institution": True, "sick_today": False}]
+        assert diagnostics["sick_report_checks"] == [{"route": "tabulex", "reported": False, "can_report": True, "cannot_report": None, "can_undo": False}]
         aula.error = TabulexError("Tabulex answered HTTP 500 for the children")
         diagnostics = await async_get_config_entry_diagnostics(hass, entry)
         assert diagnostics["sick_report_checks"] == [{"error": "sick_report_unprepared"}]
@@ -1610,21 +1583,27 @@ async def test_the_closed_days_and_the_hours_of_the_child_s_institution_are_read
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.closed_days = [
-        AulaClosedDay("S1", "Juleferie", date(2026, 12, 21), date(2027, 1, 1)),
+        AulaClosedDay("S1", "Juleferie", date(2026, 12, 30), date(2027, 1, 1)),
         AulaClosedDay("OTHER", "Andet", date(2026, 12, 21), date(2026, 12, 21)),
     ]
     aula.opening_days = [
         AulaOpeningDay("S1", date(2026, 12, 28), "general_opening_hours", time(6, 30), time(17)),
+        AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17)),
         AulaOpeningDay("S1", date(2026, 12, 29), "closed_day", None, None),
         AulaOpeningDay("OTHER", date(2026, 12, 28), "general_opening_hours", time(7), time(16)),
     ]
     await set_up(hass, freezer)
     answer = await _result(client, _child(hass, "opening_hours/get", start="2026-12-28", end="2027-01-03"))
     assert answer == {
-        "closed_days": [{"name": "Juleferie", "start": "2026-12-21", "end": "2027-01-02"}],
+        "closed_days": [{"name": "Juleferie", "start": "2026-12-30", "end": "2027-01-02"}],
         "days": [
-            {"date": "2026-12-28", "closed": False, "open": "06:30", "close": "17:00"},
-            {"date": "2026-12-29", "closed": True, "open": None, "close": None},
+            {"date": "2026-12-28", "institution": {"open": True, "hours": {"open": "06:30", "close": "17:00", "kind": "general"}, "closure": None}},
+            {"date": "2026-12-29", "institution": {"open": False, "hours": None, "closure": {"reason": "closed_day", "name": None, "start": None, "end": None}}},
+            *(
+                {"date": day, "institution": {"open": False, "hours": None, "closure": {"reason": "closed_period", "name": "Juleferie", "start": "2026-12-30", "end": "2027-01-02"}}}
+                for day in ("2026-12-30", "2026-12-31", "2027-01-01")
+            ),
+            {"date": "2027-01-02", "institution": {"open": None, "hours": None, "closure": None}},
         ],
     }
     for start, end in (("2027-01-03", "2026-12-28"), ("2026-12-28", "2026-12-28"), ("2026-12-28", "2027-03-31")):
@@ -1815,7 +1794,7 @@ async def test_the_childrens_days_are_everyones_whatever_a_login_shares(
     [child] = (await _shown(wall, {"type": "aula_connect/child/subscribe"}))["children"]
     assert child["rights"] == []
     assert hass.states.get("calendar.aula_events_alma_school") is not None
-    await _today(wall, hass)
+    await _days(wall, hass)
     week = await _ask(wall, {"type": "aula_connect/week/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-11-30", "end": "2026-12-07"})
     assert week["success"] and (await wall.receive_json())["type"] == "event"
     for message in (

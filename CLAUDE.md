@@ -47,7 +47,9 @@ Agreed with the owner, and broken only where the owner has approved it:
   read the rest, and what is read only when looked at - the news, the albums, the contact lists -
   has a coordinator of its own that reads only while a websocket subscription listens, kept in
   memory for every subscriber alike. A child's planned coming and going and who may fetch it are
-  read the same way, while subscribed to, once a quarter of an hour old. The children's
+  read the same way, while subscribed to - and while a child's days are subscribed to, for their
+  weeks - once a quarter of an hour old; today's and tomorrow's plans and the registered vacations
+  are read once a day too. The children's
   presence is read by their institution's hours and their own day. After a change made in Aula, only what it touched is read again, in the
   background, and the answer does not wait for it.
 - The websocket API's data is sent by subscriptions, Home Assistant's own pattern: at once, then only what
@@ -122,8 +124,9 @@ Agreed with the owner, and broken only where the owner has approved it:
   never logged.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked done, the things ticked packed each day, the times and the
-  name who fetched it each day read was planned with, to tell those used most, and when each
-  child came and went each day as Aula told it that day - is in a private Store per entry, kept
+  name who fetched it each day read was planned with, to tell those used most, the record of
+  each date Aula's overview of a child was dated to - its status, times and when it was read, never
+  the comment or the location - and the dates a lesson was held - is in a private Store per entry, kept
   60 days and removed with the entry. A tick is never told to Aula, and takes no right: every user
   ticks, the children too. The ids of the notifications seen, never their
   text, are in another private Store per entry, removed with it, so that each item Aula notifies

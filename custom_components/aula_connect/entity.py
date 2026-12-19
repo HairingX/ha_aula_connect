@@ -15,10 +15,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from aula_connect.api.models.module import AulaChildProfile, AulaInstitutionProfile
 
 from .rights import shares
-from .aula_data import AulaConfigEntry
-from .aula_calendar_coordinator import EVENTS, AulaCalendarCoordinator, AulaCalendarCoordinatorData
+from .aula_data import AulaConfigEntry, AulaRuntimeData
+from .aula_calendar_coordinator import AulaCalendarCoordinator, AulaCalendarCoordinatorData
 from .aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
+from .child_day import DayInputs
 from .const import CONF_ENTITY_PREFIX, DOMAIN, IMPORTANT, MANUFACTURER
+from .day_facts import day_inputs
 from .devices import child_device_name, child_identifier
 
 CONTEXT_TYPE = TypeVar("CONTEXT_TYPE")
@@ -136,7 +138,7 @@ def told(coordinator: AulaDataCoordinator, read: str) -> bool:
 
 
 class AulaEntityBase(Entity, Generic[CONTEXT_TYPE]):
-    """An entity that shows what the data coordinator read, for one context such as a child."""
+    """An entity of the login that shows what the data coordinator read."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -147,12 +149,8 @@ class AulaEntityBase(Entity, Generic[CONTEXT_TYPE]):
         self.coordinator = coordinator
         self.coordinator_context = context
         self._attr_translation_key = name
-        if isinstance(context, AulaChildProfile):
-            self._attr_unique_id = child_unique_id(coordinator, name, context)
-            self._attr_device_info = child_device_info(coordinator, context)
-        else:
-            self._attr_unique_id = unique_id(coordinator, name)
-            self._attr_device_info = device_info(coordinator)
+        self._attr_unique_id = unique_id(coordinator, name)
+        self._attr_device_info = device_info(coordinator)
 
     async def async_added_to_hass(self) -> None:
         """Follow the coordinator's updates while the entity is in Home Assistant."""
@@ -233,49 +231,69 @@ class AulaCalendarEntityBase(Entity):
         """Take in what the coordinator read; True if it changed anything for the entity."""
 
 
-class AulaChildEventsEntity(Entity):
-    """An entity of a child that shows what the calendar coordinator read of its institution's events.
+class AulaChildDayEntity(Entity):
+    """An entity of a child that shows a fact of its days, by the institutions' today.
 
-    It has the coordinator read the events while it is in Home Assistant, and takes in each read,
-    as the day it shows moves on at midnight.
+    It takes in every read that may change the fact - of the data and calendar coordinators, of
+    the child's coming and going, of the memory - and each of the institutions' midnights.
     """
 
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, coordinator: AulaCalendarCoordinator, key: str, child: AulaChildProfile) -> None:
-        self.coordinator = coordinator
+    def __init__(self, runtime: AulaRuntimeData, key: str, child: AulaChildProfile) -> None:
+        self.runtime = runtime
         self._child = child
         self._attr_translation_key = key
-        self._attr_unique_id = child_unique_id(coordinator, key, child)
-        self._attr_device_info = child_device_info(coordinator, child)
-
-    async def async_added_to_hass(self) -> None:
-        """Have the coordinator read the institution's events, and follow its reads."""
-        await super().async_added_to_hass()
-        await self.coordinator.async_add_event_key(self._child.institution_profile)
-        self.async_on_remove(self.coordinator.async_add_listener(self._handle_coordinator_update))
+        self._attr_unique_id = child_unique_id(runtime.data_coordinator, key, child)
+        self._attr_device_info = child_device_info(runtime.data_coordinator, child)
         self._update()
 
-    async def async_will_remove_from_hass(self) -> None:
-        """Stop having the coordinator read the institution's events for this entity."""
-        await self.coordinator.async_remove_event_key(self._child.institution_profile)
-        await super().async_will_remove_from_hass()
+    async def async_added_to_hass(self) -> None:
+        """Follow every read that may change the fact while the entity is in Home Assistant."""
+        await super().async_added_to_hass()
+        runtime = self.runtime
+        self.async_on_remove(runtime.data_coordinator.async_add_listener(self._handle_update, self._child))
+        self.async_on_remove(runtime.calendar_coordinator.async_add_listener(self._handle_update))
+        self.async_on_remove(runtime.plans.async_listen(self._child.id, self._handle_update))
+        self.async_on_remove(runtime.memory.async_listen(self._handle_update))
+        self.async_on_remove(runtime.data_coordinator.async_listen_days(self._handle_update))
 
     async def async_update(self) -> None:
-        """Ask the coordinator to read Aula again."""
-        await self.coordinator.async_request_refresh()
+        """Ask the data coordinator to read Aula again."""
+        await self.runtime.data_coordinator.async_request_refresh()
 
     @callback
-    def _handle_coordinator_update(self) -> None:
+    def _handle_update(self) -> None:
         self._update()
         self.async_write_ha_state()
 
     def _update(self) -> None:
-        data = self.coordinator.data
-        self._attr_available = self.coordinator.last_update_success and EVENTS not in data.unreadable
-        self._set_values()
+        children = self.runtime.data_coordinator.data.children
+        child = next((found for found in children if found.id == self._child.id), self._child)
+        inputs = day_inputs(self.runtime, child)
+        self._attr_available = self._available(inputs)
+        self._set_values(inputs)
+
+    def _available(self, inputs: DayInputs) -> bool:
+        """Whether the source of the fact can be read now."""
+        return True
 
     @abstractmethod
-    def _set_values(self) -> None:
-        """Set the entity's values from what the coordinator holds."""
+    def _set_values(self, inputs: DayInputs) -> None:
+        """Set the entity's values from the child's inputs."""
+
+
+class AulaChildSchoolEntity(AulaChildDayEntity):
+    """An entity of a child's school day, a fact of its calendar."""
+
+    async def async_update(self) -> None:
+        """Ask the calendar coordinator to read Aula's calendar again."""
+        await self.runtime.calendar_coordinator.async_request_refresh()
+
+
+class AulaChildPresenceEntity(AulaChildDayEntity):
+    """An entity of a child's presence today: unavailable while its daily overview cannot be read."""
+
+    def _available(self, inputs: DayInputs) -> bool:
+        return not inputs.overview_failed

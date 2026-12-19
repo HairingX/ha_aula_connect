@@ -334,7 +334,8 @@ async def test_a_childs_device_disabled_leaves_it_out_at_once_before_aula_is_rea
     await _disable(hass, ALMA_AT_KINDERGARTEN)
     assert [child.id for child in entry.runtime_data.data_coordinator.data.children] == [CHILD.id, 12]
     assert await _children_listed(hass, client) == [CHILD.id]
-    for kind, extra in (("week/subscribe", {"start": "2026-10-26", "end": "2026-11-02"}), ("today/subscribe", {})):
+    for kind in ("week/subscribe", "day/subscribe"):
+        extra = {"start": "2026-10-26", "end": "2026-11-02"}
         await client.send_json_auto_id({"type": f"aula_connect/{kind}", "entry_id": entry.entry_id, "child_id": 12, **extra})
         assert (await client.receive_json())["error"]["code"] == "not_found"
 

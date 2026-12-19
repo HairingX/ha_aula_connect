@@ -51,14 +51,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import VolDictType
 from homeassistant.loader import async_get_integration
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from homeassistant.util import dt as dt_util
 
 from . import access, clash, family_actions, listing, pictures
 from .aula_data import AulaConfigEntry, AulaRuntimeData
+from .aula_calendar_coordinator import AulaCalendarCoordinatorData
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator
 from .subscribed_coordinators import SubscribedCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
-from .const import API, API_REVISION, DEPRECATED, DOMAIN
+from .const import API, API_REVISION, DEPRECATED, DOMAIN, INSTITUTION_ZONE, institution_midnight
+from .day_facts import child_days, child_facts, plans_answer
 from .devices import child_identifier
 from .enums import CALENDAR_EVENT_TYPE, LESSON_STATUS, REPEAT, TASK_TYPE, mapped
 from .entity import child_unique_id
@@ -73,7 +74,8 @@ from .family_actions import (
 from .notifications import Kind
 from .family import FamilyMemory
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, thing_key
-from .presence_plans import PLAN_TYPES, one_year_after, weeks_of
+from .child_day import CalendarRead, one_year_after
+from .presence_plans import PLAN_TYPES, weeks_of
 from .unsettled import declared, unsettled_of
 from . import unread_items
 
@@ -187,7 +189,7 @@ def async_register(hass: HomeAssistant) -> None:
     _async_register_command(hass, ws_children)
     _async_register_command(hass, ws_subscribe_week)
     _async_register_command(hass, ws_event)
-    _async_register_command(hass, ws_subscribe_today)
+    _async_register_command(hass, ws_subscribe_day)
     _async_register_command(hass, ws_check_sick)
     _async_register_command(hass, ws_threads)
     _async_register_command(hass, ws_vacations)
@@ -269,7 +271,7 @@ def _child_schema(command: str, **fields: Any) -> VolDictType:
     }
 
 
-TODAY_SCHEMA = _child_schema("aula_connect/today/subscribe")
+DAYS_SCHEMA = _child_schema("aula_connect/day/subscribe", start=cv.date, end=cv.date)
 REPORT_SICK_SCHEMA = _child_schema("aula_connect/sick/report")
 UNDO_SICK_SCHEMA = _child_schema("aula_connect/sick/undo")
 CHECK_SICK_SCHEMA = _child_schema("aula_connect/sick/check")
@@ -687,36 +689,44 @@ async def ws_info(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     groups = {command: sorted(kinds) for command, kinds in sorted(clash.KINDS.items()) if kinds}
     connection.send_result(
         msg["id"],
-        {"api": API, "revision": API_REVISION, "version": str(integration.version), "change_groups": groups, "deprecated": [dict(item) for item in DEPRECATED]},
+        {
+            "api": API,
+            "revision": API_REVISION,
+            "version": str(integration.version),
+            "time_zone": str(INSTITUTION_ZONE),
+            "change_groups": groups,
+            "deprecated": [dict(item) for item in DEPRECATED],
+        },
     )
 
 
 def children_for(hass: HomeAssistant, user: User | None) -> dict[str, Any]:
     """The children of every loaded entry the user may do anything through, the user's own logins
-    first: each with its picture, the entry's guardian, whether the login is the user's own, and
-    `rights`, what the user may do through it by the options' names of the rights."""
-    registry = er.async_get(hass)
+    first: each with its picture, the entry's guardian, whether the login is the user's own,
+    `rights`, what the user may do through it by the options' names of the rights, and the facts of
+    the child that are no date's."""
     entries = sorted(_loaded_entries(hass), key=lambda entry: not access.is_own(hass, entry, user))
-    children = list[dict[str, Any]]()
-    for entry in entries:
-        coordinator = entry.runtime_data.data_coordinator
-        data = coordinator.data
-        guardian = data.profiles[0].name if data.profiles else entry.title
-        own = access.is_own(hass, entry, user)
-        rights = access.rights(hass, entry, user)
-        for child in family_actions.enabled_children(hass, entry.runtime_data):
-            children.append({
-                "entry_id": entry.entry_id,
-                "child_id": child.id,
-                "first_name": child.first_name,
-                "name": child.name,
-                "institution_name": child.institution_profile.institution_name,
-                "picture_entity": registry.async_get_entity_id("image", DOMAIN, child_unique_id(coordinator, "picture", child)),
-                "guardian": guardian,
-                "own": own,
-                "rights": rights,
-            })
-    return {"children": children}
+    return {"children": [child_for(hass, entry, child, user) for entry in entries for child in family_actions.enabled_children(hass, entry.runtime_data)]}
+
+
+def child_for(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildProfile, user: User | None) -> dict[str, Any]:
+    """The child as read through the entry: its picture, the entry's guardian, whether the login is
+    the user's own, `rights`, what the user may do through it by the options' names of the rights,
+    and the facts of the child that are no date's."""
+    coordinator = entry.runtime_data.data_coordinator
+    data = coordinator.data
+    return {
+        "entry_id": entry.entry_id,
+        "child_id": child.id,
+        "first_name": child.first_name,
+        "name": child.name,
+        "institution_name": child.institution_profile.institution_name,
+        "picture_entity": er.async_get(hass).async_get_entity_id("image", DOMAIN, child_unique_id(coordinator, "picture", child)),
+        "guardian": data.profiles[0].name if data.profiles else entry.title,
+        "own": access.is_own(hass, entry, user),
+        "rights": access.rights(hass, entry, user),
+        **child_facts(entry.runtime_data, child),
+    }
 
 
 @_websocket_command(CHILDREN_SCHEMA)
@@ -1445,6 +1455,16 @@ class _UserSubscription:
         self.async_send()
 
 
+def _all_of(stops: list[Callable[[], None]]) -> Callable[[], None]:
+    """What calls each of `stops`."""
+
+    def stop() -> None:
+        for each in stops:
+            each()
+
+    return stop
+
+
 class _ChildrenSubscription(_UserSubscription):
     """Sends the children shown to the connection's user, and again each time an entry's data is
     read or an entity is renamed, as well as when the devices, the entries or the persons change."""
@@ -1475,7 +1495,14 @@ class _ChildrenSubscription(_UserSubscription):
             self._data.pop(entry_id)()
         for entry_id, entry in loaded.items():
             if entry_id not in self._data:
-                self._data[entry_id] = entry.runtime_data.data_coordinator.async_add_listener(self.async_send)
+                runtime = entry.runtime_data
+                stops = [
+                    runtime.data_coordinator.async_add_listener(self.async_send),
+                    runtime.calendar_coordinator.async_add_listener(self.async_send),
+                    runtime.memory.async_listen(self.async_send),
+                    runtime.data_coordinator.async_listen_days(self.async_send),
+                ]
+                self._data[entry_id] = _all_of(stops)
 
 
 @_websocket_command(UNSETTLED_SCHEMA)
@@ -1516,18 +1543,47 @@ async def ws_vacation_requests(hass: HomeAssistant, connection: ActiveConnection
     await _respond(connection, msg, work)
 
 
-@_websocket_command(TODAY_SCHEMA)
+@_websocket_command(DAYS_SCHEMA)
 @_async_response
-async def ws_subscribe_today(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Send the child's day today, and again each time the entry's data is read anew."""
+async def ws_subscribe_day(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the facts of each of the child's dates from `start` to the day before `end`, and again
+    each time one changes; the plans, hours, closed days and vacations of their weeks are read while
+    subscribed to, and their calendar with them."""
     try:
+        _check_period(msg["start"], msg["end"])
         entry, child = _entry_and_child(hass, msg)
     except FamilyActionError as err:
         _send_error(connection, msg["id"], err)
         return
-    subscription = _TodaySubscription(hass, connection, msg["id"], entry, child)
+    start: date = msg["start"]
+    end: date = msg["end"]
+    subscription = _DaySubscription(hass, connection, msg["id"], entry, child, (start, end))
+    # Before the first read, so that a connection closed meanwhile stops it.
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
+    store = entry.runtime_data.plans
+    subscription.async_follow(store.async_subscribe(child.id, weeks_of(start, end), subscription.async_send))
+    try:
+        await store.async_fresh(child, weeks_of(start, end))
+    except UpdateFailed:
+        # A read that fails leaves the facts as the last read made them, null where none was.
+        pass
     await subscription.async_answer()
+
+
+async def async_days(entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
+    """The facts of each of the child's dates from `start` to the day before `end`, their weeks and
+    calendar read first where they are not fresh; a read that fails leaves its facts null.
+
+    Raises:
+        InvalidError: The period runs backward, or is longer than one subscription covers.
+    """
+    _check_period(start, end)
+    try:
+        await entry.runtime_data.plans.async_fresh(child, weeks_of(start, end))
+    except UpdateFailed:
+        pass
+    read = await async_calendar_read(entry, child, (start, end))
+    return {"start": start.isoformat(), "end": end.isoformat(), "days": child_days(entry.runtime_data, child, start, end, read)}
 
 
 def _check_period(start: date, end: date) -> None:
@@ -1716,6 +1772,11 @@ class _ChildSubscription(ABC):
     def _async_data_updated(self) -> None:
         """Take in a read of the entry's data coordinator."""
 
+    def _current_child(self) -> AulaChildProfile:
+        """The child as the entry's data last read it, as its custody is read anew with it."""
+        children = self._entry.runtime_data.data_coordinator.data.children
+        return next((found for found in children if found.id == self._child.id), self._child)
+
     async def _current(self) -> dict[str, Any] | None:
         """What concerns the child now; None while it is gone from the entry."""
         if all(child.id != self._child.id for child in self._entry.runtime_data.data_coordinator.data.children):
@@ -1736,23 +1797,47 @@ class _ChildSubscription(ABC):
         """What is sent of the child."""
 
 
-class _TodaySubscription(_ChildSubscription):
-    """Sends a child's day today each time the entry's data is read anew; while sent, the vacation
-    requests are read again once a quarter of an hour old."""
+class _DaySubscription(_ChildSubscription):
+    """Sends the facts of a child's dates each time a read, the memory or the institutions'
+    midnight may have changed one; its calendar is read for its dates, the last good read kept."""
 
     def __init__(
-        self, hass: HomeAssistant, connection: ActiveConnection, msg_id: int, entry: AulaConfigEntry, child: AulaChildProfile
+        self,
+        hass: HomeAssistant,
+        connection: ActiveConnection,
+        msg_id: int,
+        entry: AulaConfigEntry,
+        child: AulaChildProfile,
+        days: Days,
     ) -> None:
         super().__init__(hass, connection, msg_id, entry, child)
-        self._remove_listeners.append(entry.runtime_data.data_coordinator.async_subscribe(VACATION_REQUESTS))
+        self._days = days
+        self._calendar: CalendarRead | None = None
+        self._read_from: AulaCalendarCoordinatorData | None = None
+        runtime = entry.runtime_data
+        self._remove_listeners.append(runtime.calendar_coordinator.async_add_listener(self.async_send))
+        self._remove_listeners.append(runtime.memory.async_listen(self.async_send))
+        self._remove_listeners.append(runtime.data_coordinator.async_listen_days(self.async_send))
+        self._remove_listeners.append(runtime.data_coordinator.async_subscribe(VACATION_REQUESTS))
 
     @callback
     def _async_data_updated(self) -> None:
-        if self._entry.runtime_data.data_coordinator.last_update_success:
-            self.async_send()
+        self.async_send()
 
     async def _payload(self) -> dict[str, Any]:
-        return family_actions.today(self._entry.runtime_data, self._child)
+        calendar = self._entry.runtime_data.calendar_coordinator.data
+        # Another listener of a read, such as the memory's, may send before this one is told of it.
+        anew = calendar is not self._read_from and self._child.institution_profile.id in calendar.updated_events_for_listener_keys
+        if self._calendar is None or anew:
+            read = await async_calendar_read(self._entry, self._child, self._days)
+            if read is not None:
+                self._calendar, self._read_from = read, calendar
+        start, end = self._days
+        return {
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "days": child_days(self._entry.runtime_data, self._current_child(), start, end, self._calendar),
+        }
 
 
 class _WeekSubscription(_ChildSubscription):
@@ -1827,6 +1912,7 @@ class _PlansSubscription(_ChildSubscription):
     ) -> None:
         super().__init__(hass, connection, msg_id, entry, child)
         self._days = days
+        self._remove_listeners.append(entry.runtime_data.data_coordinator.async_listen_days(self.async_send))
 
     @callback
     def _async_data_updated(self) -> None:
@@ -1834,14 +1920,11 @@ class _PlansSubscription(_ChildSubscription):
             self.async_send()
 
     async def _payload(self) -> dict[str, Any]:
-        # Custody is the child's profile's, read anew with the entry's data.
-        children = self._entry.runtime_data.data_coordinator.data.children
-        child = next((found for found in children if found.id == self._child.id), self._child)
-        return self._entry.runtime_data.plans.answer(child, *self._days)
+        return plans_answer(self._entry.runtime_data, self._current_child(), *self._days)
 
 
 def _midnight(day: date) -> datetime:
-    return dt_util.start_of_local_day(day)
+    return institution_midnight(day)
 
 
 def _split(days: Days, read: Days | None) -> tuple[Days | None, list[Days]]:
@@ -1881,6 +1964,24 @@ async def _sources[T](
 def _overlaps(start: datetime, end: datetime, days: Days) -> bool:
     first, after = _midnight(days[0]), _midnight(days[1])
     return start < after and (end > first or start >= first)
+
+
+async def async_calendar_read(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> CalendarRead | None:
+    """The events of the child's institution of `days`, the calendar coordinator's where it read
+    them and Aula's now for the rest; None where Aula could not be read."""
+    coordinator = entry.runtime_data.calendar_coordinator
+    institution = child.institution_profile
+    sources = await _sources(
+        days,
+        coordinator.events_read_for(institution),
+        lambda: coordinator.get_events(institution),
+        lambda start, end: coordinator.get_events_for_interval([institution], start, end),
+    )
+    if sources is None:
+        return None
+    # An event lasting days is in each part it overlaps, and is one event of the days still.
+    events = {(event.id, event.start_datetime): event for _, items in sources for event in items}
+    return CalendarRead(days[0], days[1], list(events.values()))
 
 
 async def async_child_lessons(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]] | None:

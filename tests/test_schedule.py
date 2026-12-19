@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
-from typing import Any
+from typing import Any, cast
 
 import pytest
-from aula_connect.api.models.module import AulaDailyOverview, AulaOpeningDay, AulaPresenceStatus
+from aula_connect.api.models.module import AulaOpeningDay
 
+from custom_components.aula_connect.child_day import Plan
 from custom_components.aula_connect.schedule import hours_on, next_opening, presence_due
 
-from .fake_aula import CHILD, SCHOOL
+from .fake_aula import CHILD
 from .test_calendars import TZ, at
 
 # Monday 28 December 2026; the school opens 7:00 and closes 17:00 every weekday it is told of.
@@ -19,69 +20,74 @@ HOURS = [
 ]
 
 
-def _overview(status: AulaPresenceStatus, **fields: Any) -> AulaDailyOverview:
-    return AulaDailyOverview(id=1, institution_profile=SCHOOL, status=status, **fields)
+def _plan(entry: str | None = None, leaves_by: str | None = None) -> Plan:
+    """A plan of the day with only its entry and the time the child leaves by."""
+    fields: dict[str, Any] = {
+        "id": 1, "entry": entry, "exit": leaves_by, "leaves_by": leaves_by, "exit_type": None, "exit_with": None,
+        "self_decider": None, "spare_time": None, "comment": None, "outside_opening_hours": False, "series": None,
+    }
+    return cast(Plan, fields)
 
 
-def _due(now: datetime, overview: AulaDailyOverview | None, opening: list[AulaOpeningDay] | None = None) -> datetime:
-    return presence_due(now, CHILD, overview, HOURS if opening is None else opening)
+def _due(now: datetime, state: str | None, planned: Plan | None = None, opening: list[AulaOpeningDay] | None = None) -> datetime:
+    return presence_due(now, CHILD, state, planned, HOURS if opening is None else opening)
 
 
 @pytest.mark.parametrize(
-    ("now", "overview", "due"),
+    ("now", "state", "planned", "due"),
     [
-        (at(28, 6, 0), None, at(28, 7, 0)),
-        (at(28, 7, 30), _overview(AulaPresenceStatus.NOT_PRESENT, check_in_time_expected=time(8, 0)), at(28, 7, 35)),
-        (at(28, 8, 40), _overview(AulaPresenceStatus.NOT_PRESENT, check_in_time_expected=time(8, 0)), at(28, 9, 40)),
-        (at(28, 8, 0), _overview(AulaPresenceStatus.NOT_PRESENT), at(28, 8, 15)),
-        (at(28, 17, 30), _overview(AulaPresenceStatus.NOT_PRESENT), at(29, 7, 0)),
-        (at(28, 10, 0), _overview(AulaPresenceStatus.PRESENT), at(28, 10, 15)),
-        (at(28, 10, 0), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0)), at(28, 10, 15)),
-        (at(28, 13, 20), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0)), at(28, 13, 30)),
-        (at(28, 13, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0)), at(28, 13, 45)),
-        (at(28, 14, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0)), at(28, 14, 55)),
-        (at(28, 18, 0), _overview(AulaPresenceStatus.SLEEPING), at(28, 19, 0)),
-        (at(28, 23, 30), _overview(AulaPresenceStatus.PRESENT), at(29, 0, 30)),
-        (at(29, 6, 30), _overview(AulaPresenceStatus.PRESENT), at(29, 7, 0)),
-        (at(29, 5, 0), _overview(AulaPresenceStatus.PRESENT), at(29, 6, 0)),
-        (at(28, 12, 0), _overview(AulaPresenceStatus.CHECKED_OUT), at(29, 7, 0)),
-        (at(28, 12, 0), _overview(AulaPresenceStatus.REPORTED_ABSENT), at(29, 7, 0)),
-        (at(28, 12, 0), _overview(AulaPresenceStatus.SICK), at(28, 13, 0)),
-        (at(28, 16, 30), _overview(AulaPresenceStatus.SICK), at(29, 7, 0)),
+        (at(28, 6, 0), None, None, at(28, 7, 0)),
+        (at(28, 7, 30), "not_arrived", _plan(entry="08:00"), at(28, 7, 35)),
+        (at(28, 8, 40), "not_arrived", _plan(entry="08:00"), at(28, 9, 40)),
+        (at(28, 8, 0), "not_arrived", None, at(28, 8, 15)),
+        (at(28, 17, 30), "not_arrived", None, at(29, 7, 0)),
+        (at(28, 10, 0), "present", None, at(28, 10, 15)),
+        (at(28, 10, 0), "present", _plan(leaves_by="14:00"), at(28, 10, 15)),
+        (at(28, 13, 20), "present", _plan(leaves_by="14:00"), at(28, 13, 30)),
+        (at(28, 13, 40), "present", _plan(leaves_by="14:00"), at(28, 13, 45)),
+        (at(28, 14, 40), "present", _plan(leaves_by="14:00"), at(28, 14, 55)),
+        (at(28, 18, 0), "sleeping", None, at(28, 19, 0)),
+        (at(28, 23, 30), "present", None, at(29, 0, 30)),
+        (at(29, 6, 30), "present", None, at(29, 7, 0)),
+        (at(29, 5, 0), "present", None, at(29, 6, 0)),
+        (at(28, 12, 0), "gone", None, at(29, 7, 0)),
+        (at(28, 12, 0), "absent", None, at(29, 7, 0)),
+        (at(28, 12, 0), "sick", None, at(28, 13, 0)),
+        (at(28, 16, 30), "sick", None, at(29, 7, 0)),
     ],
 )
 def test_presence_is_read_often_around_arriving_and_leaving_and_not_at_all_after_going_home(
-    now: datetime, overview: AulaDailyOverview | None, due: datetime
+    now: datetime, state: str | None, planned: Plan | None, due: datetime
 ) -> None:
-    assert _due(now, overview) == due
+    assert _due(now, state, planned) == due
 
 
 @pytest.mark.parametrize(
-    ("now", "overview", "due"),
+    ("now", "state", "planned", "due"),
     [
-        (at(28, 7, 30), _overview(AulaPresenceStatus.NOT_PRESENT, check_in_time_expected=time(8, 0), is_default_check_in_time_expected=True), at(28, 7, 45)),
-        (at(28, 13, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0), is_default_check_out_time_expected=True), at(28, 13, 55)),
-        (at(28, 7, 30), _overview(AulaPresenceStatus.NOT_PRESENT, check_in_time_expected=time(8, 0), is_default_check_out_time_expected=True), at(28, 7, 35)),
-        (at(28, 13, 40), _overview(AulaPresenceStatus.PRESENT, check_out_time_expected=time(14, 0), is_default_check_in_time_expected=True), at(28, 13, 45)),
+        (at(28, 7, 30), "not_arrived", _plan(), at(28, 7, 45)),
+        (at(28, 13, 40), "present", _plan(), at(28, 13, 55)),
+        (at(28, 7, 30), "not_arrived", _plan(entry="08:00"), at(28, 7, 35)),
+        (at(28, 13, 40), "present", _plan(leaves_by="14:00"), at(28, 13, 45)),
     ],
     ids=["default_entry", "default_exit", "planned_entry_default_exit", "default_entry_planned_exit"],
 )
 def test_presence_is_read_often_only_around_the_times_the_family_planned_never_aula_s_defaults(
-    now: datetime, overview: AulaDailyOverview, due: datetime
+    now: datetime, state: str, planned: Plan, due: datetime
 ) -> None:
-    assert _due(now, overview) == due
+    assert _due(now, state, planned) == due
 
 
 def test_a_closed_day_waits_for_the_next_opening() -> None:
     closed = [AulaOpeningDay("S1", date(2026, 12, 28), "closed_day", None, None), *HOURS[1:]]
-    assert _due(at(28, 9, 0), None, closed) == at(29, 7, 0)
+    assert _due(at(28, 9, 0), None, None, closed) == at(29, 7, 0)
 
 
 def test_a_child_still_checked_in_on_a_closed_day_is_read_every_hour_until_checked_out() -> None:
     closed = [AulaOpeningDay("S1", date(2026, 12, 28), "closed_day", None, None), *HOURS[1:]]
-    assert _due(at(28, 9, 0), _overview(AulaPresenceStatus.PRESENT), closed) == at(28, 10, 0)
-    assert _due(at(2, 3, 0, month=1, year=2027), _overview(AulaPresenceStatus.SLEEPING), []) == at(2, 4, 0, month=1, year=2027)
-    assert _due(at(2, 3, 0, month=1, year=2027), _overview(AulaPresenceStatus.CHECKED_OUT), []) == at(4, 6, 0, month=1, year=2027)
+    assert _due(at(28, 9, 0), "present", None, closed) == at(28, 10, 0)
+    assert _due(at(2, 3, 0, month=1, year=2027), "sleeping", None, []) == at(2, 4, 0, month=1, year=2027)
+    assert _due(at(2, 3, 0, month=1, year=2027), "gone", None, []) == at(4, 6, 0, month=1, year=2027)
 
 
 def test_hours_aula_tells_none_of_are_six_to_six_on_weekdays_and_closed_at_weekends() -> None:

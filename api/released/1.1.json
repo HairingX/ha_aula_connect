@@ -25,13 +25,10 @@
     "icon": 100,
     "vacation_years": 1,
     "request_kept_seconds": 86400,
-    "text_id": 64
+    "text_id": 64,
+    "day_days": 21
   },
   "enums": {
-    "presence_status": {
-      "closed": false,
-      "fallback": "other"
-    },
     "sick_route": {
       "closed": false,
       "fallback": "other"
@@ -105,6 +102,45 @@
     },
     "notification_clear_kind": {
       "closed": true
+    },
+    "day_kind": {
+      "closed": false,
+      "fallback": "unknown"
+    },
+    "presence_state": {
+      "closed": false,
+      "fallback": "unknown"
+    },
+    "presence_phase": {
+      "closed": false,
+      "fallback": "unknown"
+    },
+    "hours_kind": {
+      "closed": false,
+      "fallback": "unknown"
+    },
+    "closure_reason": {
+      "closed": false
+    },
+    "vacation_source": {
+      "closed": false
+    },
+    "person_kind": {
+      "closed": false
+    },
+    "sick_report_block": {
+      "closed": false
+    },
+    "exit_type_read": {
+      "closed": false,
+      "fallback": "unknown"
+    },
+    "repeat_read": {
+      "closed": false,
+      "fallback": "unknown"
+    },
+    "week_parity": {
+      "closed": false
     }
   },
   "groups": {
@@ -342,21 +378,6 @@
       ],
       "description": "Sent once when a subscription about one login ends; nothing follows it."
     },
-    "presence_status": {
-      "enum": [
-        "not_present",
-        "sick",
-        "reported_absent",
-        "present",
-        "field_trip",
-        "sleeping",
-        "spare_time_activity",
-        "physical_placement",
-        "checked_out",
-        "other"
-      ],
-      "description": "What Aula says about the child today."
-    },
     "sick_route": {
       "enum": [
         "aula",
@@ -507,9 +528,10 @@
         "vacation",
         "closed",
         "too_far",
-        "unsupported"
+        "unsupported",
+        "no_custody"
       ],
-      "description": "Why a day cannot be planned."
+      "description": "Why a day cannot be planned; never the kind of day."
     },
     "event_answer_read": {
       "enum": [
@@ -2253,6 +2275,928 @@
       "type": "string",
       "pattern": "^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d+)?$",
       "description": "A time of day as a state attribute holds it, HH:MM:SS, in the institution's local time."
+    },
+    "day_kind": {
+      "enum": [
+        "vacation",
+        "school",
+        "closed",
+        "open",
+        "weekend",
+        "holiday",
+        "no_school",
+        "weekday",
+        "unknown"
+      ],
+      "description": "What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know."
+    },
+    "presence_state": {
+      "enum": [
+        "upcoming",
+        "not_arrived",
+        "did_not_come",
+        "present",
+        "sleeping",
+        "field_trip",
+        "spare_time_activity",
+        "physical_placement",
+        "gone",
+        "sick",
+        "absent",
+        "vacation",
+        "off",
+        "not_registered",
+        "unknown"
+      ],
+      "description": "The child's presence on the date: expected on a date ahead or before arriving; did not come once the institution closed; in care; gone home; sick, absent or on vacation; off on a day it does not attend; not registered where Aula does not register its presence. `unknown` for a status Aula Connect does not know."
+    },
+    "presence_phase": {
+      "enum": [
+        "expected",
+        "in_care",
+        "gone",
+        "not_coming",
+        "none",
+        "unknown"
+      ],
+      "description": "The phase of the presence state."
+    },
+    "hours_kind": {
+      "enum": [
+        "general",
+        "specific",
+        "default",
+        "unknown"
+      ],
+      "description": "Aula's kind of opening hours for the date: its general hours, changed hours for the date, or its placeholder, which carries no times."
+    },
+    "closure_reason": {
+      "enum": [
+        "closed_period",
+        "closed_day"
+      ],
+      "description": "What closes the institution: one of Aula's closed days, a named period; or an opening-hours day of Aula's kind closed day."
+    },
+    "vacation_source": {
+      "enum": [
+        "registered",
+        "request"
+      ],
+      "description": "Where a vacation comes from: the family's registration, or the days of a vacation request answered not coming."
+    },
+    "person_kind": {
+      "enum": [
+        "guardian",
+        "pickup_name",
+        "child"
+      ],
+      "description": "Whom a way home names: a guardian of the child, a name saved to fetch it, or a child it goes home with."
+    },
+    "sick_report_block": {
+      "enum": [
+        "no_route",
+        "no_custody",
+        "already_reported",
+        "child_not_found",
+        "other_institution"
+      ],
+      "description": "Why the child cannot be reported sick now."
+    },
+    "exit_type_read": {
+      "enum": [
+        "picked_up_by",
+        "self_decider",
+        "send_home",
+        "go_home_with",
+        "unknown"
+      ],
+      "description": "A way home as read from Aula; `exit_type` is the one a plan is saved with."
+    },
+    "repeat_read": {
+      "enum": [
+        "never",
+        "weekly",
+        "every_2_weeks",
+        "unknown"
+      ],
+      "description": "A plan's repeat as read from Aula; `repeat` is the one a plan is saved with."
+    },
+    "week_parity": {
+      "enum": [
+        "even",
+        "odd"
+      ],
+      "description": "Aula's label of a series repeating every 2 weeks: the ISO week number of its start, even or odd."
+    },
+    "institution_day": {
+      "type": "object",
+      "properties": {
+        "open": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "False where a closure covers the date, whatever hours Aula lists; true for general or specific hours; null otherwise."
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "open": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/time_of_day"
+                    }
+                  ]
+                },
+                "close": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/time_of_day"
+                    }
+                  ]
+                },
+                "kind": {
+                  "$ref": "#/$defs/hours_kind"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "open",
+                "close",
+                "kind"
+              ]
+            }
+          ],
+          "description": "Null where Aula lists no hours for the date, and where a closure covers it; the default kind carries no times."
+        },
+        "closure": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "$ref": "#/$defs/closure_reason"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/day"
+                    }
+                  ]
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/day"
+                    }
+                  ],
+                  "description": "Excluded."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "reason",
+                "name",
+                "start",
+                "end"
+              ]
+            }
+          ],
+          "description": "What closes the institution on the date; a closed day has no name, start or end."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "open",
+        "hours",
+        "closure"
+      ],
+      "description": "The child's institution on a date."
+    },
+    "person": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Aula's text as it is."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "relation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/person_kind"
+            }
+          ],
+          "description": "Null where the text matches no guardian, name saved to fetch the child, or child."
+        },
+        "pickup_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/aula_id"
+            }
+          ],
+          "description": "Where it is a name saved to fetch the child."
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The name's identity: its words joined by single spaces, case-folded."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "name",
+        "relation",
+        "group",
+        "kind",
+        "pickup_id",
+        "key"
+      ],
+      "description": "Whom a way home names."
+    },
+    "series": {
+      "type": "object",
+      "properties": {
+        "repeat": {
+          "$ref": "#/$defs/repeat_read"
+        },
+        "start": {
+          "$ref": "#/$defs/day"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/day"
+            }
+          ],
+          "description": "Excluded; null for no end."
+        },
+        "parity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/week_parity"
+            }
+          ],
+          "description": "Only for every_2_weeks."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "repeat",
+        "start",
+        "end",
+        "parity"
+      ],
+      "description": "How a plan repeats."
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/aula_id"
+            }
+          ],
+          "description": "The plan's id, which a series is deleted by; the dates of one series share it."
+        },
+        "entry": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/time_of_day"
+            }
+          ],
+          "description": "Null where Aula's time is its default."
+        },
+        "exit": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/time_of_day"
+            }
+          ],
+          "description": "Null for a child that decides itself, and for Aula's default."
+        },
+        "leaves_by": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/time_of_day"
+            }
+          ],
+          "description": "The exit, or the end of a self-decider's interval."
+        },
+        "exit_type": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/exit_type_read"
+            }
+          ]
+        },
+        "exit_with": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/person"
+            }
+          ]
+        },
+        "self_decider": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "$ref": "#/$defs/time_of_day"
+                },
+                "end": {
+                  "$ref": "#/$defs/time_of_day"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "end"
+              ]
+            }
+          ]
+        },
+        "spare_time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/time_of_day"
+                    }
+                  ]
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/time_of_day"
+                    }
+                  ]
+                },
+                "comment": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "end",
+                "comment"
+              ]
+            }
+          ]
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "outside_opening_hours": {
+          "type": "boolean",
+          "description": "Aula's own flag."
+        },
+        "series": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/series"
+            }
+          ],
+          "description": "Null where the plan does not repeat."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "entry",
+        "exit",
+        "leaves_by",
+        "exit_type",
+        "exit_with",
+        "self_decider",
+        "spare_time",
+        "comment",
+        "outside_opening_hours",
+        "series"
+      ],
+      "description": "A child's plan for a day; read with nothing planned, every field null or false."
+    },
+    "vacation": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/vacation_source"
+        },
+        "vacation_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/aula_id"
+            }
+          ],
+          "description": "A registration's; null for a request."
+        },
+        "vacation_request_id": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/aula_id"
+            }
+          ],
+          "description": "The request's response id; null for a registration."
+        },
+        "start": {
+          "$ref": "#/$defs/day"
+        },
+        "end": {
+          "$ref": "#/$defs/day",
+          "description": "Excluded."
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The request's title; null for a registration."
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The guardian's own comment."
+        },
+        "editable": {
+          "type": "boolean",
+          "description": "Whether Aula lets it be deleted; false for a request."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "vacation_id",
+        "vacation_request_id",
+        "start",
+        "end",
+        "title",
+        "comment",
+        "editable"
+      ],
+      "description": "A vacation of the child: the family's registration, or a run of a request's days answered not coming."
+    },
+    "sick_report": {
+      "type": "object",
+      "properties": {
+        "reported": {
+          "type": "boolean",
+          "description": "Through Aula, where the latest overview read says sick; through Tabulex, where Aula Connect reported the child sick today."
+        },
+        "can_report": {
+          "type": "boolean",
+          "description": "Where there is a route, the child is not reported already, through Aula the guardian has custody or extended access, and through Tabulex no check found it missing or at another institution."
+        },
+        "cannot_report": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sick_report_block"
+            }
+          ],
+          "description": "Why not; null where it can be reported."
+        },
+        "can_undo": {
+          "type": "boolean",
+          "description": "Where the child is reported through Aula, and the guardian has custody or extended access."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reported",
+        "can_report",
+        "cannot_report",
+        "can_undo"
+      ],
+      "description": "Whether the child can be reported sick, or the report taken back, now."
+    },
+    "child_day": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "$ref": "#/$defs/day"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/day_kind"
+            }
+          ],
+          "description": "Null where an input the kind needs is not read."
+        },
+        "attends": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "True for school, open and weekday; false for vacation, closed, weekend, holiday and no_school; null where the kind is null or unknown."
+        },
+        "institution": {
+          "$ref": "#/$defs/institution_day"
+        },
+        "holiday": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "event_id": {
+                  "$ref": "#/$defs/aula_id"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "event_id",
+                "title"
+              ]
+            }
+          ],
+          "description": "A holiday event of the calendar covering the date."
+        },
+        "vacation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/vacation"
+            }
+          ],
+          "description": "The child's vacation covering the date."
+        },
+        "school": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "lessons": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Held: every lesson but a cancelled one; no support lesson."
+                },
+                "cancelled": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unknown": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Lessons of a status Aula Connect does not know."
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/instant"
+                    }
+                  ],
+                  "description": "The first held lesson's."
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/instant"
+                    }
+                  ],
+                  "description": "The last held lesson's."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "lessons",
+                "cancelled",
+                "unknown",
+                "start",
+                "end"
+              ]
+            }
+          ],
+          "description": "The child's lessons; null where the calendar was not read for the date."
+        },
+        "planned": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/plan"
+            }
+          ],
+          "description": "The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day."
+        },
+        "presence": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/presence_state"
+                }
+              ],
+              "description": "Null where nothing was read on the date, or it cannot be known."
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/presence_phase"
+                }
+              ]
+            },
+            "since": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/day"
+                }
+              ],
+              "description": "The first date of a sickness or absence the date is in; a vacation's start."
+            },
+            "check_in": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/time_of_day"
+                }
+              ],
+              "description": "Of this date, with a state that says the child came."
+            },
+            "check_out": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/time_of_day"
+                }
+              ],
+              "description": "Of this date, where it is gone."
+            },
+            "location": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "icon": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "description",
+                    "icon"
+                  ]
+                }
+              ],
+              "description": "Where the child is cared for; on the institutions' today only."
+            },
+            "comment": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "Aula's daily comment, with a state that says the child came; on the institutions' today only."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "phase",
+            "since",
+            "check_in",
+            "check_out",
+            "location",
+            "comment"
+          ]
+        },
+        "wrote": {
+          "type": "boolean",
+          "description": "Whether a message about the child was sent through Aula Connect on the date."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "kind",
+        "attends",
+        "institution",
+        "holiday",
+        "vacation",
+        "school",
+        "planned",
+        "presence",
+        "wrote"
+      ],
+      "description": "What a date is for a child, as facts."
     }
   },
   "commands": {
@@ -2660,7 +3604,7 @@
     "aula_connect/child/subscribe": {
       "kind": "subscription",
       "since": 1,
-      "description": "The children of every loaded login, the user's own logins first, then in entry order; sent anew when rights, devices, entries, persons, profiles or pictures change. It never ends.",
+      "description": "The children of every loaded login, the user's own logins first, then in entry order, each with the facts of it that are no date's; sent anew when rights, devices, entries, persons, profiles, pictures or those facts change, and at the institutions' midnight. It never ends.",
       "right": null,
       "request": {
         "type": "object",
@@ -2725,6 +3669,62 @@
                     "$ref": "#/$defs/right"
                   },
                   "description": "What the user may do through the login."
+                },
+                "registers_presence": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ],
+                  "description": "Whether the latest daily overviews read list the child; null until read."
+                },
+                "sick_route": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/sick_route"
+                    }
+                  ],
+                  "description": "Null until read."
+                },
+                "sick_report": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/sick_report"
+                    }
+                  ],
+                  "description": "Null until the route is read, and while the latest overview read fails."
+                },
+                "vacation_requests_pending": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  ],
+                  "description": "The vacation requests waiting for an answer; null until read."
+                },
+                "timetable": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ],
+                  "description": "Whether the child has lessons: true where a held lesson is read around today or was in the last 60 days; false where none was in 60 days; null until then."
                 }
               },
               "additionalProperties": false,
@@ -2737,7 +3737,12 @@
                 "picture_entity",
                 "guardian",
                 "own",
-                "rights"
+                "rights",
+                "registers_presence",
+                "sick_route",
+                "sick_report",
+                "vacation_requests_pending",
+                "timetable"
               ]
             }
           }
@@ -3628,6 +4633,10 @@
               "$ref": "#/$defs/deprecation"
             },
             "description": "What is to be removed with the next major API, as the contract's `deprecations` lists it."
+          },
+          "time_zone": {
+            "const": "Europe/Copenhagen",
+            "description": "The time zone of every day and time of day the API sends or takes."
           }
         },
         "additionalProperties": false,
@@ -3636,7 +4645,8 @@
           "revision",
           "version",
           "change_groups",
-          "deprecated"
+          "deprecated",
+          "time_zone"
         ]
       },
       "event": null,
@@ -4825,7 +5835,7 @@
     "aula_connect/opening_hours/get": {
       "kind": "command",
       "since": 1,
-      "description": "The child's institution's closed days and its hours from start to end.",
+      "description": "The child's institution's closed days, and the institution on each date from start to end.",
       "right": null,
       "request": {
         "type": "object",
@@ -4890,36 +5900,14 @@
                 "date": {
                   "$ref": "#/$defs/day"
                 },
-                "closed": {
-                  "type": "boolean"
-                },
-                "open": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "$ref": "#/$defs/time_of_day"
-                    }
-                  ]
-                },
-                "close": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "$ref": "#/$defs/time_of_day"
-                    }
-                  ]
+                "institution": {
+                  "$ref": "#/$defs/institution_day"
                 }
               },
               "additionalProperties": false,
               "required": [
                 "date",
-                "closed",
-                "open",
-                "close"
+                "institution"
               ]
             }
           }
@@ -6647,7 +7635,7 @@
     "aula_connect/plan/subscribe": {
       "kind": "subscription",
       "since": 1,
-      "description": "A child's coming and going, every day of the range, weekends included; read again while subscribed once a quarter of an hour old.",
+      "description": "A child's coming and going, every day of the range, weekends included; read again while subscribed once a quarter of an hour old, and sent anew at the institutions' midnight.",
       "right": null,
       "request": {
         "type": "object",
@@ -6703,223 +7691,10 @@
                       "type": "null"
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/aula_id"
-                            }
-                          ],
-                          "description": "The plan's id, which a series is deleted by; null where Aula tells none."
-                        },
-                        "exit_type": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/exit_type"
-                            }
-                          ],
-                          "description": "Null where none is set, or where Aula names one Aula Connect cannot read; null too, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for."
-                        },
-                        "entry": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/time_of_day"
-                            }
-                          ]
-                        },
-                        "exit": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/time_of_day"
-                            }
-                          ]
-                        },
-                        "exit_with": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "type": "string"
-                            }
-                          ]
-                        },
-                        "self_decider_start": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/time_of_day"
-                            }
-                          ]
-                        },
-                        "self_decider_end": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/time_of_day"
-                            }
-                          ]
-                        },
-                        "comment": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "type": "string"
-                            }
-                          ]
-                        },
-                        "spare_time": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "start": {
-                                  "$ref": "#/$defs/time_of_day"
-                                },
-                                "end": {
-                                  "$ref": "#/$defs/time_of_day"
-                                },
-                                "comment": {
-                                  "anyOf": [
-                                    {
-                                      "type": "null"
-                                    },
-                                    {
-                                      "type": "string"
-                                    }
-                                  ]
-                                }
-                              },
-                              "additionalProperties": false,
-                              "required": [
-                                "start",
-                                "end",
-                                "comment"
-                              ]
-                            }
-                          ]
-                        },
-                        "repeat": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/repeat"
-                            }
-                          ],
-                          "description": "How the plan repeats: `never` too where Aula names a repeat Aula Connect cannot read; null, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for."
-                        },
-                        "repeat_start": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/day"
-                            }
-                          ]
-                        },
-                        "repeat_end": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/day"
-                            }
-                          ],
-                          "description": "Excluded; null for no end."
-                        },
-                        "entry_is_default": {
-                          "type": "boolean"
-                        },
-                        "exit_is_default": {
-                          "type": "boolean"
-                        },
-                        "outside_opening_hours": {
-                          "type": "boolean"
-                        }
-                      },
-                      "additionalProperties": false,
-                      "required": [
-                        "id",
-                        "exit_type",
-                        "entry",
-                        "exit",
-                        "exit_with",
-                        "self_decider_start",
-                        "self_decider_end",
-                        "comment",
-                        "spare_time",
-                        "repeat",
-                        "repeat_start",
-                        "repeat_end",
-                        "entry_is_default",
-                        "exit_is_default",
-                        "outside_opening_hours"
-                      ]
+                      "$ref": "#/$defs/plan"
                     }
-                  ]
-                },
-                "presence": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "check_in": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/time_of_day"
-                            }
-                          ]
-                        },
-                        "check_out": {
-                          "anyOf": [
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "$ref": "#/$defs/time_of_day"
-                            }
-                          ]
-                        }
-                      },
-                      "additionalProperties": false,
-                      "required": [
-                        "check_in",
-                        "check_out"
-                      ]
-                    }
-                  ]
+                  ],
+                  "description": "The date's plan; null where the child does not attend the institution that day, the plans were not read, or Aula registers no presence of the child and holds no plan of it that day."
                 },
                 "locked": {
                   "anyOf": [
@@ -6930,14 +7705,38 @@
                       "$ref": "#/$defs/locked"
                     }
                   ]
+                },
+                "bounds": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "earliest": {
+                          "$ref": "#/$defs/time_of_day"
+                        },
+                        "latest": {
+                          "$ref": "#/$defs/time_of_day"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "earliest",
+                        "latest"
+                      ]
+                    }
+                  ],
+                  "description": "The institution's general or specific hours of the date, both included, a plan's times are held to; null otherwise."
                 }
               },
               "additionalProperties": false,
               "required": [
                 "date",
                 "plan",
-                "presence",
-                "locked"
+                "locked",
+                "bounds"
               ]
             }
           },
@@ -6993,12 +7792,17 @@
                           "type": "string"
                         }
                       ]
+                    },
+                    "key": {
+                      "type": "string",
+                      "description": "The name's identity: its words joined by single spaces, case-folded."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
-                    "relation"
+                    "relation",
+                    "key"
                   ]
                 }
               },
@@ -7012,12 +7816,17 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "key": {
+                      "type": "string",
+                      "description": "The name's identity: its words joined by single spaces, case-folded."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "id",
-                    "name"
+                    "name",
+                    "key"
                   ]
                 }
               }
@@ -7592,7 +8401,7 @@
     "aula_connect/sick/check": {
       "kind": "command",
       "since": 1,
-      "description": "What reporting the child sick would do, found without sending anything.",
+      "description": "How the child is reported sick and whether it can be now, found without sending anything; through Aula the overviews are read first, and through Tabulex the child is looked up.",
       "right": "sick_reports",
       "request": {
         "type": "object",
@@ -7619,37 +8428,14 @@
           "route": {
             "$ref": "#/$defs/sick_route"
           },
-          "child_found": {
-            "type": "boolean"
-          },
-          "same_institution": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "boolean"
-              }
-            ],
-            "description": "Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name, and where there is no route (`none`)."
-          },
-          "sick_today": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "boolean"
-              }
-            ]
+          "sick_report": {
+            "$ref": "#/$defs/sick_report"
           }
         },
         "additionalProperties": false,
         "required": [
           "route",
-          "child_found",
-          "same_institution",
-          "sick_today"
+          "sick_report"
         ]
       },
       "event": null,
@@ -7766,6 +8552,10 @@
         [
           "not_allowed",
           "right_missing"
+        ],
+        [
+          "service_validation_error",
+          "no_custody"
         ],
         [
           "service_validation_error",
@@ -7907,6 +8697,10 @@
         [
           "not_allowed",
           "right_missing"
+        ],
+        [
+          "service_validation_error",
+          "no_custody"
         ],
         [
           "service_validation_error",
@@ -8967,209 +9761,6 @@
         ]
       }
     },
-    "aula_connect/today/subscribe": {
-      "kind": "subscription",
-      "since": 1,
-      "description": "A child's day today: presence, the sick report's route and memory, and the vacation requests pending; sent anew each time the login's data is read.",
-      "right": null,
-      "request": {
-        "type": "object",
-        "properties": {
-          "entry_id": {
-            "type": "string",
-            "description": "The login, by its config entry's id.",
-            "maxLength": 64
-          },
-          "child_id": {
-            "$ref": "#/$defs/aula_id",
-            "description": "The child, by Aula's id of it."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "entry_id",
-          "child_id"
-        ]
-      },
-      "result": {
-        "type": "null"
-      },
-      "event": {
-        "type": "object",
-        "properties": {
-          "presence": {
-            "description": "The child's presence today, as Aula's daily overview tells it; null where none of today's is read, and on a day the child's institution is not open - one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for - as Aula then tells the last day the child was registered. Where the hours could not be read and no closed day names today, the overview is taken as today's.",
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "status": {
-                    "$ref": "#/$defs/presence_status"
-                  },
-                  "check_in": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "$ref": "#/$defs/time_of_day"
-                      }
-                    ]
-                  },
-                  "check_out": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "$ref": "#/$defs/time_of_day"
-                      }
-                    ]
-                  },
-                  "planned_entry": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "$ref": "#/$defs/time_of_day"
-                      }
-                    ],
-                    "description": "As the family planned it; never Aula's default."
-                  },
-                  "planned_exit": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "$ref": "#/$defs/time_of_day"
-                      }
-                    ]
-                  },
-                  "exit_with": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "type": "string"
-                      }
-                    ]
-                  }
-                },
-                "additionalProperties": false,
-                "required": [
-                  "status",
-                  "check_in",
-                  "check_out",
-                  "planned_entry",
-                  "planned_exit",
-                  "exit_with"
-                ]
-              }
-            ]
-          },
-          "sick": {
-            "type": "object",
-            "properties": {
-              "route": {
-                "$ref": "#/$defs/sick_route"
-              },
-              "sick_today": {
-                "type": "boolean",
-                "description": "Whether the child is sick today: as Aula's daily overview tells it, or, where none of today's is read, as Aula Connect remembers it reported."
-              },
-              "since": {
-                "anyOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/$defs/day"
-                  }
-                ],
-                "description": "The first school day of the sickness that goes on to today or to the school day before; null where the child is sick on neither."
-              },
-              "wrote_yesterday": {
-                "type": "boolean",
-                "description": "Whether a message about the child was sent through Aula Connect on the weekday before today: weekends skipped, holidays counted as school days."
-              }
-            },
-            "additionalProperties": false,
-            "required": [
-              "route",
-              "sick_today",
-              "since",
-              "wrote_yesterday"
-            ]
-          },
-          "vacation_requests_pending": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "How many of the child's vacation requests wait for an answer and can still be answered today."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "presence",
-          "sick",
-          "vacation_requests_pending"
-        ]
-      },
-      "ends": [
-        "entry_unloaded",
-        "device_disabled"
-      ],
-      "errors": [
-        [
-          "not_found",
-          "entry_not_loaded"
-        ],
-        [
-          "not_found",
-          "child_not_found"
-        ],
-        [
-          "home_assistant_error",
-          "cannot_connect"
-        ],
-        [
-          "home_assistant_error",
-          "login_expired"
-        ]
-      ],
-      "action": null,
-      "examples": {
-        "valid": [
-          {
-            "entry_id": "x",
-            "child_id": 1
-          }
-        ],
-        "invalid": [
-          {
-            "entry_id": "x",
-            "child_id": 1,
-            "unknown": 1
-          },
-          {
-            "child_id": 1
-          },
-          {
-            "entry_id": "x",
-            "child_id": true
-          },
-          {
-            "entry_id": "x",
-            "child_id": "1"
-          }
-        ]
-      }
-    },
     "aula_connect/unread/subscribe": {
       "kind": "subscription",
       "since": 1,
@@ -9726,7 +10317,7 @@
     "aula_connect/vacation/list": {
       "kind": "command",
       "since": 1,
-      "description": "The vacations registered for the child.",
+      "description": "The child's vacations: those registered, and each run of a vacation request's days answered not coming that no registration covers.",
       "right": null,
       "request": {
         "type": "object",
@@ -9753,41 +10344,9 @@
           "vacations": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "$ref": "#/$defs/aula_id"
-                },
-                "start": {
-                  "$ref": "#/$defs/day"
-                },
-                "end": {
-                  "$ref": "#/$defs/day",
-                  "description": "Excluded."
-                },
-                "comment": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "type": "string"
-                    }
-                  ]
-                },
-                "editable": {
-                  "type": "boolean"
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "id",
-                "start",
-                "end",
-                "comment",
-                "editable"
-              ]
-            }
+              "$ref": "#/$defs/vacation"
+            },
+            "description": "In order of start."
           }
         },
         "additionalProperties": false,
@@ -10714,6 +11273,122 @@
         ]
       ],
       "action": null,
+      "examples": {
+        "valid": [
+          {
+            "entry_id": "x",
+            "child_id": 1,
+            "start": "2026-12-14",
+            "end": "2026-12-21"
+          }
+        ],
+        "invalid": [
+          {
+            "entry_id": "x",
+            "child_id": 1,
+            "start": "2026-12-14",
+            "end": "2026-12-21",
+            "unknown": 1
+          },
+          {
+            "child_id": 1,
+            "start": "2026-12-14",
+            "end": "2026-12-21"
+          },
+          {
+            "entry_id": "x",
+            "child_id": true,
+            "start": "2026-12-14",
+            "end": "2026-12-21"
+          },
+          {
+            "entry_id": "x",
+            "child_id": "1",
+            "start": "2026-12-14",
+            "end": "2026-12-21"
+          }
+        ]
+      }
+    },
+    "aula_connect/day/subscribe": {
+      "kind": "subscription",
+      "since": 1,
+      "description": "The facts of each of a child's dates in the range, weekends included, past, today or ahead; sent anew each time one changes, and at the institutions' midnight. The plans, hours, closed days and vacations of the range's weeks are read while subscribed, once a quarter of an hour old, and its calendar with them; a read that fails leaves the facts as the last good read made them, null where there was none.",
+      "right": null,
+      "request": {
+        "type": "object",
+        "properties": {
+          "entry_id": {
+            "type": "string",
+            "description": "The login, by its config entry's id.",
+            "maxLength": 64
+          },
+          "child_id": {
+            "$ref": "#/$defs/aula_id",
+            "description": "The child, by Aula's id of it."
+          },
+          "start": {
+            "$ref": "#/$defs/day"
+          },
+          "end": {
+            "$ref": "#/$defs/day",
+            "description": "Excluded; at most day_days after start."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entry_id",
+          "child_id",
+          "start",
+          "end"
+        ]
+      },
+      "result": {
+        "type": "null"
+      },
+      "event": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "$ref": "#/$defs/day"
+          },
+          "end": {
+            "$ref": "#/$defs/day"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/child_day"
+            },
+            "description": "Every date of the range, in order."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "end",
+          "days"
+        ]
+      },
+      "ends": [
+        "entry_unloaded",
+        "device_disabled"
+      ],
+      "errors": [
+        [
+          "not_found",
+          "entry_not_loaded"
+        ],
+        [
+          "not_found",
+          "child_not_found"
+        ],
+        [
+          "invalid_format",
+          "invalid_period"
+        ]
+      ],
+      "action": "get_days",
       "examples": {
         "valid": [
           {
@@ -12548,6 +13223,7 @@
         "entry_not_loaded",
         "invalid_request",
         "login_expired",
+        "no_custody",
         "no_sick_route",
         "not_done",
         "not_sent",
@@ -12807,6 +13483,7 @@
         "entry_not_loaded",
         "invalid_request",
         "login_expired",
+        "no_custody",
         "not_done",
         "not_sent",
         "not_written",
@@ -12861,6 +13538,70 @@
         "pack_change_where",
         "right_missing"
       ]
+    },
+    "get_days": {
+      "description": "Read the facts of a child's days.",
+      "response": "only",
+      "admin": false,
+      "right": null,
+      "command": "day/subscribe",
+      "fields": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "description": "The child's device."
+          },
+          "start": {
+            "$ref": "#/$defs/day"
+          },
+          "end": {
+            "$ref": "#/$defs/day",
+            "description": "Excluded; at most day_days after start."
+          }
+        },
+        "required": [
+          "device_id",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "$ref": "#/commands/aula_connect~1day~1subscribe/event"
+      },
+      "keys": [
+        "child_not_found",
+        "device_not_child",
+        "invalid_period"
+      ]
+    },
+    "get_child": {
+      "description": "Read a child as the children subscribed to send it.",
+      "response": "only",
+      "admin": false,
+      "right": null,
+      "command": null,
+      "fields": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "description": "The child's device."
+          }
+        },
+        "required": [
+          "device_id"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "$ref": "#/commands/aula_connect~1child~1subscribe/event/properties/children/items"
+      },
+      "keys": [
+        "child_not_found",
+        "device_not_child"
+      ]
     }
   },
   "entities": {
@@ -12868,18 +13609,22 @@
       {
         "entity_id": "sensor.aula_<child>_<institution>_status",
         "scope": "child",
-        "description": "Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered.",
+        "description": "The child's presence state today, as the day's facts tell it; unknown where it is not known.",
         "options": [
-          "not_present",
-          "sick",
-          "reported_absent",
+          "upcoming",
+          "not_arrived",
+          "did_not_come",
           "present",
-          "field_trip",
           "sleeping",
+          "field_trip",
           "spare_time_activity",
           "physical_placement",
-          "checked_out",
-          "other"
+          "gone",
+          "sick",
+          "absent",
+          "vacation",
+          "off",
+          "not_registered"
         ],
         "attributes": {
           "check_in_time": {
@@ -12974,16 +13719,42 @@
           },
           "main_group": {
             "type": "string"
+          },
+          "date": {
+            "$ref": "#/$defs/day"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/presence_phase"
+              }
+            ]
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/day"
+              }
+            ]
           }
         }
       },
       {
         "entity_id": "sensor.aula_<child>_<institution>_presence",
         "scope": "child",
-        "description": "Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered.",
+        "description": "The phase of the child's presence today; unknown where it is not known.",
         "options": [
-          "not_present",
-          "present"
+          "expected",
+          "gone",
+          "in_care",
+          "none",
+          "not_coming"
         ],
         "attributes": {
           "check_in_time": {
@@ -13054,7 +13825,7 @@
       {
         "entity_id": "sensor.aula_<child>_<institution>_present_duration",
         "scope": "child",
-        "description": "Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered.",
+        "description": "Minutes from today's check-in to its check-out, or to now while the child is in care; unknown otherwise.",
         "attributes": {
           "check_in_time": {
             "anyOf": [
@@ -13144,7 +13915,8 @@
               }
             ]
           }
-        }
+        },
+        "description": "On where the date's kind is school; off for any other kind; unknown where the kind is not known."
       },
       {
         "entity_id": "binary_sensor.aula_<child>_<institution>_school_tomorrow",
@@ -13170,25 +13942,36 @@
               }
             ]
           }
-        }
+        },
+        "description": "On where the date's kind is school; off for any other kind; unknown where the kind is not known."
       },
       {
         "entity_id": "sensor.aula_<child>_<institution>_school_start",
         "scope": "child",
-        "attributes": {}
+        "attributes": {},
+        "description": "Today's first or last held lesson, where the kind of today is school; unknown otherwise."
       },
       {
         "entity_id": "sensor.aula_<child>_<institution>_school_end",
         "scope": "child",
-        "attributes": {}
+        "attributes": {},
+        "description": "Today's first or last held lesson, where the kind of today is school; unknown otherwise."
       },
       {
         "entity_id": "binary_sensor.aula_<child>_<institution>_vacation_request",
         "scope": "child",
         "attributes": {
           "count": {
-            "type": "integer",
-            "minimum": 0
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ],
+            "description": "How many vacation requests wait for an answer and can still be answered; null until the requests are read."
           },
           "deadline": {
             "anyOf": [

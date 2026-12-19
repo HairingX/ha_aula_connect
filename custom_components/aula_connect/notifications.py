@@ -63,8 +63,8 @@ from aula_connect.api.models.aula_notification_models import (
     NotificationType,
 )
 from aula_connect.api.models.module import AulaMessageThread
-from homeassistant.util import dt as dt_util
 
+from .const import INSTITUTION_ZONE
 from .enums import OTHER
 
 
@@ -223,7 +223,7 @@ def occurrence_of(notes: Sequence[AulaNotification]) -> date | None:
     """The local day of the occurrence of a repeating event an item's invitation is about, where
     its notifications name one."""
     found = _first(notes, _occurrence)
-    return None if found is None else dt_util.as_local(found).date()
+    return None if found is None else found.astimezone(INSTITUTION_ZONE).date()
 
 
 def _event_id(note: AulaNotification) -> int | None:

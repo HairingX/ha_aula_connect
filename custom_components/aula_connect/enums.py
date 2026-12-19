@@ -12,23 +12,10 @@ from typing import Any
 
 from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessageType
 from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyPlanTaskType
-from aula_connect.api.models.module import AulaPresenceActivityType, AulaPresenceStatus, AulaRepeatPattern, AulaSickReportRoute
+from aula_connect.api.models.module import AulaPresenceActivityType, AulaRepeatPattern, AulaSickReportRoute
 
 OTHER = "other"
 """What a value an open enum's table lacks is sent as."""
-
-PRESENCE_STATUS: Mapping[int, str] = {
-    AulaPresenceStatus.NOT_PRESENT: "not_present",
-    AulaPresenceStatus.SICK: "sick",
-    AulaPresenceStatus.REPORTED_ABSENT: "reported_absent",
-    AulaPresenceStatus.PRESENT: "present",
-    AulaPresenceStatus.FIELDTRIP: "field_trip",
-    AulaPresenceStatus.SLEEPING: "sleeping",
-    AulaPresenceStatus.SPARE_TIME_ACTIVITY: "spare_time_activity",
-    AulaPresenceStatus.PHYSICAL_PLACEMENT: "physical_placement",
-    AulaPresenceStatus.CHECKED_OUT: "checked_out",
-}
-"""A child's presence status, by Aula's number."""
 
 SICK_ROUTE: Mapping[str, str] = {
     AulaSickReportRoute.AULA: "aula",

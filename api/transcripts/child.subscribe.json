@@ -1,4 +1,61 @@
 {
+  "S9 the presence module is off": [
+    {
+      "request": {},
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": null
+        },
+        {
+          "type": "event",
+          "event": {
+            "children": [
+              {
+                "entry_id": "<id:0>",
+                "child_id": 11,
+                "first_name": "Alma",
+                "name": "Alma Example",
+                "institution_name": "School",
+                "picture_entity": "image.aula_picture_alma_school",
+                "guardian": "Pat Example",
+                "own": true,
+                "rights": [
+                  "unread",
+                  "news_read",
+                  "news_seen",
+                  "gallery_read",
+                  "gallery_seen",
+                  "messages_read",
+                  "messages_mark_read",
+                  "messages_reply",
+                  "contacts",
+                  "sick_reports",
+                  "vacations",
+                  "vacation_requests",
+                  "presence_plans",
+                  "event_answers",
+                  "clear_notifications",
+                  "pack_changes"
+                ],
+                "registers_presence": false,
+                "sick_route": "tabulex",
+                "sick_report": {
+                  "reported": false,
+                  "can_report": true,
+                  "cannot_report": null,
+                  "can_undo": false
+                },
+                "vacation_requests_pending": 0,
+                "timetable": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
   "own logins first": [
     {
       "request": {},
@@ -38,7 +95,17 @@
                   "event_answers",
                   "clear_notifications",
                   "pack_changes"
-                ]
+                ],
+                "registers_presence": false,
+                "sick_route": "aula",
+                "sick_report": {
+                  "reported": false,
+                  "can_report": true,
+                  "cannot_report": null,
+                  "can_undo": false
+                },
+                "vacation_requests_pending": 0,
+                "timetable": null
               },
               {
                 "entry_id": "<id:1>",
@@ -51,7 +118,17 @@
                 "own": false,
                 "rights": [
                   "pack_changes"
-                ]
+                ],
+                "registers_presence": false,
+                "sick_route": "aula",
+                "sick_report": {
+                  "reported": false,
+                  "can_report": true,
+                  "cannot_report": null,
+                  "can_undo": false
+                },
+                "vacation_requests_pending": 0,
+                "timetable": null
               }
             ]
           }

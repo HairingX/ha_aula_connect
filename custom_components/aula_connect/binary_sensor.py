@@ -1,21 +1,19 @@
 """The binary sensors of an Aula login: what is unread of messages, pictures, the calendar, posts and presence,
 and for each child whether it has school today and tomorrow, and a vacation request to answer."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.core import HomeAssistant
-from homeassistant.util import dt as dt_util
 from typing import Any, List
 import logging
 
-from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities
-from .aula_calendar_coordinator import AulaCalendarCoordinator
-from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator, AulaDataCoordinatorData, pending_vacation_requests
+from .child_day import UNKNOWN, DayInputs, child_day, pending_requests
+from .entity import AulaChildDayEntity, AulaChildSchoolEntity, AulaEntityBase, async_add_child_entities
+from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, AulaDataCoordinator, AulaDataCoordinatorData
 from .rights import shares
-from .aula_data import AulaConfigEntry
-from .school_day import school_day
+from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .notifications import (
     EventNotified,
     Kind,
@@ -50,49 +48,54 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry, async_a
             AulaUnreadPostBinarySensor(coordinator),
             AulaUnreadPresenceBinarySensor(coordinator),
         ])
-    calendar_coordinator = entry.runtime_data.calendar_coordinator
+    runtime = entry.runtime_data
 
     def create(child: AulaChildProfile) -> List[BinarySensorEntity]:
         return [
-            AulaSchoolDayBinarySensor(calendar_coordinator, child, days_ahead=0),
-            AulaSchoolDayBinarySensor(calendar_coordinator, child, days_ahead=1),
-            AulaVacationRequestBinarySensor(coordinator, child),
+            AulaSchoolDayBinarySensor(runtime, child, days_ahead=0),
+            AulaSchoolDayBinarySensor(runtime, child, days_ahead=1),
+            AulaVacationRequestBinarySensor(runtime, "vacation_request", child),
         ]
 
     async_add_child_entities(entry, async_add_entities, create)
 
 
-class AulaSchoolDayBinarySensor(AulaChildEventsEntity, BinarySensorEntity):
-    """Whether a child has lessons today, or tomorrow, and when they start and end; a holiday counts as none."""
+class AulaSchoolDayBinarySensor(AulaChildSchoolEntity, BinarySensorEntity):
+    """Whether a child's date today, or tomorrow, is a school day, and when its lessons start and
+    end; unknown where the kind of the date is not known."""
 
-    def __init__(self, coordinator: AulaCalendarCoordinator, child: AulaChildProfile, days_ahead: int) -> None:
-        super().__init__(coordinator, "school_tomorrow" if days_ahead else "school_today", child)
+    def __init__(self, runtime: AulaRuntimeData, child: AulaChildProfile, days_ahead: int) -> None:
         self._days_ahead = days_ahead
+        super().__init__(runtime, "school_tomorrow" if days_ahead else "school_today", child)
 
-    def _set_values(self) -> None:
-        day = school_day(self.coordinator, self._child, dt_util.now().date() + timedelta(days=self._days_ahead))
-        self._attr_is_on = None if day is None else day.is_school_day
+    def _set_values(self, inputs: DayInputs) -> None:
+        day = child_day(inputs, inputs.today + timedelta(days=self._days_ahead))
+        kind = day["kind"]
+        school = day["school"]
+        self._attr_is_on = None if kind in (None, UNKNOWN) else kind == "school"
+        start = end = None
+        if kind == "school" and school is not None:
+            start, end = school["start"], school["end"]
         self._attr_extra_state_attributes = {
-            "start": None if day is None else day.start,
-            "end": None if day is None else day.end,
+            "start": None if start is None else datetime.fromisoformat(start),
+            "end": None if end is None else datetime.fromisoformat(end),
         }
 
 
-class AulaVacationRequestBinarySensor(AulaEntityBase[AulaChildProfile], BinarySensorEntity):
+class AulaVacationRequestBinarySensor(AulaChildDayEntity, BinarySensorEntity):
     """Whether a child's institution waits for an answer to a vacation request, with how many and the first deadline."""
 
-    _reads = VACATION_REQUESTS
-
-    def __init__(self, coordinator: AulaDataCoordinator, child: AulaChildProfile) -> None:
-        super().__init__(coordinator, name="vacation_request", context=child)
-        self._init_data()
-
-    def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
-        pending = pending_vacation_requests(data, context)
-        deadlines = [request.response_deadline for request in pending if request.response_deadline is not None]
-        self._attr_is_on = bool(pending)
+    def _set_values(self, inputs: DayInputs) -> None:
+        pending = pending_requests(inputs)
+        waiting = [
+            read.request
+            for read in inputs.requests or ()
+            if read.request.child_id == inputs.child.id and read.request.missing_answer and read.request.answerable(inputs.today)
+        ]
+        deadlines = [request.response_deadline for request in waiting if request.response_deadline is not None]
+        self._attr_is_on = None if pending is None else pending > 0
         self._attr_extra_state_attributes = {
-            "count": len(pending),
+            "count": pending,
             "deadline": min(deadlines) if deadlines else None,
         }
 

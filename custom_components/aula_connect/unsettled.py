@@ -17,14 +17,15 @@ from typing import Any, NotRequired, TypedDict, cast
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.ulid import ulid_now
 
 from .clash import Touch, about, clash, past, touches
-from .const import DOMAIN
+from .const import DOMAIN, INSTITUTION_ZONE, institution_today
+from .midnight import async_track_midnight
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -361,7 +362,7 @@ def _when(text: str | None) -> datetime | None:
 
 def _local_day(text: str | None) -> date:
     when = _when(text)
-    return dt_util.now().date() if when is None else dt_util.as_local(when).date()
+    return institution_today() if when is None else when.astimezone(INSTITUTION_ZONE).date()
 
 
 REFUSED = "service_validation_error"
@@ -615,7 +616,7 @@ def _old(change: Unsettled, now: datetime) -> bool:
 def _over(change: Unsettled, now: datetime) -> bool:
     """Whether every day the change can be read back on is gone by: a sick report's day, or the
     days of a plan."""
-    today = dt_util.as_local(now).date()
+    today = now.astimezone(INSTITUTION_ZONE).date()
     if change["command"] in DAY_BOUND:
         return _local_day(change["sent"]) < today
     return past(change["touches"], today)
@@ -694,7 +695,7 @@ class UnsettledChanges:
     def async_follow(self) -> CALLBACK_TYPE:
         """Leave out the changes kept KEPT_DAYS, those whose days are over and the outcomes older
         than OUTCOMES_KEPT each midnight, until the returned callback."""
-        stop = async_track_time_change(self._hass, self._async_midnight, hour=0, minute=0, second=0)
+        stop = async_track_midnight(self._hass, self._async_midnight)
 
         def stopped() -> None:
             stop()

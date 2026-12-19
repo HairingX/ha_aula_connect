@@ -62,14 +62,16 @@ def _packing(hass: HomeAssistant) -> Any:
     return hass.config_entries.async_entries(DOMAIN)[0].runtime_data.packing
 
 
-async def _set_up(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, options: dict[str, Any] = STANDARD) -> None:
+async def _set_up(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, options: dict[str, Any] = STANDARD, time_zone: str = "Europe/Copenhagen"
+) -> None:
     """Set up the made-up account with gym on Monday and Danish on Tuesday, from an entry of
     minor version 8."""
     aula.events[SCHOOL.id] = [
         event(1, "IDR", at(28, 8), at(28, 9), type="lesson"),
         event(2, "Dansk", at(29, 8), at(29, 9), type="lesson"),
     ]
-    await set_up(hass, freezer, options=options, minor_version=8)
+    await set_up(hass, freezer, options=options, minor_version=8, time_zone=time_zone)
 
 
 def _change(hass: HomeAssistant, **fields: Any) -> dict[str, Any]:
@@ -660,15 +662,17 @@ async def test_the_rules_are_kept_across_a_reload_and_forgotten_with_the_entry(
     assert f"{DOMAIN}.pack.{entry_id}" not in hass_storage
 
 
+@pytest.mark.parametrize("time_zone", ["Europe/Copenhagen", "America/New_York"])
 async def test_a_change_is_forgotten_two_weeks_after_its_last_day_with_the_things_only_it_named(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, time_zone: str
 ) -> None:
-    await _set_up(hass, aula, freezer)
+    """Its days are Copenhagen's, whatever Home Assistant's zone."""
+    await _set_up(hass, aula, freezer, time_zone=time_zone)
     made = (await _result(client, _change(hass, thing="Sandaler", icon="mdi:shoe-formal")))["changes"][0]
     kept = (await _result(client, _change(hass, end=None, thing="Udesko")))["changes"][0]
     packing = _packing(hass)
-    for day, changes in ((11, [made, kept]), (12, [kept])):
-        freezer.move_to(at(day, 0, month=1, year=2027))
+    for day, hour, changes in ((11, 0, [made, kept]), (11, 12, [made, kept]), (12, 0, [kept])):
+        freezer.move_to(at(day, hour, month=1, year=2027))
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
         assert packing.changes == changes

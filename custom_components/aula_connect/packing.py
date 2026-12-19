@@ -9,8 +9,9 @@ from datetime import date, datetime, timedelta
 import re
 from typing import Any, TypedDict, cast
 
-from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
+
+from .const import INSTITUTION_ZONE
 
 REACH_KINDS = ["all", "only", "except"]
 """Which children a rule is for: every child, only those named, or every child but those."""
@@ -508,7 +509,7 @@ def used_things(things: Sequence[Thing], rules: Sequence[Rule], changes: Sequenc
         key = thing_key(name)
         if child in change["children"] and name and key not in standard and key not in found:
             thing = book.get(key)
-            day = dt_util.as_local(datetime.fromisoformat(change["created"])).date().isoformat()
+            day = datetime.fromisoformat(change["created"]).astimezone(INSTITUTION_ZONE).date().isoformat()
             found[key] = {"name": thing["name"] if thing else name, "icon": thing["icon"] if thing else None, "last_used": day}
     return list(found.values())
 

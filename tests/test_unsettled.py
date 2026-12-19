@@ -488,10 +488,12 @@ async def test_a_change_listed_is_kept_on_disk_before_it_is_sent_and_the_list_re
     assert STORE not in hass_storage
 
 
+@pytest.mark.parametrize("time_zone", ["Europe/Copenhagen", "America/New_York"])
 async def test_a_sick_report_leaves_the_list_at_the_end_of_its_day(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, watcher: MockHAClientWebSocket, time_zone: str
 ) -> None:
-    await set_up(hass, freezer)
+    """Its day is Copenhagen's, whatever Home Assistant's zone."""
+    await set_up(hass, freezer, time_zone=time_zone)
     listed = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
     assert _statuses(await _subscribe(watcher)) == ["unknown"]
     freezer.move_to(NOW.replace(hour=0) + timedelta(days=1))
@@ -931,7 +933,7 @@ async def test_a_sick_report_aula_answers_while_its_entry_reloads_is_remembered_
     assert entry.runtime_data.memory.was_sick(CHILD.id, NOW.date())
     assert await hass.config_entries.async_unload(entry_id)
     await hass.async_block_till_done()
-    assert hass_storage[f"{DOMAIN}.family.{entry_id}"]["data"][str(CHILD.id)]["sick"]
+    assert hass_storage[f"{DOMAIN}.family.{entry_id}"]["data"]["children"][str(CHILD.id)]["sick"]
 
 
 async def test_a_change_of_the_child_s_listed_through_a_login_not_loaded_is_not_sent_again_through_another(
@@ -1187,8 +1189,9 @@ async def test_one_check_reads_each_child_through_a_login_with_it_and_settles_th
     assert await hass.config_entries.async_unload(first_id)
     await hass.async_block_till_done()
     told = {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}, {"child_id": SIBLING.id, "status": "not_done"}]}
+    vacations = third.reads.count("get_vacations")
     assert (await _check(client, listed))["result"] == told
-    assert (third.reads.count("get_vacations"), _statuses(unsettled_of(hass).changes)) == (1, ["not_done"])
+    assert (third.reads.count("get_vacations") - vacations, _statuses(unsettled_of(hass).changes)) == (1, ["not_done"])
 
 
 async def test_a_change_whose_other_children_are_left_out_after_a_part_was_found_is_settled(

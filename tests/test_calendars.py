@@ -78,12 +78,13 @@ async def set_up(
     loads: bool = True,
     options: dict[str, Any] | None = None,
     minor_version: int = 2,
+    time_zone: str = "Europe/Copenhagen",
 ) -> None:
     """Set up an entry of the made-up account at a Monday morning in Copenhagen, every change allowed unless `options` say otherwise.
 
-    The entry is of `minor_version`, from before its rights unless it says otherwise.
+    The entry is of `minor_version`, from before its rights unless it says otherwise, in a Home Assistant of `time_zone`.
     """
-    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    await hass.config.async_set_time_zone(time_zone)
     freezer.move_to(NOW)
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -426,7 +427,7 @@ async def test_calendars_whose_login_aula_no_longer_accepts_ask_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     with patch.object(aula, "get_calendar_events", side_effect=AulaCredentialError("expired")):
-        await set_up(hass, freezer)
+        await set_up(hass, freezer, loads=False)
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
 

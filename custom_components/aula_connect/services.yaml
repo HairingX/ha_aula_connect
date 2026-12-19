@@ -299,6 +299,14 @@ get_opening_hours:
 get_vacations:
   fields:
     device_id: *child
+get_days:
+  fields:
+    device_id: *child
+    start: *start
+    end: *end
+get_child:
+  fields:
+    device_id: *child
 get_vacation_requests:
   fields:
     device_id: *child
