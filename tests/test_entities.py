@@ -131,7 +131,7 @@ async def test_the_status_shows_the_new_day_s_from_midnight_not_yesterday_s(
     assert state is not None and state.state == "not_present"
 
 
-async def test_a_status_aula_has_not_documented_is_other_and_its_presence_unknown(
+async def test_a_status_aula_has_not_documented_is_other_and_its_presence_home_assistant_s_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=12)]
@@ -142,6 +142,7 @@ async def test_a_status_aula_has_not_documented_is_other_and_its_presence_unknow
     assert state.attributes["icon"] == "mdi:map-marker-off"
     presence = hass.states.get("sensor.aula_presence_alma_school")
     assert presence is not None and presence.state == "unknown"
+    assert presence.attributes["options"] == ["not_present", "present"]
 
 
 @pytest.mark.parametrize(

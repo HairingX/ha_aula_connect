@@ -248,8 +248,7 @@
         "name": "Presence",
         "state": {
           "not_present": "Not present",
-          "present": "Present",
-          "unknown": "Unknown"
+          "present": "Present"
         },
         "state_attributes": {
           "check_in_time": {

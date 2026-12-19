@@ -244,7 +244,6 @@ class PresenceFlag:
 
     NOT_PRESENT = "not_present"
     PRESENT = "present"
-    UNKNOWN = "unknown"
 
 class StateMetaParser:
     """The options of the presence sensor, and how a status is shown."""
@@ -252,7 +251,6 @@ class StateMetaParser:
     precense_options: List[str] = [
         PresenceFlag.NOT_PRESENT,
         PresenceFlag.PRESENT,
-        PresenceFlag.UNKNOWN,
     ]
 
     @staticmethod
@@ -268,7 +266,7 @@ class StateMetaParser:
             case StateFlag.PRESENT | StateFlag.FIELD_TRIP | StateFlag.SLEEPING | StateFlag.PRESENT_AT_LOCATION:
                 return StateMeta( presence = PresenceFlag.PRESENT, icon = "mdi:map-marker" )
             case _:
-                return StateMeta( presence = PresenceFlag.UNKNOWN, icon = "mdi:map-marker-off" )
+                return StateMeta( presence = None, icon = "mdi:map-marker-off" )
 
     @staticmethod
     def parse_presencetimer(status: int|None) -> StateMeta:

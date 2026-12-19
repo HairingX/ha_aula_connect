@@ -248,8 +248,7 @@
         "name": "Tilstede",
         "state": {
           "not_present": "Ikke tilstede",
-          "present": "Tilstede",
-          "unknown": "Ukendt"
+          "present": "Tilstede"
         },
         "state_attributes": {
           "check_in_time": {

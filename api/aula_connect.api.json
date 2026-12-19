@@ -12980,8 +12980,7 @@
         "scope": "child",
         "options": [
           "not_present",
-          "present",
-          "unknown"
+          "present"
         ],
         "attributes": {
           "check_in_time": {
