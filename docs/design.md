@@ -485,8 +485,11 @@ kept beside the one that replaced it.
   (`get_media`), the covers with the albums - once for every address asking meanwhile; a picture
   Aula has no more is `404`, and Aula unread or answering with no picture `502`. A video's file
   is Aula's own link, as a browser streams it in ranges. Home Assistant's signing key is made
-  anew at each start, so the addresses change then. The actions answer with Aula's own links:
-  an automation has no browser to keep them.
+  anew at each start, so the addresses change then. The actions answer with the same addresses,
+  signed for the user calling - the refresh token of the connection they call through, else the
+  one they used last - and for an automation, or a user with none, for Home Assistant's content
+  user, who has the rights shared with every user; a video's file is null there, as Home
+  Assistant saves an action's response in a trace on disk, and Aula's links are never in one.
 - The pictures are marked seen as Aula's portal marks them (`removeGalleryNotification`,
   `clearNewMediaIndicators`), each with `gallery_seen`, once, and the notifications are read
   again after, in the background, where any went. `aula_connect/media/mark_seen` takes an entry and

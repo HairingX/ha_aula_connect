@@ -1908,7 +1908,7 @@
               "type": "string"
             }
           ],
-          "description": "Home Assistant's own address, signed for the user; a video's is Aula's link."
+          "description": "Home Assistant's own address, signed for the user; a video's is Aula's link, and null in an action's response."
         },
         "by": {
           "anyOf": [

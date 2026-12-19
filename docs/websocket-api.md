@@ -3124,7 +3124,7 @@ A picture or a video.
 | `time` | [instant](#instant) or null | yes |  |
 | `thumbnail` | text or null | yes |  |
 | `large` | text or null | yes |  |
-| `url` | text or null | yes | Home Assistant's own address, signed for the user; a video's is Aula's link. |
+| `url` | text or null | yes | Home Assistant's own address, signed for the user; a video's is Aula's link, and null in an action's response. |
 | `by` | text or null | yes |  |
 | `tagged` | list of text | yes | The names of every child tagged. |
 | `child_ids` | list of [aula_id](#aula_id) | yes | The login's children tagged. |

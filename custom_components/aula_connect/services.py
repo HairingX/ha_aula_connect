@@ -23,7 +23,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_get_config_entry, async_get_device_and_config_entry
 from homeassistant.helpers.typing import VolDictType
 
-from . import access, family_actions
+from . import access, family_actions, pictures
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .devices import device_child
@@ -420,16 +420,21 @@ async def _post(hass: HomeAssistant, called: Called) -> ServiceResponse:
 
 
 async def _albums(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.fresh_albums(called.entry.runtime_data, _sees_unread(hass, called))
+    runtime = called.entry.runtime_data
+    answer = await family_actions.fresh_albums(runtime, _sees_unread(hass, called))
+    return pictures.albums_shown(hass, runtime, answer, pictures.caller_token(hass, called.user))
 
 
 async def _album(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    data = called.data
-    return await family_actions.album(hass, called.entry.runtime_data, data["album_id"], data["page"], _sees_unread(hass, called))
+    data, runtime = called.data, called.entry.runtime_data
+    answer = await family_actions.album(hass, runtime, data["album_id"], data["page"], _sees_unread(hass, called))
+    return pictures.album_shown(hass, runtime, answer, pictures.caller_token(hass, called.user), video_files=False)
 
 
 async def _media(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    return await family_actions.media(hass, called.entry.runtime_data, called.data["media_id"], _sees_unread(hass, called))
+    runtime = called.entry.runtime_data
+    answer = await family_actions.media(hass, runtime, called.data["media_id"], _sees_unread(hass, called))
+    return pictures.media_shown(hass, runtime, answer, pictures.caller_token(hass, called.user))
 
 
 async def _threads(hass: HomeAssistant, called: Called) -> ServiceResponse:
