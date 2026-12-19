@@ -1,0 +1,837 @@
+"""A child's day as facts: Aula's undated daily overview dated, and each fact of a date made by
+one pure function from what was read, so that every client and every entity reads the same.
+
+Every date and time of day is the institutions' own, in `INSTITUTION_ZONE`. A fact whose inputs
+were not read is None; what Aula sends that is not known is `unknown`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+import re
+from typing import TypedDict
+
+from aula_connect.api.models.constants import AulaCalendarEventType
+from aula_connect.api.models.module import (
+    AulaCalendarEvent,
+    AulaChildProfile,
+    AulaClosedDay,
+    AulaDailyOverview,
+    AulaLocation,
+    AulaOpeningDay,
+    AulaPickupResponsibles,
+    AulaPresenceActivityType,
+    AulaPresencePlan,
+    AulaPresenceStatus,
+    AulaRepeatPattern,
+    AulaSickReportRoute,
+    AulaVacation,
+    AulaVacationRequest,
+    AulaVacationRequestDetail,
+)
+
+from .const import INSTITUTION_ZONE, institution_midnight
+from .enums import EXIT_TYPE_OF, REPEAT_OF
+from .packing import subject_key
+
+UNKNOWN = "unknown"
+"""What a value from Aula that Aula Connect does not know is sent as."""
+
+SINCE_DAYS = 60
+"""The most earlier dates a run of sick or absent days is followed back over."""
+
+TIMETABLE_DAYS = 60
+"""How long the memory must have kept the held lessons before no held lesson says the child has
+no timetable."""
+
+FALLBACK_CLOSE = time(18)
+"""The close a read is compared with where the institution tells no hours."""
+
+CAME: Mapping[int, str] = {
+    AulaPresenceStatus.PRESENT: "present",
+    AulaPresenceStatus.FIELDTRIP: "field_trip",
+    AulaPresenceStatus.SLEEPING: "sleeping",
+    AulaPresenceStatus.SPARE_TIME_ACTIVITY: "spare_time_activity",
+    AulaPresenceStatus.PHYSICAL_PLACEMENT: "physical_placement",
+}
+"""The state of each status that says the child came and is in care."""
+
+AWAY: Mapping[int, str] = {AulaPresenceStatus.SICK: "sick", AulaPresenceStatus.REPORTED_ABSENT: "absent"}
+"""The state of each status that says the child does not come."""
+
+KNOWN_STATUSES = frozenset(int(status) for status in AulaPresenceStatus)
+
+PHASE: Mapping[str, str] = {
+    "upcoming": "expected",
+    "not_arrived": "expected",
+    "present": "in_care",
+    "sleeping": "in_care",
+    "field_trip": "in_care",
+    "spare_time_activity": "in_care",
+    "physical_placement": "in_care",
+    "gone": "gone",
+    "sick": "not_coming",
+    "absent": "not_coming",
+    "vacation": "not_coming",
+    "did_not_come": "not_coming",
+    "off": "none",
+    "not_registered": "none",
+    UNKNOWN: UNKNOWN,
+}
+"""The phase of each presence state."""
+
+HOURS_KIND: Mapping[str, str] = {
+    "general_opening_hours": "general",
+    "specific_opening_hours": "specific",
+    "default_opening_hours": "default",
+}
+"""Aula's kinds of opening hours, by the name the API gives them; a closed day is a closure."""
+
+CLOSED_DAY = "closed_day"
+OPEN_KINDS = ("general", "specific")
+
+HELD_LESSONS = frozenset({"", "normal", "substitute", "absent", "tobedeleted", "willbeupdated"})
+"""Aula's lesson statuses that are held, as `_lesson_status` reads them."""
+CANCELLED_LESSON = "cancelled"
+SUPPORT_LESSON = subject_key("2 lærere")
+
+
+@dataclass(frozen=True)
+class Registration:
+    """Aula's daily overview of one child as the date it was read on tells it."""
+
+    day: date
+    status: int
+    """Aula's status; one outside `AulaPresenceStatus` is unknown."""
+    check_in: time | None
+    check_out: time | None
+    location: AulaLocation | None
+    comment: str | None
+    read_at: datetime
+    after_close: bool
+    """Whether it was read at or after the institution's close on the date."""
+
+
+@dataclass(frozen=True)
+class CalendarRead:
+    """The events of the child's institution read for the dates from `start` to before `end`."""
+
+    start: date
+    end: date
+    events: Sequence[AulaCalendarEvent]
+
+
+@dataclass(frozen=True)
+class RequestRead:
+    """A vacation request of the child, with its answered days; `detail` None where they could not be read."""
+
+    request: AulaVacationRequest
+    detail: AulaVacationRequestDetail | None
+
+
+@dataclass(frozen=True)
+class DayInputs:
+    """What was read of one child, for the dates the facts are made for.
+
+    A mapping by date holds a date only where it was read for it; a sequence is None where it was
+    not read.
+    """
+
+    child: AulaChildProfile
+    today: date
+    """The institutions' date of the facts' making."""
+    hours: Mapping[date, AulaOpeningDay | None] = field(default_factory=lambda: dict[date, AulaOpeningDay | None]())
+    closed: Sequence[AulaClosedDay] | None = None
+    vacations: Sequence[AulaVacation] | None = None
+    requests: Sequence[RequestRead] | None = None
+    plans: Mapping[date, AulaPresencePlan | None] = field(default_factory=lambda: dict[date, AulaPresencePlan | None]())
+    pickup: AulaPickupResponsibles | None = None
+    calendar: Sequence[CalendarRead] = ()
+    """The reads of the institution's calendar, the first holding a date taken for it."""
+    window: CalendarRead | None = None
+    """What is read of the institution's calendar around today, whatever is asked."""
+    records: Mapping[date, Registration] = field(default_factory=lambda: dict[date, Registration]())
+    sick_days: frozenset[date] = frozenset()
+    """The dates the child was reported sick through Aula Connect."""
+    wrote: frozenset[date] = frozenset()
+    held: frozenset[date] = frozenset()
+    """The dates the memory saw a lesson held."""
+    held_since: date | None = None
+    """Since when the memory has noted the held lessons."""
+    route: AulaSickReportRoute | None = None
+    registers_presence: bool | None = None
+    overview_failed: bool = False
+    """Whether the latest read of the daily overviews failed."""
+    status_now: int | None = None
+    """The status of the latest daily overview read of the child, undated."""
+    lookup: str | None = None
+    """Why the last look-up in Tabulex found the child cannot be reported sick; None where it can, or none was made."""
+
+
+class Hours(TypedDict):
+    open: str | None
+    close: str | None
+    kind: str
+
+
+class Closure(TypedDict):
+    reason: str
+    name: str | None
+    start: str | None
+    end: str | None
+
+
+class InstitutionDay(TypedDict):
+    """The child's institution on a date: open, its hours and what closes it."""
+
+    open: bool | None
+    hours: Hours | None
+    closure: Closure | None
+
+
+class Vacation(TypedDict):
+    """A vacation of the child: the family's registration, or a run of a request's days answered not coming."""
+
+    source: str
+    vacation_id: int | None
+    vacation_request_id: int | None
+    start: str
+    end: str
+    title: str | None
+    comment: str | None
+    editable: bool
+
+
+class Holiday(TypedDict):
+    event_id: int
+    title: str
+
+
+class School(TypedDict):
+    """The child's lessons on a date."""
+
+    lessons: int
+    cancelled: int
+    unknown: int
+    start: str | None
+    end: str | None
+
+
+class Person(TypedDict):
+    """Whom a way home names."""
+
+    text: str
+    name: str | None
+    relation: str | None
+    group: str | None
+    kind: str | None
+    pickup_id: int | None
+    key: str | None
+
+
+class Series(TypedDict):
+    repeat: str
+    start: str
+    end: str | None
+    parity: str | None
+
+
+class SelfDecider(TypedDict):
+    start: str
+    end: str
+
+
+class SpareTime(TypedDict):
+    start: str | None
+    end: str | None
+    comment: str | None
+
+
+class Plan(TypedDict):
+    """A day's plan of coming and going."""
+
+    id: int | None
+    entry: str | None
+    exit: str | None
+    leaves_by: str | None
+    exit_type: str | None
+    exit_with: Person | None
+    self_decider: SelfDecider | None
+    spare_time: SpareTime | None
+    comment: str | None
+    outside_opening_hours: bool
+    series: Series | None
+
+
+class Location(TypedDict):
+    name: str
+    description: str | None
+    icon: str | None
+
+
+class Presence(TypedDict):
+    """The child's presence on a date."""
+
+    state: str | None
+    phase: str | None
+    since: str | None
+    check_in: str | None
+    check_out: str | None
+    location: Location | None
+    comment: str | None
+
+
+class SickReport(TypedDict):
+    """Whether the child is reported sick, and what may be done of it now."""
+
+    reported: bool
+    can_report: bool
+    cannot_report: str | None
+    can_undo: bool
+
+
+class Bounds(TypedDict):
+    earliest: str
+    latest: str
+
+
+class ChildDay(TypedDict):
+    """Every fact of one child's date."""
+
+    date: str
+    kind: str | None
+    attends: bool | None
+    institution: InstitutionDay
+    holiday: Holiday | None
+    vacation: Vacation | None
+    school: School | None
+    planned: Plan | None
+    presence: Presence
+    wrote: bool
+
+
+def clock(value: time | None) -> str | None:
+    """A time of day as the API sends it."""
+    return None if value is None else value.strftime("%H:%M")
+
+
+def _day_after(day: date) -> str:
+    return (day + timedelta(days=1)).isoformat()
+
+
+# The institution
+
+
+def institution_on(code: str, day: date, hours: Mapping[date, AulaOpeningDay | None], closed: Sequence[AulaClosedDay] | None) -> InstitutionDay:
+    """The institution `code` on `day`: a closure wins over any hours Aula lists for the date."""
+    opening = hours.get(day)
+    period = next((found for found in closed or () if found.institution_code == code and found.start_date <= day <= found.end_date), None)
+    if period is not None:
+        closure: Closure | None = {"reason": "closed_period", "name": period.name, "start": period.start_date.isoformat(), "end": _day_after(period.end_date)}
+    elif opening is not None and opening.kind == CLOSED_DAY:
+        closure = {"reason": CLOSED_DAY, "name": None, "start": None, "end": None}
+    else:
+        closure = None
+    if closure is not None:
+        return {"open": False, "hours": None, "closure": closure}
+    if opening is None:
+        return {"open": None, "hours": None, "closure": None}
+    kind = HOURS_KIND.get(opening.kind, UNKNOWN)
+    if kind == "default":
+        return {"open": None, "hours": {"open": None, "close": None, "kind": kind}, "closure": None}
+    return {"open": True if kind in OPEN_KINDS else None, "hours": {"open": clock(opening.open_time), "close": clock(opening.close_time), "kind": kind}, "closure": None}
+
+
+def _institution(inputs: DayInputs, day: date) -> InstitutionDay:
+    return institution_on(inputs.child.institution_code, day, inputs.hours, inputs.closed)
+
+
+def plan_bounds(institution: InstitutionDay) -> Bounds | None:
+    """The times a plan of the date is held to: the general or specific hours, inclusive."""
+    hours = institution["hours"]
+    if hours is None or hours["kind"] not in OPEN_KINDS or hours["open"] is None or hours["close"] is None:
+        return None
+    return {"earliest": hours["open"], "latest": hours["close"]}
+
+
+def _close_of(institution: InstitutionDay) -> time:
+    hours = institution["hours"]
+    if hours is None or hours["close"] is None:
+        return FALLBACK_CLOSE
+    return time.fromisoformat(hours["close"])
+
+
+# Dating the overview
+
+
+def dated_overview(overview: AulaDailyOverview, read_at: datetime, institution: InstitutionDay) -> Registration | None:
+    """Aula's overview, read at `read_at`, as the record of the institution's date of the read;
+    None where it is not that date's: the institution is closed, or it is a weekend without hours of its own.
+
+    Only a status that says the child came brings the check-in, and only a check-out status the check-out.
+    """
+    local = read_at.astimezone(INSTITUTION_ZONE)
+    day = local.date()
+    if institution["open"] is False or (day.weekday() >= 5 and institution["open"] is not True):
+        return None
+    status = overview.status
+    gone = status == AulaPresenceStatus.CHECKED_OUT
+    came = status in CAME or gone
+    return Registration(
+        day,
+        status,
+        overview.check_in_time if came else None,
+        overview.check_out_time if gone else None,
+        overview.location if status == AulaPresenceStatus.PHYSICAL_PLACEMENT else None,
+        overview.comment if came else None,
+        read_at,
+        local.time() >= _close_of(institution),
+    )
+
+
+# Vacations
+
+
+def _registered(vacation: AulaVacation) -> Vacation:
+    return {
+        "source": "registered",
+        "vacation_id": vacation.id,
+        "vacation_request_id": None,
+        "start": vacation.start_date.isoformat(),
+        "end": _day_after(vacation.end_date),
+        "title": None,
+        "comment": vacation.description,
+        "editable": vacation.is_editable,
+    }
+
+
+def _runs(away: Iterable[date], answered: set[date]) -> list[tuple[date, date]]:
+    """The runs of `away`, each from its first date to its last, bridging only unanswered weekend dates."""
+    runs: list[tuple[date, date]] = []
+    for day in sorted(away):
+        if runs:
+            first, last = runs[-1]
+            between = [last + timedelta(days=offset) for offset in range(1, (day - last).days)]
+            if all(each.weekday() >= 5 and each not in answered for each in between):
+                runs[-1] = (first, day)
+                continue
+        runs.append((day, day))
+    return runs
+
+
+def _requested(read: RequestRead) -> list[Vacation]:
+    detail = read.detail
+    if detail is None:
+        return []
+    answered = {each.day for each in detail.days}
+    away = [each.day for each in detail.days if each.is_coming is False]
+    return [
+        {
+            "source": "request",
+            "vacation_id": None,
+            "vacation_request_id": read.request.response_id,
+            "start": first.isoformat(),
+            "end": _day_after(last),
+            "title": read.request.title,
+            "comment": detail.comment,
+            "editable": False,
+        }
+        for first, last in _runs(away, answered)
+    ]
+
+
+def vacations_of(inputs: DayInputs) -> list[Vacation]:
+    """The child's vacations, in order of their start: its registrations, and each run of a
+    request's days answered not coming that no registration covers."""
+    child = inputs.child.id
+    registered = [_registered(found) for found in inputs.vacations or () if found.child_id == child]
+    requested = [
+        run
+        for read in inputs.requests or ()
+        if read.request.child_id == child
+        for run in _requested(read)
+        if not any(each["start"] <= run["start"] and run["end"] <= each["end"] for each in registered)
+    ]
+    return sorted([*registered, *requested], key=lambda vacation: vacation["start"])
+
+
+def vacation_on(inputs: DayInputs, day: date) -> Vacation | None:
+    """The child's vacation covering `day`."""
+    found = day.isoformat()
+    return next((vacation for vacation in vacations_of(inputs) if vacation["start"] <= found < vacation["end"]), None)
+
+
+def _vacations_read(inputs: DayInputs, day: date) -> bool:
+    """Whether every vacation that could cover `day` was read."""
+    if inputs.vacations is None or inputs.requests is None:
+        return False
+    return not any(
+        read.detail is None and read.request.child_id == inputs.child.id and read.request.start_date <= day <= read.request.end_date
+        for read in inputs.requests
+    )
+
+
+def pending_requests(inputs: DayInputs) -> int | None:
+    """How many of the child's vacation requests wait for an answer and can still be answered today."""
+    if inputs.requests is None:
+        return None
+    return sum(
+        1
+        for read in inputs.requests
+        if read.request.child_id == inputs.child.id and read.request.missing_answer and read.request.answerable(inputs.today)
+    )
+
+
+# The calendar
+
+
+def _calendar_of(inputs: DayInputs, day: date) -> CalendarRead | None:
+    return next((read for read in inputs.calendar if read.start <= day < read.end), None)
+
+
+def _on(event: AulaCalendarEvent, day: date) -> bool:
+    return event.start_datetime < institution_midnight(day + timedelta(days=1)) and event.end_datetime > institution_midnight(day)
+
+
+def _lesson_status(event: AulaCalendarEvent) -> str:
+    """The lesson's status, held, cancelled or unknown."""
+    raw = "" if event.lesson is None else (event.lesson.lesson_status or "").replace("_", "").casefold()
+    if raw == CANCELLED_LESSON:
+        return "cancelled"
+    return "held" if raw in HELD_LESSONS else UNKNOWN
+
+
+def _lessons(events: Iterable[AulaCalendarEvent], day: date) -> list[AulaCalendarEvent]:
+    return [
+        event
+        for event in events
+        if event.type == AulaCalendarEventType.LESSON and _on(event, day) and subject_key(event.title) != SUPPORT_LESSON
+    ]
+
+
+def school_on(inputs: DayInputs, day: date) -> School | None:
+    """The child's lessons on `day`, a support lesson left out; None where the calendar was not read for it."""
+    read = _calendar_of(inputs, day)
+    if read is None:
+        return None
+    lessons = _lessons(read.events, day)
+    held = [lesson for lesson in lessons if _lesson_status(lesson) == "held"]
+    return {
+        "lessons": len(held),
+        "cancelled": sum(1 for lesson in lessons if _lesson_status(lesson) == "cancelled"),
+        "unknown": sum(1 for lesson in lessons if _lesson_status(lesson) == UNKNOWN),
+        "start": _instant(min((lesson.start_datetime for lesson in held), default=None)),
+        "end": _instant(max((lesson.end_datetime for lesson in held), default=None)),
+    }
+
+
+def _instant(moment: datetime | None) -> str | None:
+    return None if moment is None else moment.astimezone(INSTITUTION_ZONE).isoformat()
+
+
+def _held(event: AulaCalendarEvent) -> bool:
+    return event.type == AulaCalendarEventType.LESSON and subject_key(event.title) != SUPPORT_LESSON and _lesson_status(event) == "held"
+
+
+def held_on(events: Iterable[AulaCalendarEvent], day: date) -> bool:
+    """Whether a lesson is held on `day` among `events`."""
+    return any(_held(event) for event in events if _on(event, day))
+
+
+def holiday_on(inputs: DayInputs, day: date) -> Holiday | None:
+    """Aula's holiday covering `day` in the institution's calendar; the family's vacation is none."""
+    read = _calendar_of(inputs, day)
+    found = None if read is None else next((event for event in read.events if event.type == AulaCalendarEventType.HOLIDAY and _on(event, day)), None)
+    return None if found is None else {"event_id": found.id, "title": found.title}
+
+
+def timetable_of(inputs: DayInputs) -> bool | None:
+    """Whether the child has a timetable: a lesson held around today, or kept in the memory; None
+    until the memory has kept the held lessons long enough to tell that it has none."""
+    window = inputs.window
+    if inputs.held or (window is not None and any(_held(event) for event in window.events)):
+        return True
+    if inputs.held_since is not None and inputs.held_since <= inputs.today - timedelta(days=TIMETABLE_DAYS):
+        return False
+    return None
+
+
+# The kind of day
+
+
+def care_day(inputs: DayInputs, day: date) -> bool | None:
+    """Whether the institution takes care of the child on `day`; never read from the calendar."""
+    institution = _institution(inputs, day)
+    if institution["closure"] is not None or vacation_on(inputs, day) is not None:
+        return False
+    hours = institution["hours"]
+    if day.weekday() >= 5 and day in inputs.hours and (hours is None or hours["kind"] not in OPEN_KINDS):
+        return False
+    if inputs.closed is not None and day in inputs.hours and _vacations_read(inputs, day):
+        return True
+    return None
+
+
+def day_kind(inputs: DayInputs, day: date) -> str | None:
+    """What `day` is for the child, by the first row of the truth table that holds; None where a
+    row is reached whose input was not read."""
+    if vacation_on(inputs, day) is not None:
+        return "vacation"
+    if not _vacations_read(inputs, day):
+        return None
+    school = school_on(inputs, day)
+    if school is None:
+        return None
+    if school["lessons"] >= 1:
+        return "school"
+    institution = _institution(inputs, day)
+    if institution["closure"] is not None:
+        return "closed"
+    if inputs.closed is None or day not in inputs.hours:
+        return None
+    hours = institution["hours"]
+    if (hours is not None and hours["kind"] == UNKNOWN) or school["unknown"] >= 1:
+        return UNKNOWN
+    if institution["open"]:
+        return "open"
+    if day.weekday() >= 5:
+        return "weekend"
+    if holiday_on(inputs, day) is not None:
+        return "holiday"
+    timetable = timetable_of(inputs)
+    if timetable is None:
+        return None
+    return "no_school" if timetable else "weekday"
+
+
+ATTENDS: Mapping[str, bool] = {
+    "school": True,
+    "open": True,
+    "weekday": True,
+    "vacation": False,
+    "closed": False,
+    "weekend": False,
+    "holiday": False,
+    "no_school": False,
+}
+
+
+def attends_of(kind: str | None) -> bool | None:
+    """Whether the child attends on a date of `kind`; None where the kind is not known."""
+    return None if kind is None else ATTENDS.get(kind)
+
+
+# Presence
+
+
+NO_PRESENCE: Presence = {"state": None, "phase": None, "since": None, "check_in": None, "check_out": None, "location": None, "comment": None}
+
+
+def phase_of(state: str | None) -> str | None:
+    """The phase of a presence state."""
+    return None if state is None else PHASE[state]
+
+
+def _sick_day(inputs: DayInputs, day: date) -> bool:
+    return inputs.route == AulaSickReportRoute.TABULEX and day in inputs.sick_days
+
+
+def _since(inputs: DayInputs, day: date, status: int) -> str:
+    """The first date of the run of `status` that `day` ends, over dates without a record."""
+    since = day
+    for offset in range(1, SINCE_DAYS + 1):
+        earlier = day - timedelta(days=offset)
+        record = inputs.records.get(earlier)
+        if record is not None and record.status != status:
+            break
+        if record is not None or (status == AulaPresenceStatus.SICK and _sick_day(inputs, earlier)):
+            since = earlier
+    return since.isoformat()
+
+
+def _presence(state: str, since: str | None = None) -> Presence:
+    return {"state": state, "phase": phase_of(state), "since": since, "check_in": None, "check_out": None, "location": None, "comment": None}
+
+
+def _came(state: str, record: Registration, check_out: time | None, today: bool) -> Presence:
+    location = record.location if today else None
+    return {
+        "state": state,
+        "phase": phase_of(state),
+        "since": None,
+        "check_in": clock(record.check_in),
+        "check_out": clock(check_out),
+        "location": None if location is None else {"name": location.name, "description": location.description or None, "icon": location.icon or None},
+        "comment": record.comment if today else None,
+    }
+
+
+def presence_on(inputs: DayInputs, day: date) -> Presence:
+    """The child's presence on `day`, by the first row of its table that holds."""
+    today = inputs.today
+    if day == today and inputs.overview_failed:
+        return NO_PRESENCE
+    record = inputs.records.get(day)
+    care = care_day(inputs, day)
+    status = None if record is None else record.status
+    if record is not None and status in AWAY and care is not False:
+        return _presence(AWAY[record.status], _since(inputs, day, record.status))
+    if record is not None and status in CAME:
+        if day < today:
+            return _came("gone", record, None, False)
+        return _came(CAME[record.status], record, None, day == today)
+    if record is not None and status == AulaPresenceStatus.CHECKED_OUT:
+        return _came("gone", record, record.check_out, day == today)
+    if record is not None and status not in KNOWN_STATUSES:
+        return _presence(UNKNOWN)
+    if _sick_day(inputs, day):
+        return _presence("sick", _since(inputs, day, AulaPresenceStatus.SICK))
+    if inputs.registers_presence is False:
+        return _presence("not_registered")
+    vacation = vacation_on(inputs, day)
+    if vacation is not None:
+        return _presence("vacation", vacation["start"])
+    if care is False:
+        return _presence("off")
+    if day > today:
+        return _presence("upcoming")
+    if record is not None and status == AulaPresenceStatus.NOT_PRESENT:
+        if day == today:
+            return _presence("not_arrived")
+        if record.after_close:
+            return _presence("did_not_come")
+    return NO_PRESENCE
+
+
+# The plan
+
+
+def name_key(text: str) -> str:
+    """The identity of a name: its words, without a closing parenthesis, joined by single spaces and case-folded."""
+    return " ".join(re.sub(r"\([^()]*\)\s*$", "", text.strip()).split()).casefold()
+
+
+def person_of(text: str, exit_type: str | None, pickup: AulaPickupResponsibles | None) -> Person:
+    """Whom `text` names as a way home of `exit_type`, matched by its `name_key`."""
+    key = name_key(text)
+    kind: str | None = None
+    pickup_id: int | None = None
+    if exit_type == "go_home_with":
+        kind = "child"
+    elif pickup is not None:
+        suggestion = next((found for found in pickup.suggestions if name_key(found.name) == key), None)
+        if any(name_key(found.name) == key for found in pickup.related_persons):
+            kind = "guardian"
+        elif suggestion is not None:
+            kind, pickup_id = "pickup_name", suggestion.id
+    return {"text": text, "name": None, "relation": None, "group": None, "kind": kind, "pickup_id": pickup_id, "key": key or None}
+
+
+def series_of(plan: AulaPresencePlan) -> Series | None:
+    """The series the plan repeats in; None where it does not repeat."""
+    if plan.repeat_pattern == AulaRepeatPattern.NEVER or plan.repeat_from is None:
+        return None
+    repeat = UNKNOWN if plan.repeat_pattern is None else REPEAT_OF.get(plan.repeat_pattern, UNKNOWN)
+    parity = None
+    if plan.repeat_pattern == AulaRepeatPattern.EVERY_2_WEEKS:
+        parity = "even" if plan.repeat_from.isocalendar().week % 2 == 0 else "odd"
+    return {
+        "repeat": repeat,
+        "start": plan.repeat_from.isoformat(),
+        "end": None if plan.repeat_to is None else _day_after(plan.repeat_to),
+        "parity": parity,
+    }
+
+
+def _nothing_planned() -> Plan:
+    return {
+    "id": None,
+    "entry": None,
+    "exit": None,
+    "leaves_by": None,
+    "exit_type": None,
+    "exit_with": None,
+    "self_decider": None,
+    "spare_time": None,
+    "comment": None,
+    "outside_opening_hours": False,
+    "series": None,
+    }
+
+
+def plan_of(plan: AulaPresencePlan | None, pickup: AulaPickupResponsibles | None) -> Plan:
+    """A day's plan as the API sends it; Aula's default times are none planned."""
+    if plan is None:
+        return _nothing_planned()
+    exit_type = None if plan.activity_type is None else EXIT_TYPE_OF.get(plan.activity_type, UNKNOWN)
+    self_decides = plan.activity_type == AulaPresenceActivityType.SELF_DECIDER
+    exit_time = None if self_decides or plan.default_exit_time else clock(plan.exit_time)
+    start, end = clock(plan.self_decider_start), clock(plan.self_decider_end)
+    spare = plan.spare_time_activity
+    return {
+        "id": plan.id,
+        "entry": None if plan.default_entry_time else clock(plan.entry_time),
+        "exit": exit_time,
+        "leaves_by": end if self_decides else exit_time,
+        "exit_type": exit_type,
+        "exit_with": person_of(plan.exit_with, exit_type, pickup) if plan.exit_with else None,
+        "self_decider": {"start": start, "end": end} if self_decides and start is not None and end is not None else None,
+        "spare_time": None if spare is None else {"start": clock(spare.start_time), "end": clock(spare.end_time), "comment": spare.comment},
+        "comment": plan.comment,
+        "outside_opening_hours": plan.outside_opening_hours,
+        "series": series_of(plan),
+    }
+
+
+def planned_on(inputs: DayInputs, day: date) -> Plan | None:
+    """The child's plan of `day`; None where the institution takes no care of it then, or the plans were not read for it."""
+    if care_day(inputs, day) is not True or day not in inputs.plans:
+        return None
+    return plan_of(inputs.plans[day], inputs.pickup)
+
+
+# Sick reports
+
+
+def sick_report_on(inputs: DayInputs, custody: bool) -> SickReport | None:
+    """Whether the child is reported sick today, and whether it may be reported or the report undone
+    by a guardian with `custody` (or extended access); None where the route or the overview is not read."""
+    route = inputs.route
+    if route is None or inputs.overview_failed:
+        return None
+    if route == AulaSickReportRoute.AULA:
+        reported = inputs.status_now == AulaPresenceStatus.SICK
+    else:
+        reported = _sick_day(inputs, inputs.today)
+    if route == AulaSickReportRoute.NONE:
+        block: str | None = "no_route"
+    elif reported:
+        block = "already_reported"
+    elif route == AulaSickReportRoute.AULA and not custody:
+        block = "no_custody"
+    else:
+        block = inputs.lookup if route == AulaSickReportRoute.TABULEX else None
+    can_undo = reported and route == AulaSickReportRoute.AULA and custody
+    return {"reported": reported, "can_report": block is None, "cannot_report": block, "can_undo": can_undo}
+
+
+# The day
+
+
+def child_day(inputs: DayInputs, day: date) -> ChildDay:
+    """Every fact of the child's `day`."""
+    kind = day_kind(inputs, day)
+    return {
+        "date": day.isoformat(),
+        "kind": kind,
+        "attends": attends_of(kind),
+        "institution": _institution(inputs, day),
+        "holiday": holiday_on(inputs, day),
+        "vacation": vacation_on(inputs, day),
+        "school": school_on(inputs, day),
+        "planned": planned_on(inputs, day),
+        "presence": presence_on(inputs, day),
+        "wrote": day in inputs.wrote,
+    }

@@ -1,9 +1,11 @@
 """The integration's constants, and the unique id of an entry."""
 
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 import hashlib
+from zoneinfo import ZoneInfo
 
 from aula_connect import AnomalyKind
+from homeassistant.util import dt as dt_util
 
 MANUFACTURER = "Aula"
 DOMAIN = "aula_connect"
@@ -15,6 +17,26 @@ API_REVISION = 1
 DEPRECATED: tuple[dict[str, str | int], ...] = ()
 """What the API keeps until its next version, each with its kind, its name and the revision it
 was deprecated in."""
+
+INSTITUTION_ZONE = ZoneInfo("Europe/Copenhagen")
+"""The time zone of every institution in Aula, which every day and time of day is formed in,
+whatever Home Assistant's own zone."""
+
+
+def institution_now() -> datetime:
+    """The institutions' clock now."""
+    return dt_util.now(INSTITUTION_ZONE)
+
+
+def institution_today() -> date:
+    """The institutions' date today."""
+    return institution_now().date()
+
+
+def institution_midnight(day: date) -> datetime:
+    """The first moment of `day` by the institutions' clock."""
+    return datetime.combine(day, time(), INSTITUTION_ZONE)
+
 
 CONF_ACCESS_TOKEN = "access_token"
 CONF_REFRESH_TOKEN = "refresh_token"
