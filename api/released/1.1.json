@@ -26,7 +26,8 @@
     "vacation_years": 1,
     "request_kept_seconds": 86400,
     "text_id": 64,
-    "day_days": 21
+    "day_days": 21,
+    "plan_ahead_years": 1
   },
   "enums": {
     "sick_route": {
@@ -39,7 +40,7 @@
     },
     "lesson_status": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "calendar_event_type": {
       "closed": false,
@@ -140,6 +141,12 @@
       "fallback": "unknown"
     },
     "week_parity": {
+      "closed": false
+    },
+    "request_day_locked": {
+      "closed": false
+    },
+    "week_plan_status": {
       "closed": false
     }
   },
@@ -399,9 +406,13 @@
       "enum": [
         "normal",
         "substitute",
-        "other"
+        "cancelled",
+        "absent",
+        "to_be_deleted",
+        "will_be_updated",
+        "unknown"
       ],
-      "description": "How a lesson is held."
+      "description": "Aula's status of a lesson. Only `cancelled` is not held: it is the only one Aula's web app draws as a deleted lesson."
     },
     "calendar_event_type": {
       "enum": [
@@ -748,7 +759,15 @@
           "$ref": "#/$defs/aula_id"
         },
         "subject": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Null in an unread item told to a user who may not read the messages."
         },
         "time": {
           "$ref": "#/$defs/instant",
@@ -778,7 +797,7 @@
           "items": {
             "$ref": "#/$defs/aula_id"
           },
-          "description": "The login's children the thread is about."
+          "description": "The login's children the thread is about: every child of the login where Aula names none, and none where it names only others."
         },
         "started_by": {
           "anyOf": [
@@ -789,7 +808,7 @@
               "type": "string"
             }
           ],
-          "description": "The name of who started it."
+          "description": "The name of who started it; null in an unread item told to a user who may not read the messages."
         },
         "can_reply": {
           "type": "boolean"
@@ -799,7 +818,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The names of the staff in it."
+          "description": "The names of the staff in it; none in an unread item told to a user who may not read the messages."
         }
       },
       "additionalProperties": false,
@@ -823,6 +842,10 @@
         "name": {
           "type": "string"
         },
+        "key": {
+          "type": "string",
+          "description": "The key the thing is known by: its name in lower case, without the spaces around it."
+        },
         "icon": {
           "anyOf": [
             {
@@ -843,6 +866,17 @@
             }
           ],
           "description": "The lesson's title it is brought for; null for the day itself."
+        },
+        "subject_key": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The key of the subject it is brought for, the same for each of the subject's names and abbreviations; null for the day itself."
         },
         "contents": {
           "type": "array",
@@ -875,6 +909,13 @@
           "type": "boolean",
           "description": "Whether a change made it what it is."
         },
+        "change_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The ids of the changes of the day that touch it: that bring it, or change what it holds."
+        },
         "packed": {
           "type": "boolean",
           "description": "Whether the family ticked it packed that day."
@@ -883,10 +924,13 @@
       "additionalProperties": false,
       "required": [
         "name",
+        "key",
         "icon",
         "subject",
+        "subject_key",
         "contents",
         "changed",
+        "change_ids",
         "packed"
       ],
       "description": "A thing a child brings on a day."
@@ -993,7 +1037,7 @@
           ],
           "description": "The first day it no longer applies; null until further notice."
         },
-        "ends": {
+        "until": {
           "anyOf": [
             {
               "type": "null"
@@ -1002,7 +1046,7 @@
               "$ref": "#/$defs/day"
             }
           ],
-          "description": "The first day a later change takes over; null where none does."
+          "description": "The first day it no longer applies, by its own end or where a later change of the same thing takes over; null while it applies until further notice."
         },
         "kind": {
           "$ref": "#/$defs/pack_change_kind"
@@ -1040,6 +1084,17 @@
             }
           ]
         },
+        "thing_key": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The key of `thing`; null for a removal."
+        },
         "replaces": {
           "anyOf": [
             {
@@ -1049,6 +1104,17 @@
               "type": "string"
             }
           ]
+        },
+        "replaces_key": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The key of `replaces`; null for an addition."
         },
         "icon": {
           "anyOf": [
@@ -1081,11 +1147,13 @@
         "child_ids",
         "start",
         "end",
-        "ends",
+        "until",
         "kind",
         "where",
         "thing",
+        "thing_key",
         "replaces",
+        "replaces_key",
         "icon",
         "author",
         "created"
@@ -1196,7 +1264,8 @@
             {
               "$ref": "#/$defs/creator"
             }
-          ]
+          ],
+          "description": "Null where Aula names none, and where its role is a guardian's or a child's, whose name is not shown."
         },
         "co_organizers": {
           "type": "array",
@@ -1234,6 +1303,10 @@
         "deadline_passed": {
           "type": "boolean"
         },
+        "overdue": {
+          "type": "boolean",
+          "description": "Whether Aula says its deadline has passed while the guardian is still asked: for an invitation, with no answer; for a meeting the guardian books in, with a child invited that has no time booked."
+        },
         "answer": {
           "anyOf": [
             {
@@ -1243,7 +1316,7 @@
               "$ref": "#/$defs/event_answer_read"
             }
           ],
-          "description": "The guardian's answer; null where the guardian is not invited."
+          "description": "The guardian's answer: `waiting` wherever Aula asks the guardian and has no answer; null where the guardian is not asked."
         },
         "answered_at": {
           "anyOf": [
@@ -1255,9 +1328,17 @@
             }
           ]
         },
+        "answered": {
+          "type": "boolean",
+          "description": "Whether the guardian's answer is `accepted` or `declined`."
+        },
         "can_answer": {
           "type": "boolean",
           "description": "Whether the guardian may answer it now."
+        },
+        "awaits_answer": {
+          "type": "boolean",
+          "description": "Whether the guardian may answer it now and has not: `can_answer`, and the answer `waiting`."
         },
         "answer_options": {
           "type": "array",
@@ -1295,7 +1376,7 @@
                     }
                   ]
                 },
-                "free": {
+                "max_answer": {
                   "anyOf": [
                     {
                       "type": "null"
@@ -1304,7 +1385,8 @@
                       "type": "integer",
                       "minimum": 0
                     }
-                  ]
+                  ],
+                  "description": "The most adults and children together the guardian's answer may say come: the room left, the guardian's own acceptance counted back; null without a limit."
                 },
                 "adult_count": {
                   "anyOf": [
@@ -1333,7 +1415,7 @@
               "required": [
                 "max",
                 "taken",
-                "free",
+                "max_answer",
                 "adult_count",
                 "child_count"
               ]
@@ -1428,6 +1510,10 @@
                       "own": {
                         "type": "boolean",
                         "description": "Booked for the child asked for."
+                      },
+                      "bookable": {
+                        "type": "boolean",
+                        "description": "Whether the guardian may book it for the child asked for now: `can_book`, and it has room, is not blocked and is not the child's own; false where no child is asked."
                       }
                     },
                     "additionalProperties": false,
@@ -1439,7 +1525,8 @@
                       "location",
                       "free",
                       "blocked",
-                      "own"
+                      "own",
+                      "bookable"
                     ]
                   }
                 }
@@ -1482,12 +1569,17 @@
                     "$ref": "#/$defs/booked"
                   }
                 ]
+              },
+              "needs_booking": {
+                "type": "boolean",
+                "description": "Whether the guardian may still book a time for the child and none is booked: a meeting, not deleted and its deadline not passed, to which the guardian is invited, not as a child."
               }
             },
             "additionalProperties": false,
             "required": [
               "child_id",
-              "booked"
+              "booked",
+              "needs_booking"
             ]
           },
           "description": "The login's children Aula lists among the invited."
@@ -1522,9 +1614,12 @@
         "response_required",
         "deadline",
         "deadline_passed",
+        "overdue",
         "answer",
         "answered_at",
+        "answered",
         "can_answer",
+        "awaits_answer",
         "answer_options",
         "participants",
         "series",
@@ -1779,7 +1874,7 @@
           "items": {
             "$ref": "#/$defs/aula_id"
           },
-          "description": "The children Aula relates it to; none for every child."
+          "description": "The login's children Aula relates it to; every child of the login where Aula names none."
         }
       },
       "additionalProperties": false,
@@ -2039,6 +2134,13 @@
                 }
               ]
             },
+            "days": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/day"
+              },
+              "description": "Of a change of a child's times: the dates it covers within `plan_days` days from `start`, a series on each date it repeats on; none for any other change."
+            },
             "event_id": {
               "anyOf": [
                 {
@@ -2115,6 +2217,7 @@
             "start",
             "end",
             "repeat",
+            "days",
             "event_id",
             "occurrence",
             "thread_id",
@@ -3197,6 +3300,22 @@
         "wrote"
       ],
       "description": "What a date is for a child, as facts."
+    },
+    "request_day_locked": {
+      "enum": [
+        "today_or_past",
+        "closed",
+        "deadline"
+      ],
+      "description": "Why one day of a vacation request cannot be answered: it is today or gone by, as Aula takes an answer from the next day; the institution's hours of the day are of Aula's type `closed_day`, a closing day; or the request's deadline has passed."
+    },
+    "week_plan_status": {
+      "enum": [
+        "published",
+        "empty",
+        "none"
+      ],
+      "description": "A week's weekly plan for the child: `published`, it holds a task or a note; `empty`, the institution has weekly plans, but none holds anything for the week; `none`, the institution has no weekly plans."
     }
   },
   "commands": {
@@ -4637,6 +4756,153 @@
           "time_zone": {
             "const": "Europe/Copenhagen",
             "description": "The time zone of every day and time of day the API sends or takes."
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "week_days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "plan_days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "opening_hours_days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "child_ids": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "thread_ids": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "vacation_request_days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pack_changes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "comment": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pickup_name_min": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pickup_name_max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reply_text": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "participants": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "request_key": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "vacation_request_comment": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "exit_with": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pack_text": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "icon": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "vacation_years": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "request_kept_seconds": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "text_id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "day_days": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "plan_ahead_years": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "week_days",
+              "plan_days",
+              "opening_hours_days",
+              "child_ids",
+              "thread_ids",
+              "vacation_request_days",
+              "pack_changes",
+              "comment",
+              "pickup_name_min",
+              "pickup_name_max",
+              "reply_text",
+              "participants",
+              "request_key",
+              "vacation_request_comment",
+              "exit_with",
+              "pack_text",
+              "icon",
+              "vacation_years",
+              "request_kept_seconds",
+              "text_id",
+              "day_days",
+              "plan_ahead_years"
+            ],
+            "description": "The contract's limits, by name: the most days a range asks for, the lengths of texts and the counts a request may hold."
+          },
+          "notification_kinds": {
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/$defs/unread_kind"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "clearable": {
+                  "type": "boolean",
+                  "description": "Whether `aula_connect/notification/clear` clears the kind's notifications."
+                },
+                "clears": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/unread_kind"
+                  },
+                  "description": "The kinds whose unread items clearing the kind clears with it, the kind itself among them; none where it is not clearable."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "clearable",
+                "clears"
+              ]
+            },
+            "description": "Each kind of what is unread, with whether Aula clears its notifications at once, and with which kinds."
           }
         },
         "additionalProperties": false,
@@ -4646,7 +4912,9 @@
           "version",
           "change_groups",
           "deprecated",
-          "time_zone"
+          "time_zone",
+          "limits",
+          "notification_kinds"
         ]
       },
       "event": null,
@@ -5519,10 +5787,6 @@
           "kind": {
             "$ref": "#/$defs/unread_kind"
           },
-          "clearable": {
-            "type": "boolean",
-            "description": "Whether Aula clears the kind's notifications at once."
-          },
           "notifications": {
             "type": "array",
             "items": {
@@ -5673,16 +5937,9 @@
                   "description": "The day of the time it names, where the event repeats."
                 },
                 "unseen_count": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  ],
-                  "description": "Of pictures: how many are unseen."
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Of pictures: how many pictures and videos it leaves unseen, at least one; 0 for every other kind."
                 },
                 "vacation_request": {
                   "anyOf": [
@@ -5745,7 +6002,7 @@
                       "$ref": "#/$defs/thread"
                     }
                   ],
-                  "description": "Of messages: the thread, where the user reads the messages."
+                  "description": "Of messages: the thread, always; its newest message's text only for a user who reads the messages. Null for every other kind."
                 }
               },
               "additionalProperties": false,
@@ -5787,7 +6044,6 @@
         "additionalProperties": false,
         "required": [
           "kind",
-          "clearable",
           "notifications",
           "message_notification_count"
         ]
@@ -7729,6 +7985,13 @@
                     }
                   ],
                   "description": "The institution's general or specific hours of the date, both included, a plan's times are held to; null otherwise."
+                },
+                "listed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The ids of the changes of the child's times that `aula_connect/unsettled/subscribe` lists to the user and that cover the date, a series on each date it repeats on."
                 }
               },
               "additionalProperties": false,
@@ -7736,7 +7999,8 @@
                 "date",
                 "plan",
                 "locked",
-                "bounds"
+                "bounds",
+                "listed"
               ]
             }
           },
@@ -8952,7 +9216,8 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/$defs/aula_id"
-                }
+                },
+                "description": "The login's children the thread is about; every child of the login where Aula names none."
               }
             },
             "additionalProperties": false,
@@ -8978,6 +9243,10 @@
                 },
                 "time": {
                   "$ref": "#/$defs/instant"
+                },
+                "unread": {
+                  "type": "boolean",
+                  "description": "Sent after the newest message the guardian read the thread to, in a thread unread by its own read mark; false for a user who may not see what is unread."
                 },
                 "html": {
                   "type": "string"
@@ -9058,6 +9327,7 @@
                 "id",
                 "kind",
                 "time",
+                "unread",
                 "html",
                 "from",
                 "attachments"
@@ -9764,7 +10034,7 @@
     "aula_connect/unread/subscribe": {
       "kind": "subscription",
       "since": 1,
-      "description": "What Aula's notifications leave unread to the login's guardian, by kind; of the messages, the threads unread by their own read mark. The posts are counted once per `post_id`, an item without one not counted; every other kind per item.",
+      "description": "What Aula's notifications leave unread to the login's guardian, by kind, and how many; of the messages, the threads unread by their own read mark.",
       "right": "unread",
       "request": {
         "type": "object",
@@ -9856,12 +10126,67 @@
               "administration",
               "file_scanning"
             ],
-            "description": "The items unread, by kind. A client counts them as Aula Connect's entities do: the posts once per `post_id`, an item without one not counted; every other kind per item."
+            "description": "The items unread, by kind."
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "calendar": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "schedule": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "presence": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "messages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "posts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pictures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "documents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "administration": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "file_scanning": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "calendar",
+              "schedule",
+              "presence",
+              "messages",
+              "posts",
+              "pictures",
+              "documents",
+              "administration",
+              "file_scanning"
+            ],
+            "description": "How many are unread, by kind: the posts once per post, an item naming none not counted; the pictures by the pictures unseen; every other kind per item."
           }
         },
         "additionalProperties": false,
         "required": [
-          "unread"
+          "unread",
+          "counts"
         ]
       },
       "ends": [
@@ -10714,6 +11039,10 @@
                   "type": "boolean",
                   "description": "Whether the institution still waits for an answer."
                 },
+                "can_answer": {
+                  "type": "boolean",
+                  "description": "Whether the guardian may answer it now: Aula lets it be edited, the guardian has custody of the child or extended access, and its deadline is not passed by a day."
+                },
                 "note": {
                   "anyOf": [
                     {
@@ -10764,6 +11093,34 @@
                             "$ref": "#/$defs/time_of_day"
                           }
                         ]
+                      },
+                      "locked": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "$ref": "#/$defs/request_day_locked"
+                          }
+                        ],
+                        "description": "Why the day cannot be answered; null where it can."
+                      },
+                      "bounds": {
+                        "type": "object",
+                        "properties": {
+                          "earliest": {
+                            "$ref": "#/$defs/time_of_day"
+                          },
+                          "latest": {
+                            "$ref": "#/$defs/time_of_day"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "earliest",
+                          "latest"
+                        ],
+                        "description": "The times a day's answer is held to, both included: the institution's specific hours of the day, else its general hours, else 05:00 to 23:59."
                       }
                     },
                     "additionalProperties": false,
@@ -10771,7 +11128,9 @@
                       "date",
                       "is_coming",
                       "entry",
-                      "exit"
+                      "exit",
+                      "locked",
+                      "bounds"
                     ]
                   }
                 }
@@ -10785,6 +11144,7 @@
                 "deadline",
                 "deadline_passed",
                 "missing_answer",
+                "can_answer",
                 "note",
                 "times_required",
                 "days"
@@ -10890,9 +11250,34 @@
           "end": {
             "$ref": "#/$defs/day"
           },
-          "week_plan": {
-            "type": "boolean",
-            "description": "Whether the institution has weekly plans: without, there are no tasks or birthdays."
+          "weeks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "$ref": "#/$defs/day",
+                  "description": "The week's Monday."
+                },
+                "plan": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/week_plan_status"
+                    }
+                  ],
+                  "description": "Null where the weekly plans could not be read."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "plan"
+              ]
+            },
+            "description": "Each week the range meets, in order, with its weekly plan. Without one, there are no tasks or birthdays."
           },
           "lessons": {
             "anyOf": [
@@ -10916,6 +11301,10 @@
                     "title": {
                       "type": "string"
                     },
+                    "subject_key": {
+                      "type": "string",
+                      "description": "The key of its subject, the same for each of the subject's names and abbreviations."
+                    },
                     "teachers": {
                       "type": "array",
                       "items": {
@@ -10935,6 +11324,21 @@
                     },
                     "status": {
                       "$ref": "#/$defs/lesson_status"
+                    },
+                    "held": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ],
+                      "description": "False only where it is cancelled; null for a status Aula Connect does not know."
+                    },
+                    "support": {
+                      "type": "boolean",
+                      "description": "A second teacher in another lesson (\"2 lærere\"), held at the time of it."
                     }
                   },
                   "additionalProperties": false,
@@ -10943,9 +11347,12 @@
                     "start",
                     "end",
                     "title",
+                    "subject_key",
                     "teachers",
                     "location",
-                    "status"
+                    "status",
+                    "held",
+                    "support"
                   ]
                 }
               }
@@ -11083,6 +11490,17 @@
                         }
                       ]
                     },
+                    "subject_key": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "The key of its subject, as a lesson's; null without one."
+                    },
                     "group": {
                       "anyOf": [
                         {
@@ -11116,6 +11534,7 @@
                     "title",
                     "content",
                     "subject",
+                    "subject_key",
                     "group",
                     "author",
                     "done"
@@ -11187,6 +11606,10 @@
                 "name": {
                   "type": "string"
                 },
+                "key": {
+                  "type": "string",
+                  "description": "The key the thing is known by."
+                },
                 "icon": {
                   "anyOf": [
                     {
@@ -11195,16 +11618,23 @@
                     {
                       "type": "string"
                     }
-                  ]
+                  ],
+                  "description": "The thing's own icon; null for none."
+                },
+                "icon_settable": {
+                  "type": "boolean",
+                  "description": "Whether a change bringing it carries its icon: false for a thing of the standard, whose icon only `aula_connect/pack/thing/update` sets."
                 }
               },
               "additionalProperties": false,
               "required": [
                 "name",
-                "icon"
+                "key",
+                "icon",
+                "icon_settable"
               ]
             },
-            "description": "The standard's things in order."
+            "description": "The standard's things in order, each with its own icon."
           },
           "used": {
             "type": "array",
@@ -11214,6 +11644,10 @@
                 "name": {
                   "type": "string"
                 },
+                "key": {
+                  "type": "string",
+                  "description": "The key the thing is known by."
+                },
                 "icon": {
                   "anyOf": [
                     {
@@ -11222,7 +11656,12 @@
                     {
                       "type": "string"
                     }
-                  ]
+                  ],
+                  "description": "The thing's own icon; null for none."
+                },
+                "icon_settable": {
+                  "type": "boolean",
+                  "description": "Whether a change bringing it carries its icon: false for a thing of the standard, whose icon only `aula_connect/pack/thing/update` sets."
                 },
                 "last_used": {
                   "$ref": "#/$defs/day",
@@ -11232,18 +11671,20 @@
               "additionalProperties": false,
               "required": [
                 "name",
+                "key",
                 "icon",
+                "icon_settable",
                 "last_used"
               ]
             },
-            "description": "The things typed in the child's changes that the standard does not have, newest first."
+            "description": "The things the child's changes brought that the standard does not have, newest first, each with the icon it was last brought with."
           }
         },
         "additionalProperties": false,
         "required": [
           "start",
           "end",
-          "week_plan",
+          "weeks",
           "lessons",
           "events",
           "tasks",

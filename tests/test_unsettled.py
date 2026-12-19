@@ -54,7 +54,14 @@ def _status(status: str, **told: Any) -> dict[str, Any]:
 def _about(start: str | None = None, end: str | None = None, **told: Any) -> dict[str, Any]:
     """What a listed change is about, as it is told: every key, null but those given."""
     ids = ("event_id", "occurrence", "thread_id", "post_id", "album_id", "vacation_request_id", "kind")
-    return {"start": start, "end": end, "repeat": None, **dict.fromkeys(ids), **told}
+    return {"start": start, "end": end, "repeat": None, **dict.fromkeys(ids), "days": [], **told}
+
+
+def _about_kept(start: str | None = None, end: str | None = None, **told: Any) -> dict[str, Any]:
+    """What a listed change is about, as it is kept."""
+    return {key: value for key, value in _about(start, end, **told).items() if key != "days"}
+
+
 SHOWN = {"id", "command", "groups", "entry_id", "status", "sent", "about", "fingerprint", "child_ids", "found", "title", "comment", "text", "untold"}
 """What a user is told of each listed change."""
 
@@ -999,7 +1006,7 @@ async def test_a_vacation_deleted_through_one_login_is_the_change_of_its_own_chi
     first.vacations = [AulaVacation(7, SIBLING.id, date(2027, 2, 15), date(2027, 2, 16), None, True)]
     listed = await _listed_unknown(hass, first, client, {"type": "aula_connect/vacation/delete", "entry_id": first_id, "vacation_id": 7}, "delete_vacation")
     [kept] = unsettled_of(hass).changes
-    assert (kept["children"], kept["about"]) == ([SIBLING.id], _about("2027-02-15", "2027-02-17"))
+    assert (kept["children"], kept["about"]) == ([SIBLING.id], _about_kept("2027-02-15", "2027-02-17"))
     [shown] = await _subscribe(watcher)
     assert (shown["id"], shown["child_ids"]) == (listed, [SIBLING.id])
     missing = await _ask(client, {"type": "aula_connect/vacation/delete", "entry_id": other_id, "vacation_id": 8})
@@ -1775,20 +1782,20 @@ def test_a_store_kept_by_version_1_is_told_by_the_names_and_ranges_of_now() -> N
         "clear": "notification/clear",
     }
     assert renamed["message"]["arguments"] == {"entry_id": ENTRY_ID, "child_id": CHILD.id, "thread_id": 1, "text": "Tak"}
-    assert renamed["message"]["about"] == _about(thread_id=1)
+    assert renamed["message"]["about"] == _about_kept(thread_id=1)
     assert renamed["vacation"]["arguments"]["end"] == "2027-02-20"
-    assert renamed["vacation"]["about"] == _about("2027-02-15", "2027-02-20")
+    assert renamed["vacation"]["about"] == _about_kept("2027-02-15", "2027-02-20")
     assert (renamed["series"]["arguments"]["repeat_end"], "repeat_to" in renamed["series"]["arguments"]) == ("2027-03-02", False)
-    assert renamed["series"]["about"] == _about("2027-02-15", "2027-03-02", repeat="weekly")
+    assert renamed["series"]["about"] == _about_kept("2027-02-15", "2027-03-02", repeat="weekly")
     assert renamed["day"]["arguments"]["repeat_end"] is None
-    assert renamed["day"]["about"] == _about("2027-02-15", "2027-02-16", repeat="never")
-    assert renamed["repeat"]["about"] == _about("2027-02-22", None, repeat="weekly")
+    assert renamed["day"]["about"] == _about_kept("2027-02-15", "2027-02-16", repeat="never")
+    assert renamed["repeat"]["about"] == _about_kept("2027-02-22", None, repeat="weekly")
     assert {name: renamed["answer"]["arguments"][name] for name in ("adult_count", "child_count")} == {"adult_count": 2, "child_count": 1}
-    assert renamed["answer"]["about"] == _about(event_id=3)
+    assert renamed["answer"]["about"] == _about_kept(event_id=3)
     request = renamed["request"]
     assert (request["arguments"]["vacation_request_id"], "request_id" in request["arguments"]) == (9, False)
     assert request["arguments"]["days"] == [{"date": "2027-02-15", "is_coming": True, "entry": "08:00", "exit": None}]
-    assert request["about"] == _about("2027-02-15", "2027-02-16", vacation_request_id=9)
+    assert request["about"] == _about_kept("2027-02-15", "2027-02-16", vacation_request_id=9)
     for change in told["changes"]:
         assert change["same"] == same_change(change["command"], change["arguments"], NOW.date()), change["id"]
         assert bool(change["touches"]) == bool(KINDS[change["command"]]), change["id"]
@@ -1966,3 +1973,36 @@ async def test_a_request_kept_by_version_1_is_answered_as_the_api_answers_now(
     assert answer["result"] == {"status": "done", "result": {"after_error": False}, "error": None, "unsettled_id": None, "same": None, "change": None}
     await hass.async_block_till_done()
     assert hass_storage[STORE]["version"] == 2
+
+
+async def test_listed_changes_cover_every_browsed_day_of_their_series(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    watcher: MockHAClientWebSocket,
+    reader: MockHAClientWebSocket,
+) -> None:
+    await set_up(hass, freezer)
+    plan = {"type": "aula_connect/plan/save", "entry_id": _entry_id(hass), "child_id": CHILD.id, **SAVE}
+    series = await _listed_unknown(hass, aula, client, {**plan, "repeat": "weekly"}, "save_presence_plan")
+    day = await _listed_unknown(hass, aula, client, {**plan, "date": "2027-01-08"}, "save_presence_plan")
+    sick = await _listed_unknown(hass, aula, client, _sick(hass), "report_sick")
+    shown = {change["id"]: change["about"]["days"] for change in await _subscribe(reader)}
+    assert shown == {series: ["2026-12-30", "2027-01-06", "2027-01-13"], day: ["2027-01-08"], sick: []}
+    await watcher.send_json_auto_id({"type": "aula_connect/plan/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2027-01-04", "end": "2027-01-11"})
+    assert (await watcher.receive_json())["success"]
+    sent = (await watcher.receive_json())["event"]
+    assert [(found["date"], found["listed"]) for found in sent["days"]] == [
+        ("2027-01-04", []),
+        ("2027-01-05", []),
+        ("2027-01-06", [series]),
+        ("2027-01-07", []),
+        ("2027-01-08", [day]),
+        ("2027-01-09", []),
+        ("2027-01-10", []),
+    ]
+    tuesday = await _listed_unknown(hass, aula, client, {**plan, "date": "2027-01-05"}, "save_presence_plan")
+    while not (event := (await watcher.receive_json())["event"])["days"][1]["listed"]:
+        pass
+    assert [found["listed"] for found in event["days"][1:3]] == [[tuesday], [series]]

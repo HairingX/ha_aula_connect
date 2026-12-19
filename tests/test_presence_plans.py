@@ -202,18 +202,19 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
         "start": "2026-12-28",
         "end": "2027-01-04",
         "days": [
-            {"date": "2026-12-28", "plan": NOTHING_PLANNED, "locked": None, "bounds": None},
-            {"date": "2026-12-29", "plan": {**PLAN_ANSWER, "series": {**PLAN_ANSWER["series"], "end": "2027-04-01"}}, "locked": None, "bounds": None},
+            {"date": "2026-12-28", "plan": NOTHING_PLANNED, "locked": None, "bounds": None, "listed": []},
+            {"date": "2026-12-29", "plan": {**PLAN_ANSWER, "series": {**PLAN_ANSWER["series"], "end": "2027-04-01"}}, "locked": None, "bounds": None, "listed": []},
             {
                 "date": "2026-12-30",
                 "plan": {**PLAN_ANSWER, "id": None, "exit_type": None, "spare_time": None, "series": None},
                 "locked": "vacation",
                 "bounds": None,
+                "listed": [],
             },
-            {"date": "2026-12-31", "plan": None, "locked": "closed", "bounds": None},
-            {"date": "2027-01-01", "plan": None, "locked": "vacation", "bounds": None},
-            {"date": "2027-01-02", "plan": None, "locked": "weekend", "bounds": None},
-            {"date": "2027-01-03", "plan": None, "locked": "weekend", "bounds": None},
+            {"date": "2026-12-31", "plan": None, "locked": "closed", "bounds": None, "listed": []},
+            {"date": "2027-01-01", "plan": None, "locked": "vacation", "bounds": None, "listed": []},
+            {"date": "2027-01-02", "plan": None, "locked": "weekend", "bounds": None, "listed": []},
+            {"date": "2027-01-03", "plan": None, "locked": "weekend", "bounds": None, "listed": []},
         ],
         "types": ["picked_up_by", "self_decider", "send_home", "go_home_with"],
         "fields": {"entry": True, "exit": True, "spare_time": False},
@@ -594,10 +595,11 @@ async def test_the_plans_are_sent_again_only_when_they_change_as_the_entrys_data
 
 
 async def test_a_plan_is_saved_once_and_the_plans_are_read_again_after(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_ws_client: WebSocketGenerator
 ) -> None:
+    watcher = await hass_ws_client(hass)
     await set_up(hass, freezer)
-    shown, _ = await _subscribe(client, hass)
+    shown, _ = await _subscribe(watcher, hass)
     saved = await _result(
         client,
         _child(hass, "plan/save", **SAVE, comment="Bedstemor henter", spare_time={"start": "14:00", "end": "15:00"}, repeat="every_2_weeks", repeat_end="2027-07-01"),
@@ -624,10 +626,11 @@ async def test_a_plan_is_saved_once_and_the_plans_are_read_again_after(
             ),
         )
     ]
-    await hass.async_block_till_done(wait_background_tasks=True)
-    changed = await client.receive_json()
-    assert changed["id"] == shown
-    assert changed["event"]["days"][2]["plan"]["comment"] == "Bedstemor henter"
+    sent = await _sent_meanwhile(hass, watcher)
+    assert {changed["id"] for changed in sent} == {shown}
+    assert any(changed["event"]["days"][2]["listed"] for changed in sent)
+    assert sent[-1]["event"]["days"][2]["plan"]["comment"] == "Bedstemor henter"
+    assert all(day["listed"] == [] for day in sent[-1]["event"]["days"])
 
 
 async def test_a_plan_sent_again_with_null_or_the_default_for_a_field_left_out_answers_as_it_did_and_sends_nothing(
@@ -784,16 +787,17 @@ async def test_the_overlap_of_a_repeat_is_asked_and_a_plan_that_does_not_repeat_
 
 @pytest.mark.usefixtures("registered")
 async def test_a_repeat_is_deleted_from_a_day_once_and_the_plans_are_read_again_after(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, hass_ws_client: WebSocketGenerator
 ) -> None:
     aula.presence_plans = [PLAN, replace(PLAN, day=date(2026, 12, 30))]
+    watcher = await hass_ws_client(hass)
     await set_up(hass, freezer)
-    shown, _ = await _subscribe(client, hass)
+    shown, _ = await _subscribe(watcher, hass)
     assert await _result(client, _child(hass, "plan/repeat/delete", plan_id=5, date="2026-12-30")) == {"after_error": False}
     assert aula.writes == [("delete_presence_plan_repeat", (CHILD.id, 5, date(2026, 12, 30)))]
-    await hass.async_block_till_done(wait_background_tasks=True)
-    changed = await client.receive_json()
-    assert (changed["id"], changed["event"]["days"][2]["plan"]) == (shown, NOTHING_PLANNED)
+    sent = await _sent_meanwhile(hass, watcher)
+    assert {changed["id"] for changed in sent} == {shown}
+    assert sent[-1]["event"]["days"][2]["plan"] == NOTHING_PLANNED
 
 
 async def test_a_name_to_fetch_the_children_is_added_and_deleted_once_each(

@@ -33,11 +33,8 @@ from aula_connect.api.models.module import (
 )
 
 from .const import INSTITUTION_ZONE, institution_midnight
-from .enums import EXIT_TYPE_OF, REPEAT_OF
+from .enums import EXIT_TYPE_OF, REPEAT_OF, UNKNOWN, lesson_held, lesson_status
 from .packing import subject_key
-
-UNKNOWN = "unknown"
-"""What a value from Aula that Aula Connect does not know is sent as."""
 
 SINCE_DAYS = 60
 """The most earlier dates a run of sick or absent days is followed back over."""
@@ -92,9 +89,6 @@ HOURS_KIND: Mapping[str, str] = {
 CLOSED_DAY = "closed_day"
 OPEN_KINDS = ("general", "specific")
 
-HELD_LESSONS = frozenset({"", "normal", "substitute", "absent", "tobedeleted", "willbeupdated"})
-"""Aula's lesson statuses that are held, by their name without underscores, case-folded."""
-CANCELLED_LESSON = "cancelled"
 SUPPORT_LESSON = subject_key("2 lærere")
 
 
@@ -374,6 +368,32 @@ def plan_bounds(institution: InstitutionDay) -> Bounds | None:
     return {"earliest": hours["open"], "latest": hours["close"]}
 
 
+REQUEST_BOUNDS: Bounds = {"earliest": "05:00", "latest": "23:59"}
+"""The times a day's answer to a vacation request is held to where the institution lists no hours."""
+
+
+def request_bounds(opening: AulaOpeningDay | None) -> Bounds:
+    """The times a day's answer to a vacation request is held to, both included, as Aula's portal
+    holds them: the day's specific hours, else its general ones, else REQUEST_BOUNDS."""
+    kind = None if opening is None else HOURS_KIND.get(opening.kind)
+    if opening is None or kind not in OPEN_KINDS or opening.open_time is None or opening.close_time is None:
+        return REQUEST_BOUNDS
+    return {"earliest": opening.open_time.strftime("%H:%M"), "latest": opening.close_time.strftime("%H:%M")}
+
+
+def request_day_locked(day: date, today: date, opening: AulaOpeningDay | None, deadline: date | None) -> str | None:
+    """Why `day` of a vacation request cannot be answered on `today`, as Aula's portal keeps it
+    from being answered; None where it can. A day of a closed period is not kept, only one whose
+    hours are of Aula's type `closed_day`."""
+    if day <= today:
+        return "today_or_past"
+    if opening is not None and opening.kind == CLOSED_DAY:
+        return "closed"
+    if deadline is not None and deadline < today:
+        return "deadline"
+    return None
+
+
 def _close_of(institution: InstitutionDay) -> time:
     hours = institution["hours"]
     if hours is None or hours["close"] is None:
@@ -381,11 +401,15 @@ def _close_of(institution: InstitutionDay) -> time:
     return time.fromisoformat(hours["close"])
 
 
+YEARS_AHEAD = 1
+"""How many years ahead a day may be planned, or a vacation registered, as Aula's portal allows."""
+
+
 def one_year_after(day: date) -> date:
-    """The same day a year later; the 28th of February for the 29th."""
+    """The same day YEARS_AHEAD later; the 28th of February for the 29th."""
     if (day.month, day.day) == (2, 29):
-        return date(day.year + 1, 2, 28)
-    return day.replace(year=day.year + 1)
+        return date(day.year + YEARS_AHEAD, 2, 28)
+    return day.replace(year=day.year + YEARS_AHEAD)
 
 
 def day_locked(inputs: DayInputs, day: date, on_vacation: bool = False, custody: bool = True) -> str | None:
@@ -537,19 +561,22 @@ def _on(event: AulaCalendarEvent, day: date) -> bool:
     return event.start_datetime < institution_midnight(day + timedelta(days=1)) and event.end_datetime > institution_midnight(day)
 
 
+def is_support(title: str) -> bool:
+    """Whether a lesson titled `title` is a second teacher in another lesson ("2 lærere")."""
+    return subject_key(title) == SUPPORT_LESSON
+
+
 def _lesson_status(event: AulaCalendarEvent) -> str:
     """The lesson's status, held, cancelled or unknown."""
-    raw = "" if event.lesson is None else (event.lesson.lesson_status or "").replace("_", "").casefold()
-    if raw == CANCELLED_LESSON:
-        return "cancelled"
-    return "held" if raw in HELD_LESSONS else UNKNOWN
+    held = lesson_held(lesson_status(None if event.lesson is None else event.lesson.lesson_status))
+    return UNKNOWN if held is None else "held" if held else "cancelled"
 
 
 def _lessons(events: Iterable[AulaCalendarEvent], day: date) -> list[AulaCalendarEvent]:
     return [
         event
         for event in events
-        if event.type == AulaCalendarEventType.LESSON and _on(event, day) and subject_key(event.title) != SUPPORT_LESSON
+        if event.type == AulaCalendarEventType.LESSON and _on(event, day) and not is_support(event.title)
     ]
 
 
@@ -574,7 +601,7 @@ def _instant(moment: datetime | None) -> str | None:
 
 
 def _held(event: AulaCalendarEvent) -> bool:
-    return event.type == AulaCalendarEventType.LESSON and subject_key(event.title) != SUPPORT_LESSON and _lesson_status(event) == "held"
+    return event.type == AulaCalendarEventType.LESSON and not is_support(event.title) and _lesson_status(event) == "held"
 
 
 def held_on(events: Iterable[AulaCalendarEvent], day: date) -> bool:
@@ -787,6 +814,27 @@ def series_of(plan: AulaPresencePlan) -> Series | None:
         "end": None if plan.repeat_to is None else _day_after(plan.repeat_to),
         "parity": parity,
     }
+
+
+REPEAT_STEP: Mapping[str, int] = {"weekly": 7, "every_2_weeks": 14}
+"""The days between two dates of a series, by how it repeats."""
+
+
+def series_days(repeat: str | None, start: date, end: date | None, first: date, after: date) -> list[date]:
+    """The dates from `first` to the day before `after` that a plan repeating as `repeat` from
+    `start` to the day before `end`, None for no end, covers: `start` alone where it does not
+    repeat."""
+    step = REPEAT_STEP.get(repeat or "never")
+    last = after if end is None else min(after, end)
+    if step is None:
+        return [start] if first <= start < last else []
+    skipped = max((first - start).days, 0)
+    day = start + timedelta(days=-(-skipped // step) * step)
+    found = list[date]()
+    while day < last:
+        found.append(day)
+        day += timedelta(days=step)
+    return found
 
 
 def _nothing_planned() -> Plan:

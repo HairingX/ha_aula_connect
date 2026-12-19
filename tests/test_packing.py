@@ -83,10 +83,10 @@ def test_a_rule_matches_a_subject_by_any_of_its_names() -> None:
     assert names([], [rule("Idræt", "Idrætstøj")], [], MONDAY, "3.B IDR") == ["Idrætstøj"]
 
 
-def test_a_cancelled_lesson_brings_nothing() -> None:
-    lessons = [Lesson("Idræt", "Aflyst"), Lesson("Musik", "normal")]
-    pack = day_pack([], [rule("Idræt", "Idrætstøj"), rule("Musik", "Fløjte")], [], ALMA, MONDAY, lessons)
-    assert [item["name"] for item in pack] == ["Fløjte"]
+def test_a_cancelled_lesson_brings_nothing_and_one_of_a_status_not_known_is_held() -> None:
+    lessons = [Lesson("Idræt", "cancelled"), Lesson("Musik", "normal"), Lesson("Svømning", "Aflyst")]
+    pack = day_pack([], [rule("Idræt", "Idrætstøj"), rule("Musik", "Fløjte"), rule("Svømning", "Badetøj")], [], ALMA, MONDAY, lessons)
+    assert [item["name"] for item in pack] == ["Fløjte", "Badetøj"]
 
 
 def test_a_rule_is_for_every_child_only_some_or_all_but_some() -> None:
@@ -122,15 +122,18 @@ def test_a_thing_shows_what_it_holds_for_the_child_one_level_deep() -> None:
     [bag] = day_pack(things, rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
     assert bag == {
         "name": "Idrætstaske",
+        "key": "idrætstaske",
         "icon": "mdi:bag-personal",
         "subject": "Idræt",
+        "subject_key": "idræt",
         "contents": [{"name": "Håndklæde", "icon": "mdi:shower-head"}, {"name": "Voks", "icon": None}],
         "changed": False,
+        "change_ids": [],
     }
     [bag] = day_pack(things, rules, [], BO, MONDAY, [Lesson("Idræt", None)])
     assert [content["name"] for content in bag["contents"]] == ["Håndklæde", "Hårelastik"]
     [plain] = day_pack(things, [rule("Idræt", "Bold")], [], BO, MONDAY, [Lesson("Idræt", None)])
-    assert plain == {"name": "Bold", "icon": None, "subject": "Idræt", "contents": [], "changed": False}
+    assert plain == {"name": "Bold", "key": "bold", "icon": None, "subject": "Idræt", "subject_key": "idræt", "contents": [], "changed": False, "change_ids": []}
 
 
 def test_a_thing_reached_from_itself_at_any_depth_is_left_out() -> None:

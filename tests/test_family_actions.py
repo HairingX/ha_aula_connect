@@ -572,12 +572,13 @@ async def test_vacation_requests_list_every_weekday_as_answered_and_are_answered
         "deadline": "2027-01-10",
         "deadline_passed": False,
         "missing_answer": True,
+        "can_answer": True,
         "note": "Svar venligst",
         "times_required": True,
         "days": [
-            {"date": "2027-02-12", "is_coming": None, "entry": None, "exit": None},
-            {"date": "2027-02-15", "is_coming": True, "entry": "08:00", "exit": "15:30"},
-            {"date": "2027-02-16", "is_coming": False, "entry": None, "exit": None},
+            {"date": "2027-02-12", "is_coming": None, "entry": None, "exit": None, "locked": None, "bounds": {"earliest": "05:00", "latest": "23:59"}},
+            {"date": "2027-02-15", "is_coming": True, "entry": "08:00", "exit": "15:30", "locked": None, "bounds": {"earliest": "05:00", "latest": "23:59"}},
+            {"date": "2027-02-16", "is_coming": False, "entry": None, "exit": None, "locked": None, "bounds": {"earliest": "05:00", "latest": "23:59"}},
         ],
     }
     assert (second["id"], second["times_required"], len(second["days"])) == (2, False, 5)
@@ -594,6 +595,87 @@ async def test_vacation_requests_list_every_weekday_as_answered_and_are_answered
         error = await _error(client, _child(hass, "vacation_request/answer", vacation_request_id=other, days=days))
         assert error["code"] == "not_found"
     assert len(aula.writes) == 1
+
+
+def _request_days(answer: dict[str, Any], request_id: int) -> list[tuple[str, str | None]]:
+    [request] = [request for request in answer["vacation_requests"] if request["id"] == request_id]
+    return [(day["date"], day["locked"]) for day in request["days"]]
+
+
+async def test_request_day_locks_today_closing_day_and_deadline(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.vacation_requests = [
+        vacation_request(1, start_date=date(2026, 12, 28), end_date=date(2026, 12, 30), response_deadline=date(2026, 12, 28)),
+        vacation_request(2, start_date=date(2026, 12, 28), end_date=date(2026, 12, 30), response_deadline=date(2026, 12, 27)),
+        vacation_request(3, is_editable=False),
+    ]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), "closed_day", None, None)]
+    await set_up(hass, freezer)
+    answer = await _result(client, _child(hass, "vacation_request/list"))
+    assert [(request["id"], request["can_answer"]) for request in answer["vacation_requests"]] == [(1, True), (2, False), (3, False)]
+    assert _request_days(answer, 1) == [("2026-12-28", "today_or_past"), ("2026-12-29", "closed"), ("2026-12-30", None)]
+    assert _request_days(answer, 2) == [("2026-12-28", "today_or_past"), ("2026-12-29", "closed"), ("2026-12-30", "deadline")]
+    aula.parent = replace(PARENT, children=[replace(CHILD, has_custody_or_extended_access=False)])
+    await hass.config_entries.async_reload(_entry_id(hass))
+    answer = await _result(client, _child(hass, "vacation_request/list"))
+    assert [request["can_answer"] for request in answer["vacation_requests"]] == [False, False, False]
+
+
+async def test_request_day_in_a_closed_period_is_not_locked(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.vacation_requests = [vacation_request(1, start_date=date(2026, 12, 29), end_date=date(2026, 12, 30))]
+    aula.closed_days = [AulaClosedDay("S1", "Juleferie", date(2026, 12, 29), date(2026, 12, 30))]
+    await set_up(hass, freezer)
+    answer = await _result(client, _child(hass, "vacation_request/list"))
+    assert _request_days(answer, 1) == [("2026-12-29", None), ("2026-12-30", None)]
+
+
+async def test_request_bounds_fall_back_to_0500_2359(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.vacation_requests = [vacation_request(1, start_date=date(2026, 12, 29), end_date=date(2027, 1, 1))]
+    aula.opening_days = [
+        AulaOpeningDay("S1", date(2026, 12, 29), "specific_opening_hours", time(7), time(16)),
+        AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17)),
+        AulaOpeningDay("S1", date(2026, 12, 31), "default_opening_hours", None, None),
+        AulaOpeningDay("S2", date(2027, 1, 1), "general_opening_hours", time(6), time(18)),
+    ]
+    await set_up(hass, freezer)
+    [request] = (await _result(client, _child(hass, "vacation_request/list")))["vacation_requests"]
+    assert [(day["date"], day["bounds"]) for day in request["days"]] == [
+        ("2026-12-29", {"earliest": "07:00", "latest": "16:00"}),
+        ("2026-12-30", {"earliest": "06:30", "latest": "17:00"}),
+        ("2026-12-31", {"earliest": "05:00", "latest": "23:59"}),
+        ("2027-01-01", {"earliest": "05:00", "latest": "23:59"}),
+    ]
+
+
+async def test_request_hours_are_read_once_and_only_for_the_days_ahead_not_held(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.vacation_requests = [
+        vacation_request(1, start_date=date(2026, 12, 1), end_date=date(2026, 12, 2)),
+        vacation_request(2, start_date=date(2026, 12, 29), end_date=date(2026, 12, 30)),
+    ]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), "closed_day", None, None)]
+    await set_up(hass, freezer)
+    aula.opening_asked.clear()
+    answer = await _result(client, _child(hass, "vacation_request/list"))
+    assert _request_days(answer, 1) == [("2026-12-01", "today_or_past"), ("2026-12-02", "today_or_past")]
+    assert _request_days(answer, 2) == [("2026-12-29", "closed"), ("2026-12-30", None)]
+    assert aula.opening_asked == []
+    aula.vacation_requests += [
+        vacation_request(3, start_date=date(2027, 2, 12), end_date=date(2027, 2, 16)),
+        vacation_request(4, start_date=date(2027, 3, 1), end_date=date(2027, 3, 2)),
+    ]
+    aula.opening_days.append(AulaOpeningDay("S1", date(2027, 3, 2), "closed_day", None, None))
+    await hass.config_entries.async_reload(_entry_id(hass))
+    aula.opening_asked.clear()
+    answer = await _result(client, _child(hass, "vacation_request/list"))
+    assert _request_days(answer, 4) == [("2027-03-01", None), ("2027-03-02", "closed")]
+    assert aula.opening_asked == [(date(2027, 2, 12), date(2027, 3, 2))]
 
 
 async def test_a_comment_of_null_is_sent_as_none_as_one_left_out_and_one_too_long_is_refused(
@@ -1247,6 +1329,21 @@ async def test_the_threads_are_listed_in_aula_s_order_a_sensitive_one_without_it
     assert aula.writes == []
 
 
+async def test_a_thread_is_about_the_children_aula_names_of_the_login_and_every_one_only_where_it_names_none(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    sibling = replace(CHILD, id=12, profile_id=102, name="Bo Example", first_name="Bo")
+    aula.parent = replace(PARENT, children=[CHILD, sibling])
+    aula.message_threads = [
+        thread_of(1, regarding_children=[AulaThreadRegardingChild("Bo", 102, "BO")]),
+        thread_of(2, regarding_children=[]),
+        thread_of(3, regarding_children=[AulaThreadRegardingChild("Ida", 999, "ID")]),
+    ]
+    await set_up(hass, freezer)
+    answer = await _shown(client, {"type": "aula_connect/thread/subscribe", "entry_id": _entry_id(hass)})
+    assert [(thread["id"], thread["child_ids"]) for thread in answer["threads"]] == [(1, [12]), (2, [CHILD.id, 12]), (3, [])]
+
+
 async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian_wrote(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -1273,6 +1370,47 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
     read = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 3})
     assert (read["thread"]["read"], read["thread"]["last_read"]) == (True, None)
     assert aula.writes == []
+
+
+async def test_messages_carry_unread(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.message_threads = [thread_of(2, last_read_message_id="m1"), thread_of(3, read=True), thread_of(4)]
+    written = [AulaMessage(f"m{index}", "Message", at(20 + index, 8)) for index in range(3, -1, -1)]
+    aula.thread_messages = {2: written, 3: written, 4: written}
+    await set_up(hass, freezer)
+
+    async def unread(thread_id: int) -> list[tuple[str, bool]]:
+        answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": thread_id})
+        return [(message["id"], message["unread"]) for message in answer["messages"]]
+
+    assert await unread(2) == [("m3", True), ("m2", True), ("m1", False), ("m0", False)]
+    assert await unread(3) == [("m3", False), ("m2", False), ("m1", False), ("m0", False)]
+    assert await unread(4) == [("m3", True), ("m2", True), ("m1", True), ("m0", True)]
+    hass.config_entries.async_update_entry(hass.config_entries.async_entries(DOMAIN)[0], options=without("unread"))
+    await hass.async_block_till_done()
+    assert await unread(2) == [("m3", False), ("m2", False), ("m1", False), ("m0", False)]
+
+
+async def test_child_ids_are_never_empty_for_all(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.posts = AulaPosts(
+        [
+            AulaPost(2, "Juleklip", "", at(27, 8), None, None, None, False, None, None, None, None, [], [], 0),
+            AulaPost(1, "Kor", "", at(20, 8), None, None, None, False, None, None, None, None, [], [], 0, [CHILD.id]),
+        ],
+        None,
+        False,
+    )
+    aula.message_threads = [thread_of(2, regarding_children=[]), thread_of(3)]
+    await set_up(hass, freezer)
+    posts = await _shown(client, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
+    assert [post["child_ids"] for post in posts["posts"]] == [[CHILD.id], [CHILD.id]]
+    threads = await _shown(client, {"type": "aula_connect/thread/subscribe", "entry_id": _entry_id(hass)})
+    assert [thread["child_ids"] for thread in threads["threads"]] == [[CHILD.id], [CHILD.id]]
+    opened = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
+    assert opened["thread"]["child_ids"] == [CHILD.id]
 
 
 async def test_a_message_tells_what_is_attached_and_where_it_opens(

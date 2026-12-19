@@ -339,6 +339,23 @@ def unread_pictures(notifications: Iterable[AulaNotification]) -> UnreadPictures
     return UnreadPictures(frozenset(media), {album: frozenset(found) for album, found in albums.items()})
 
 
+def unseen_count(notes: Iterable[AulaNotification]) -> int:
+    """How many pictures and videos an item of the pictures leaves unseen: those its notifications
+    name, and one where they name none."""
+    return max(len(ids_of(list(notes)).media_ids), 1)
+
+
+def unread_counts(notifications: Sequence[AulaNotification], threads: Iterable[AulaMessageThread]) -> dict[str, int]:
+    """How many are unread of each kind, by its name: the posts once per post, an item naming no
+    post not counted; the pictures by the pictures and videos unseen; the threads by their own read
+    mark; every other kind per item."""
+    counts = {kind.value: len(unread(notifications, kind)) for kind in Kind}
+    counts[Kind.POSTS.value] = len(unread_posts(notifications))
+    counts[Kind.PICTURES.value] = sum(unseen_count(notes) for notes in unread(notifications, Kind.PICTURES).values())
+    counts[Kind.MESSAGES.value] = len(unread_threads(threads))
+    return counts
+
+
 def unread_vacation_requests(notifications: Iterable[AulaNotification]) -> frozenset[int]:
     """The ids of the guardian's answers to vacation requests the notifications leave unread."""
     return frozenset(

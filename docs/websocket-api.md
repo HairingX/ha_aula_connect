@@ -69,6 +69,7 @@ A limit whose name ends in `_min` is the least a request may give; every other i
 | `request_kept_seconds` | 86400 |
 | `text_id` | 64 |
 | `day_days` | 21 |
+| `plan_ahead_years` | 1 |
 
 ## Groups of changes
 
@@ -687,6 +688,30 @@ An empty object.
 | `change_groups` | map of text to list of [change_group](#change_group) | yes | Each change command's groups; two changes clash where their groups meet. |
 | `deprecated` | list of [deprecation](#deprecation) | yes | What is to be removed with the next major API, as the contract's `deprecations` lists it. |
 | `time_zone` | `"Europe/Copenhagen"` | yes | The time zone of every day and time of day the API sends or takes. |
+| `limits` | object | yes | The contract's limits, by name: the most days a range asks for, the lengths of texts and the counts a request may hold. |
+| `limits.week_days` | integer, at least 0 | yes |  |
+| `limits.plan_days` | integer, at least 0 | yes |  |
+| `limits.opening_hours_days` | integer, at least 0 | yes |  |
+| `limits.child_ids` | integer, at least 0 | yes |  |
+| `limits.thread_ids` | integer, at least 0 | yes |  |
+| `limits.vacation_request_days` | integer, at least 0 | yes |  |
+| `limits.pack_changes` | integer, at least 0 | yes |  |
+| `limits.comment` | integer, at least 0 | yes |  |
+| `limits.pickup_name_min` | integer, at least 0 | yes |  |
+| `limits.pickup_name_max` | integer, at least 0 | yes |  |
+| `limits.reply_text` | integer, at least 0 | yes |  |
+| `limits.participants` | integer, at least 0 | yes |  |
+| `limits.request_key` | integer, at least 0 | yes |  |
+| `limits.vacation_request_comment` | integer, at least 0 | yes |  |
+| `limits.exit_with` | integer, at least 0 | yes |  |
+| `limits.pack_text` | integer, at least 0 | yes |  |
+| `limits.icon` | integer, at least 0 | yes |  |
+| `limits.vacation_years` | integer, at least 0 | yes |  |
+| `limits.request_kept_seconds` | integer, at least 0 | yes |  |
+| `limits.text_id` | integer, at least 0 | yes |  |
+| `limits.day_days` | integer, at least 0 | yes |  |
+| `limits.plan_ahead_years` | integer, at least 0 | yes |  |
+| `notification_kinds` | map of text to object | yes | Each kind of what is unread, with whether Aula clears its notifications at once, and with which kinds. |
 
 **Errors**
 
@@ -949,7 +974,6 @@ A command, since revision 1. It takes the right `unread`.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `kind` | [unread_kind](#unread_kind) | yes |  |
-| `clearable` | boolean | yes | Whether Aula clears the kind's notifications at once. |
 | `notifications` | list of object | yes |  |
 | `notifications[].key` | text | yes |  |
 | `notifications[].event_type` | [event_type](#event_type) or null | yes |  |
@@ -966,7 +990,7 @@ A command, since revision 1. It takes the right `unread`.
 | `notifications[].title` | text or null | yes | The post's, the event's, the vacation request's or the album's, as far as the user may read it. |
 | `notifications[].event` | [event_detail](#event_detail) or null | yes | The event it names, as event/get answers without a child; null where none is named or it cannot be read. |
 | `notifications[].occurrence` | [day](#day) or null | yes | The day of the time it names, where the event repeats. |
-| `notifications[].unseen_count` | integer, at least 0 or null | yes | Of pictures: how many are unseen. |
+| `notifications[].unseen_count` | integer, at least 0 | yes | Of pictures: how many pictures and videos it leaves unseen, at least one; 0 for every other kind. |
 | `notifications[].vacation_request` | object or null | yes |  |
 | `notifications[].vacation_request.id` | [aula_id](#aula_id) | yes |  |
 | `notifications[].vacation_request.child_id` | [aula_id](#aula_id) | yes |  |
@@ -975,7 +999,7 @@ A command, since revision 1. It takes the right `unread`.
 | `notifications[].vacation_request.end` | [day](#day) | yes | Excluded. |
 | `notifications[].vacation_request.deadline` | [day](#day) or null | yes |  |
 | `notifications[].vacation_request.missing_answer` | boolean | yes | Whether the institution still waits for the guardian's answer. |
-| `notifications[].thread` | [thread](#thread) or null | yes | Of messages: the thread, where the user reads the messages. |
+| `notifications[].thread` | [thread](#thread) or null | yes | Of messages: the thread, always; its newest message's text only for a user who reads the messages. Null for every other kind. |
 | `message_notification_count` | integer, at least 0 or null | yes | Of messages: how many notifications are unread, which is what clearing the messages clears. |
 
 **Errors**
@@ -1546,6 +1570,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `days[].bounds` | object or null | yes | The institution's general or specific hours of the date, both included, a plan's times are held to; null otherwise. |
 | `days[].bounds.earliest` | [time_of_day](#time_of_day) | yes |  |
 | `days[].bounds.latest` | [time_of_day](#time_of_day) | yes |  |
+| `days[].listed` | list of text | yes | The ids of the changes of the child's times that `aula_connect/unsettled/subscribe` lists to the user and that cover the date, a series on each date it repeats on. |
 | `types` | list of [exit_type](#exit_type) | yes | The ways home the child offers, in Aula's order. |
 | `fields` | object | yes | What the family may set. |
 | `fields.entry` | boolean | yes |  |
@@ -1931,11 +1956,12 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 | `thread.subject` | text | yes |  |
 | `thread.read` | boolean | yes |  |
 | `thread.last_read` | text or null | yes | The id of the newest message an unread thread was read to, a text as a message's id is; null where it is read or none was. |
-| `thread.child_ids` | list of [aula_id](#aula_id) | yes |  |
+| `thread.child_ids` | list of [aula_id](#aula_id) | yes | The login's children the thread is about; every child of the login where Aula names none. |
 | `messages` | list of object | yes |  |
 | `messages[].id` | text | yes | The message's id: a text, as Aula's message ids are, not an integer. |
 | `messages[].kind` | [message_kind](#message_kind) | yes |  |
 | `messages[].time` | [instant](#instant) | yes |  |
+| `messages[].unread` | boolean | yes | Sent after the newest message the guardian read the thread to, in a thread unread by its own read mark; false for a user who may not see what is unread. |
 | `messages[].html` | text | yes |  |
 | `messages[].from` | object | yes |  |
 | `messages[].from.name` | text or null | yes |  |
@@ -2182,7 +2208,7 @@ It ends with `{"ended": true}` when the login is unloaded.
 
 ### `aula_connect/unread/subscribe`
 
-What Aula's notifications leave unread to the login's guardian, by kind; of the messages, the threads unread by their own read mark. The posts are counted once per `post_id`, an item without one not counted; every other kind per item.
+What Aula's notifications leave unread to the login's guardian, by kind, and how many; of the messages, the threads unread by their own read mark.
 
 A subscription, since revision 1. It takes the right `unread`. The action `get_notifications` does the same.
 
@@ -2198,7 +2224,7 @@ A subscription, since revision 1. It takes the right `unread`. The action `get_n
 
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
-| `unread` | object | yes | The items unread, by kind. A client counts them as Aula Connect's entities do: the posts once per `post_id`, an item without one not counted; every other kind per item. |
+| `unread` | object | yes | The items unread, by kind. |
 | `unread.calendar` | list of [unread_item](#unread_item) | yes |  |
 | `unread.schedule` | list of [unread_item](#unread_item) | yes |  |
 | `unread.presence` | list of [unread_item](#unread_item) | yes |  |
@@ -2208,6 +2234,16 @@ A subscription, since revision 1. It takes the right `unread`. The action `get_n
 | `unread.documents` | list of [unread_item](#unread_item) | yes |  |
 | `unread.administration` | list of [unread_item](#unread_item) | yes |  |
 | `unread.file_scanning` | list of [unread_item](#unread_item) | yes |  |
+| `counts` | object | yes | How many are unread, by kind: the posts once per post, an item naming none not counted; the pictures by the pictures unseen; every other kind per item. |
+| `counts.calendar` | integer, at least 0 | yes |  |
+| `counts.schedule` | integer, at least 0 | yes |  |
+| `counts.presence` | integer, at least 0 | yes |  |
+| `counts.messages` | integer, at least 0 | yes |  |
+| `counts.posts` | integer, at least 0 | yes |  |
+| `counts.pictures` | integer, at least 0 | yes |  |
+| `counts.documents` | integer, at least 0 | yes |  |
+| `counts.administration` | integer, at least 0 | yes |  |
+| `counts.file_scanning` | integer, at least 0 | yes |  |
 
 It ends with `{"ended": true}` when the login is unloaded.
 
@@ -2495,6 +2531,7 @@ A command, since revision 1. The action `get_vacation_requests` does the same.
 | `vacation_requests[].deadline` | [day](#day) or null | yes |  |
 | `vacation_requests[].deadline_passed` | boolean | yes |  |
 | `vacation_requests[].missing_answer` | boolean | yes | Whether the institution still waits for an answer. |
+| `vacation_requests[].can_answer` | boolean | yes | Whether the guardian may answer it now: Aula lets it be edited, the guardian has custody of the child or extended access, and its deadline is not passed by a day. |
 | `vacation_requests[].note` | text or null | yes |  |
 | `vacation_requests[].times_required` | boolean | yes |  |
 | `vacation_requests[].days` | list of object | yes |  |
@@ -2502,6 +2539,10 @@ A command, since revision 1. The action `get_vacation_requests` does the same.
 | `vacation_requests[].days[].is_coming` | boolean or null | yes |  |
 | `vacation_requests[].days[].entry` | [time_of_day](#time_of_day) or null | yes |  |
 | `vacation_requests[].days[].exit` | [time_of_day](#time_of_day) or null | yes |  |
+| `vacation_requests[].days[].locked` | [request_day_locked](#request_day_locked) or null | yes | Why the day cannot be answered; null where it can. |
+| `vacation_requests[].days[].bounds` | object | yes | The times a day's answer is held to, both included: the institution's specific hours of the day, else its general hours, else 05:00 to 23:59. |
+| `vacation_requests[].days[].bounds.earliest` | [time_of_day](#time_of_day) | yes |  |
+| `vacation_requests[].days[].bounds.latest` | [time_of_day](#time_of_day) | yes |  |
 
 **Errors**
 
@@ -2541,15 +2582,20 @@ A subscription, since revision 1.
 | --- | --- | --- | --- |
 | `start` | [day](#day) | yes |  |
 | `end` | [day](#day) | yes |  |
-| `week_plan` | boolean | yes | Whether the institution has weekly plans: without, there are no tasks or birthdays. |
+| `weeks` | list of object | yes | Each week the range meets, in order, with its weekly plan. Without one, there are no tasks or birthdays. |
+| `weeks[].start` | [day](#day) | yes | The week's Monday. |
+| `weeks[].plan` | [week_plan_status](#week_plan_status) or null | yes | Null where the weekly plans could not be read. |
 | `lessons` | list of object or null | yes | Null where they could not be read. |
 | `lessons[].id` | [aula_id](#aula_id) | yes |  |
 | `lessons[].start` | [instant](#instant) | yes |  |
 | `lessons[].end` | [instant](#instant) | yes |  |
 | `lessons[].title` | text | yes |  |
+| `lessons[].subject_key` | text | yes | The key of its subject, the same for each of the subject's names and abbreviations. |
 | `lessons[].teachers` | list of text | yes | Full names. |
 | `lessons[].location` | text or null | yes |  |
 | `lessons[].status` | [lesson_status](#lesson_status) | yes |  |
+| `lessons[].held` | boolean or null | yes | False only where it is cancelled; null for a status Aula Connect does not know. |
+| `lessons[].support` | boolean | yes | A second teacher in another lesson ("2 lærere"), held at the time of it. |
 | `events` | list of object or null | yes | Null where they could not be read. |
 | `events[].id` | [aula_id](#aula_id) | yes |  |
 | `events[].start` | [day](#day) or [instant](#instant) | yes |  |
@@ -2566,6 +2612,7 @@ A subscription, since revision 1.
 | `tasks[].title` | text or null | yes |  |
 | `tasks[].content` | text or null | yes |  |
 | `tasks[].subject` | text or null | yes |  |
+| `tasks[].subject_key` | text or null | yes | The key of its subject, as a lesson's; null without one. |
 | `tasks[].group` | text or null | yes |  |
 | `tasks[].author` | text or null | yes |  |
 | `tasks[].done` | boolean | yes | Whether the family ticked it done. |
@@ -2574,12 +2621,16 @@ A subscription, since revision 1.
 | `birthdays[].name` | text | yes |  |
 | `pack` | map of text to list of [pack_item](#pack_item) or null | yes | What the child brings, by day; null where the lessons could not be read. |
 | `changes` | list of [pack_change](#pack_change) | yes | Every change that can apply to the child in the range. |
-| `things` | list of object | yes | The standard's things in order. |
+| `things` | list of object | yes | The standard's things in order, each with its own icon. |
 | `things[].name` | text | yes |  |
-| `things[].icon` | text or null | yes |  |
-| `used` | list of object | yes | The things typed in the child's changes that the standard does not have, newest first. |
+| `things[].key` | text | yes | The key the thing is known by. |
+| `things[].icon` | text or null | yes | The thing's own icon; null for none. |
+| `things[].icon_settable` | boolean | yes | Whether a change bringing it carries its icon: false for a thing of the standard, whose icon only `aula_connect/pack/thing/update` sets. |
+| `used` | list of object | yes | The things the child's changes brought that the standard does not have, newest first, each with the icon it was last brought with. |
 | `used[].name` | text | yes |  |
-| `used[].icon` | text or null | yes |  |
+| `used[].key` | text | yes | The key the thing is known by. |
+| `used[].icon` | text or null | yes | The thing's own icon; null for none. |
+| `used[].icon_settable` | boolean | yes | Whether a change bringing it carries its icon: false for a thing of the standard, whose icon only `aula_connect/pack/thing/update` sets. |
 | `used[].last_used` | [day](#day) | yes | The local day the last change bringing it was made. |
 
 It ends with `{"ended": true}` when the login is unloaded, or when the child's device is disabled.
@@ -2709,11 +2760,11 @@ An open enum: it may gain values. A value Aula Connect does not know is sent as 
 
 ### lesson_status
 
-How a lesson is held.
+Aula's status of a lesson. Only `cancelled` is not held: it is the only one Aula's web app draws as a deleted lesson.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`normal`, `substitute`, `other`
+`normal`, `substitute`, `cancelled`, `absent`, `to_be_deleted`, `will_be_updated`, `unknown`
 
 ### calendar_event_type
 
@@ -2895,15 +2946,15 @@ A thread of messages, the same wherever it is sent.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `id` | [aula_id](#aula_id) | yes |  |
-| `subject` | text | yes |  |
+| `subject` | text or null | yes | Null in an unread item told to a user who may not read the messages. |
 | `time` | [instant](#instant) | yes | When the thread's newest message was sent, or it was started. |
 | `text` | text or null | yes | The newest message's HTML; null for a thread marked sensitive, or for a user who may not read the messages. |
 | `read` | boolean | yes | By the thread's own read mark; true for a user who may not see what is unread. |
 | `sensitive` | boolean | yes | Marked sensitive: read in Aula alone. |
-| `child_ids` | list of [aula_id](#aula_id) | yes | The login's children the thread is about. |
-| `started_by` | text or null | yes | The name of who started it. |
+| `child_ids` | list of [aula_id](#aula_id) | yes | The login's children the thread is about: every child of the login where Aula names none, and none where it names only others. |
+| `started_by` | text or null | yes | The name of who started it; null in an unread item told to a user who may not read the messages. |
 | `can_reply` | boolean | yes |  |
-| `participants` | list of text | yes | The names of the staff in it. |
+| `participants` | list of text | yes | The names of the staff in it; none in an unread item told to a user who may not read the messages. |
 
 ### pack_item
 
@@ -2912,12 +2963,15 @@ A thing a child brings on a day.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `name` | text | yes |  |
+| `key` | text | yes | The key the thing is known by: its name in lower case, without the spaces around it. |
 | `icon` | text or null | yes |  |
 | `subject` | text or null | yes | The lesson's title it is brought for; null for the day itself. |
+| `subject_key` | text or null | yes | The key of the subject it is brought for, the same for each of the subject's names and abbreviations; null for the day itself. |
 | `contents` | list of object | yes | What it holds for the child. |
 | `contents[].name` | text | yes |  |
 | `contents[].icon` | text or null | yes |  |
 | `changed` | boolean | yes | Whether a change made it what it is. |
+| `change_ids` | list of text | yes | The ids of the changes of the day that touch it: that bring it, or change what it holds. |
 | `packed` | boolean | yes | Whether the family ticked it packed that day. |
 
 ### pack_change_request
@@ -2944,13 +2998,15 @@ A change to what is brought, as it is kept.
 | `child_ids` | list of [aula_id](#aula_id) | yes |  |
 | `start` | [day](#day) | yes |  |
 | `end` | [day](#day) or null | yes | The first day it no longer applies; null until further notice. |
-| `ends` | [day](#day) or null | yes | The first day a later change takes over; null where none does. |
+| `until` | [day](#day) or null | yes | The first day it no longer applies, by its own end or where a later change of the same thing takes over; null while it applies until further notice. |
 | `kind` | [pack_change_kind](#pack_change_kind) | yes |  |
 | `where` | object | yes |  |
 | `where.kind` | [where_kind](#where_kind) | yes |  |
 | `where.name` | text or null | yes |  |
 | `thing` | text or null | yes |  |
+| `thing_key` | text or null | yes | The key of `thing`; null for a removal. |
 | `replaces` | text or null | yes |  |
+| `replaces_key` | text or null | yes | The key of `replaces`; null for an addition. |
 | `icon` | text or null | yes |  |
 | `author` | text or null | yes | The user who made it; null for an automation. |
 | `created` | [instant](#instant) | yes |  |
@@ -2980,7 +3036,7 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `description` | text or null | yes | HTML. |
 | `location` | text or null | yes |  |
 | `institution_name` | text or null | yes |  |
-| `creator` | [creator](#creator) or null | yes |  |
+| `creator` | [creator](#creator) or null | yes | Null where Aula names none, and where its role is a guardian's or a child's, whose name is not shown. |
 | `co_organizers` | list of text | yes |  |
 | `invited_groups` | list of text | yes |  |
 | `invited_count` | integer, at least 0 | yes |  |
@@ -2988,14 +3044,17 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `response_required` | boolean | yes |  |
 | `deadline` | [instant](#instant) or null | yes |  |
 | `deadline_passed` | boolean | yes |  |
-| `answer` | [event_answer_read](#event_answer_read) or null | yes | The guardian's answer; null where the guardian is not invited. |
+| `overdue` | boolean | yes | Whether Aula says its deadline has passed while the guardian is still asked: for an invitation, with no answer; for a meeting the guardian books in, with a child invited that has no time booked. |
+| `answer` | [event_answer_read](#event_answer_read) or null | yes | The guardian's answer: `waiting` wherever Aula asks the guardian and has no answer; null where the guardian is not asked. |
 | `answered_at` | [instant](#instant) or null | yes |  |
+| `answered` | boolean | yes | Whether the guardian's answer is `accepted` or `declined`. |
 | `can_answer` | boolean | yes | Whether the guardian may answer it now. |
+| `awaits_answer` | boolean | yes | Whether the guardian may answer it now and has not: `can_answer`, and the answer `waiting`. |
 | `answer_options` | list of [event_answer](#event_answer) | yes |  |
 | `participants` | object or null | yes | How many may come and have said they come; null where Aula does not ask. |
 | `participants.max` | integer, at least 0 or null | yes |  |
 | `participants.taken` | integer, at least 0 or null | yes |  |
-| `participants.free` | integer, at least 0 or null | yes |  |
+| `participants.max_answer` | integer, at least 0 or null | yes | The most adults and children together the guardian's answer may say come: the room left, the guardian's own acceptance counted back; null without a limit. |
 | `participants.adult_count` | integer, at least 0 or null | yes |  |
 | `participants.child_count` | integer, at least 0 or null | yes |  |
 | `series` | object or null | yes | Null for an event that does not repeat. |
@@ -3013,10 +3072,12 @@ What Aula tells of one event alone, as it concerns the guardian.
 | `meeting.times[].free` | integer, at least 0 | yes | How many more can book the time: the room for each time, less those booked and blocked. |
 | `meeting.times[].blocked` | boolean | yes |  |
 | `meeting.times[].own` | boolean | yes | Booked for the child asked for. |
+| `meeting.times[].bookable` | boolean | yes | Whether the guardian may book it for the child asked for now: `can_book`, and it has room, is not blocked and is not the child's own; false where no child is asked. |
 | `booked` | [booked](#booked) or null | yes | The time booked for the child asked for. |
 | `children` | list of object | yes | The login's children Aula lists among the invited. |
 | `children[].child_id` | [aula_id](#aula_id) | yes |  |
 | `children[].booked` | [booked](#booked) or null | yes |  |
+| `children[].needs_booking` | boolean | yes | Whether the guardian may still book a time for the child and none is booked: a meeting, not deleted and its deadline not passed, to which the guardian is invited, not as a child. |
 | `attachment_count` | integer, at least 0 | yes |  |
 | `private` | boolean | yes |  |
 | `deleted` | boolean | yes |  |
@@ -3062,7 +3123,7 @@ A post of the news feed.
 | `attachments[].url` | text or null | yes | Aula's link; null in an action's response. |
 | `attachments[].thumbnail` | text or null | yes | Aula's link to a smaller picture; null in an action's response. |
 | `attachments[].media` | boolean | yes |  |
-| `child_ids` | list of [aula_id](#aula_id) | yes | The children Aula relates it to; none for every child. |
+| `child_ids` | list of [aula_id](#aula_id) | yes | The login's children Aula relates it to; every child of the login where Aula names none. |
 
 ### album
 
@@ -3113,6 +3174,7 @@ A change sent to Aula that is not yet known done or not, or has just settled.
 | `about.start` | [day](#day) or null | yes |  |
 | `about.end` | [day](#day) or null | yes | Excluded; null for no end. |
 | `about.repeat` | [repeat](#repeat) or null | yes |  |
+| `about.days` | list of [day](#day) | yes | Of a change of a child's times: the dates it covers within `plan_days` days from `start`, a series on each date it repeats on; none for any other change. |
 | `about.event_id` | [aula_id](#aula_id) or null | yes |  |
 | `about.occurrence` | [day](#day) or null | yes |  |
 | `about.thread_id` | [aula_id](#aula_id) or null | yes |  |
@@ -3367,6 +3429,22 @@ What a date is for a child, as facts.
 | `presence.location.icon` | text or null | yes |  |
 | `presence.comment` | text or null | yes | Aula's daily comment, with a state that says the child came; on the institutions' today only. |
 | `wrote` | boolean | yes | Whether a message about the child was sent through Aula Connect on the date. |
+
+### request_day_locked
+
+Why one day of a vacation request cannot be answered: it is today or gone by, as Aula takes an answer from the next day; the institution's hours of the day are of Aula's type `closed_day`, a closing day; or the request's deadline has passed.
+
+An open enum: it may gain values.
+
+`today_or_past`, `closed`, `deadline`
+
+### week_plan_status
+
+A week's weekly plan for the child: `published`, it holds a task or a note; `empty`, the institution has weekly plans, but none holds anything for the week; `none`, the institution has no weekly plans.
+
+An open enum: it may gain values.
+
+`published`, `empty`, `none`
 
 ## Actions
 

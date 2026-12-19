@@ -70,7 +70,18 @@ from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, PLANS, REQUEST_DAYS, VACATION_REQUESTS, VACATIONS, daily_inputs
-from .child_day import DayInputs, day_locked, hours_by_day, institution_on, name_key, plan_bounds, sick_report_on, vacations_of
+from .child_day import (
+    DayInputs,
+    day_locked,
+    hours_by_day,
+    institution_on,
+    name_key,
+    plan_bounds,
+    request_bounds,
+    request_day_locked,
+    sick_report_on,
+    vacations_of,
+)
 from .const import DOMAIN, INSTITUTION_ZONE, institution_midnight, institution_now, institution_today
 from .day_facts import custody_of, day_inputs, plans_answer
 from .devices import disabled_children, entry_children
@@ -90,6 +101,7 @@ from .notifications import (
     ids_of,
     item_event_type,
     unread,
+    unread_counts,
     unread_pictures,
     unread_posts,
     unread_threads,
@@ -1192,6 +1204,20 @@ def _own(runtime: AulaRuntimeData) -> tuple[set[int], dict[int, int]]:
     return guardian, {child.profile_id: child.id for child in data.children}
 
 
+def _concerned(named: Sequence[int], children: Iterable[int]) -> list[int]:
+    """The children `named`, or every one of `children` where Aula names none."""
+    return list(named) or list(children)
+
+
+def _thread_children(runtime: AulaRuntimeData, thread: AulaMessageThread) -> list[int]:
+    """The login's children the thread is about; every one where Aula names none, and none where
+    it names only others."""
+    _, children = _own(runtime)
+    if not thread.regarding_children:
+        return list(children.values())
+    return [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children]
+
+
 def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[str, Any]:
     """Who wrote: their name and role, and whether it was the guardian."""
     if recipient is None:
@@ -1236,7 +1262,7 @@ def thread_answer(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMes
     employee, and, where it gives no role, those not of the family of any loaded entry. Without
     `unread`, it is read, and without `readable` its newest message is not told. One marked
     sensitive says so, and nothing of what it holds."""
-    guardian, children = _own(runtime)
+    guardian, _ = _own(runtime)
     newest = thread.latest_message
     family = _family(hass)
     return {
@@ -1246,7 +1272,7 @@ def thread_answer(hass: HomeAssistant, runtime: AulaRuntimeData, thread: AulaMes
         "text": None if not readable or thread.sensitive or newest is None or newest.text is None else newest.text.html,
         "read": thread.read or not unread,
         "sensitive": thread.sensitive,
-        "child_ids": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
+        "child_ids": _thread_children(runtime, thread),
         "started_by": _sender(thread.creator, guardian)["name"],
         "can_reply": _can_reply(thread),
         "participants": [
@@ -1315,25 +1341,29 @@ async def thread_messages(hass: HomeAssistant, runtime: AulaRuntimeData, thread_
     """A thread's newest page of messages, the newest first, found further back than the newest
     page of threads too; without `unread`, the thread is read. Reading them leaves the thread as
     Aula has it, read or not. An unread thread names the newest message it was read to, as its
-    read mark was before the messages were read; null where none was. `page` is the page of
-    threads it was listed on, where known."""
+    read mark was before the messages were read; null where none was; each message after it is
+    unread, every one where it names none. `page` is the page of threads it was listed on, where
+    known."""
     client = runtime.client
     thread = await _found_thread(hass, runtime, thread_id, page)
     messages = await _aula(hass, runtime, lambda: client.get_messages(thread))
-    guardian, children = _own(runtime)
+    guardian, _ = _own(runtime)
+    last_read = None if thread.read or not unread else thread.last_read_message_id
+    read_to = next((index for index, message in enumerate(messages) if message.id == last_read), len(messages))
     return {
         "thread": {
             "id": thread.id,
             "subject": thread.subject,
             "read": thread.read or not unread,
-            "last_read": None if thread.read or not unread else thread.last_read_message_id,
-            "child_ids": [children[child.profile_id] for child in thread.regarding_children if child.profile_id in children],
+            "last_read": last_read,
+            "child_ids": _thread_children(runtime, thread),
         },
         "messages": [
             {
                 "id": message.id,
                 "kind": mapped(MESSAGE_KIND, message.message_type),
                 "time": _aware(message.send_datetime).isoformat(),
+                "unread": not thread.read and unread and index < read_to,
                 "html": message.text.html if message.text else "",
                 "from": _sender(message.sender, guardian),
                 "attachments": [
@@ -1341,7 +1371,7 @@ async def thread_messages(hass: HomeAssistant, runtime: AulaRuntimeData, thread_
                     for attachment in message.attachments
                 ],
             }
-            for message in messages
+            for index, message in enumerate(messages)
         ],
     }
 
@@ -1426,8 +1456,9 @@ def _notifications(runtime: AulaRuntimeData) -> list[AulaNotification]:
     return data.notifications if data else []
 
 
-def _post(post: AulaPost, unread: frozenset[int]) -> dict[str, Any]:
-    """A post as it is told, unread where its id is among `unread`."""
+def _post(post: AulaPost, unread: frozenset[int], children: Iterable[int]) -> dict[str, Any]:
+    """A post as it is told, unread where its id is among `unread`, about every one of `children`
+    where Aula relates it to none."""
     return {
         "id": post.id,
         "title": post.title,
@@ -1445,7 +1476,7 @@ def _post(post: AulaPost, unread: frozenset[int]) -> dict[str, Any]:
             {"name": attachment.name, "url": attachment.url, "thumbnail": attachment.thumbnail_url, "media": attachment.is_media}
             for attachment in post.attachments
         ],
-        "child_ids": post.children,
+        "child_ids": _concerned(post.children, children),
     }
 
 
@@ -1458,7 +1489,8 @@ def posts(runtime: AulaRuntimeData, unread: bool) -> dict[str, Any]:
     while Aula has a notification of it, and only with `unread`."""
     found = runtime.posts_coordinator.data
     unread_ids = _unread_posts(runtime, unread)
-    return {"posts": [_post(post, unread_ids) for post in found.posts]}
+    children = [child.id for child in runtime.data_coordinator.data.children]
+    return {"posts": [_post(post, unread_ids, children) for post in found.posts]}
 
 
 async def fresh[T](coordinator: SubscribedCoordinator[T]) -> T:
@@ -1502,7 +1534,7 @@ async def post(hass: HomeAssistant, runtime: AulaRuntimeData, post_id: int, unre
     found = await _aula(hass, runtime, lambda: runtime.client.get_post(post_id))
     if found is None:
         raise NotFoundError("post_not_found", "No such post", {"post_id": str(post_id)})
-    return {"post": _post(found, _unread_posts(runtime, unread))}
+    return {"post": _post(found, _unread_posts(runtime, unread), [child.id for child in runtime.data_coordinator.data.children])}
 
 
 async def prepare_mark_post_seen(hass: HomeAssistant, runtime: AulaRuntimeData, post_id: int) -> Prepared[list[AulaNotification]]:
@@ -1849,13 +1881,22 @@ def _weekdays(start: date, end: date) -> list[date]:
 async def vacation_requests(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
     """The child's vacation requests among those the entry read last, each to the day after its
     last, with every weekday of its period and the answer Aula has for it now, None where it has
-    none, and whether its deadline has passed."""
+    none, whether its deadline has passed, and whether the guardian may answer it now: each day
+    with why it cannot be answered and the times its answer is held to, from the institution's
+    hours as they are held, those of the days ahead not held read once."""
     client = runtime.client
-    found = runtime.data_coordinator.data.vacation_requests
+    found = [request for request in runtime.data_coordinator.data.vacation_requests if request.child_id == child.id]
+    today = institution_today()
+    custody = custody_of(child)
+    opening = dict(day_inputs(runtime, child).hours)
+    # A day gone by is not answered, whatever its hours.
+    missing = [day for request in found for day in _weekdays(request.start_date, request.end_date) if day > today and day not in opening]
+    if missing:
+        first, last = min(missing), max(missing)
+        read = await _aula(hass, runtime, lambda: client.get_opening_hours([child], first, last))
+        opening |= hours_by_day(read, child.institution_code, first, last)
     requests = list[dict[str, Any]]()
     for request in found:
-        if request.child_id != child.id:
-            continue
         response_id = request.response_id
         detail = await _aula(hass, runtime, lambda: client.get_vacation_request(response_id))
         answered = {} if detail is None else {day.day: day for day in detail.days}
@@ -1863,11 +1904,14 @@ async def vacation_requests(hass: HomeAssistant, runtime: AulaRuntimeData, child
         days = list[dict[str, Any]]()
         for day in _weekdays(request.start_date, request.end_date):
             answer = answered.get(day)
+            hours = opening.get(day)
             days.append({
                 "date": day.isoformat(),
                 "is_coming": None if answer is None else answer.is_coming,
                 "entry": None if answer is None else _clock(answer.entry_time),
                 "exit": None if answer is None else _clock(answer.exit_time),
+                "locked": request_day_locked(day, today, hours, request.response_deadline),
+                "bounds": request_bounds(hours),
             })
         requests.append({
             "id": response_id,
@@ -1875,8 +1919,9 @@ async def vacation_requests(hass: HomeAssistant, runtime: AulaRuntimeData, child
             "start": request.start_date.isoformat(),
             "end": _day_after(request.end_date),
             "deadline": None if request.response_deadline is None else request.response_deadline.isoformat(),
-            "deadline_passed": request.response_deadline is not None and request.response_deadline < institution_today(),
+            "deadline_passed": request.response_deadline is not None and request.response_deadline < today,
             "missing_answer": request.missing_answer,
+            "can_answer": request.answerable(today) and custody,
             "note": request.note_to_guardian,
             "times_required": bool(times),
             "days": days,
@@ -1931,10 +1976,13 @@ def vacation_request_answered(
     return check
 
 
-async def plans(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
-    """The child's weekdays from `start` to the day before `end`, each with its plan and why it
-    cannot be planned, the ways it may go home, the times the guardian may set, whether they have
-    custody of it, and who may fetch it; read where what is kept is older than a quarter of an hour.
+async def plans(
+    runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date, listed: Callable[[date], list[str]]
+) -> dict[str, Any]:
+    """The child's weekdays from `start` to the day before `end`, each with its plan, why it
+    cannot be planned and the ids `listed` gives of the listed changes of its times that cover it,
+    the ways it may go home, the times the guardian may set, whether they have custody of it, and
+    who may fetch it; read where what is kept is older than a quarter of an hour.
 
     Raises:
         InvalidError: The period runs backward, or is longer than PLAN_DAYS.
@@ -1946,7 +1994,7 @@ async def plans(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, 
         await runtime.plans.async_fresh(child, weeks_of(start, end))
     except UpdateFailed as err:
         raise update_error(err) from None
-    return plans_answer(runtime, child, start, end)
+    return plans_answer(runtime, child, start, end, listed)
 
 
 def _no_custody(children: Iterable[AulaChildProfile]) -> RefusedError | None:
@@ -2290,7 +2338,7 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_
 def unread_items(runtime: AulaRuntimeData) -> dict[str, Any]:
     """What is unread to the entry's guardian, by kind: each item of Aula's notifications by what
     its badge and alert share, with its event type and Aula's ids of what it is about; the threads
-    by their own read mark, each by its id."""
+    by their own read mark, each by its id; and how many of each kind are unread."""
     data = runtime.data_coordinator.data
     found = {
         kind.value: [
@@ -2305,7 +2353,7 @@ def unread_items(runtime: AulaRuntimeData) -> dict[str, Any]:
         for thread in data.message_threads
         if thread.id in unread_ids
     ]
-    return {"unread": found}
+    return {"unread": found, "counts": unread_counts(data.notifications, data.message_threads)}
 
 
 def ids_answer(ids: NotifiedIds) -> dict[str, Any]:
@@ -2355,7 +2403,7 @@ def _participants(detail: AulaEventDetail, invitation: AulaEventInvitation | Non
     return {
         "max": most,
         "taken": taken,
-        "free": None if most is None else max(min(most, most - (taken or 0) + earlier), 0),
+        "max_answer": None if most is None else max(min(most, most - (taken or 0) + earlier), 0),
         "adult_count": None if invitation is None else invitation.adults,
         "child_count": None if invitation is None else invitation.children,
     }
@@ -2369,13 +2417,23 @@ def _series(detail: AulaEventDetail) -> dict[str, Any] | None:
     return {"occurrence": detail.occurrence.isoformat(), "can_answer_series": detail.can_answer_for_series}
 
 
+def _books(invitation: AulaEventInvitation | None) -> bool:
+    """Whether the guardian invited so may book a meeting's time: invited, and not as a child."""
+    return invitation is not None and invitation.role != "child"
+
+
+def _unbooked(detail: AulaEventDetail, invitation: AulaEventInvitation | None, child_id: int) -> bool:
+    """Whether the event is a meeting, not deleted, in which the guardian books a time for the
+    child invited and none is booked for it, whether its deadline has passed or not."""
+    return detail.has_time_slots and not detail.deleted and _books(invitation) and detail.booking_for(child_id) is None
+
+
 def _meeting(detail: AulaEventDetail, invitation: AulaEventInvitation | None, child: AulaChildProfile | None) -> dict[str, Any] | None:
     """A meeting's times, each as it concerns `child`, and whether the guardian may book one for
     it; None for an event that is no meeting."""
     if not detail.has_time_slots:
         return None
-    books = invitation is not None and invitation.role != "child"
-    can_book = child is not None and books and _open(detail) and detail.invitation_of([child.id]) is not None
+    can_book = child is not None and _books(invitation) and _open(detail) and detail.invitation_of([child.id]) is not None
     return {
         "can_book": can_book,
         "per_time": detail.participants_per_time,
@@ -2389,11 +2447,16 @@ def _meeting(detail: AulaEventDetail, invitation: AulaEventInvitation | None, ch
                 "free": each.free,
                 "blocked": each.blocked,
                 "own": child is not None and child.id in each.booked_for,
+                "bookable": can_book and child is not None and each.free > 0 and not each.blocked and child.id not in each.booked_for,
             }
             for slot in detail.time_slots
             for each in slot.times
         ],
     }
+
+
+UNNAMED_ROLES = frozenset({"guardian", "child", "daycare", "early-student", "middle-late-student"})
+"""Aula's roles of the creators whose names Aula's portal does not show: guardians and children."""
 
 
 def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile], own: list[int], child: AulaChildProfile | None) -> dict[str, Any]:
@@ -2404,10 +2467,18 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
     is invited where Aula lists it among those invited, and none is taken to be otherwise. The
     guardian may answer an invitation to an event that is no meeting while its deadline has not
     passed, and book a meeting's time for `child` where both are invited, the guardian not as a
-    child.
+    child; a child invited needs booking while the guardian may still book a time for it and none
+    is booked. It is overdue where Aula says its deadline has passed while the guardian is still
+    asked: an invitation not answered, or a meeting a child invited has no time booked in that
+    the guardian books. The creator is not named where Aula's portal does not name it.
     """
     first, after = all_day_dates(detail.start_datetime, detail.end_datetime) if detail.all_day else (detail.start_datetime, detail.end_datetime)
     invitation = detail.invitation_of(own)
+    answer = mapped(EVENT_ANSWER, invitation.response) if invitation else None
+    can_answer = invitation is not None and not detail.has_time_slots and _open(detail)
+    invited = [each for each in children if detail.invitation_of([each.id]) is not None]
+    unbooked = [each.id for each in invited if _unbooked(detail, invitation, each.id)]
+    asked = answer == "waiting" and not detail.has_time_slots or bool(unbooked)
     return {
         "id": detail.id,
         "title": detail.title,
@@ -2418,7 +2489,7 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "description": detail.description_html,
         "location": detail.location,
         "institution_name": detail.institution_name,
-        "creator": {"name": detail.creator_name, "role": detail.creator_role} if detail.creator_name else None,
+        "creator": {"name": detail.creator_name, "role": detail.creator_role} if detail.creator_name and detail.creator_role not in UNNAMED_ROLES else None,
         "co_organizers": detail.co_organizer_names,
         "invited_groups": detail.invited_group_names,
         "invited_count": len(detail.invitations),
@@ -2426,18 +2497,20 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "response_required": detail.response_required,
         "deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
         "deadline_passed": detail.deadline_exceeded,
-        "answer": mapped(EVENT_ANSWER, invitation.response) if invitation else None,
+        "overdue": detail.deadline_exceeded and not detail.deleted and asked,
+        "answer": answer,
         "answered_at": invitation.answered_at.isoformat() if invitation and invitation.answered_at else None,
-        "can_answer": invitation is not None and not detail.has_time_slots and _open(detail),
+        "answered": answer in ("accepted", "declined"),
+        "can_answer": can_answer,
+        "awaits_answer": can_answer and answer == "waiting",
         "answer_options": list(EVENT_ANSWERS),
         "participants": _participants(detail, invitation),
         "series": _series(detail),
         "meeting": _meeting(detail, invitation, child),
         "booked": None if child is None else _booked(detail, child.id),
         "children": [
-            {"child_id": invited.id, "booked": _booked(detail, invited.id)}
-            for invited in children
-            if detail.invitation_of([invited.id]) is not None
+            {"child_id": each.id, "booked": _booked(detail, each.id), "needs_booking": each.id in unbooked and not detail.deadline_exceeded}
+            for each in invited
         ],
         "attachment_count": detail.attachment_count,
         "private": detail.private,

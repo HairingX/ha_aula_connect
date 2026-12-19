@@ -22,7 +22,7 @@ from . import family_actions
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import NOTIFICATIONS
 from .family_actions import FamilyActionError, NotSupportedError, ids_answer
-from .notifications import AREAS, Kind, NotifiedIds, ids_of, item_event_type, occurrence_of, title_of, unread, unread_threads
+from .notifications import AREAS, Kind, NotifiedIds, ids_of, item_event_type, occurrence_of, title_of, unread, unread_threads, unseen_count
 
 MODULES: Mapping[Kind, NotificationModule] = {
     Kind.CALENDAR: NotificationModule.CALENDAR,
@@ -43,6 +43,18 @@ CLEARED: Mapping[NotificationModule, frozenset[NotificationArea]] = {
 """The areas whose badges Aula deletes when a part of it is cleared: those its portal counts under
 the part, and those of each kind cleared with it, as clearing Aula's gallery deletes the badges
 of the new pictures in the Album area too."""
+
+
+def notification_kinds() -> dict[str, dict[str, Any]]:
+    """Each kind of what is unread, by its name: whether Aula clears its notifications at once,
+    and the kinds whose unread items clearing it clears with them, itself among them."""
+    return {
+        kind.value: {
+            "clearable": kind in MODULES,
+            "clears": [other.value for other in Kind if AREAS[other] & CLEARED[MODULES[kind]]] if kind in MODULES else [],
+        }
+        for kind in Kind
+    }
 
 
 def _request(request: AulaVacationRequest) -> dict[str, Any]:
@@ -73,7 +85,7 @@ def _item(key: str, event_type: str | None, time: str | None, ids: NotifiedIds, 
         "title": title,
         "event": None,
         "occurrence": None,
-        "unseen_count": None,
+        "unseen_count": 0,
         "vacation_request": None,
         "thread": None,
     }
@@ -87,13 +99,15 @@ def _messages(hass: HomeAssistant, entry: AulaConfigEntry, rights: list[str]) ->
         if listed.id not in unread_ids:
             continue
         thread_id = listed.id
-        thread = family_actions.thread_answer(hass, entry.runtime_data, listed, True)
+        readable = "messages_read" in rights
+        thread = family_actions.thread_answer(hass, entry.runtime_data, listed, True, readable)
+        if not readable:
+            thread |= {"subject": None, "started_by": None, "participants": []}
         item = _item(str(thread_id), None, thread["time"], NotifiedIds(thread_id=thread_id), None)
-        item["thread"] = thread if "messages_read" in rights else None
+        item["thread"] = thread
         found.append(item)
     return {
         "kind": Kind.MESSAGES.value,
-        "clearable": True,
         "notifications": found,
         "message_notification_count": len(unread(data.notifications, Kind.MESSAGES)),
     }
@@ -126,8 +140,7 @@ async def _events(
 
 async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights: list[str]) -> dict[str, Any]:
     """The items of `kind` unread to the entry's guardian, in Aula's order, each told as far as
-    `rights`, the user's, let it be: whether Aula clears the kind's notifications at once, and of
-    each item its key, event type, time, Aula's ids and title, and the event, thread or vacation
+    `rights`, the user's, let it be: of each item its key, event type, time, Aula's ids and title, and the event, thread or vacation
     request it is about. The pictures of one album are one item, with how many are unseen and the
     album's title where the albums are held; the albums are never read for it. Of the messages,
     the threads are unread by their own read mark, and how many notifications of messages are
@@ -157,12 +170,12 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
         if kind is Kind.PICTURES:
             album = albums.get(ids.album_id) if ids.album_id is not None else None
             item["title"] = None if album is None else album.title
-            item["unseen_count"] = len(ids.media_ids)
+            item["unseen_count"] = unseen_count(notes)
         if kind is Kind.PRESENCE:
             request = next((each for each in data.vacation_requests if each.response_id == ids.vacation_request_id), None)
             item["vacation_request"] = None if request is None else _request(request)
         found.append(item)
-    return {"kind": kind.value, "clearable": kind in MODULES, "notifications": found, "message_notification_count": None}
+    return {"kind": kind.value, "notifications": found, "message_notification_count": None}
 
 
 def _badged(notes: Sequence[AulaNotification], areas: set[NotificationArea], before: datetime | None = None) -> bool:
