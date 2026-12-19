@@ -29,32 +29,32 @@ from . import contract
 from .fake_aula import PARENT, FakeAula
 
 INSTALLED = {
-    "binary_sensor.aula_school_today_alma_school": "Aula_school_today_Alma_School",
-    "binary_sensor.aula_school_tomorrow_alma_school": "Aula_school_tomorrow_Alma_School",
+    "binary_sensor.aula_school_today_alma_school": "Aula_school_today_11",
+    "binary_sensor.aula_school_tomorrow_alma_school": "Aula_school_tomorrow_11",
     "binary_sensor.aula_unread_calendar": "Aula_unread_calendar",
     "binary_sensor.aula_unread_gallery": "Aula_unread_gallery",
     "binary_sensor.aula_unread_message": "Aula_unread_message",
     "binary_sensor.aula_unread_post": "Aula_unread_post",
     "binary_sensor.aula_unread_presence": "Aula_unread_presence",
-    "binary_sensor.aula_vacation_request_alma_school": "Aula_vacation_request_Alma_School",
-    "calendar.aula_birthdays_alma_school": "Aula_birthdays_Alma_School",
-    "calendar.aula_easyiq_weekly_plans_alma_school": "Aula_easyiq_weekplan_Alma_School",
-    "calendar.aula_events_alma_school": "Aula_events_Alma_School",
+    "binary_sensor.aula_vacation_request_alma_school": "Aula_vacation_request_11",
+    "calendar.aula_birthdays_alma_school": "Aula_birthdays_11",
+    "calendar.aula_easyiq_weekly_plans_alma_school": "Aula_easyiq_weekplan_11",
+    "calendar.aula_events_alma_school": "Aula_events_11",
     "calendar.aula_events_pat_school": "Aula_events_Pat_School",
-    "calendar.aula_newsletter_alma_school": "Aula_newsletter_Alma_School",
-    "calendar.aula_weekly_plans_alma_school": "Aula_weekly_plan_Alma_School",
+    "calendar.aula_newsletter_alma_school": "Aula_newsletter_11",
+    "calendar.aula_weekly_plans_alma_school": "Aula_weekly_plan_11",
     "event.aula_new_event": "Aula_new_event",
     "event.aula_new_message": "Aula_new_message",
     "event.aula_new_photo": "Aula_new_photo",
-    "image.aula_picture_alma_school": "Aula_picture_Alma_School",
-    "sensor.aula_presence_alma_school": "Aula_presence_Alma_School",
-    "sensor.aula_present_duration_alma_school": "Aula_presence_duration_Alma_School",
-    "sensor.aula_school_end_alma_school": "Aula_school_end_Alma_School",
-    "sensor.aula_school_start_alma_school": "Aula_school_start_Alma_School",
-    "sensor.aula_status_alma_school": "Aula_status_Alma_School",
-    "todo.aula_homework_alma_school": "Aula_homework_Alma_School",
+    "image.aula_picture_alma_school": "Aula_picture_11",
+    "sensor.aula_presence_alma_school": "Aula_presence_11",
+    "sensor.aula_present_duration_alma_school": "Aula_presence_duration_11",
+    "sensor.aula_school_end_alma_school": "Aula_school_end_11",
+    "sensor.aula_school_start_alma_school": "Aula_school_start_11",
+    "sensor.aula_status_alma_school": "Aula_status_11",
+    "todo.aula_homework_alma_school": "Aula_homework_11",
 }
-"""Every entity an installation of the made-up account had before each child got a device, by its entity id, with its unique id."""
+"""Every entity an installation of the made-up account had on no device, by its entity id, with its unique id."""
 
 INSTALLED_SECOND = {
     entity_id.replace(".aula_", ".aula_2_"): unique_id.replace("Aula_", "Aula 2_", 1) for entity_id, unique_id in INSTALLED.items()

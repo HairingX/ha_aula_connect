@@ -29,7 +29,20 @@ is a credential and the unique id is shown in places a credential is not. The en
 - `entity_prefix`, the name the user gave the entry, which starts every entity's unique id.
 
 The unique ids keep the name, not the account, so that an entry made unique per account later
-(version 2.2) kept its entities.
+(version 2.2) kept its entities. An entity's unique id is that name and the entity's key; a
+child's entity's adds the child's Aula id (`AulaChildProfile.id`, the child at one institution),
+never its first name or its institution's name, which Aula may change: a child renamed keeps its
+entities. The parents' calendars are keyed on the parent's first name and the institution's name,
+as the login's device holds no id of the parent to move them by.
+
+An entry of minor version 9 or older keyed a child's entities on the child's first name and its
+institution's name. Its migration to minor version 10 keys each entity on a child's device of the
+entry anew on that child's id, which the device's identifier holds, so it reads nothing from
+Aula; the entity keeps its entity id, name, area, icon and options. The key is the longest of a
+child's keys the unique id begins with, as `presence_duration` begins with `presence`. An entity whose
+unique id holds no child's key, or whose new unique id another entity has, keeps its own, and
+they are logged together; none is removed. An entity already keyed on the child's id is left as
+it is, so the migration run twice changes nothing more.
 
 ## Logging in
 

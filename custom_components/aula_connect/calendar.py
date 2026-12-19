@@ -34,7 +34,7 @@ from aula_connect.api.models.module import (
     AulaDailyPlan,
 )
 
-from .entity import AulaCalendarEntityBase, async_add_child_entities, child_device_info
+from .entity import AulaCalendarEntityBase, async_add_child_entities, parent_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -134,13 +134,9 @@ class AulaBirthdayCalendar(AulaCalendarEntityBase, CalendarEntity):
     _data_coordinator: AulaDataCoordinator
 
     def __init__(self, calendar_coordinator: AulaCalendarCoordinator, data_coordinator: AulaDataCoordinator, profile: AulaChildProfile, institution: AulaInstitutionProfile):
-        super().__init__(calendar_coordinator, name="birthdays")
+        super().__init__(calendar_coordinator, name="birthdays", child=profile)
         self._data_coordinator = data_coordinator
         self._profile = profile
-        first_name = profile.first_name
-        institution_name = institution.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        self._attr_device_info = child_device_info(calendar_coordinator, profile)
 
     async def async_will_remove_from_hass(self):
         """Stop having the coordinator read the child's birthdays."""
@@ -209,18 +205,14 @@ class AulaEventCalendar(AulaCalendarEntityBase, CalendarEntity):
     _data_coordinator: AulaDataCoordinator
 
     def __init__(self, calendar_coordinator: AulaCalendarCoordinator, data_coordinator: AulaDataCoordinator, profile: AulaChildProfile|AulaProfile, institution: AulaInstitutionProfile):
-        super().__init__(calendar_coordinator, name="events")
+        super().__init__(calendar_coordinator, name="events", child=profile if isinstance(profile, AulaChildProfile) else None)
         self._data_coordinator = data_coordinator
         self._profile = profile
         self._institution = institution
-        first_name = profile.first_name
-        institution_name = institution.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        if isinstance(profile, AulaChildProfile):
-            self._attr_device_info = child_device_info(calendar_coordinator, profile)
-        else:
+        if not isinstance(profile, AulaChildProfile):
+            self._attr_unique_id = parent_unique_id(calendar_coordinator, "events", profile, institution)
             self._attr_translation_key = "parent_events"
-            self._attr_translation_placeholders = { "name": first_name, "institution": institution_name }
+            self._attr_translation_placeholders = { "name": profile.first_name, "institution": institution.institution_name }
 
     async def async_will_remove_from_hass(self):
         """Stop having the coordinator read the institution's events."""
@@ -327,13 +319,9 @@ class AulaWeeklyPlanCalendar(AulaCalendarEntityBase, CalendarEntity):
     _data_coordinator: AulaDataCoordinator
 
     def __init__(self, calendar_coordinator: AulaCalendarCoordinator, data_coordinator: AulaDataCoordinator, profile: AulaChildProfile, institution: AulaInstitutionProfile):
-        super().__init__(calendar_coordinator, name="weekly_plan")
+        super().__init__(calendar_coordinator, name="weekly_plan", child=profile)
         self._data_coordinator = data_coordinator
         self._profile = profile
-        first_name = profile.first_name
-        institution_name = institution.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        self._attr_device_info = child_device_info(calendar_coordinator, profile)
 
     async def async_will_remove_from_hass(self):
         """Stop having the coordinator read the child's weekly plans."""
@@ -435,13 +423,9 @@ class AulaEasyiqWeekplanCalendar(AulaCalendarEntityBase, CalendarEntity):
     _data_coordinator: AulaDataCoordinator
 
     def __init__(self, calendar_coordinator: AulaCalendarCoordinator, data_coordinator: AulaDataCoordinator, profile: AulaChildProfile, institution: AulaInstitutionProfile):
-        super().__init__(calendar_coordinator, name="easyiq_weekplan")
+        super().__init__(calendar_coordinator, name="easyiq_weekplan", child=profile)
         self._data_coordinator = data_coordinator
         self._profile = profile
-        first_name = profile.first_name
-        institution_name = institution.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        self._attr_device_info = child_device_info(calendar_coordinator, profile)
 
     async def async_will_remove_from_hass(self):
         """Stop having the coordinator read the child's EasyIQ weekly plans."""
@@ -517,13 +501,9 @@ class AulaNewsletterCalendar(AulaCalendarEntityBase, CalendarEntity):
     _data_coordinator: AulaDataCoordinator
 
     def __init__(self, calendar_coordinator: AulaCalendarCoordinator, data_coordinator: AulaDataCoordinator, profile: AulaChildProfile, institution: AulaInstitutionProfile):
-        super().__init__(calendar_coordinator, name="newsletter")
+        super().__init__(calendar_coordinator, name="newsletter", child=profile)
         self._data_coordinator = data_coordinator
         self._profile = profile
-        first_name = profile.first_name
-        institution_name = institution.institution_name
-        self._attr_unique_id = f"{self._attr_unique_id}_{first_name}_{institution_name}"
-        self._attr_device_info = child_device_info(calendar_coordinator, profile)
 
     async def async_will_remove_from_hass(self):
         """Stop having the coordinator read the child's newsletters."""

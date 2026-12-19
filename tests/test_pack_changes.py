@@ -759,7 +759,7 @@ async def test_an_entry_of_minor_version_8_moves_its_standard_to_its_store_befor
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, dict(entry.options)) == (9, {"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["contacts"], "report_new": True})
+    assert (entry.minor_version, dict(entry.options)) == (10, {"person": "person.pat", "owner_rights": RIGHTS, "shared_rights": ["contacts"], "report_new": True})
     packing = _packing(hass)
     assert packing.things == [{"name": "Idrætstaske", "icon": "mdi:bag-personal"}, {"name": "Håndklæde", "icon": "mdi:shower"}, {"name": "Sæbe", "icon": "mdi:hand-wash"}]
     assert [(rule["where"], rule["things"], rule["reach"]) for rule in packing.standard] == [

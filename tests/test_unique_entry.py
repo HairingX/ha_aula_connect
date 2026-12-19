@@ -72,7 +72,7 @@ async def test_an_entry_from_before_becomes_unique_per_account_and_keeps_its_ent
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 9
+    assert entry.minor_version == 10
     assert entry.unique_id == account("parent")
     assert entry.data["entity_prefix"] == "Aula"
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
@@ -90,7 +90,7 @@ async def test_the_rights_a_test_build_chose_are_not_taken_over_but_chosen_again
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, dict(entry.options)) == (9, {})
+    assert (entry.minor_version, dict(entry.options)) == (10, {})
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -103,7 +103,7 @@ async def test_an_entry_whose_rights_were_chosen_gets_the_right_to_change_what_i
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert (entry.minor_version, dict(entry.options)) == (
-        9,
+        10,
         {"person": "person.pat", "owner_rights": ["unread", "pack_changes", "presence_plans", "event_answers"], "shared_rights": ["contacts", "pack_changes"]},
     )
 
@@ -118,7 +118,7 @@ async def test_an_entry_whose_rights_were_chosen_gets_the_right_to_plan_coming_a
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert (entry.minor_version, dict(entry.options)) == (
-        9,
+        10,
         {"person": "person.pat", "owner_rights": ["unread", "presence_plans", "event_answers"], "shared_rights": ["contacts"]},
     )
 
@@ -132,7 +132,7 @@ async def test_an_owner_who_already_plans_coming_and_going_is_given_it_once(hass
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, entry.options["owner_rights"]) == (9, ["presence_plans", "event_answers"])
+    assert (entry.minor_version, entry.options["owner_rights"]) == (10, ["presence_plans", "event_answers"])
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -143,7 +143,7 @@ async def test_a_login_that_belongs_to_no_one_is_not_given_the_right_to_plan_com
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, dict(entry.options)) == (9, {"shared_rights": ["contacts"]})
+    assert (entry.minor_version, dict(entry.options)) == (10, {"shared_rights": ["contacts"]})
 
 
 @pytest.mark.usefixtures("aula_without_children")
@@ -156,7 +156,7 @@ async def test_an_entry_whose_rights_were_chosen_gets_the_right_to_answer_invita
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert (entry.minor_version, dict(entry.options)) == (
-        9,
+        10,
         {"person": "person.pat", "owner_rights": ["unread", "presence_plans", "event_answers"], "shared_rights": ["contacts"]},
     )
 
@@ -170,7 +170,7 @@ async def test_an_owner_who_already_answers_invitations_is_given_it_once(hass: H
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert (entry.minor_version, entry.options["owner_rights"]) == (9, ["event_answers"])
+    assert (entry.minor_version, entry.options["owner_rights"]) == (10, ["event_answers"])
 
 
 async def test_two_entries_from_before_for_one_account_keep_the_second_as_it_was(hass: HomeAssistant) -> None:
@@ -349,7 +349,7 @@ async def test_an_entry_from_before_renames_each_list_of_homework_to_what_is_imp
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.minor_version == 9
+    assert entry.minor_version == 10
 
     def unique_id_of(entity_id: str) -> str | None:
         entity = registry.async_get(entity_id)

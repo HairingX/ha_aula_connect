@@ -23,8 +23,8 @@ from aula_connect.login import AulaLoginClient
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import AulaDataCoordinator
 from .aula_calendar_coordinator import AulaCalendarCoordinator
-from .devices import listed_device
-from .entity import device_info
+from .devices import device_child, listed_device
+from .entity import CHILD_KEYS, device_info, keyed_on_child
 from . import family_actions
 from .event import has_events
 from .family import FamilyMemory
@@ -281,7 +281,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
     keeps those entities; the rights chosen in a test build are not taken over, but chosen again.
     The rights added since, each set chosen gets, but those that change Aula, which only the
     owner's set chosen gets; the rights retired, neither keeps. The standard of what to bring moves
-    from the options to the entry's store of what is brought, before the changes it holds.
+    from the options to the entry's store of what is brought, before the changes it holds. Each
+    child's entities are keyed on the child's Aula id in place of its names.
     """
     if entry.version != 2:
         return False
@@ -328,7 +329,46 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bo
                 options[key] = [right for right in options[key] if right not in RETIRED_RIGHTS]
         await async_move_standard(hass, entry.entry_id, entry.options.get(CONF_THINGS) or [], entry.options.get(CONF_PACKING) or [])
         hass.config_entries.async_update_entry(entry, options=options, minor_version=9)
+    if entry.minor_version < 10:
+        _key_children_by_id(hass, entry)
+        hass.config_entries.async_update_entry(entry, minor_version=10)
     return True
+
+
+def _key_children_by_id(hass: HomeAssistant, entry: AulaConfigEntry) -> None:
+    """Key each entity on a child's device of `entry` on the child's Aula id, known by its device,
+    in place of the child's first name and its institution's name.
+
+    An entity whose key is not a child's, or whose new unique id another entity has, keeps its
+    own, and they are logged together.
+    """
+    prefix = entry.data[CONF_ENTITY_PREFIX]
+    keys = sorted(CHILD_KEYS, key=len, reverse=True)
+    devices = dr.async_get(hass)
+    registry = er.async_get(hass)
+    left = list[str]()
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        device = devices.async_get(entity.device_id) if entity.device_id is not None else None
+        child = device_child(device, entry.entry_id) if isinstance(device, dr.ChildDeviceEntry) else None
+        if child is None:
+            continue
+        # "presence_duration" begins with "presence", so the longest key the unique id begins with is its own.
+        key = next((key for key in keys if entity.unique_id.startswith(f"{prefix}_{key}_")), None)
+        if key is None:
+            left.append(entity.entity_id)
+            continue
+        new_unique_id = keyed_on_child(prefix, key, child)
+        if new_unique_id == entity.unique_id:
+            continue
+        if registry.async_get_entity_id(entity.domain, DOMAIN, new_unique_id) is not None:
+            left.append(entity.entity_id)
+            continue
+        registry.async_update_entity(entity.entity_id, new_unique_id=new_unique_id)
+    if left:
+        _LOGGER.warning(
+            "Left the unique ids of %s as they were: a child's key is not in them, or another entity has the one keyed on the child's Aula id",
+            ", ".join(left),
+        )
 
 
 class _NewEntityId(TypedDict, total=False):

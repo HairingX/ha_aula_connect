@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 from typing import Any, List
 import logging
 
-from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities, child_unique_id
+from .entity import AulaChildEventsEntity, AulaEntityBase, async_add_child_entities
 from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator, AulaDataCoordinatorData, pending_vacation_requests
 from .rights import shares
@@ -85,7 +85,6 @@ class AulaVacationRequestBinarySensor(AulaEntityBase[AulaChildProfile], BinarySe
 
     def __init__(self, coordinator: AulaDataCoordinator, child: AulaChildProfile) -> None:
         super().__init__(coordinator, name="vacation_request", context=child)
-        self._attr_unique_id = child_unique_id(coordinator, "vacation_request", child)
         self._init_data()
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
