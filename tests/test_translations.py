@@ -145,3 +145,8 @@ def test_every_event_entity_names_its_device_and_every_event_type_it_fires(langu
         attributes = entity["state_attributes"]
         assert "device_id" in attributes, key
         assert set(attributes["event_type"]["state"]) == {*EVENT_TYPES, OTHER}, key
+
+
+def test_the_danish_entities_spell_present_one_way() -> None:
+    spelled = {match.lower() for name in _entity_names("da") for match in re.findall(r"til ?stede", name, re.IGNORECASE)}
+    assert spelled == {"tilstede"}

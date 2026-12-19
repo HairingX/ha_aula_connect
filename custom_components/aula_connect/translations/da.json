@@ -291,7 +291,7 @@
       "status": {
         "name": "Status",
         "state": {
-          "not_present": "Ikke til stede",
+          "not_present": "Ikke tilstede",
           "sick": "Syg",
           "reported_absent": "Meldt fraværende",
           "present": "Tilstede",
