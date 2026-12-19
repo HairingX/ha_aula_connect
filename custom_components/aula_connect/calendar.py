@@ -210,7 +210,7 @@ class AulaEventCalendar(AulaCalendarEntityBase, CalendarEntity):
         self._profile = profile
         self._institution = institution
         if not isinstance(profile, AulaChildProfile):
-            self._attr_unique_id = parent_unique_id(calendar_coordinator, "events", profile, institution)
+            self._attr_unique_id = parent_unique_id(calendar_coordinator, "events", institution)
             self._attr_translation_key = "parent_events"
             self._attr_translation_placeholders = { "name": profile.first_name, "institution": institution.institution_name }
 

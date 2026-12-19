@@ -17,7 +17,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.aula_connect.const import DOMAIN, account_id
 
-from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
+from .fake_aula import CHILD, PARENT, PARENT_AT_SCHOOL, SCHOOL, FakeAula
 from .test_calendars import ALL_ALLOWED, NOW, set_up
 from .test_init import DATA
 
@@ -47,9 +47,23 @@ RELEASED_LOGIN = {
     "binary_sensor.{}_unread_calendar": "{}_unread_calendar",
     "binary_sensor.{}_unread_gallery": "{}_unread_gallery",
     "binary_sensor.{}_unread_presence": "{}_unread_presence",
-    "calendar.{}_events_pat_school": "{}_events_Pat_School",
 }
-"""Each entity of the login an installation of the last release had, by its entity id, with its unique id."""
+"""Each entity of the login but the parent's calendar an installation of the last release had, by
+its entity id, with its unique id."""
+
+PARENT_EVENTS = "calendar.{}_events_pat_school"
+"""The entity id of the parent's calendar of events."""
+
+
+def keyed(prefix: str, child_keys: Mapping[str, str] = RELEASED_CHILD) -> dict[str, str]:
+    """The entity ids of an installation of the last release under `prefix`, with the unique ids
+    they are keyed on once it is up to date."""
+    named = prefix.lower()
+    return {
+        **{entity_id.format(named): f"{prefix}_{key}_{CHILD.id}" for entity_id, key in child_keys.items()},
+        **{entity_id.format(named): unique_id.format(prefix) for entity_id, unique_id in RELEASED_LOGIN.items()},
+        PARENT_EVENTS.format(named): f"{prefix}_events_{PARENT_AT_SCHOOL.id}",
+    }
 
 
 def released(
@@ -58,9 +72,12 @@ def released(
     minor_version: int = 9,
     options: dict[str, Any] | None = None,
     child_keys: Mapping[str, str] = RELEASED_CHILD,
+    child_device: bool = True,
 ) -> MockConfigEntry:
-    """An entry of the last release set up under `prefix`, with its devices, the login's entities,
-    and the child's entities of `child_keys` keyed on the child's first name and its institution's name."""
+    """An entry of the last release set up under `prefix`, with the login's device and entities,
+    the parent's calendar and the child's entities of `child_keys` keyed on their first names and
+    their institution's name; the child's on a device of its own where `child_device`, as a
+    release with the children's devices had them, and on the login's as a release before."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=account_id(prefix.lower()),
@@ -73,11 +90,15 @@ def released(
     entry.add_to_hass(hass)
     devices = dr.async_get(hass)
     login = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, prefix)}, name=prefix)
-    child = devices.async_get_or_create_child(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, f"{entry.entry_id}_{CHILD.id}")},
-        name="Alma · School",
-        parent_device_id=login.id,
+    child = (
+        devices.async_get_or_create_child(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, f"{entry.entry_id}_{CHILD.id}")},
+            name="Alma · School",
+            parent_device_id=login.id,
+        )
+        if child_device
+        else login
     )
     registry = er.async_get(hass)
     named = prefix.lower()
@@ -86,7 +107,8 @@ def released(
         registry.async_get_or_create(
             domain, DOMAIN, f"{prefix}_{key}_Alma_School", suggested_object_id=object_id, config_entry=entry, device_id=child.id
         )
-    for entity_id, unique_id in RELEASED_LOGIN.items():
+    login_entities = {**RELEASED_LOGIN, PARENT_EVENTS: "{}_events_Pat_School"}
+    for entity_id, unique_id in login_entities.items():
         domain, object_id = entity_id.format(named).split(".")
         registry.async_get_or_create(
             domain, DOMAIN, unique_id.format(prefix), suggested_object_id=object_id, config_entry=entry, device_id=login.id
@@ -126,7 +148,19 @@ async def test_a_childs_entities_are_keyed_on_the_childs_aula_id(
     on_child = sorted(entity.unique_id for entity in er.async_entries_for_device(er.async_get(hass), device.id))
     assert on_child == sorted(f"Aula_{key}_{CHILD.id}" for key in RELEASED_CHILD.values())
     parent = er.async_get(hass).async_get("calendar.aula_events_pat_school")
-    assert parent is not None and parent.unique_id == "Aula_events_Pat_School"
+    assert parent is not None and parent.unique_id == f"Aula_events_{PARENT_AT_SCHOOL.id}"
+
+
+def _assert_keyed(hass: HomeAssistant, entry: MockConfigEntry, expected: Mapping[str, str]) -> None:
+    """Assert that `entry` has the entities of `expected` alone with their unique ids, each with a
+    state, the child's on the child's device."""
+    entities = _entities(hass, entry)
+    assert {entity_id: entities.get(entity_id) for entity_id in expected} == dict(expected)
+    on_child = er.async_entries_for_device(er.async_get(hass), _child_device(hass, entry).id)
+    child_ids = {entity_id for entity_id, unique_id in expected.items() if unique_id.endswith(f"_{CHILD.id}")}
+    assert {entity.entity_id for entity in on_child} == child_ids
+    for entity_id in expected:
+        assert hass.states.get(entity_id) is not None, entity_id
 
 
 @pytest.mark.fresh_install
@@ -144,18 +178,10 @@ async def test_an_installation_of_two_logins_sharing_a_child_keeps_every_entity_
 
     for entry, prefix in ((far, "Far"), (mor, "Mor")):
         assert (entry.state, entry.minor_version) == (ConfigEntryState.LOADED, 10)
-        expected = {entity_id.format(prefix.lower()): f"{prefix}_{key}_{CHILD.id}" for entity_id, key in RELEASED_CHILD.items()}
+        expected = keyed(prefix)
         if prefix == "Mor":
             expected["calendar.alma"] = expected.pop("calendar.mor_events_alma_school")
-        login = {entity_id.format(prefix.lower()): unique_id.format(prefix) for entity_id, unique_id in RELEASED_LOGIN.items()}
-        expected.update(login)
-        entities = _entities(hass, entry)
-        assert {entity_id: entities.get(entity_id) for entity_id in expected} == expected
-        on_child = er.async_entries_for_device(registry, _child_device(hass, entry).id)
-        assert sorted(entity.entity_id for entity in on_child) == sorted(entity_id for entity_id in expected if entity_id not in login)
-        for entity_id in expected:
-            state = hass.states.get(entity_id)
-            assert state is not None, entity_id
+        _assert_keyed(hass, entry, expected)
     status = registry.async_get("sensor.far_status_alma_school")
     assert status is not None
     assert (status.name, status.icon, status.area_id) == ("Alma at school", "mdi:school", kitchen.id)
@@ -163,60 +189,91 @@ async def test_an_installation_of_two_logins_sharing_a_child_keeps_every_entity_
 
 
 @pytest.mark.fresh_install
-async def test_a_child_whose_institution_is_renamed_in_aula_keeps_its_entities(
+async def test_an_installation_from_before_the_childrens_devices_keeps_every_entity_keyed_anew_on_the_child_s_device(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    far = released(hass, "Far", minor_version=2, child_device=False)
+    registry = er.async_get(hass)
+    registry.async_update_entity("sensor.far_status_alma_school", name="Alma at school", icon="mdi:school")
+    registry.async_update_entity("calendar.far_events_alma_school", new_entity_id="calendar.alma")
+
+    await set_up_entries(hass, freezer, far)
+
+    assert (far.state, far.minor_version) == (ConfigEntryState.LOADED, 10)
+    expected = keyed("Far")
+    expected["calendar.alma"] = expected.pop("calendar.far_events_alma_school")
+    _assert_keyed(hass, far, expected)
+    status = registry.async_get("sensor.far_status_alma_school")
+    assert status is not None and (status.name, status.icon) == ("Alma at school", "mdi:school")
+
+
+@pytest.mark.fresh_install
+async def test_a_child_and_a_parent_whose_institution_is_renamed_in_aula_keep_their_entities(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     far = released(hass, "Far")
     await set_up_entries(hass, freezer, far)
     before = _entities(hass, far)
 
-    renamed = replace(SCHOOL, institution_name="New School")
-    aula.parent = replace(PARENT, children=[replace(CHILD, institution_profile=renamed)])
+    child_school = replace(SCHOOL, institution_name="New School")
+    parent_school = replace(PARENT_AT_SCHOOL, institution_name="New School")
+    aula.parent = replace(PARENT, children=[replace(CHILD, institution_profile=child_school)], institution_profiles=[parent_school])
     assert await hass.config_entries.async_reload(far.entry_id)
     await hass.async_block_till_done()
 
     assert _entities(hass, far) == before
     assert hass.states.get("sensor.far_status_alma_school") is not None
+    parent = hass.states.get("calendar.far_events_pat_school")
+    assert parent is not None and parent.attributes["friendly_name"] == "Far Events Pat New School"
 
 
 @pytest.mark.fresh_install
-async def test_keying_a_childs_entities_anew_twice_changes_nothing_the_first_did_not(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+async def test_keying_entities_anew_twice_changes_and_logs_nothing_the_first_did_not(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
     far = released(hass, "Far")
     await set_up_entries(hass, freezer, far)
     migrated = _entities(hass, far)
     assert await hass.config_entries.async_unload(far.entry_id)
     hass.config_entries.async_update_entry(far, minor_version=9)
+    caplog.clear()
 
     await set_up_entries(hass, freezer, far)
 
     assert far.minor_version == 10
     assert _entities(hass, far) == migrated
+    assert [record.getMessage() for record in caplog.records if "unique id" in record.getMessage()] == []
 
 
 @pytest.mark.fresh_install
-async def test_an_entity_of_a_child_that_cannot_be_keyed_anew_is_left_as_it_is_and_logged_once(
+async def test_an_entity_that_cannot_be_keyed_anew_is_left_as_it_is_and_logged_once_across_reloads(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
     far = released(hass, "Far")
     registry = er.async_get(hass)
     child = _child_device(hass, far)
-    unknown: Any = registry.async_get_or_create(
+    unknown = registry.async_get_or_create(
         "sensor", DOMAIN, "Far_mood_Alma_School", suggested_object_id="far_mood_alma_school", config_entry=far, device_id=child.id
     )
-    taken: Any = registry.async_get_or_create(
+    taken = registry.async_get_or_create(
         "sensor", DOMAIN, f"Far_status_{CHILD.id}", suggested_object_id="far_alma_status", config_entry=far, device_id=child.id
+    )
+    unlisted = registry.async_get_or_create(
+        "sensor", DOMAIN, "Far_status_Bo_School", suggested_object_id="far_status_bo_school", config_entry=far
     )
 
     await set_up_entries(hass, freezer, far)
+    assert await hass.config_entries.async_reload(far.entry_id)
+    await hass.async_block_till_done()
 
     entities = _entities(hass, far)
     assert entities[unknown.entity_id] == "Far_mood_Alma_School"
     assert entities[taken.entity_id] == f"Far_status_{CHILD.id}"
+    assert entities[unlisted.entity_id] == "Far_status_Bo_School"
     assert entities["sensor.far_status_alma_school"] == "Far_status_Alma_School"
     assert entities["sensor.far_presence_alma_school"] == f"Far_presence_{CHILD.id}"
     logged = [record.getMessage() for record in caplog.records if "unique id" in record.getMessage()]
     assert len(logged) == 1
-    assert "sensor.far_mood_alma_school" in logged[0] and "sensor.far_status_alma_school" in logged[0]
-    assert "unread" not in logged[0]
+    for entity_id in ("sensor.far_mood_alma_school", "sensor.far_status_alma_school", "sensor.far_status_bo_school"):
+        assert entity_id in logged[0]
+    assert "unread" not in logged[0] and "far_alma_status" not in logged[0]

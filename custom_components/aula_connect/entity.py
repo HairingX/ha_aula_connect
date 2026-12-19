@@ -12,7 +12,7 @@ from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from aula_connect.api.models.module import AulaChildProfile, AulaInstitutionProfile, AulaProfile
+from aula_connect.api.models.module import AulaChildProfile, AulaInstitutionProfile
 
 from .rights import shares
 from .aula_data import AulaConfigEntry
@@ -113,12 +113,19 @@ def child_unique_id(coordinator: AulaDataCoordinator | AulaCalendarCoordinator, 
     return keyed_on_child(entry.data[CONF_ENTITY_PREFIX], key, child.id)
 
 
-def parent_unique_id(
-    coordinator: AulaDataCoordinator | AulaCalendarCoordinator, key: str, parent: AulaProfile, institution: AulaInstitutionProfile
-) -> str:
-    """The unique id of an entity of a parent at an institution: the login's, the key, the
-    parent's first name and the institution's name."""
-    return f"{unique_id(coordinator, key)}_{parent.first_name}_{institution.institution_name}"
+def keyed_on_parent(entity_prefix: str, key: str, institution_profile_id: int) -> str:
+    """The unique id of the entity `key` of the parent whose profile at an institution is
+    `institution_profile_id`, of the entry set up under `entity_prefix`."""
+    return f"{entity_prefix}_{key}_{institution_profile_id}"
+
+
+def parent_unique_id(coordinator: AulaDataCoordinator | AulaCalendarCoordinator, key: str, institution: AulaInstitutionProfile) -> str:
+    """The unique id of an entity of a parent at an institution: the name the entry was set up
+    under, the key and the Aula id of the parent's profile at the institution, which stays as the
+    parent or the institution is renamed."""
+    entry = coordinator.config_entry
+    assert entry is not None
+    return keyed_on_parent(entry.data[CONF_ENTITY_PREFIX], key, institution.id)
 
 
 def told(coordinator: AulaDataCoordinator, read: str) -> bool:

@@ -154,8 +154,9 @@ Every login gets a device, named as the login, and under it a device for each ch
 institution Aula lists it at, named by the child's first name and the institution's name, such
 as `Alma · School`. A child at a school and an after-school club has two devices. The entities of
 a child at an institution are on its device, and the login's own on the login's. A child's
-entities are known by the child's id in Aula, so they stay the same entities, with their entity
-ids and settings, when Aula renames the child or its institution.
+entities are known by the child's id in Aula, and a parent's calendar by the id of the parent's
+profile at the institution, so they stay the same entities, with their entity ids and settings,
+when Aula renames the child, the parent or the institution.
 In the entity ids below, `<child>` is the child's first name and `<institution>` the
 institution's name, as Aula has them; an installation set up before the children had devices
 keeps the entity ids it had, such as `sensor.aula_presence_alma_school`.
