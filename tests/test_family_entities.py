@@ -574,7 +574,7 @@ async def test_notifications_without_their_ids_fire_with_none_of_a_type_not_know
     assert (gallery.state, gallery.attributes["total"]) == ("on", 2)
     calendar = _state(hass, "binary_sensor.aula_unread_calendar")
     assert (calendar.attributes["start_datetime"], calendar.attributes["end_datetime"], calendar.attributes["title"]) == (None, None, None)
-    assert [_told(state, "album_id", "media_ids", "thread_id", "response_id") for state in fired] == [
+    assert [_told(state, "album_id", "media_ids", "thread_id", "vacation_request_id") for state in fired] == [
         ("event.aula_messages", "new_message_private_inbox", None, [], None, None),
         ("event.aula_pictures", "media_added_to_album", None, [], None, None),
         ("event.aula_pictures", "other", None, [], None, None),

@@ -1,0 +1,20 @@
+{
+  "vacations listed and added": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "vacation_id": 7,
+        "request_key": "vacation-4"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "after_error": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ testpaths = ["tests"]
 markers = [
     "live: needs a real Aula account; skipped unless one is configured",
     "fresh_install: sets up with no entity registered before, as a new installation does",
-    "transcript(case): compares the websocket exchanges with the case of that name in api/transcripts",
+    "transcript(case, commands=None): compares the websocket exchanges, of the commands named where given, with the case of that name in api/transcripts",
 ]
 
 [tool.pyright]

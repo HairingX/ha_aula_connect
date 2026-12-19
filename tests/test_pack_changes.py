@@ -256,10 +256,11 @@ async def test_a_change_gives_the_thing_it_brings_its_icon_and_the_days_show_it_
     assert made == _made(made, icon="mdi:shoe-sneaker")
     assert days["pack"]["2026-12-28"] == [{**SHOES, "icon": "mdi:shoe-sneaker"}]
     assert days["changes"] == [{**made, "ends": "2026-12-29"}]
-    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker", "last_used": made["created"]}]
-    freezer.tick(timedelta(minutes=1))
+    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker", "last_used": "2026-12-28"}]
+    freezer.tick(timedelta(days=1))
     later, days = await _result_and_days(client, _change(hass, start="2026-12-29", end="2026-12-30"))
-    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker", "last_used": later["changes"][0]["created"]}]
+    assert later["changes"][0]["created"].startswith("2026-12-29")
+    assert days["used"] == [{"name": "Indesko", "icon": "mdi:shoe-sneaker", "last_used": "2026-12-29"}]
 
 
 async def test_a_thing_s_icon_is_set_and_taken_away_wherever_it_is_brought(
@@ -423,6 +424,17 @@ async def test_a_change_sent_again_with_its_request_key_answers_as_it_did_keepin
     await _nothing_sent(client)
     assert (_packing(hass).changes, _packing(hass).standard) == ([made], rules)
     assert len((await _saved_after_a_while(hass, freezer, hass_storage))["requests"]) == 2
+
+
+async def test_changes_sent_again_with_null_for_a_field_left_out_at_any_depth_answer_as_they_did(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await _set_up(hass, aula, freezer)
+    first = await _result(client, _change(hass, request_key="gem-1"))
+    assert await _result(client, _change(hass, request_key="gem-1", icon=None)) == first
+    standard = await _result(client, _standard(hass, [_item()], request_key="gem-2"))
+    assert await _result(client, _standard(hass, [_item(icon=None)], request_key="gem-2")) == standard
+    assert len(_packing(hass).changes) == 1
 
 
 async def test_a_request_key_sent_again_with_other_arguments_or_for_another_change_is_a_conflict(

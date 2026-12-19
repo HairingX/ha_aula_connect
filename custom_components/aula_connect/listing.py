@@ -60,8 +60,8 @@ def shown_children(hass: HomeAssistant, user: User | None, listed: Unsettled) ->
 def shown(hass: HomeAssistant, user: User | None, listed: Unsettled) -> dict[str, Any] | None:
     """The listed change as the user is told it, None where it is not shown to them: `id`,
     `command`, `groups`, the groups the change belongs to, which meet those of a change it clashes
-    with, the login it went through as `entry_id`, `status`, `sent`, `about`, `same`, equal for two
-    changes that do the same, `child_ids` they are shown it for, `found`, what a read back found of
+    with, the login it went through as `entry_id`, `status`, `sent`, `about`, `fingerprint`, equal for
+    two changes that do the same, `child_ids` they are shown it for, `found`, what a read back found of
     each of those, in their order, and `title`, `comment` and `text`, each null where there is none
     or where the user may not read it, then named in `untold`."""
     children = shown_children(hass, user, listed)
@@ -85,7 +85,7 @@ def shown(hass: HomeAssistant, user: User | None, listed: Unsettled) -> dict[str
         "status": listed["status"],
         "sent": listed["sent"],
         "about": listed["about"],
-        "same": hashlib.sha256(listed["same"].encode()).hexdigest()[:16],
+        "fingerprint": hashlib.sha256(listed["same"].encode()).hexdigest()[:16],
         "child_ids": children,
         "found": found(listed, children),
         **{name: None if name in untold else value for name, value in told.items()},

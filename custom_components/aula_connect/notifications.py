@@ -195,8 +195,8 @@ class NotifiedIds:
     child_id: int | None = None
     """The child's institution profile id."""
     event_id: int | None = None
-    response_id: int | None = None
-    """The id of the guardian's answer to a vacation request."""
+    vacation_request_id: int | None = None
+    """The vacation request's id, as Aula numbers the guardian's answer to it."""
     post_id: int | None = None
     thread_id: int | None = None
     album_id: int | None = None
@@ -278,7 +278,7 @@ def _document_id(note: AulaNotification) -> int | None:
     return None
 
 
-def _response_id(note: AulaNotification) -> int | None:
+def _vacation_request_id(note: AulaNotification) -> int | None:
     return note.vacation_registration_response_id if isinstance(note, AulaVacationResponseRequiredNotification) else None
 
 
@@ -296,7 +296,7 @@ def ids_of(notes: Sequence[AulaNotification]) -> NotifiedIds:
     return NotifiedIds(
         child_id=_first(notes, _child_id),
         event_id=_first(notes, _event_id),
-        response_id=_first(notes, _response_id),
+        vacation_request_id=_first(notes, _vacation_request_id),
         post_id=_first(notes, _post_id),
         thread_id=_first(notes, _thread_id),
         album_id=_first(notes, _album_id),
@@ -342,9 +342,9 @@ def unread_pictures(notifications: Iterable[AulaNotification]) -> UnreadPictures
 def unread_vacation_requests(notifications: Iterable[AulaNotification]) -> frozenset[int]:
     """The ids of the guardian's answers to vacation requests the notifications leave unread."""
     return frozenset(
-        response_id
+        request_id
         for notes in unread(notifications, Kind.PRESENCE).values()
-        if (response_id := ids_of(notes).response_id) is not None
+        if (request_id := ids_of(notes).vacation_request_id) is not None
     )
 
 

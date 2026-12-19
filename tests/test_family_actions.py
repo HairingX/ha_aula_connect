@@ -12,6 +12,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import probatio
 import pytest
 from aula_connect.api.aula_errors import AulaCredentialError, WriteUnconfirmedError
 from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
@@ -55,7 +56,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect import family_actions, unread_items
+from custom_components.aula_connect import family_actions, unread_items, websocket_api
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.diagnostics import async_get_config_entry_diagnostics
 from custom_components.aula_connect.family import FamilyMemory, previous_school_day, school_year_start
@@ -149,7 +150,7 @@ async def test_the_day_today_tells_presence_sickness_and_requests_to_answer(
             "planned_exit": "15:30",
             "exit_with": "Mormor",
         },
-        "sick": {"route": "aula", "today": False, "since": None, "wrote_yesterday": False},
+        "sick": {"route": "aula", "sick_today": False, "since": None, "wrote_yesterday": False},
         "vacation_requests_pending": 1,
     }
 
@@ -201,7 +202,7 @@ async def test_the_day_today_is_sent_again_at_each_read_until_the_entry_is_unloa
     await coordinator.async_read_everything()
     message = await client.receive_json()
     assert message["id"] == msg_id
-    assert message["event"]["sick"] == {"route": "aula", "today": True, "since": "2026-12-28", "wrote_yesterday": False}
+    assert message["event"]["sick"] == {"route": "aula", "sick_today": True, "since": "2026-12-28", "wrote_yesterday": False}
 
     with patch.object(aula, "login", AsyncMock(side_effect=ConnectionError("down"))):
         await coordinator.async_read_everything()
@@ -237,7 +238,7 @@ async def test_reporting_sick_sends_it_once_remembers_the_day_and_reads_presence
     assert aula.writes == [("report_sick", (CHILD.id,))]
     assert aula.reads.count("get_sick_report_route") == reads
     _, today = await _today(client, hass)
-    assert today["sick"]["today"] and today["sick"]["since"] == "2026-12-28"
+    assert today["sick"]["sick_today"] and today["sick"]["since"] == "2026-12-28"
 
     assert await _result(client, _child(hass, "sick/undo")) == {"after_error": False, "route": "aula"}
     assert aula.writes[-1] == ("undo_sick", (CHILD.id,))
@@ -261,7 +262,7 @@ async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
         await coordinator.async_refresh()
     today = family_actions.today(entry.runtime_data, CHILD)
     assert today["presence"] is None
-    assert today["sick"] == {"route": "aula", "today": False, "since": "2026-12-28", "wrote_yesterday": False}
+    assert today["sick"] == {"route": "aula", "sick_today": False, "since": "2026-12-28", "wrote_yesterday": False}
     assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
     state = hass.states.get("sensor.aula_status_alma_school")
     assert state is not None and state.state == "unavailable"
@@ -269,7 +270,7 @@ async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
     freezer.move_to(at(29, 0, 10))
     await coordinator.async_refresh()
     today = family_actions.today(entry.runtime_data, CHILD)
-    assert today["presence"]["status"] == "not_present" and not today["sick"]["today"]
+    assert today["presence"]["status"] == "not_present" and not today["sick"]["sick_today"]
     assert not entry.runtime_data.memory.was_sick(CHILD.id, date(2026, 12, 29))
 
 
@@ -281,7 +282,7 @@ async def test_the_overviews_kept_from_before_midnight_are_not_today_s_until_a_r
     [entry] = hass.config_entries.async_entries(DOMAIN)
     freezer.move_to(at(29, 0, 1))
     today = family_actions.today(entry.runtime_data, CHILD)
-    assert today["presence"] is None and not today["sick"]["today"]
+    assert today["presence"] is None and not today["sick"]["sick_today"]
 
 
 @pytest.mark.parametrize(
@@ -516,6 +517,7 @@ async def test_a_thread_asked_for_on_the_newest_page_about_another_child_reads_n
     assert aula.pages == [0]
 
 
+@pytest.mark.transcript("vacations listed and added")
 async def test_vacations_are_listed_added_and_deleted(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -528,10 +530,11 @@ async def test_vacations_are_listed_added_and_deleted(
         "vacations": [{"id": 7, "start": "2027-07-05", "end": "2027-07-24", "comment": "Sommerferie", "editable": True}]
     }
     add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": "2027-07-24"}
-    assert await _result(client, add) == {"after_error": False}
-    assert await _result(client, {**add, "comment": "Fri"}) == {"after_error": False}
-    assert (await _error(client, {**add, "child_ids": [99]}))["code"] == "not_found"
-    assert await _result(client, {"type": "aula_connect/vacation/delete", "entry_id": _entry_id(hass), "vacation_id": 7}) == {"after_error": False}
+    assert await _result(client, {**add, "request_key": "vacation-1"}) == {"after_error": False}
+    assert await _result(client, {**add, "comment": "Fri", "request_key": "vacation-2"}) == {"after_error": False}
+    assert (await _error(client, {**add, "child_ids": [99], "request_key": "vacation-3"}))["code"] == "not_found"
+    delete = {"type": "aula_connect/vacation/delete", "entry_id": _entry_id(hass), "vacation_id": 7, "request_key": "vacation-4"}
+    assert await _result(client, delete) == {"after_error": False}
     assert aula.writes == [
         ("add_vacation", ([CHILD.id], date(2027, 7, 5), date(2027, 7, 23), "")),
         ("add_vacation", ([CHILD.id], date(2027, 7, 5), date(2027, 7, 23), "Fri")),
@@ -555,11 +558,14 @@ async def test_a_vacation_whose_end_is_not_after_its_start_or_more_than_a_year_a
     assert (aula.writes, unsettled_of(hass).changes) == ([], [])
 
 
-async def test_a_vacation_ending_a_year_and_a_day_after_it_starts_is_sent(
+async def test_a_vacation_ending_a_year_and_a_day_after_it_starts_is_sent_as_the_contract_s_limit_says(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": "2028-07-06"}
+    start = date(2027, 7, 5)
+    end = start.replace(year=start.year + CONTRACT["limits"]["vacation_years"]) + timedelta(days=1)
+    add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": start.isoformat(), "end": end.isoformat()}
+    assert (await _error(client, {**add, "end": (end + timedelta(days=1)).isoformat()}))["translation_key"] == "invalid_period"
     assert await _result(client, add) == {"after_error": False}
     assert aula.writes == [("add_vacation", ([CHILD.id], date(2027, 7, 5), date(2028, 7, 5), ""))]
 
@@ -612,6 +618,28 @@ async def test_vacation_requests_list_every_weekday_as_answered_and_are_answered
         error = await _error(client, _child(hass, "vacation_request/answer", vacation_request_id=other, days=days))
         assert error["code"] == "not_found"
     assert len(aula.writes) == 1
+
+
+async def test_a_comment_of_null_is_sent_as_none_as_one_left_out_and_one_too_long_is_refused(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.vacation_requests = [vacation_request(1, start_date=date(2027, 2, 12), end_date=date(2027, 2, 16))]
+    aula.vacation_request_details = {1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 12), date(2027, 2, 16), None, True, False, None, [])}
+    await set_up(hass, freezer)
+    add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": "2027-07-24"}
+    assert await _result(client, {**add, "comment": None}) == {"after_error": False}
+    days = [{"date": "2027-02-12", "is_coming": False}]
+    answer = _child(hass, "vacation_request/answer", vacation_request_id=1, days=days)
+    assert await _result(client, {**answer, "comment": None}) == {"after_error": False}
+    assert aula.writes == [
+        ("add_vacation", ([CHILD.id], date(2027, 7, 5), date(2027, 7, 23), "")),
+        ("answer_vacation_request", (1, [AulaVacationDay(date(2027, 2, 12), False)], "")),
+    ]
+    longest = websocket_api.VACATION_REQUEST_COMMENT_MAX_LENGTH
+    assert (await _error(client, {**answer, "comment": "x" * (longest + 1)}))["code"] == "invalid_format"
+    with pytest.raises(probatio.Invalid):
+        await _call(hass, "answer_vacation_request", {"child_id": CHILD.id, "vacation_request_id": 1, "days": days, "comment": "x" * (longest + 1)})
+    assert len(aula.writes) == 2
 
 
 async def _entry(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> str:
@@ -872,7 +900,7 @@ async def test_checking_a_sick_report_sends_nothing(
     await set_up(hass, freezer)
     child = {"config_entry_id": _entry_id(hass), "child_id": CHILD.id}
     answer = await hass.services.async_call(DOMAIN, "check_sick_report", targeted(hass, "check_sick_report", child), blocking=True, return_response=True)
-    assert answer == {"route": route.value, "child_found": found, "same_institution": found, "sick_today": False}
+    assert answer == {"route": route.value, "child_found": found, "same_institution": True if found else None, "sick_today": False}
     assert aula.writes == []
     await client.send_json_auto_id({"type": "aula_connect/sick/check", "entry_id": _entry_id(hass), "child_id": CHILD.id})
     assert (await client.receive_json())["result"] == answer
@@ -928,6 +956,7 @@ async def test_the_news_feed_s_newest_posts_say_which_are_unread_to_the_guardian
     ]
     assert answer["posts"][0]["attachments"] == [{"name": "seddel.pdf", "url": "https://files.example.org/seddel.pdf", "thumbnail": None, "media": False}]
     assert (answer["posts"][0]["author"], answer["posts"][0]["groups"], answer["posts"][0]["comment_count"]) == ("Kontoret", ["3A"], 1)
+    assert answer["posts"][0]["institution_name"] == "School"
     aula.posts = AulaPosts(aula.posts.posts[1:], None, False)
     answer = await _shown(client, {"type": "aula_connect/post/subscribe", "entry_id": _entry_id(hass)})
     assert [post["unread"] for post in answer["posts"]] == [False]
@@ -1023,7 +1052,7 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_un
             "title": "Udflugt",
             "description": "Turen til skoven",
             "time": at(24, 9).isoformat(),
-            "creator": "Karen Lund",
+            "creator": {"name": "Karen Lund", "role": None},
             "thumbnails": [AT_HOME],
             "unseen_count": 2,
         },
@@ -1286,6 +1315,7 @@ async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
     assert aula.writes == []
 
 
+@pytest.mark.transcript("thread pages")
 async def test_an_older_page_of_threads_is_read_from_aula_when_asked_in_the_shape_the_newest_are_sent(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -1906,6 +1936,7 @@ async def test_the_options_ask_whose_the_login_is_what_its_owner_may_do_and_what
     assert dict(entry.options) == {"shared_rights": ["contacts"]}
 
 
+@pytest.mark.transcript("own logins first")
 async def test_the_users_own_logins_come_first_in_the_children(
     hass: HomeAssistant,
     aula: FakeAula,

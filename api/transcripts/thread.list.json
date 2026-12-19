@@ -1,0 +1,154 @@
+{
+  "thread pages": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "page": 0
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "threads": [
+              {
+                "id": 2,
+                "subject": "Tråd 2",
+                "time": "2026-12-27T08:00:00+01:00",
+                "text": "<p>Hej</p>",
+                "read": false,
+                "sensitive": false,
+                "child_ids": [
+                  11
+                ],
+                "started_by": "Karen Lund",
+                "can_reply": true,
+                "participants": []
+              }
+            ],
+            "more": true
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "page": 1
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "threads": [
+              {
+                "id": 6,
+                "subject": "Tråd 6",
+                "time": "2026-12-12T08:00:00+01:00",
+                "text": null,
+                "read": true,
+                "sensitive": true,
+                "child_ids": [
+                  11
+                ],
+                "started_by": "Karen Lund",
+                "can_reply": true,
+                "participants": []
+              },
+              {
+                "id": 5,
+                "subject": "Tråd 5",
+                "time": "2026-12-10T08:00:00+01:00",
+                "text": "<p>Før</p>",
+                "read": false,
+                "sensitive": false,
+                "child_ids": [
+                  11
+                ],
+                "started_by": "Karen Lund",
+                "can_reply": true,
+                "participants": []
+              }
+            ],
+            "more": true
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "page": 2
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "threads": [
+              {
+                "id": 7,
+                "subject": "Tråd 7",
+                "time": "2026-12-20T08:00:00+01:00",
+                "text": null,
+                "read": false,
+                "sensitive": false,
+                "child_ids": [],
+                "started_by": "Karen Lund",
+                "can_reply": true,
+                "participants": []
+              }
+            ],
+            "more": false
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "page": 1
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "threads": [
+              {
+                "id": 6,
+                "subject": "Tråd 6",
+                "time": "2026-12-12T08:00:00+01:00",
+                "text": null,
+                "read": true,
+                "sensitive": true,
+                "child_ids": [
+                  11
+                ],
+                "started_by": "Karen Lund",
+                "can_reply": true,
+                "participants": []
+              },
+              {
+                "id": 5,
+                "subject": "Tråd 5",
+                "time": "2026-12-10T08:00:00+01:00",
+                "text": "<p>Før</p>",
+                "read": false,
+                "sensitive": false,
+                "child_ids": [
+                  11
+                ],
+                "started_by": "Karen Lund",
+                "can_reply": true,
+                "participants": []
+              }
+            ],
+            "more": true
+          }
+        }
+      ]
+    }
+  ]
+}

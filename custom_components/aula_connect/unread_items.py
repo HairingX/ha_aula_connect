@@ -159,7 +159,7 @@ async def items(hass: HomeAssistant, entry: AulaConfigEntry, kind: Kind, rights:
             item["title"] = None if album is None else album.title
             item["unseen_count"] = len(ids.media_ids)
         if kind is Kind.PRESENCE:
-            request = next((each for each in data.vacation_requests if each.response_id == ids.response_id), None)
+            request = next((each for each in data.vacation_requests if each.response_id == ids.vacation_request_id), None)
             item["vacation_request"] = None if request is None else _request(request)
         found.append(item)
     return {"kind": kind.value, "clearable": kind in MODULES, "notifications": found, "message_notification_count": None}

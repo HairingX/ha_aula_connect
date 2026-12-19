@@ -204,7 +204,7 @@ async def test_a_vacation_request_and_a_thread_are_told_from_what_was_read(
     aula.message_threads = [message_thread(3, "m3"), message_thread(4, "m4", read=True)]
     await set_up(hass, freezer, options=without("messages_read"))
     presence = (await _result(client, hass, "notification/list", kind="presence"))["notifications"]
-    assert [(item["response_id"], item["title"], item["vacation_request"]) for item in presence] == [
+    assert [(item["vacation_request_id"], item["title"], item["vacation_request"]) for item in presence] == [
         (1, "Juleferie", {"id": 1, "child_id": CHILD.id, "title": "Juleferie", "start": "2027-02-15", "end": "2027-02-20", "deadline": "2027-01-10", "missing_answer": True}),
         (2, "Juleferie", None),
     ]

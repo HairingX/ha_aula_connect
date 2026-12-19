@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 import re
 from typing import Any, TypedDict, cast
 
+from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
 REACH_KINDS = ["all", "only", "except"]
@@ -39,7 +40,7 @@ class Thing(TypedDict):
 
 
 class Used(TypedDict):
-    """A thing a change brought that the standard has not, with when the last change bringing it was made."""
+    """A thing a change brought that the standard has not, with the local day the last change bringing it was made."""
 
     name: str
     icon: str | None
@@ -497,8 +498,8 @@ class _Day:
 
 def used_things(things: Sequence[Thing], rules: Sequence[Rule], changes: Sequence[Change], child: int) -> list[Used]:
     """The things the changes for `child` bring that the standard `rules` name not, each once by
-    its name and icon in `things`, with when the last change bringing it was made, the most
-    recently made first."""
+    its name and icon in `things`, with the local day the last change bringing it was made, the
+    most recently made first."""
     book = {thing_key(thing["name"]): thing for thing in things}
     standard = named_things(rules, [])
     found = dict[str, Used]()
@@ -507,7 +508,8 @@ def used_things(things: Sequence[Thing], rules: Sequence[Rule], changes: Sequenc
         key = thing_key(name)
         if child in change["children"] and name and key not in standard and key not in found:
             thing = book.get(key)
-            found[key] = {"name": thing["name"] if thing else name, "icon": thing["icon"] if thing else None, "last_used": change["created"]}
+            day = dt_util.as_local(datetime.fromisoformat(change["created"])).date().isoformat()
+            found[key] = {"name": thing["name"] if thing else name, "icon": thing["icon"] if thing else None, "last_used": day}
     return list(found.values())
 
 

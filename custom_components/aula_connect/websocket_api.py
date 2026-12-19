@@ -30,7 +30,6 @@ from aula_connect.api.models.module import (
     AulaCalendarEvent,
     AulaChildProfile,
     AulaPresencePlanChange,
-    AulaRepeatPattern,
     AulaSpareTimeActivity,
     AulaVacationDay,
     EVENT_ANSWERS,
@@ -59,9 +58,9 @@ from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator
 from .subscribed_coordinators import SubscribedCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
-from .const import API, API_REVISION, DOMAIN
+from .const import API, API_REVISION, DEPRECATED, DOMAIN
 from .devices import child_identifier
-from .enums import CALENDAR_EVENT_TYPE, LESSON_STATUS, TASK_TYPE, mapped
+from .enums import CALENDAR_EVENT_TYPE, LESSON_STATUS, REPEAT, TASK_TYPE, mapped
 from .entity import child_unique_id
 from .family_actions import (
     FamilyActionError,
@@ -74,7 +73,7 @@ from .family_actions import (
 from .notifications import Kind
 from .family import FamilyMemory
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, thing_key
-from .presence_plans import PLAN_TYPES, REPEATS, one_year_after, weeks_of
+from .presence_plans import PLAN_TYPES, one_year_after, weeks_of
 from .unsettled import declared, unsettled_of
 from . import unread_items
 
@@ -89,6 +88,21 @@ MAX_THREADS = 10
 
 MAX_ANSWERED_DAYS = 62
 """The most days one answer to a vacation request answers."""
+
+VACATION_REQUEST_COMMENT_MAX_LENGTH = 1000
+"""The longest comment of an answer to a vacation request: Aula tells none, so a generous one."""
+
+EXIT_WITH_MAX_LENGTH = 200
+"""The longest name a child goes home with: Aula tells none, so a generous one."""
+
+PACK_TEXT_MAX_LENGTH = 200
+"""The longest name of a thing brought, or of the subject a change of it is for, kept at home alone."""
+
+ICON_MAX_LENGTH = 100
+"""The longest name of a thing's icon, kept at home alone."""
+
+ID_MAX_LENGTH = 64
+"""The longest id a request gives as a text: a config entry's, a change's, a task's."""
 
 
 def not_boolean[T](value: T) -> T:
@@ -121,6 +135,24 @@ CHILD_IDS = probatio.All([AULA_ID], probatio.Length(min=1, max=MAX_CHILDREN))
 
 VACATION_COMMENT = probatio.All(str, probatio.Length(max=VACATION_COMMENT_MAX_LENGTH))
 """A vacation's comment, no longer than Aula takes."""
+
+VACATION_REQUEST_COMMENT = probatio.All(str, probatio.Length(max=VACATION_REQUEST_COMMENT_MAX_LENGTH))
+"""The comment of an answer to a vacation request."""
+
+PACK_TEXT = probatio.All(str, probatio.Length(max=PACK_TEXT_MAX_LENGTH))
+"""A thing brought, or the subject a change of it is for."""
+
+EXIT_WITH = probatio.All(str, probatio.Length(max=EXIT_WITH_MAX_LENGTH))
+"""The name a child goes home with."""
+
+THING = probatio.All(str, probatio.Length(min=1, max=PACK_TEXT_MAX_LENGTH))
+"""A thing brought, by its name."""
+
+ICON = probatio.All(str, probatio.Match(r"^mdi:"), probatio.Length(max=ICON_MAX_LENGTH))
+"""A thing's icon, one of Material Design Icons by its name."""
+
+TEXT_ID = probatio.All(str, probatio.Length(max=ID_MAX_LENGTH))
+"""An id a request gives as a text."""
 
 PLAN_COMMENT = probatio.All(str, probatio.Length(max=PLAN_COMMENT_MAX_LENGTH))
 """A day's plan's comment, or its spare time activity's, no longer than Aula takes."""
@@ -199,7 +231,7 @@ INFO_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/info"}
 CHILDREN_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/child/subscribe"}
 WEEK_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/week/subscribe",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("child_id"): AULA_ID,
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
@@ -207,7 +239,7 @@ WEEK_SCHEMA: VolDictType = {
 
 EVENT_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/event/get",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Optional("child_id"): probatio.Any(None, AULA_ID),
     probatio.Required("event_id"): AULA_ID,
     probatio.Optional("occurrence"): probatio.Any(None, cv.date),
@@ -218,7 +250,7 @@ PARTICIPANTS = probatio.Any(None, probatio.All(int, not_boolean, probatio.Range(
 """How many adults, or children, an answer says come, or none."""
 EVENT_ANSWER_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/event/answer",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("event_id"): AULA_ID,
     probatio.Required("answer"): probatio.In(list(EVENT_ANSWERS)),
     probatio.Optional("occurrence"): probatio.Any(None, cv.date),
@@ -231,7 +263,7 @@ def _child_schema(command: str, **fields: Any) -> VolDictType:
     """The schema of a command about one child of an entry, with its further fields."""
     return {
         probatio.Required("type"): command,
-        probatio.Required("entry_id"): str,
+        probatio.Required("entry_id"): TEXT_ID,
         probatio.Required("child_id"): AULA_ID,
         **{probatio.Required(name): value for name, value in fields.items()},
     }
@@ -249,28 +281,28 @@ VACATIONS_SCHEMA = _child_schema("aula_connect/vacation/list")
 OPENING_HOURS_SCHEMA = _child_schema("aula_connect/opening_hours/get", start=cv.date, end=cv.date)
 ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/vacation/create",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
-    probatio.Optional("comment", default=""): VACATION_COMMENT,
+    probatio.Optional("comment"): probatio.Any(None, VACATION_COMMENT),
 }
 PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("kind"): probatio.In(CHANGE_KINDS),
     probatio.Required("where"): {
         probatio.Required("kind"): probatio.In(WHERE_KINDS),
-        probatio.Optional("name"): probatio.Any(None, str),
+        probatio.Optional("name"): probatio.Any(None, PACK_TEXT),
     },
-    probatio.Optional("thing"): probatio.Any(None, str),
-    probatio.Optional("replaces"): probatio.Any(None, str),
-    probatio.Optional("icon"): probatio.Any(None, str),
+    probatio.Optional("thing"): probatio.Any(None, PACK_TEXT),
+    probatio.Optional("replaces"): probatio.Any(None, PACK_TEXT),
+    probatio.Optional("icon"): probatio.Any(None, ICON),
 }
 REQUEST_KEY = probatio.All(str, probatio.Length(min=1, max=64))
 """A client's key of the user's call that sends a change."""
 PACK_CHANGES = probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=1, max=MAX_PACK_CHANGES))
 PACK_CHANGE_CREATE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/change/create",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("start"): cv.date,
     probatio.Optional("end"): probatio.Any(None, cv.date),
@@ -279,14 +311,14 @@ PACK_CHANGE_CREATE_SCHEMA: VolDictType = {
 }
 PACK_STANDARD_UPDATE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/standard/update",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("changes"): PACK_CHANGES,
     probatio.Required("request_key"): REQUEST_KEY,
 }
 PACK_PREVIEW_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/preview",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("date"): cv.date,
     probatio.Required("changes"): probatio.All([PACK_CHANGE_SCHEMA], probatio.Length(min=0, max=MAX_PACK_CHANGES)),
@@ -294,81 +326,81 @@ PACK_PREVIEW_SCHEMA: VolDictType = {
 }
 PACK_THING_UPDATE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/thing/update",
-    probatio.Required("entry_id"): str,
-    probatio.Required("thing"): probatio.All(str, probatio.Length(min=1)),
-    probatio.Required("icon"): probatio.Any(None, probatio.All(str, probatio.Match(r"^mdi:"))),
+    probatio.Required("entry_id"): TEXT_ID,
+    probatio.Required("thing"): THING,
+    probatio.Required("icon"): probatio.Any(None, ICON),
 }
 DELETE_PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pack/change/delete",
-    probatio.Required("entry_id"): str,
-    probatio.Required("change_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
+    probatio.Required("change_id"): TEXT_ID,
 }
-TICK_TASK_SCHEMA = _child_schema("aula_connect/task/tick", task_id=probatio.All(str, probatio.Length(min=1)), date=cv.date, done=bool)
-TICK_PACKED_SCHEMA = _child_schema("aula_connect/pack/tick", date=cv.date, thing=probatio.All(str, probatio.Length(min=1)), done=bool)
+TICK_TASK_SCHEMA = _child_schema("aula_connect/task/tick", task_id=probatio.All(str, probatio.Length(min=1, max=ID_MAX_LENGTH)), date=cv.date, done=bool)
+TICK_PACKED_SCHEMA = _child_schema("aula_connect/pack/tick", date=cv.date, thing=THING, done=bool)
 # A command's own "id" is the message's, so the vacation and the request are named apart.
 DELETE_VACATION_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/vacation/delete",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("vacation_id"): AULA_ID,
 }
 POST_SEEN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/post/mark_seen",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("post_id"): AULA_ID,
 }
 PAGE = probatio.All(int, not_boolean, probatio.Range(min=0))
 """A page of a list, 0 the first: of an album's pictures and videos, or of the threads, the newest."""
 ALBUM_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/get",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("album_id"): AULA_ID,
     probatio.Optional("page", default=0): PAGE,
 }
 ALBUM_SEEN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/mark_seen",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("album_id"): AULA_ID,
 }
 LISTED_ON = probatio.Any(None, PAGE)
 """The page of the threads a thread was read on, None where not known."""
 THREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/get",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("thread_id"): AULA_ID,
     probatio.Optional("page"): LISTED_ON,
 }
 MEDIA_SHOWN_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/media/mark_seen",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("media_id"): AULA_ID,
 }
 ALBUM_OPENED_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/album/mark_opened",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("album_id"): AULA_ID,
 }
 KINDS = [kind.value for kind in Kind]
 """The kinds of what Aula notifies of, by their names."""
 NOTIFICATION_ITEMS_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/notification/list",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("kind"): probatio.In(KINDS),
 }
 CLEAR_NOTIFICATIONS_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/notification/clear",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Optional("kind"): probatio.Any(None, probatio.In(KINDS)),
 }
 REFRESH_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/refresh",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("kind"): probatio.In(list(family_actions.REFRESHED)),
 }
 
 
 def _entry_schema(command: str) -> VolDictType:
     """The schema of a command about one entry."""
-    return {probatio.Required("type"): command, probatio.Required("entry_id"): str}
+    return {probatio.Required("type"): command, probatio.Required("entry_id"): TEXT_ID}
 
 
 POSTS_SCHEMA = _entry_schema("aula_connect/post/subscribe")
@@ -379,29 +411,29 @@ UNREAD_SCHEMA = _entry_schema("aula_connect/unread/subscribe")
 UNSETTLED_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsettled/subscribe"}
 CONTACTS_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/contact_group/get",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("contact_group_id"): AULA_ID,
 }
 THREAD_PAGE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/list",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("page"): PAGE,
 }
 THREAD_READ_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/mark_read",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("thread_id"): AULA_ID,
     probatio.Optional("page"): LISTED_ON,
 }
 THREAD_UNREAD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/mark_unread",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("thread_id"): AULA_ID,
     probatio.Optional("page"): LISTED_ON,
 }
 THREAD_REPLY_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/thread/reply",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("thread_id"): AULA_ID,
     probatio.Required("text"): REPLY_TEXT,
     probatio.Optional("child_id"): probatio.Any(None, AULA_ID),
@@ -420,47 +452,45 @@ ANSWER_VACATION_REQUEST_SCHEMA: VolDictType = {
         vacation_request_id=AULA_ID,
         days=probatio.All([DAY_SCHEMA], probatio.Length(min=1, max=MAX_ANSWERED_DAYS)),
     ),
-    probatio.Optional("comment", default=""): str,
+    probatio.Optional("comment"): probatio.Any(None, VACATION_REQUEST_COMMENT),
 }
 
 
 PLANS_SCHEMA = _child_schema("aula_connect/plan/subscribe", start=cv.date, end=cv.date)
 CLOCK = probatio.Any(None, cv.time)
 """A time of day, or none."""
-TEXT = probatio.Any(None, str)
-"""A text, or none."""
 PLAN_FIELDS: VolDictType = {
     # The message's own "type" names the command, so the way home is named apart.
     probatio.Optional("exit_type"): probatio.Any(None, probatio.In(list(PLAN_TYPES))),
     probatio.Optional("entry"): CLOCK,
     probatio.Optional("exit"): CLOCK,
-    probatio.Optional("exit_with"): TEXT,
+    probatio.Optional("exit_with"): probatio.Any(None, EXIT_WITH),
     probatio.Optional("self_decider_start"): CLOCK,
     probatio.Optional("self_decider_end"): CLOCK,
     probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT),
     probatio.Optional("spare_time"): probatio.Any(
         None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT)}
     ),
-    probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
+    probatio.Optional("repeat", default="never"): probatio.In(list(REPEAT)),
     probatio.Optional("repeat_end"): probatio.Any(None, cv.date),
 }
 """A day's plan as a client sends it, beside its day."""
 PLAN_SAVE_SCHEMA: VolDictType = {**_child_schema("aula_connect/plan/save", date=cv.date), **PLAN_FIELDS}
 PLAN_OVERLAP_SCHEMA: VolDictType = {
     **_child_schema("aula_connect/plan/overlap/get", date=cv.date),
-    probatio.Optional("repeat", default="never"): probatio.In(REPEATS),
+    probatio.Optional("repeat", default="never"): probatio.In(list(REPEAT)),
     probatio.Optional("repeat_end"): probatio.Any(None, cv.date),
 }
 PLAN_DELETE_REPEAT_SCHEMA = _child_schema("aula_connect/plan/repeat/delete", plan_id=AULA_ID, date=cv.date)
 PICKUP_ADD_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pickup/create",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("name"): PICKUP_NAME,
 }
 PICKUP_DELETE_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/pickup/delete",
-    probatio.Required("entry_id"): str,
+    probatio.Required("entry_id"): TEXT_ID,
     probatio.Required("pickup_id"): AULA_ID,
 }
 GO_HOME_WITH_SCHEMA = _child_schema("aula_connect/go_home_with/list")
@@ -492,7 +522,7 @@ def plan_change(day: date, fields: Mapping[str, Any]) -> AulaPresencePlanChange:
         self_decider_end=fields.get("self_decider_end"),
         comment=fields.get("comment"),
         spare_time_activity=None if spare is None else AulaSpareTimeActivity(spare["start"], spare["end"], spare.get("comment")),
-        repeat_pattern=AulaRepeatPattern(fields.get("repeat", "never")),
+        repeat_pattern=REPEAT[fields.get("repeat", "never")],
         repeat_to=last_day(fields.get("repeat_end")),
     )
 
@@ -546,7 +576,7 @@ async def _add_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Map
     children = _children(hass, runtime, data)
     # Aula takes a vacation's last day; the API's end is the day after it.
     end: date = data["end"] - timedelta(days=1)
-    return await family_actions.prepare_add_vacation(hass, runtime, children, start, end, data.get("comment", ""))
+    return await family_actions.prepare_add_vacation(hass, runtime, children, start, end, data.get("comment") or "")
 
 
 async def _delete_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
@@ -556,7 +586,7 @@ async def _delete_vacation(hass: HomeAssistant, runtime: AulaRuntimeData, data: 
 async def _answer_request(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
     days = vacation_days(data["days"])
     child = _child(hass, runtime, data)
-    return await family_actions.prepare_answer_vacation_request(hass, runtime, child, data["vacation_request_id"], days, data.get("comment", ""))
+    return await family_actions.prepare_answer_vacation_request(hass, runtime, child, data["vacation_request_id"], days, data.get("comment") or "")
 
 
 async def _save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, data: Mapping[str, Any]) -> Prepared[Any]:
@@ -639,7 +669,7 @@ CHANGES: dict[str, Change] = {
 }
 """Each change sent to Aula, by its command without "aula_connect/"."""
 
-CHECK_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsettled/check", probatio.Required("unsettled_id"): str}
+CHECK_SCHEMA: VolDictType = {probatio.Required("type"): "aula_connect/unsettled/check", probatio.Required("unsettled_id"): TEXT_ID}
 REQUEST_SCHEMA: VolDictType = {
     probatio.Required("type"): "aula_connect/request/get",
     probatio.Required("request_key"): REQUEST_KEY,
@@ -652,12 +682,12 @@ REQUEST_SCHEMA: VolDictType = {
 async def ws_info(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Answer with the API's version and revision, the integration's version, the groups each
     change that can clash alters, by its command without `aula_connect/`, as a listed change names
-    it, and the deprecated commands and fields."""
+    it, and what is deprecated, each by its kind and name."""
     integration = await async_get_integration(hass, DOMAIN)
     groups = {command: sorted(kinds) for command, kinds in sorted(clash.KINDS.items()) if kinds}
     connection.send_result(
         msg["id"],
-        {"api": API, "revision": API_REVISION, "version": str(integration.version), "change_groups": groups, "deprecated": []},
+        {"api": API, "revision": API_REVISION, "version": str(integration.version), "change_groups": groups, "deprecated": [dict(item) for item in DEPRECATED]},
     )
 
 
@@ -796,7 +826,7 @@ def _change_command(command: str, change: Change) -> WebSocketCommandHandler:
 
     async def handle(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         user = connection.user
-        request_key, sent = _call_key(msg)
+        request_key, sent = _call_key(msg, change.schema)
 
         async def work() -> dict[str, Any]:
             entry = family_actions.loaded_entry(hass, msg["entry_id"])
@@ -912,9 +942,50 @@ async def ws_vacations(hass: HomeAssistant, connection: ActiveConnection, msg: d
     await _respond(connection, msg, work)
 
 
-def _call_key(msg: dict[str, Any]) -> tuple[str, str]:
-    """The key of the user's call `msg` was sent with, and the digest of what it was sent with."""
-    return msg["request_key"], family_actions.digest({name: value for name, value in msg.items() if name not in ("id", "request_key")})
+def _call_key(msg: dict[str, Any], schema: VolDictType) -> tuple[str, str]:
+    """The key of the user's call `msg` was sent with, and the digest of what it was sent with, as
+    `schema` validated it, in its normal form."""
+    return msg["request_key"], family_actions.digest(_normal({name: value for name, value in msg.items() if name not in ("id", "request_key")}, schema))
+
+
+def _normal(value: Any, schema: Any) -> Any:
+    """`value`, as `schema` validated it, without a field that is null or at its default, at any
+    depth: a field left out means the same."""
+    if isinstance(value, dict):
+        fields = _fields(schema)
+        kept: dict[str, Any] = {}
+        for name, item in cast(dict[str, Any], value).items():
+            marker, field = fields.get(name, (None, None))
+            default = None if marker is None else marker.default
+            if item is None or (callable(default) and item == default()):
+                continue
+            kept[name] = _normal(item, field)
+        return kept
+    if isinstance(value, list):
+        return [_normal(item, _each(schema)) for item in cast(list[Any], value)]
+    return value
+
+
+def _fields(schema: Any) -> dict[str, tuple[probatio.Optional | probatio.Required | None, Any]]:
+    """The fields of the mapping `schema` takes, or one of the schemas it combines takes, by name."""
+    if isinstance(schema, dict):
+        fields: dict[str, tuple[probatio.Optional | probatio.Required | None, Any]] = {}
+        for key, field in cast(dict[Any, Any], schema).items():
+            marker = key if isinstance(key, (probatio.Optional, probatio.Required)) else None
+            fields[str(key.schema if marker is not None else key)] = (marker, field)
+        return fields
+    if isinstance(schema, (probatio.All, probatio.Any)):
+        none: dict[str, tuple[probatio.Optional | probatio.Required | None, Any]] = {}
+        return next((found for each in schema.validators if (found := _fields(each))), none)
+    return {}
+
+
+def _each(schema: Any) -> Any:
+    """The schema of each item of the list `schema` takes, or one of the schemas it combines takes."""
+    if isinstance(schema, list):
+        return cast(list[Any], schema)[0]
+    combined: list[Any] = schema.validators if isinstance(schema, (probatio.All, probatio.Any)) else []
+    return next((found for each in combined if (found := _each(each)) is not None), None)
 
 
 @_websocket_command(PACK_CHANGE_CREATE_SCHEMA)
@@ -933,7 +1004,7 @@ async def ws_create_pack_changes(hass: HomeAssistant, connection: ActiveConnecti
         changes = entry.runtime_data.packing.async_add_many(children, msg["start"], last, msg["changes"], connection.user.name, request=request)
         return {"changes": changes}
 
-    key, sent = _call_key(msg)
+    key, sent = _call_key(msg, PACK_CHANGE_CREATE_SCHEMA)
     await _respond(connection, msg, lambda: family_actions.kept_request(hass, connection.user.id, key, sent, work))
 
 
@@ -951,7 +1022,7 @@ async def ws_update_pack_standard(hass: HomeAssistant, connection: ActiveConnect
         entry.runtime_data.packing.async_update_standard(children, msg["changes"], request=request)
         return {}
 
-    key, sent = _call_key(msg)
+    key, sent = _call_key(msg, PACK_STANDARD_UPDATE_SCHEMA)
     await _respond(connection, msg, lambda: family_actions.kept_request(hass, connection.user.id, key, sent, work))
 
 
@@ -1063,7 +1134,7 @@ async def ws_plan_overlap(hass: HomeAssistant, connection: ActiveConnection, msg
     async def work() -> dict[str, Any]:
         entry, child = _entry_and_child(hass, msg)
         access.require(hass, entry, connection.user, "presence_plans")
-        return await family_actions.plan_overlap(hass, entry.runtime_data, child, msg["date"], AulaRepeatPattern(msg["repeat"]), last_day(msg.get("repeat_end")))
+        return await family_actions.plan_overlap(hass, entry.runtime_data, child, msg["date"], REPEAT[msg["repeat"]], last_day(msg.get("repeat_end")))
 
     await _respond(connection, msg, work)
 
@@ -1557,6 +1628,7 @@ class _ChildSubscription(ABC):
         self._answered = False
         self._pending = False
         self._ended = False
+        self._unloaded = False
         self._sent: dict[str, Any] | None = None
         self._remove_listeners = [
             entry.runtime_data.data_coordinator.async_add_listener(self._async_children_updated),
@@ -1578,13 +1650,13 @@ class _ChildSubscription(ABC):
 
     async def async_answer(self) -> None:
         """Read what concerns the child, then answer the subscription and send it; where it ended
-        meanwhile, as the child's device was disabled or the entry unloaded, answer that the child
-        is not found, and nothing where the connection stopped it."""
+        meanwhile, answer that the entry is not loaded where it was unloaded, else that the child is
+        not found, as its device was disabled, and nothing where the connection stopped it."""
         payload = None if self._ended else await self._current()
         if self._ended:
             # A closed connection has forgotten its subscriptions; one still open is told.
             if self._connection.subscriptions.pop(self._msg_id, None) is not None:
-                _send_error(self._connection, self._msg_id, NotFoundError("child_not_found", "No such child", {"child_id": str(self._child.id)}))
+                _send_error(self._connection, self._msg_id, self._gone())
             return
         self._answered = True
         self._connection.send_result(self._msg_id)
@@ -1615,6 +1687,13 @@ class _ChildSubscription(ABC):
         if self._task is not None:
             self._task.cancel()
 
+    def _gone(self) -> NotFoundError:
+        """Why the subscription ended before it was answered: its entry unloaded, or the child gone."""
+        # An entry reloaded meanwhile is loaded again by the time the read is done.
+        if self._unloaded:
+            return NotFoundError("entry_not_loaded", "The Aula Connect entry is not loaded")
+        return NotFoundError("child_not_found", "No such child", {"child_id": str(self._child.id)})
+
     @callback
     def _async_end(self) -> None:
         """Say that the subscription has ended, and stop sending; before it is answered, only stop."""
@@ -1626,6 +1705,7 @@ class _ChildSubscription(ABC):
     def _async_entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
         # An entry is unloaded before it is removed or reloaded.
         if entry.entry_id == self._entry.entry_id and entry.state is not ConfigEntryState.LOADED:
+            self._unloaded = True
             self._async_end()
 
     @callback

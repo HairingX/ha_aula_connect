@@ -249,7 +249,16 @@ def answer_problems(command: str, message: Mapping[str, Any], request: Mapping[s
     found = problems("/$defs/error", error)
     if [error["code"], error["translation_key"]] not in spec["errors"]:
         found.append(f"{command} answered ({error['code']}, {error['translation_key']}), which its errors do not list")
-    return found
+    return found + placeholder_problems(error["translation_key"], error.get("translation_placeholders") or {})
+
+
+def placeholder_problems(key: str, placeholders: Mapping[str, object]) -> list[str]:
+    """Why an error of the translation key `key` carrying `placeholders` breaks the contract: not
+    the placeholders it declares for the key; none where they are, or where it has no such key."""
+    declared = CONTRACT["placeholders"].get(key)
+    if declared is None or set(placeholders) == set(declared):
+        return []
+    return [f"{key} carries the placeholders {sorted(placeholders)}, where the contract declares {sorted(declared)}"]
 
 
 def action_problems(service: str, response: Any) -> list[str]:
@@ -390,7 +399,8 @@ def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[st
     field, at every depth, kept with its types, its default and its values, taking null where it
     did, bound no tighter and not made required; every answer field, of the commands and the
     actions alike, kept with its type, its values and its nullability, and sent where it always
-    was, the errors' own fields too; every error key kept with its code; closed enums kept exactly, open enums' values kept, and
+    was, with its pattern and format and bound no looser, the errors' own fields too; no new ending
+    of a subscription; every action's response kept; every error key kept with its code and its placeholders; closed enums kept exactly, open enums' values kept, and
     no limit tightened."""
     found: list[str] = []
     if new["api"] != old["api"]:
@@ -404,6 +414,7 @@ def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[st
         found += _request_broken(name, spec["request"], now["request"], old, new)
         for part in ("result", "event"):
             found += _answer_broken(f"{name} {part}", spec[part], now[part], old, new)
+        found += [f"{name} ends {reason} now" for reason in now["ends"] if reason not in spec["ends"]]
         codes = {key: code for code, key in now["errors"]}
         for code, key in spec["errors"]:
             if key not in codes:
@@ -418,6 +429,8 @@ def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[st
         found += _rights_broken(f"action {name}", spec, now, "right_by_field")
         if now["admin"] and not spec["admin"]:
             found.append(f"action {name} is for an administrator now")
+        if now["response"] != spec["response"]:
+            found.append(f"action {name} answers {now['response']} now")
         found += _request_broken(f"action {name}", spec["fields"], now["fields"], old, new)
         found += _answer_broken(f"action {name} result", spec["result"], now["result"], old, new)
         found += [f"action {name} raises {key} no more" for key in spec["keys"] if key not in now["keys"]]
@@ -438,6 +451,8 @@ def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[st
             found.append(f"{entity['entity_id']} is gone")
         elif missing := [name for name in entity["attributes"] if name not in entities[entity["entity_id"]]]:
             found.append(f"{entity['entity_id']} lost {missing}")
+    for key, names in old["placeholders"].items():
+        found += [f"{key} carries {name} no more" for name in names if name not in new["placeholders"].get(key, {})]
     found += _answer_broken("event data", old["entities"]["event"]["data"], new["entities"]["event"]["data"], old, new)
     found += _answer_broken("error", old["$defs"]["error"], new["$defs"]["error"], old, new)
     found += _answer_broken("core error", old["$defs"]["core_error"], new["$defs"]["core_error"], old, new)
@@ -560,10 +575,18 @@ def _answer_broken(name: str, old: Any, new: Any, old_contract: Mapping[str, Any
             else:
                 found += _answer_broken(f"{name}.{field}", schema, properties[field], old_contract, new_contract)
         found += [f"{name} may leave out {field} now" for field in old_node.get("required", []) if field not in new_node.get("required", [])]
+        found += [f"{name} changed its {rule}" for rule in ("pattern", "format") if rule in old_node and new_node.get(rule) != old_node[rule]]
+        found += _bounds_loosened(name, old_node, new_node)
         for part, suffix in (("items", "[]"), ("additionalProperties", "{}")):
             if isinstance(old_node.get(part), dict) and isinstance(new_node.get(part), dict):
                 found += _answer_broken(f"{name}{suffix}", old_node[part], new_node[part], old_contract, new_contract)
     return found
+
+
+def _bounds_loosened(name: str, old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
+    """How an answer may send what a client was told it never would: a bound dropped or loosened."""
+    found = [f"{name} lowered its {bound}" for bound in LOWER_BOUNDS if bound in old and (bound not in new or new[bound] < old[bound])]
+    return found + [f"{name} raised its {bound}" for bound in UPPER_BOUNDS if bound in old and (bound not in new or new[bound] > old[bound])]
 
 
 def every_reference(node: Any) -> Iterable[str]:

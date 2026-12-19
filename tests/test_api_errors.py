@@ -26,7 +26,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 from custom_components.aula_connect import family_actions
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.unsettled import unsettled_of
-from custom_components.aula_connect.websocket_api import AULA_ID, MAX_ANSWERED_DAYS, MAX_CHILDREN, MAX_THREADS, not_boolean, send_change
+from custom_components.aula_connect.websocket_api import AULA_ID, ID_MAX_LENGTH, MAX_ANSWERED_DAYS, MAX_CHILDREN, MAX_THREADS, not_boolean, send_change
 
 from .fake_aula import CHILD, PARENT, FakeAula
 from .test_calendars import NOW, set_up
@@ -244,6 +244,9 @@ def test_the_id_validator_takes_an_integer_and_refuses_a_boolean() -> None:
         ("album/get", {"album_id": 7, "page": True}),
         ("thread/get", {"thread_id": 1, "page": True}),
         ("event/answer", {"event_id": 5, "answer": "accepted", "adults": True}),
+        ("sick/report", {"child_id": CHILD.id, "entry_id": "x" * (ID_MAX_LENGTH + 1)}),
+        ("pack/change/delete", {"change_id": "x" * (ID_MAX_LENGTH + 1)}),
+        ("task/tick", {"child_id": CHILD.id, "task_id": "x" * (ID_MAX_LENGTH + 1), "date": "2026-12-28", "done": True}),
     ],
 )
 async def test_a_request_beyond_the_librarys_limits_is_refused_by_the_schema_before_anything_is_listed(
@@ -315,6 +318,7 @@ async def test_a_change_without_a_request_key_is_refused_and_sends_nothing(
     assert aula.writes == []
 
 
+@pytest.mark.transcript("request_conflict", commands={"aula_connect/sick/report"})
 async def test_a_request_key_sent_again_with_another_change_is_a_conflict_and_sends_nothing(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -330,6 +334,7 @@ async def test_a_request_key_sent_again_with_another_change_is_a_conflict_and_se
     assert len(aula.writes) == writes
 
 
+@pytest.mark.transcript("failed change replayed", commands={"aula_connect/sick/report"})
 async def test_a_request_key_that_failed_is_bound_to_its_change_as_well(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

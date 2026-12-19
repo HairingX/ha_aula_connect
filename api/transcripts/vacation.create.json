@@ -1,0 +1,71 @@
+{
+  "vacations listed and added": [
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_ids": [
+          11
+        ],
+        "start": "2027-07-05",
+        "end": "2027-07-24",
+        "request_key": "vacation-1"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "after_error": false
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_ids": [
+          11
+        ],
+        "start": "2027-07-05",
+        "end": "2027-07-24",
+        "comment": "Fri",
+        "request_key": "vacation-2"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": true,
+          "result": {
+            "after_error": false
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "entry_id": "<id:0>",
+        "child_ids": [
+          99
+        ],
+        "start": "2027-07-05",
+        "end": "2027-07-24",
+        "request_key": "vacation-3"
+      },
+      "answers": [
+        {
+          "type": "result",
+          "success": false,
+          "error": {
+            "code": "not_found",
+            "message": "No such child",
+            "translation_key": "child_not_found",
+            "translation_placeholders": {
+              "child_id": "99"
+            },
+            "translation_domain": "aula_connect"
+          }
+        }
+      ]
+    }
+  ]
+}
