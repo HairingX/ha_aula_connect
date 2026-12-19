@@ -113,7 +113,7 @@ async def test_an_installation_keeps_every_entity_id_and_unique_id_on_the_childs
     presence = hass.states.get("sensor.aula_presence_alma_school")
     assert presence is not None and presence.attributes["friendly_name"] == "Alma · School Presence"
     unread = hass.states.get("binary_sensor.aula_unread_message")
-    assert unread is not None and unread.attributes["friendly_name"] == "Aula Unread Message"
+    assert unread is not None and unread.attributes["friendly_name"] == "Aula Unread message"
     parent = hass.states.get("calendar.aula_events_pat_school")
     assert parent is not None and parent.attributes["friendly_name"] == "Aula Events Pat School"
 

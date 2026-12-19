@@ -276,7 +276,7 @@
         }
       },
       "presence_duration": {
-        "name": "Tid til stede",
+        "name": "Tilstede varighed",
         "state_attributes": {
           "check_in_time": {
             "name": "Check-in-tid"

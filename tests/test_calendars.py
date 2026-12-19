@@ -33,7 +33,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.aula_connect.const import DOMAIN, RIGHTS
+from custom_components.aula_connect.const import DOMAIN, RIGHTS, account_id
 
 from .fake_aula import CHILD, PARENT_AT_SCHOOL, SCHOOL, FakeAula, failing_once
 from .test_init import DATA
@@ -87,7 +87,7 @@ async def set_up(
     freezer.move_to(NOW)
     entry = MockConfigEntry(
         domain=DOMAIN,
-        unique_id="account",
+        unique_id=account_id(DATA["mitid_username"]),
         title="Aula",
         data={**DATA, "entity_prefix": "Aula"},
         options=ALL_ALLOWED if options is None else options,
