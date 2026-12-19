@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 from aula_connect.api.aula_errors import WriteUnconfirmedError
-from aula_connect.api.models.aula_message_thread_models import AulaThreadRecipient
+from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview, AulaThreadRecipient
 from aula_connect.api.models.module import AulaMessage, AulaMessageText, AulaVacation
 from aula_connect.api.models.module import AulaSickReportRoute
 from freezegun.api import FrozenDateTimeFactory
@@ -688,6 +688,39 @@ async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_rememb
     await hass.async_block_till_done()
     assert ("mark_read_to", (1, "r1")) in aula.writes
     assert memory.wrote_on(CHILD.id, NOW.date()) is for_child
+
+
+@pytest.mark.parametrize(
+    ("newest", "result"),
+    [
+        ((AulaMessagePreview("m1", at(28, 9)),), "not_done"),
+        ((AulaMessagePreview("r1", at(28, 10), AulaMessageText("<p>Alma  er syg</p>")),), "done"),
+        ((AulaMessagePreview("r1", at(28, 10)),), "unknown"),
+        ((AulaMessagePreview("r1", at(28, 10), AulaMessageText("<p>Hej</p>")),), "unknown"),
+        ((None,), "unknown"),
+        ((), "unknown"),
+    ],
+    ids=["nothing_newer", "newest_is_the_reply", "newest_without_text", "newest_another", "none_listed", "thread_gone"],
+)
+async def test_a_reply_in_a_sensitive_thread_is_read_back_from_the_list_of_threads_never_from_its_messages(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    newest: tuple[AulaMessagePreview | None, ...],
+    result: str,
+) -> None:
+    """The newest message as the list tells it, or the thread no longer listed where none is given."""
+    thread = message_thread(1, "m1", sensitive=True)
+    aula.threads = [thread]
+    await set_up(hass, freezer)
+    reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 1, "text": "Alma er syg"}
+    unsettled_id = await _listed_unknown(hass, aula, client, reply, "reply")
+    aula.threads = [replace(thread, latest_message=message) for message in newest]
+    assert (await _check(client, unsettled_id))["result"]["result"] == result
+    assert "get_messages" not in aula.reads
+    if result == "not_done":
+        assert (await _ask(client, reply))["success"]
 
 
 async def test_a_listed_change_whose_kept_arguments_are_not_a_change_s_cannot_be_told_done_or_not(

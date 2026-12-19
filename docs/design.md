@@ -792,7 +792,9 @@ the guardian's answer and numbers on the event, of the occurrence answered, and 
 booked, or none after declining; the guardian's newest message in the thread, newer than the
 thread's newest message before the reply and holding the text sent as plain text, after which a
 reply found done marks the thread read to that message - `unknown` where the thread told no
-newest message; the request's days as answering it sends them, the times only of a day the child
+newest message. A sensitive thread's messages are never read, as Aula asks: its newest message
+as the list of threads tells it is held to the one before the reply and to the text sent, not done
+where nothing is newer and `unknown` where what is newer cannot be told to be the reply; the request's days as answering it sends them, the times only of a day the child
 comes where the request asks for times; and for a thread read or unread, a post, an album or a
 picture seen, and notifications cleared, the thread's own read mark or Aula's badges, read anew -
 for an album's pictures seen, only the badges of the pictures sent; for notifications cleared,
