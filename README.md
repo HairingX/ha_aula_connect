@@ -177,9 +177,9 @@ allowed once Aula no longer lists it.
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today, as the websocket API's `status` names it: `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement` (present at a location), `checked_out`, or `other` for a status Aula has that Aula Connect does not name; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_presence` | `present` while the child is at the institution, on a field trip, asleep or at a location; `not_present` before arriving, when sick or reported absent, at a spare time activity and when checked out; Home Assistant's own unknown otherwise; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_present_duration` | Minutes the child has been checked in today. | `check_in_time`, `check_out_time`, `main_group` |
+| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today, as the websocket API's `status` names it: `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement` (present at a location), `checked_out`, or `other` for a status Aula has that Aula Connect does not name; shown translated. Unknown on a day the institution is not open. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_presence` | `present` while the child is at the institution, on a field trip, asleep or at a location; `not_present` before arriving, when sick or reported absent, at a spare time activity and when checked out; Home Assistant's own unknown otherwise, and on a day the institution is not open; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_present_duration` | Minutes the child has been checked in today; unknown on a day the institution is not open. | `check_in_time`, `check_out_time`, `main_group` |
 | `calendar.aula_<child>_<institution>_events` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
 | `calendar.aula_<child>_<institution>_weekly_plans` | The weekly plan's tasks and comments, one all-day event each. | |
 | `calendar.aula_<child>_<institution>_birthdays` | The birthdays Aula ties to the child, such as its class's, with the age each turns. | |
@@ -274,6 +274,10 @@ can, and lets Aula's notifications say when to ask for more.
   closed day - is read every hour until it is checked out, as Aula checks it out by itself, late at
   night or early in the morning. It is also read at midnight, as what Aula tells
   is of the day it is read on: a day's presence is never shown, nor taken as sick, on the next.
+  On a day the institution is not open - a closed day, or a weekend day it tells no hours for -
+  Aula tells the last day the child was registered, so the child has no presence that day: the
+  presence sensors are unknown, and nothing is remembered of the day. Where the hours could not be
+  read, what Aula tells is taken as today's.
   The hours are read once a day; an institution that tells none in Aula is taken
   as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
 - The way each child is reported sick is read once an hour, where someone may report sick.

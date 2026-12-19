@@ -17,11 +17,11 @@ from .read_failures import ReadFailures
 from .redact import error_text
 from .notifications import notified_threads, unread_threads, unread_vacation_requests
 from .rights import used
-from .schedule import LOOK_AHEAD, presence_due
+from .schedule import LOOK_AHEAD, hours_on, presence_due
 from .const import ANOMALY_HELP, ANOMALY_WINDOW, CONF_REPORT_NEW, DOMAIN, anomaly_issue_id
 from .retry import read_twice
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 import logging
 
 from aula_connect.api.models.constants import AulaWidgetId
@@ -86,13 +86,45 @@ class AulaDataCoordinatorData:
     more_threads: bool = False
     """Whether Aula has threads further back than `message_threads`."""
     overviews_read_on: date | None = None
-    """The local day `daily_overviews` were read on; they tell of that day alone."""
+    """The local day `daily_overviews` were read on."""
+    opening: List[AulaOpeningDay] = field(default_factory=lambda: list[AulaOpeningDay]())
+    """The institutions' hours, day by day, as last read."""
+    opening_through: date | None = None
+    """The last day `opening` tells of; None where the hours were never read."""
 
-    def overview(self, child_id: int) -> AulaDailyOverview | None:
-        """The child's daily overview of today, as last read; None where none of today's is."""
-        if self.overviews_read_on != dt_util.now().date():
+    def overview(self, child: AulaChildProfile) -> AulaDailyOverview | None:
+        """The child's daily overview of today, as last read; None where none of today's is, as on
+        a day its institution is not open."""
+        today = dt_util.now().date()
+        if self.overviews_read_on != today:
             return None
-        return next((found for found in self.daily_overviews if found.institution_profile.id == child_id), None)
+        return todays_overview(self.daily_overviews, child, today, self.opening, self.opening_through)
+
+    def open_today(self, child: AulaChildProfile) -> bool:
+        """Whether the child's institution is open today by the hours read; True where they do not
+        tell of today."""
+        return institution_open(child, dt_util.now().date(), self.opening, self.opening_through)
+
+
+def institution_open(child: AulaChildProfile, day: date, opening: Iterable[AulaOpeningDay], through: date | None) -> bool:
+    """Whether the child's institution is open on `day` by the hours `opening`, read to `through`:
+    not on a closed day, nor on a weekend day they tell no hours for; True where they do not
+    reach `day`."""
+    return through is None or day > through or hours_on(day, child.institution_code, opening, None) is not None
+
+
+def todays_overview(
+    overviews: Iterable[AulaDailyOverview], child: AulaChildProfile, today: date, opening: Iterable[AulaOpeningDay], through: date | None
+) -> AulaDailyOverview | None:
+    """The child's overview among `overviews`, read on `today`, where it tells of today.
+
+    Aula's daily overview names no day, and on a day the institution is not open it tells the last
+    day the child was registered: an overview is today's only on a day the institution is open by
+    the hours read, or where they do not reach today.
+    """
+    if not institution_open(child, today, opening, through):
+        return None
+    return next((found for found in overviews if found.institution_profile.id == child.id), None)
 
 def pending_vacation_requests(data: AulaDataCoordinatorData, child: AulaChildProfile) -> List[AulaVacationRequest]:
     """The child's vacation requests that wait for an answer and can still be answered today."""
@@ -114,6 +146,8 @@ class _Bookkeeping:
     presence_due: datetime | None = None
     opening: List[AulaOpeningDay] = field(default_factory=lambda: list[AulaOpeningDay]())
     opening_read: date | None = None
+    opening_through: date | None = None
+    """The last day `opening` tells of; None where the hours were never read."""
     routes_read: datetime | None = None
     mismatches: int = 0
     """How many times the unread threads read did not match the notifications of messages."""
@@ -380,7 +414,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             if overviews is not None:
                 found["daily_overviews"] = overviews
                 found["overviews_read_on"] = now.date()
-                self._note_overviews(children, overviews, now.date())
+                self._note_overviews(book, children, overviews, now.date())
                 book.presence_due = self._next_presence(book, now, children, overviews)
         return found
 
@@ -391,16 +425,16 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         if unread_threads(threads) != notified:
             book.mismatches += 1
 
-    def _note_overviews(self, children: List[AulaChildProfile], overviews: List[AulaDailyOverview], day: date) -> None:
-        """Remember of each child shown whether it is sick on `day`, and when it came and went."""
-        shown = {child.id for child in children}
-        for overview in overviews:
-            child_id = overview.institution_profile.id
-            if child_id not in shown:
+    def _note_overviews(self, book: _Bookkeeping, children: List[AulaChildProfile], overviews: List[AulaDailyOverview], day: date) -> None:
+        """Remember of each child shown whether it is sick on `day`, and when it came and went,
+        where its overview read on `day` tells of that day."""
+        for child in children:
+            overview = todays_overview(overviews, child, day, book.opening, book.opening_through)
+            if overview is None:
                 continue
             if overview.status == AulaPresenceStatus.SICK:
-                self._memory.note_sick(child_id, day)
-            self._memory.note_presence(child_id, day, overview.check_in_time, overview.check_out_time)
+                self._memory.note_sick(child.id, day)
+            self._memory.note_presence(child.id, day, overview.check_in_time, overview.check_out_time)
 
     @staticmethod
     def _next_presence(book: _Bookkeeping, now: datetime, children: List[AulaChildProfile], overviews: List[AulaDailyOverview]) -> datetime:
@@ -524,7 +558,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         sick_routes = await self._sick_routes(book, children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
 
         if read_overviews:
-            self._note_overviews(children, daily_overviews, today)
+            self._note_overviews(book, children, daily_overviews, today)
 
         if failures:
             # Logged once when Aula can be read only in part, and once when it can be read in full.
@@ -549,6 +583,8 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             sick_routes=sick_routes,
             listed_children=listed,
             overviews_read_on=overviews_read_on,
+            opening=book.opening,
+            opening_through=book.opening_through,
         )
 
     async def _read_opening_hours(self, book: _Bookkeeping, children: List[AulaChildProfile], today: date, failures: dict[str, str]) -> None:
@@ -566,6 +602,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         except Exception as ex:
             failures[OPENING_HOURS] = self.failures.failed(OPENING_HOURS, ex)
             return
+        book.opening_through = today + timedelta(days=LOOK_AHEAD)
         self.failures.read(OPENING_HOURS)
 
     async def _sick_routes(

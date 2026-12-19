@@ -59,13 +59,14 @@ class AulaSchoolTimeSensor(AulaChildEventsEntity, SensorEntity):
         self._attr_native_value = None if day is None else day.start if self._start else day.end
 
 class _ChildPresenceSensor(AulaEntityBase[AulaChildProfile], SensorEntity):
-    """A sensor of a child's daily overview, unavailable while Aula gives none for the child."""
+    """A sensor of a child's daily overview: unknown on a day its institution is not open, and
+    unavailable on any other while Aula gives none of today's for the child."""
 
     _reads = DAILY_OVERVIEWS
 
     def _readable(self, data: AulaDataCoordinatorData) -> bool:
         child = self.coordinator_context
-        return super()._readable(data) and data.overview(child.id) is not None
+        return super()._readable(data) and (data.overview(child) is not None or not data.open_today(child))
 
 
 class AulaStatusSensor(_ChildPresenceSensor):
@@ -82,7 +83,7 @@ class AulaStatusSensor(_ChildPresenceSensor):
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview = data.overview(context.id)
+        daily_overview = data.overview(context)
 
         self._attr_icon = "mdi:map-marker-off"
         attributes["check_in_time"] = None
@@ -126,7 +127,7 @@ class AulaPresenceSensor(_ChildPresenceSensor):
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview = data.overview(context.id)
+        daily_overview = data.overview(context)
 
         self._attr_icon = "mdi:map-marker-off"
         attributes["check_in_time"] = None
@@ -177,7 +178,7 @@ class AulaPresenceDurationSensor(_ChildPresenceSensor):
 
     def _set_values(self, data: AulaDataCoordinatorData, context: AulaChildProfile) -> None:
         attributes = dict[str, Any]()
-        daily_overview = data.overview(context.id)
+        daily_overview = data.overview(context)
 
         self._attr_icon = "mdi:timer"
         attributes["check_in_time"] = None

@@ -23,6 +23,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from custom_components.aula_connect.const import DOMAIN
 
 from .test_init import DATA
+from .test_end_to_end import open_every_day
 
 OVERVIEW: dict[str, object] = {
     "id": 1,
@@ -39,6 +40,7 @@ async def aula(socket_enabled: None) -> AsyncIterator[SimulatedAulaApi]:
     """
     async with SimulatedAulaApi(access_token=str(DATA["access_token"]), network=Network(latency=(0.02, 0.08), seed=7)) as api:
         api.daily_overviews = [OVERVIEW]
+        api.opening_hours = open_every_day()
 
         def client(session: aiohttp.ClientSession, **kwargs: Any) -> AulaClient:
             created = AulaClient(session, **kwargs)
