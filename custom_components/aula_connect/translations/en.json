@@ -292,17 +292,16 @@
       "status": {
         "name": "Status",
         "state": {
-          "0": "Not present",
-          "1": "Sick",
-          "10": "10",
-          "2": "Reported absent",
-          "3": "Present",
-          "4": "Field trip",
-          "5": "Sleeping",
-          "6": "Spare time activity",
-          "7": "Present at location",
-          "8": "Checked out",
-          "9": "9"
+          "not_present": "Not present",
+          "sick": "Sick",
+          "reported_absent": "Reported absent",
+          "present": "Present",
+          "field_trip": "Field trip",
+          "sleeping": "Sleeping",
+          "spare_time_activity": "Spare time activity",
+          "physical_placement": "Present at location",
+          "checked_out": "Checked out",
+          "other": "Other"
         },
         "state_attributes": {
           "check_in_time": {

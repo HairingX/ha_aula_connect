@@ -3181,6 +3181,12 @@ Something to be removed with the next major API, kept meanwhile.
 | `name` | text | yes | Its name: a command's or an action's in full, an entity's id pattern, or for a field or an attribute, its owner's name, `#` and the field's path. |
 | `since` | integer, at least 1 | yes | The revision of the API it was deprecated in. |
 
+### attribute_time
+
+A time of day as a state attribute holds it, HH:MM:SS, in the institution's local time.
+
+text matching `^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?$`.
+
 ## Actions
 
 | Action | Response | Right |
@@ -4138,38 +4144,38 @@ as `aula_connect/pack/standard/update` answers.
 
 ## Entities
 
-| Entity | One per | Attributes |
-| --- | --- | --- |
-| `sensor.aula_<child>_<institution>_status` | child | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_presence` | child | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_present_duration` | child | `check_in_time`, `check_out_time`, `main_group` |
-| `calendar.aula_<child>_<institution>_events` | child |  |
-| `calendar.aula_<child>_<institution>_weekly_plans` | child |  |
-| `calendar.aula_<child>_<institution>_birthdays` | child |  |
-| `calendar.aula_<child>_<institution>_easyiq_weekly_plans` | child |  |
-| `calendar.aula_<child>_<institution>_newsletter` | child |  |
-| `image.aula_<child>_<institution>_picture` | child | `child_id` |
-| `todo.aula_<child>_<institution>_important` | child |  |
-| `binary_sensor.aula_<child>_<institution>_school_today` | child | `start`, `end` |
-| `binary_sensor.aula_<child>_<institution>_school_tomorrow` | child | `start`, `end` |
-| `sensor.aula_<child>_<institution>_school_start` | child |  |
-| `sensor.aula_<child>_<institution>_school_end` | child |  |
-| `binary_sensor.aula_<child>_<institution>_vacation_request` | child | `count`, `deadline` |
-| `calendar.aula_events_<parent>_<institution>` | parent |  |
-| `binary_sensor.aula_unread_message` | login | `total`, `subject`, `text`, `timestamp`, `recipients`, `sensitive`, `muted`, `marked` |
-| `binary_sensor.aula_unread_post` | login | `total`, `alert`, `title` |
-| `binary_sensor.aula_unread_calendar` | login | `total`, `alert`, `title`, `all_day`, `start_datetime`, `end_datetime` |
-| `binary_sensor.aula_unread_gallery` | login | `total` |
-| `binary_sensor.aula_unread_presence` | login | `total`, `alert`, `title`, `text`, `start_datetime`, `end_datetime` |
-| `event.aula_calendar` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_schedule` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_presence` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_messages` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_posts` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_pictures` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_documents` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_administration` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
-| `event.aula_file_scanning` | login | `event_type`, `config_entry_id`, `device_id`, `child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`, `common_file_id`, `document_id`, `subject`, `title` |
+| Entity | One per | States | Attributes |
+| --- | --- | --- | --- |
+| `sensor.aula_<child>_<institution>_status` | child | `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement`, `checked_out`, `other` | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `location_description`: text or null; `location_icon`: text or null; `location_name`: text or null; `main_group`: text |
+| `sensor.aula_<child>_<institution>_presence` | child | `not_present`, `present`, `unknown` | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `check_in_time_expected`: [attribute_time](#attribute_time) or null; `check_out_time_expected`: [attribute_time](#attribute_time) or null; `exit_with`: text or null; `institution_name`: text or null; `main_group`: text |
+| `sensor.aula_<child>_<institution>_present_duration` | child |  | `check_in_time`: [attribute_time](#attribute_time) or null; `check_out_time`: [attribute_time](#attribute_time) or null; `main_group`: text |
+| `calendar.aula_<child>_<institution>_events` | child |  |  |
+| `calendar.aula_<child>_<institution>_weekly_plans` | child |  |  |
+| `calendar.aula_<child>_<institution>_birthdays` | child |  |  |
+| `calendar.aula_<child>_<institution>_easyiq_weekly_plans` | child |  |  |
+| `calendar.aula_<child>_<institution>_newsletter` | child |  |  |
+| `image.aula_<child>_<institution>_picture` | child |  | `child_id`: [aula_id](#aula_id) |
+| `todo.aula_<child>_<institution>_important` | child |  |  |
+| `binary_sensor.aula_<child>_<institution>_school_today` | child |  | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
+| `binary_sensor.aula_<child>_<institution>_school_tomorrow` | child |  | `start`: [instant](#instant) or null; `end`: [instant](#instant) or null |
+| `sensor.aula_<child>_<institution>_school_start` | child |  |  |
+| `sensor.aula_<child>_<institution>_school_end` | child |  |  |
+| `binary_sensor.aula_<child>_<institution>_vacation_request` | child |  | `count`: integer, at least 0; `deadline`: [day](#day) or null |
+| `calendar.aula_events_<parent>_<institution>` | parent |  |  |
+| `binary_sensor.aula_unread_message` | login |  | `total`: integer, at least 0; `subject`: text or null; `text`: text or null; `timestamp`: [instant](#instant) or null; `recipients`: text or null; `sensitive`: boolean; `muted`: boolean; `marked`: boolean |
+| `binary_sensor.aula_unread_post` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null |
+| `binary_sensor.aula_unread_calendar` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null; `all_day`: boolean or null; `start_datetime`: [instant](#instant) or null; `end_datetime`: [instant](#instant) or null |
+| `binary_sensor.aula_unread_gallery` | login |  | `total`: integer, at least 0 |
+| `binary_sensor.aula_unread_presence` | login |  | `total`: integer, at least 0; `alert`: boolean; `title`: text or null; `text`: text or null; `start_datetime`: [instant](#instant) or null; `end_datetime`: [instant](#instant) or null |
+| `event.aula_calendar` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_schedule` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_presence` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_messages` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_posts` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_pictures` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_documents` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_administration` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
+| `event.aula_file_scanning` | login |  | `event_type`: [event_type](#event_type); `config_entry_id`; `device_id`; `child_id`; `event_id`; `vacation_request_id`; `post_id`; `thread_id`; `album_id`; `media_ids`; `common_file_id`; `document_id`; `subject`; `title` |
 
 ### Event data
 

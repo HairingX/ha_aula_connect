@@ -2243,6 +2243,11 @@
         "since"
       ],
       "description": "Something to be removed with the next major API, kept meanwhile."
+    },
+    "attribute_time": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d+)?$",
+      "description": "A time of day as a state attribute holds it, HH:MM:SS, in the institution's local time."
     }
   },
   "commands": {
@@ -12915,350 +12920,972 @@
       {
         "entity_id": "sensor.aula_<child>_<institution>_status",
         "scope": "child",
-        "attributes": [
-          "check_in_time",
-          "check_out_time",
-          "check_in_time_expected",
-          "check_out_time_expected",
-          "exit_with",
-          "institution_name",
-          "location_description",
-          "location_icon",
-          "location_name",
-          "main_group"
-        ]
+        "options": [
+          "not_present",
+          "sick",
+          "reported_absent",
+          "present",
+          "field_trip",
+          "sleeping",
+          "spare_time_activity",
+          "physical_placement",
+          "checked_out",
+          "other"
+        ],
+        "attributes": {
+          "check_in_time": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "check_out_time": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "check_in_time_expected": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "check_out_time_expected": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "exit_with": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "institution_name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "location_description": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "location_icon": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "location_name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "main_group": {
+            "type": "string"
+          }
+        }
       },
       {
         "entity_id": "sensor.aula_<child>_<institution>_presence",
         "scope": "child",
-        "attributes": [
-          "check_in_time",
-          "check_out_time",
-          "check_in_time_expected",
-          "check_out_time_expected",
-          "exit_with",
-          "institution_name",
-          "main_group"
-        ]
+        "options": [
+          "not_present",
+          "present",
+          "unknown"
+        ],
+        "attributes": {
+          "check_in_time": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "check_out_time": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "check_in_time_expected": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "check_out_time_expected": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "exit_with": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "institution_name": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "main_group": {
+            "type": "string"
+          }
+        }
       },
       {
         "entity_id": "sensor.aula_<child>_<institution>_present_duration",
         "scope": "child",
-        "attributes": [
-          "check_in_time",
-          "check_out_time",
-          "main_group"
-        ]
+        "attributes": {
+          "check_in_time": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "check_out_time": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/attribute_time"
+              }
+            ]
+          },
+          "main_group": {
+            "type": "string"
+          }
+        }
       },
       {
         "entity_id": "calendar.aula_<child>_<institution>_events",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "calendar.aula_<child>_<institution>_weekly_plans",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "calendar.aula_<child>_<institution>_birthdays",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "calendar.aula_<child>_<institution>_easyiq_weekly_plans",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "calendar.aula_<child>_<institution>_newsletter",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "image.aula_<child>_<institution>_picture",
         "scope": "child",
-        "attributes": [
-          "child_id"
-        ]
+        "attributes": {
+          "child_id": {
+            "$ref": "#/$defs/aula_id"
+          }
+        }
       },
       {
         "entity_id": "todo.aula_<child>_<institution>_important",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "binary_sensor.aula_<child>_<institution>_school_today",
         "scope": "child",
-        "attributes": [
-          "start",
-          "end"
-        ]
+        "attributes": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          }
+        }
       },
       {
         "entity_id": "binary_sensor.aula_<child>_<institution>_school_tomorrow",
         "scope": "child",
-        "attributes": [
-          "start",
-          "end"
-        ]
+        "attributes": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          }
+        }
       },
       {
         "entity_id": "sensor.aula_<child>_<institution>_school_start",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "sensor.aula_<child>_<institution>_school_end",
         "scope": "child",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "binary_sensor.aula_<child>_<institution>_vacation_request",
         "scope": "child",
-        "attributes": [
-          "count",
-          "deadline"
-        ]
+        "attributes": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/day"
+              }
+            ]
+          }
+        }
       },
       {
         "entity_id": "calendar.aula_events_<parent>_<institution>",
         "scope": "parent",
-        "attributes": []
+        "attributes": {}
       },
       {
         "entity_id": "binary_sensor.aula_unread_message",
         "scope": "login",
-        "attributes": [
-          "total",
-          "subject",
-          "text",
-          "timestamp",
-          "recipients",
-          "sensitive",
-          "muted",
-          "marked"
-        ]
+        "attributes": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          },
+          "recipients": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "marked": {
+            "type": "boolean"
+          }
+        }
       },
       {
         "entity_id": "binary_sensor.aula_unread_post",
         "scope": "login",
-        "attributes": [
-          "total",
-          "alert",
-          "title"
-        ]
+        "attributes": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "alert": {
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
       },
       {
         "entity_id": "binary_sensor.aula_unread_calendar",
         "scope": "login",
-        "attributes": [
-          "total",
-          "alert",
-          "title",
-          "all_day",
-          "start_datetime",
-          "end_datetime"
-        ]
+        "attributes": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "alert": {
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "all_day": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "start_datetime": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          },
+          "end_datetime": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          }
+        }
       },
       {
         "entity_id": "binary_sensor.aula_unread_gallery",
         "scope": "login",
-        "attributes": [
-          "total"
-        ]
+        "attributes": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       {
         "entity_id": "binary_sensor.aula_unread_presence",
         "scope": "login",
-        "attributes": [
-          "total",
-          "alert",
-          "title",
-          "text",
-          "start_datetime",
-          "end_datetime"
-        ]
+        "attributes": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "alert": {
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "start_datetime": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          },
+          "end_datetime": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/instant"
+              }
+            ]
+          }
+        }
       },
       {
         "entity_id": "event.aula_calendar",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_schedule",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_presence",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_messages",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_posts",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_pictures",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_documents",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_administration",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       },
       {
         "entity_id": "event.aula_file_scanning",
         "scope": "login",
-        "attributes": [
-          "event_type",
-          "config_entry_id",
-          "device_id",
-          "child_id",
-          "event_id",
-          "vacation_request_id",
-          "post_id",
-          "thread_id",
-          "album_id",
-          "media_ids",
-          "common_file_id",
-          "document_id",
-          "subject",
-          "title"
-        ]
+        "attributes": {
+          "event_type": {
+            "$ref": "#/$defs/event_type"
+          },
+          "config_entry_id": {
+            "$ref": "#/entities/event/data/properties/config_entry_id"
+          },
+          "device_id": {
+            "$ref": "#/entities/event/data/properties/device_id"
+          },
+          "child_id": {
+            "$ref": "#/entities/event/data/properties/child_id"
+          },
+          "event_id": {
+            "$ref": "#/entities/event/data/properties/event_id"
+          },
+          "vacation_request_id": {
+            "$ref": "#/entities/event/data/properties/vacation_request_id"
+          },
+          "post_id": {
+            "$ref": "#/entities/event/data/properties/post_id"
+          },
+          "thread_id": {
+            "$ref": "#/entities/event/data/properties/thread_id"
+          },
+          "album_id": {
+            "$ref": "#/entities/event/data/properties/album_id"
+          },
+          "media_ids": {
+            "$ref": "#/entities/event/data/properties/media_ids"
+          },
+          "common_file_id": {
+            "$ref": "#/entities/event/data/properties/common_file_id"
+          },
+          "document_id": {
+            "$ref": "#/entities/event/data/properties/document_id"
+          },
+          "subject": {
+            "$ref": "#/entities/event/data/properties/subject"
+          },
+          "title": {
+            "$ref": "#/entities/event/data/properties/title"
+          }
+        }
       }
     ],
     "event": {

@@ -18,6 +18,7 @@ ROOT = Path(__file__).parents[1]
 CONTRACT = ROOT / "api" / "aula_connect.api.json"
 OUTPUT = ROOT / "docs" / "websocket-api.md"
 DEFS = "#/$defs/"
+EVENT_DATA = "#/entities/event/data/properties/"
 ENDINGS = {"entry_unloaded": "when the login is unloaded", "device_disabled": "when the child's device is disabled"}
 """Each reason a subscription ends for, in words."""
 
@@ -153,6 +154,14 @@ def _rows(schema: Any, prefix: str = "") -> list[str]:
             ) else ""
             rows += _rows(nested, f"{path}{inner}.")
     return rows
+
+
+def _attribute(name: str, schema: Any) -> str:
+    """A state attribute with its type, but where it is a field of the event data, described there."""
+    reference = cast(dict[str, Any], schema).get("$ref")
+    if isinstance(reference, str) and reference.startswith(EVENT_DATA):
+        return f"`{name}`"
+    return f"`{name}`: {_type(schema)}"
 
 
 def _fields(schema: Any, required_header: str = "Required") -> list[str]:
@@ -307,10 +316,11 @@ def render(contract: dict[str, Any]) -> str:
     for name, spec in actions.items():
         lines += _action(name, spec)
     entities = cast(dict[str, Any], contract["entities"])
-    lines += ["## Entities", "", "| Entity | One per | Attributes |", "| --- | --- | --- |"]
+    lines += ["## Entities", "", "| Entity | One per | States | Attributes |", "| --- | --- | --- | --- |"]
     for entity in cast(list[dict[str, Any]], entities["list"]):
-        attributes = ", ".join(f"`{name}`" for name in cast(list[str], entity["attributes"]))
-        lines.append(f"| `{entity['entity_id']}` | {entity['scope']} | {attributes} |")
+        states = ", ".join(f"`{state}`" for state in cast(list[str], entity.get("options", [])))
+        attributes = "; ".join(_attribute(name, schema) for name, schema in cast(dict[str, Any], entity["attributes"]).items())
+        lines.append(f"| `{entity['entity_id']}` | {entity['scope']} | {states} | {attributes} |")
     lines += ["", "### Event data", "", "The event entities fire these event types:", ""]
     lines += [_type(entities["event"]["event_types"]) + ".", "", "Each with this data:", "", *_fields(entities["event"]["data"], "Always")]
     lines += ["### To-do items", ""]

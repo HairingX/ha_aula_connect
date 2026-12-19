@@ -292,17 +292,16 @@
       "status": {
         "name": "Status",
         "state": {
-          "0": "Ikke til stede",
-          "1": "Syg",
-          "10": "10",
-          "2": "Meldt fraværende",
-          "3": "Tilstede",
-          "4": "Udflugt",
-          "5": "Sover",
-          "6": "Fritidsaktivitet",
-          "7": "Tilstede på lokation",
-          "8": "Tjekket ud",
-          "9": "9"
+          "not_present": "Ikke til stede",
+          "sick": "Syg",
+          "reported_absent": "Meldt fraværende",
+          "present": "Tilstede",
+          "field_trip": "Udflugt",
+          "sleeping": "Sover",
+          "spare_time_activity": "Fritidsaktivitet",
+          "physical_placement": "Tilstede på lokation",
+          "checked_out": "Tjekket ud",
+          "other": "Andet"
         },
         "state_attributes": {
           "check_in_time": {

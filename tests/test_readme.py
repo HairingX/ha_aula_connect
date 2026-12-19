@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import time
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ from aula_connect.api.models.aula_notification_models import (
     AulaSubstituteAddedNotification,
     AulaVacationResponseRequiredNotification,
 )
-from aula_connect.api.models.module import AulaDailyOverview
+from aula_connect.api.models.module import AulaDailyOverview, AulaLocation
 
 from custom_components.aula_connect.const import DOMAIN
 
@@ -52,7 +53,20 @@ def _documented() -> dict[str, set[str]]:
 async def created_entities(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> dict[str, set[str]]:
     """The entities set up for the made-up account, each Aula told something of, by their entity
     id with the child, the parent and the institution as placeholders, with their own attributes."""
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
+    aula.daily_overviews = [
+        AulaDailyOverview(
+            id=1,
+            institution_profile=SCHOOL,
+            status=7,
+            check_in_time=time(8, 5),
+            check_in_time_expected=time(8, 0),
+            is_default_check_in_time_expected=False,
+            check_out_time_expected=time(15, 30),
+            is_default_check_out_time_expected=False,
+            exit_with="Pat",
+            location=AulaLocation(description="By the window", id=1, name="Library", icon="book"),
+        )
+    ]
     await set_up(hass, freezer)
     aula.message_threads = [message_thread(1, "m1")]
     aula.notifications = [

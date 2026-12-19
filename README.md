@@ -174,8 +174,8 @@ allowed once Aula no longer lists it.
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today: Not present, Sick, Reported absent, Present, Field trip, Sleeping, Spare time activity, Present at location or Checked out. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_presence` | Present while the child is at the institution, on a field trip, asleep or at a location; Not present before arriving, when sick or reported absent, at a spare time activity and when checked out; Unknown otherwise. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today, as the websocket API's `status` names it: `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement` (present at a location), `checked_out`, or `other` for a status Aula has that Aula Connect does not name; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_presence` | `present` while the child is at the institution, on a field trip, asleep or at a location; `not_present` before arriving, when sick or reported absent, at a spare time activity and when checked out; `unknown` otherwise; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
 | `sensor.aula_<child>_<institution>_present_duration` | Minutes the child has been checked in today. | `check_in_time`, `check_out_time`, `main_group` |
 | `calendar.aula_<child>_<institution>_events` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
 | `calendar.aula_<child>_<institution>_weekly_plans` | The weekly plan's tasks and comments, one all-day event each. | |
@@ -333,7 +333,7 @@ automation:
     triggers:
       - trigger: state
         entity_id: sensor.aula_alma_school_status
-        to: "8"
+        to: "checked_out"
     actions:
       - action: notify.notify
         data:
@@ -396,8 +396,8 @@ The calendars show in Home Assistant's own calendar, as every calendar entity do
   code readers and approving in the app on the phone that shows the page are not supported.
 - The texts Aula Connect adds to calendar events, such as the word for a substitute teacher and the
   one for the age a child turns, are in Danish.
-- Aula reports two presence states whose meaning is not known; the status sensor then shows 9
-  or 10.
+- Aula reports two presence states whose meaning is not known; the status sensor then shows
+  `other`.
 - What is sent to Aula is limited to the actions below. A new message cannot be started, only a
   reply in a thread there is; pick-up times, check-in and check-out cannot be registered.
 - A child reported sick through IST's Tabulex cannot be reported well again from Home

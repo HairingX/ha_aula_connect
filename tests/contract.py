@@ -395,7 +395,7 @@ class Transcripts:
 
 def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
     """What `new` breaks of `old`, two contracts of the same api: every command, action, entity,
-    attribute and event field kept, with no right taken where none was nor another; every request
+    entity state, attribute and event field kept, each attribute as an answer field is, with no right taken where none was nor another; every request
     field, at every depth, kept with its types, its default and its values, taking null where it
     did, bound no tighter and not made required; every answer field, of the commands and the
     actions alike, kept with its type, its values and its nullability, and sent where it always
@@ -445,12 +445,21 @@ def incompatibilities(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[st
         now = new["limits"].get(name)
         if now is None or (now > value if name.endswith("_min") else now < value):
             found.append(f"the limit {name} is tighter")
-    entities = {entity["entity_id"]: entity["attributes"] for entity in new["entities"]["list"]}
+    entities = {entity["entity_id"]: entity for entity in new["entities"]["list"]}
     for entity in old["entities"]["list"]:
-        if entity["entity_id"] not in entities:
-            found.append(f"{entity['entity_id']} is gone")
-        elif missing := [name for name in entity["attributes"] if name not in entities[entity["entity_id"]]]:
-            found.append(f"{entity['entity_id']} lost {missing}")
+        name = entity["entity_id"]
+        if name not in entities:
+            found.append(f"{name} is gone")
+            continue
+        now = entities[name]
+        if missing := [option for option in entity.get("options", []) if option not in now.get("options", [])]:
+            found.append(f"{name} lost the states {missing}")
+        for attribute, schema in entity["attributes"].items():
+            if attribute not in now["attributes"]:
+                found.append(f"{name} lost {attribute}")
+            # The event data's fields, which the event entities' attributes are, are compared once below.
+            elif not str(schema.get("$ref", "")).startswith("#/entities/event/"):
+                found += _answer_broken(f"{name} {attribute}", schema, now["attributes"][attribute], old, new)
     for key, names in old["placeholders"].items():
         found += [f"{key} carries {name} no more" for name in names if name not in new["placeholders"].get(key, {})]
     found += _answer_broken("event data", old["entities"]["event"]["data"], new["entities"]["event"]["data"], old, new)
