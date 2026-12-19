@@ -12,9 +12,12 @@
           "result": {
             "vacations": [
               {
-                "id": 7,
+                "source": "registered",
+                "vacation_id": 7,
+                "vacation_request_id": null,
                 "start": "2027-07-05",
                 "end": "2027-07-24",
+                "title": null,
                 "comment": "Sommerferie",
                 "editable": true
               }

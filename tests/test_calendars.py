@@ -426,7 +426,7 @@ async def test_calendars_whose_login_aula_no_longer_accepts_ask_to_log_in_again(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     with patch.object(aula, "get_calendar_events", side_effect=AulaCredentialError("expired")):
-        await set_up(hass, freezer)
+        await set_up(hass, freezer, loads=False)
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [flow.get("context", {}).get("source") for flow in flows] == ["reauth"]
 

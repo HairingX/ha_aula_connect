@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
-from datetime import time
+from datetime import date, time
 from pathlib import Path
 from typing import Any, TypeVar
 from unittest.mock import patch
@@ -21,6 +21,9 @@ from aula_connect.api.models.aula_notification_models import (
 from aula_connect.api.models.module import (
     AulaNotification,
     AulaDailyOverview,
+    AulaPresenceActivityType,
+    AulaPresencePlan,
+    AulaRepeatPattern,
     AulaLocation,
     AulaMessageText,
     AulaMessageThread,
@@ -35,8 +38,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.aula_connect.const import DOMAIN
 
+from .contract import CONTRACT
 from .fake_aula import SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
 
@@ -48,43 +51,42 @@ COMMON_ATTRIBUTES = {"friendly_name", "icon", "device_class", "unit_of_measureme
 
 
 @pytest.mark.parametrize(
-    ("status", "presence", "named"),
+    ("status", "phase", "state"),
     [
-        (0, "not_present", "not_present"),
-        (1, "not_present", "sick"),
-        (2, "not_present", "reported_absent"),
-        (3, "present", "present"),
-        (8, "not_present", "checked_out"),
-        (9, "unknown", "other"),
+        (0, "expected", "not_arrived"),
+        (1, "not_coming", "sick"),
+        (2, "not_coming", "absent"),
+        (3, "in_care", "present"),
+        (8, "gone", "gone"),
+        (12, "unknown", "unknown"),
     ],
-    ids=["not arrived", "sick", "reported absent", "present", "checked out", "unknown"],
+    ids=["not arrived", "sick", "absent", "present", "gone", "unknown"],
 )
-async def test_presence_says_whether_the_child_is_at_the_institution_and_the_status_names_it_as_the_api_does(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, status: int, presence: str, named: str
+async def test_the_presence_is_the_phase_of_the_state_the_status_names_as_the_api_does(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, status: int, phase: str, state: str
 ) -> None:
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=status)]
     await set_up(hass, freezer)
-    state = hass.states.get("sensor.aula_presence_alma_school")
-    assert state is not None
-    assert state.state == presence
+    presence = hass.states.get("sensor.aula_presence_alma_school")
+    assert presence is not None and presence.state == phase
     status_state = hass.states.get("sensor.aula_status_alma_school")
-    assert status_state is not None
-    assert status_state.state == named
+    assert status_state is not None and status_state.state == state
+    assert status_state.attributes["phase"] == (None if phase == "unknown" else phase)
+    assert status_state.attributes["date"] == "2026-12-28"
 
 
 @pytest.mark.parametrize("language", ["en", "da"])
-async def test_the_status_s_states_are_the_api_s_presence_statuses_each_translated(
+async def test_the_status_s_and_the_presence_s_states_are_the_api_s_each_translated(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, language: str
 ) -> None:
-    from custom_components.aula_connect.enums import OTHER, PRESENCE_STATUS
-
     aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
     await set_up(hass, freezer)
-    state = hass.states.get("sensor.aula_status_alma_school")
-    assert state is not None
-    assert state.attributes["options"] == [*PRESENCE_STATUS.values(), OTHER]
-    translated = json.loads((TRANSLATIONS / f"{language}.json").read_text())["entity"]["sensor"]["status"]["state"]
-    assert list(translated) == state.attributes["options"]
+    translated = json.loads((TRANSLATIONS / f"{language}.json").read_text())["entity"]["sensor"]
+    for key, enum in (("status", "presence_state"), ("presence", "presence_phase")):
+        state = hass.states.get(f"sensor.aula_{key}_alma_school")
+        assert state is not None
+        assert set(state.attributes["options"]) == set(CONTRACT["$defs"][enum]["enum"]) - {"unknown"}
+        assert set(translated[key]["state"]) == set(state.attributes["options"])
 
 
 @pytest.mark.parametrize("language", ["en", "da"])
@@ -101,11 +103,11 @@ async def test_every_attribute_has_a_name(
         assert set(state.attributes) - COMMON_ATTRIBUTES <= set(named), state.entity_id
 
 
-async def test_the_status_shows_where_the_child_is(
+async def test_the_status_shows_where_the_child_is_and_the_comment_of_the_day(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     location = AulaLocation(description="By the lake", id=4, name="Forest", icon="tree")
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=7, location=location)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=7, location=location, check_in_time=time(8))]
     await set_up(hass, freezer)
     state = hass.states.get("sensor.aula_status_alma_school")
     assert state is not None
@@ -114,49 +116,38 @@ async def test_the_status_shows_where_the_child_is(
     assert state.attributes["location_description"] == "By the lake"
     assert state.attributes["location_icon"] == "tree"
     assert state.attributes["institution_name"] == "School"
+    assert state.attributes["check_in_time"] == time(8)
 
 
-async def test_the_status_shows_the_new_day_s_from_midnight_not_yesterday_s(
+async def test_the_status_is_of_the_new_day_from_midnight_unknown_until_its_overview_is_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=7)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=8, check_in_time=time(8), check_out_time=time(14))]
     await set_up(hass, freezer)
-    freezer.move_to(at(28, 23, 58))
-    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_refresh()
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
+    state = hass.states.get("sensor.aula_status_alma_school")
+    assert state is not None and state.state == "gone"
+    reads = aula.reads.count("get_daily_overviews")
     freezer.move_to(at(29, 0, 0))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     state = hass.states.get("sensor.aula_status_alma_school")
-    assert state is not None and state.state == "not_present"
-
-
-async def test_a_status_aula_has_not_documented_is_other_and_its_presence_home_assistant_s_unknown(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
-) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=12)]
-    await set_up(hass, freezer)
-    state = hass.states.get("sensor.aula_status_alma_school")
-    assert state is not None
-    assert state.state == "other"
-    assert state.attributes["icon"] == "mdi:map-marker-off"
-    presence = hass.states.get("sensor.aula_presence_alma_school")
-    assert presence is not None and presence.state == "unknown"
-    assert presence.attributes["options"] == ["not_present", "present"]
+    assert state is not None and state.state == "unknown"
+    assert state.attributes["check_in_time"] is None and state.attributes["date"] == "2026-12-29"
+    assert aula.reads.count("get_daily_overviews") == reads
 
 
 @pytest.mark.parametrize(
-    ("status", "check_in", "check_out", "minutes", "icon"),
+    ("status", "check_in", "check_out", "minutes"),
     [
-        (8, time(8, 0), time(14, 30), "390", "mdi:timer-check"),
-        (3, time(8, 0), None, "120", "mdi:timer-play"),
-        (0, time(11, 0), None, "0", "mdi:timer"),
-        (1, None, None, "0", "mdi:timer-remove"),
-        (12, None, None, "0", "mdi:timer-alert"),
+        (8, time(8, 0), time(14, 30), "390"),
+        (3, time(8, 0), None, "120"),
+        (0, time(11, 0), None, "unknown"),
+        (1, None, None, "unknown"),
+        (12, None, None, "unknown"),
     ],
-    ids=["checked out", "checked in", "before arrival", "sick", "unknown"],
+    ids=["gone", "checked in", "before arrival", "sick", "unknown"],
 )
-async def test_the_presence_duration_counts_the_minutes_since_check_in(
+async def test_presence_duration_stops_at_check_out_or_leaving_care(
     hass: HomeAssistant,
     aula: FakeAula,
     freezer: FrozenDateTimeFactory,
@@ -164,7 +155,6 @@ async def test_the_presence_duration_counts_the_minutes_since_check_in(
     check_in: time | None,
     check_out: time | None,
     minutes: str,
-    icon: str,
 ) -> None:
     aula.daily_overviews = [
         AulaDailyOverview(
@@ -175,63 +165,69 @@ async def test_the_presence_duration_counts_the_minutes_since_check_in(
     state = hass.states.get("sensor.aula_present_duration_alma_school")
     assert state is not None
     assert state.state == minutes
-    assert state.attributes["icon"] == icon
-    assert state.attributes["check_in_time"] == check_in
+    assert state.attributes["check_in_time"] == (check_in if status in (3, 8) else None)
     assert state.attributes["check_out_time"] == check_out
 
 
+async def test_presence_duration_counts_on_each_minute_while_in_care(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3, check_in_time=time(8))]
+    await set_up(hass, freezer)
+    freezer.move_to(at(28, 10, 5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.aula_present_duration_alma_school")
+    assert state is not None and state.state == "125"
+
+
 @pytest.mark.parametrize(
-    ("default_in", "default_out", "expected"),
+    ("entry", "exit_time", "expected"),
     [
-        (True, True, (None, None)),
-        (False, False, (time(8, 0), time(15, 30))),
-        (True, False, (None, time(15, 30))),
-        (None, True, (time(8, 0), None)),
+        (None, None, (None, None)),
+        (time(8, 0), time(15, 30), (time(8, 0), time(15, 30))),
     ],
-    ids=["both_default", "both_planned", "default_entry", "default_exit"],
+    ids=["default", "planned"],
 )
-async def test_the_presence_sensors_tell_only_the_times_the_family_planned_never_aula_s_defaults(
+async def test_default_times_are_never_planned(
     hass: HomeAssistant,
     aula: FakeAula,
     freezer: FrozenDateTimeFactory,
-    default_in: bool | None,
-    default_out: bool | None,
+    entry: time | None,
+    exit_time: time | None,
     expected: tuple[time | None, time | None],
 ) -> None:
-    aula.daily_overviews = [
-        AulaDailyOverview(
-            id=1,
-            institution_profile=SCHOOL,
-            status=0,
-            check_in_time_expected=time(8, 0),
-            check_out_time_expected=time(15, 30),
-            is_default_check_in_time_expected=default_in,
-            is_default_check_out_time_expected=default_out,
-        )
+    default = entry is None
+    aula.presence_plans = [
+        AulaPresencePlan(5, 11, date(2026, 12, 28), AulaPresenceActivityType.PICKED_UP_BY, entry or time(5), exit_time or time(23, 59), "Kim Sample",
+                         None, None, None, None, AulaRepeatPattern.NEVER, date(2026, 12, 28), None, False, default, default, False)
     ]
     await set_up(hass, freezer)
     for entity_id in ("sensor.aula_status_alma_school", "sensor.aula_presence_alma_school"):
         state = hass.states.get(entity_id)
         assert state is not None
         assert (state.attributes["check_in_time_expected"], state.attributes["check_out_time_expected"]) == expected
+        assert state.attributes["exit_with"] == "Kim Sample"
 
 
-async def test_the_presence_duration_is_unavailable_once_aula_gives_no_daily_overview_twice_in_a_row(
+async def test_a_failed_overview_read_makes_todays_state_null_and_the_entities_unavailable(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [
         AulaDailyOverview(id=1, institution_profile=SCHOOL, status=8, check_in_time=time(8), check_out_time=time(9))
     ]
     await set_up(hass, freezer)
-    aula.daily_overviews = []
-    await async_setup_component(hass, "homeassistant", {})
-    await hass.services.async_call(
-        "homeassistant", "update_entity", {"entity_id": "sensor.aula_present_duration_alma_school"}, blocking=True
-    )
-    await hass.async_block_till_done()
-    state = hass.states.get("sensor.aula_present_duration_alma_school")
-    assert state is not None
-    assert state.state == "unavailable"
+    with patch.object(aula, "get_daily_overviews", side_effect=RuntimeError("down")):
+        await async_setup_component(hass, "homeassistant", {})
+        await hass.services.async_call(
+            "homeassistant", "update_entity", {"entity_id": "sensor.aula_present_duration_alma_school"}, blocking=True
+        )
+        await hass.async_block_till_done()
+    for key in ("status", "presence", "present_duration"):
+        state = hass.states.get(f"sensor.aula_{key}_alma_school")
+        assert state is not None and state.state == "unavailable", key
+    school = hass.states.get("binary_sensor.aula_school_today_alma_school")
+    assert school is not None and school.state != "unavailable"
 
 
 async def test_a_daily_overview_missing_from_one_read_is_read_again_and_the_presence_stays(

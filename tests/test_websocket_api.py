@@ -150,17 +150,21 @@ async def test_the_children_of_every_loaded_entry_are_listed(
     # The second is from before its rights, and shares what is unread besides the reading, and
     # changing what is packed.
     before = ["unread", "news_read", "gallery_read", "contacts", "pack_changes"]
+    # Aula lists no daily overview of the child, and the sick report routes are read only with their right.
+    facts = {"registers_presence": False, "sick_route": None, "sick_report": None, "vacation_requests_pending": 0, "timetable": None}
+    first = {
+        "entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "rights": every, **facts, "sick_route": "aula",
+        "sick_report": {"reported": False, "can_report": True, "cannot_report": None, "can_undo": False},
+    }
     assert listed == {
         "children": [
-            {"entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "rights": every},
-            {"entry_id": second.entry_id, **alma, "picture_entity": "image.aula_2_picture_alma_school", "rights": before},
+            first,
+            {"entry_id": second.entry_id, **alma, "picture_entity": "image.aula_2_picture_alma_school", "rights": before, **facts},
         ]
     }
 
     assert await hass.config_entries.async_unload(second.entry_id)
-    assert await _children(client) == {
-        "children": [{"entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "rights": every}]
-    }
+    assert await _children(client) == {"children": [first]}
 
 
 async def test_the_children_are_sent_again_as_aula_the_entities_or_the_entries_change_them(

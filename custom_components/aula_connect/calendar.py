@@ -12,6 +12,7 @@ import logging
 from .aula_calendar_coordinator import BIRTHDAYS, EASYIQ_WEEKPLANS, EVENTS, NEWSLETTERS, WEEKLY_PLANS, AulaCalendarCoordinator, AulaCalendarCoordinatorData
 from .aula_data import AulaConfigEntry
 from .aula_data_coordinator import AulaDataCoordinator
+from .const import institution_today
 from aula_connect.api.models.constants import (
     AulaCalendarEventType, CALENDAR_EVENT_ICON, WEEKLY_PLAN_TASK_ICON,
     get_label,
@@ -170,7 +171,7 @@ class AulaBirthdayCalendar(AulaCalendarEntityBase, CalendarEntity):
         return events
 
     def _get_active_or_upcoming_event(self) -> CalendarEvent | None:
-        today = now().date()
+        today = institution_today()
         upcoming = [
             (start, birthday)
             for birthday in self.coordinator.get_birthdays(self._profile)

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 import logging
+from pathlib import Path
+import re
 from zoneinfo import ZoneInfo
 from unittest.mock import AsyncMock, patch
 
@@ -11,11 +14,15 @@ import pytest
 from aula_connect.api.models.aula_parser import now as aula_now
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.aula_connect.aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
-from custom_components.aula_connect.const import CONF_ACCESS_TOKEN, DOMAIN
+from custom_components.aula_connect.const import CONF_ACCESS_TOKEN, DOMAIN, institution_today
+
+INTEGRATION = Path(__file__).parent.parent / "custom_components" / "aula_connect"
 
 DATA = {
     "mitid_username": "parent",
@@ -56,15 +63,30 @@ async def test_an_entry_sets_up_and_unloads(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.usefixtures("offline")
-async def test_aula_s_times_take_home_assistant_s_time_zone_and_follow_it_when_changed(hass: HomeAssistant) -> None:
-    await hass.config.async_set_time_zone("Europe/Copenhagen")
+async def test_days_are_formed_in_copenhagen(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Aula's institutions are Danish, whatever time zone Home Assistant runs in."""
+    await hass.config.async_set_time_zone("America/New_York")
+    freezer.move_to(datetime(2026, 12, 29, 4, 30, tzinfo=UTC))
     entry = MockConfigEntry(domain=DOMAIN, unique_id="Aula", title="Aula", data=DATA, version=2)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert aula_now().tzinfo == ZoneInfo("Europe/Copenhagen")
-    await hass.config.async_update(time_zone="America/New_York")
+    assert dt_util.now().date() == date(2026, 12, 28)
+    assert institution_today() == date(2026, 12, 29)
+    await hass.config.async_update(time_zone="Europe/London")
     await hass.async_block_till_done()
-    assert aula_now().tzinfo == ZoneInfo("America/New_York")
+    assert aula_now().tzinfo == ZoneInfo("Europe/Copenhagen")
+
+
+def test_no_day_is_formed_in_home_assistant_s_time_zone() -> None:
+    local = re.compile(r"as_local\(|start_of_local_day|dt_util\.now\(\)|\bnow\(\)\.date\(\)|date\.today\(|datetime\.now\(")
+    found = [
+        f"{path.name}:{number}"
+        for path in sorted(INTEGRATION.glob("*.py"))
+        for number, line in enumerate(path.read_text().splitlines(), 1)
+        if local.search(line)
+    ]
+    assert found == []
 
 
 @pytest.mark.usefixtures("offline")

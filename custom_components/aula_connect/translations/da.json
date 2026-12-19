@@ -247,8 +247,11 @@
       "presence": {
         "name": "Tilstede",
         "state": {
-          "not_present": "Ikke tilstede",
-          "present": "Tilstede"
+          "expected": "Forventes",
+          "in_care": "Passes",
+          "gone": "Gået",
+          "not_coming": "Kommer ikke",
+          "none": "Ingen"
         },
         "state_attributes": {
           "check_in_time": {
@@ -291,16 +294,20 @@
       "status": {
         "name": "Status",
         "state": {
-          "not_present": "Ikke tilstede",
-          "sick": "Syg",
-          "reported_absent": "Meldt fraværende",
+          "upcoming": "Kommer senere",
+          "not_arrived": "Ikke kommet",
           "present": "Tilstede",
-          "field_trip": "Udflugt",
           "sleeping": "Sover",
+          "field_trip": "Udflugt",
           "spare_time_activity": "Fritidsaktivitet",
           "physical_placement": "Tilstede på lokation",
-          "checked_out": "Tjekket ud",
-          "other": "Andet"
+          "gone": "Gået",
+          "sick": "Syg",
+          "absent": "Fraværende",
+          "vacation": "Ferie",
+          "did_not_come": "Kom ikke",
+          "off": "Fri",
+          "not_registered": "Ikke registreret"
         },
         "state_attributes": {
           "check_in_time": {
@@ -314,6 +321,9 @@
           },
           "check_out_time_expected": {
             "name": "Forventet check-out-tid"
+          },
+          "date": {
+            "name": "Dato"
           },
           "exit_with": {
             "name": "Hentes af"
@@ -332,6 +342,12 @@
           },
           "main_group": {
             "name": "Hovedgruppe"
+          },
+          "phase": {
+            "name": "Fase"
+          },
+          "since": {
+            "name": "Siden"
           }
         }
       },
@@ -1466,7 +1482,7 @@
       "message": "Ingen regel for det, der medbringes, nævner {thing}."
     },
     "no_custody": {
-      "message": "Aula lader kun en forælder med forældremyndighed ændre barnets komme/gå eller hvem der må hente det."
+      "message": "Aula lader kun en forælder med forældremyndighed over barnet, eller udvidet adgang til det, ændre barnets komme/gå, hvem der må hente det, eller melde det sygt."
     },
     "plan_day_past": {
       "message": "Intet blev sendt til Aula: {date} er gået."
@@ -1921,6 +1937,34 @@
         "page": {
           "name": "Side",
           "description": "Siden af tråde, tråden blev vist på, som Hent tråde svarer med; den søges først der."
+        }
+      }
+    },
+    "get_days": {
+      "name": "Hent dage",
+      "description": "Svarer med fakta om hver af barnets dage i en periode på højst 21 dage, weekender med: dagens slags, om barnet skal af sted, institutionens åbningstid eller lukning, en helligdag, en ferie, lektionerne, planen, fremmødet og om der er skrevet en besked. Det, der er ældre end et kvarter, læses først; det, der ikke kan læses, er null.",
+      "fields": {
+        "device_id": {
+          "name": "Barn",
+          "description": "Barnets enhed."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Den første dag."
+        },
+        "end": {
+          "name": "Slut",
+          "description": "Dagen efter den sidste."
+        }
+      }
+    },
+    "get_child": {
+      "name": "Hent barn",
+      "description": "Svarer med barnet, som det læses gennem sit login: navn, institution, billede, forælder, rettighederne for brugeren, der kalder, og de fakta om barnet, der ikke hører til en dato: om Aula registrerer fremmøde, hvordan barnet meldes sygt og sygemeldingen, de ferieforespørgsler, der venter på svar, og om barnet har et skema.",
+      "fields": {
+        "device_id": {
+          "name": "Barn",
+          "description": "Barnets enhed."
         }
       }
     },

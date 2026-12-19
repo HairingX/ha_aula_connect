@@ -177,9 +177,9 @@ allowed once Aula no longer lists it.
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.aula_<child>_<institution>_status` | What Aula says about the child today, as the websocket API's `status` names it: `not_present`, `sick`, `reported_absent`, `present`, `field_trip`, `sleeping`, `spare_time_activity`, `physical_placement` (present at a location), `checked_out`, or `other` for a status Aula has that Aula Connect does not name; shown translated. Unknown on a day the institution is not open. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_presence` | `present` while the child is at the institution, on a field trip, asleep or at a location; `not_present` before arriving, when sick or reported absent, at a spare time activity and when checked out; Home Assistant's own unknown otherwise, and on a day the institution is not open; shown translated. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
-| `sensor.aula_<child>_<institution>_present_duration` | Minutes the child has been checked in today; unknown on a day the institution is not open. | `check_in_time`, `check_out_time`, `main_group` |
+| `sensor.aula_<child>_<institution>_status` | The child's presence today, as the websocket API's `presence.state` names it: `upcoming`, `not_arrived`, `did_not_come`, `present`, `sleeping`, `field_trip`, `spare_time_activity`, `physical_placement` (present at a location), `gone`, `sick`, `absent`, `vacation`, `off` (a day the child does not attend) or `not_registered` (Aula does not register the child's presence); shown translated. Home Assistant's own unknown where it cannot be known; a status Aula has that Aula Connect does not know is unknown, and raises a repair issue. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group`, `date`, `phase`, `since` |
+| `sensor.aula_<child>_<institution>_presence` | The phase of the child's presence today, as `presence.phase` names it: `expected`, `in_care`, `gone`, `not_coming` or `none`; shown translated. Home Assistant's own unknown where it cannot be known. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
+| `sensor.aula_<child>_<institution>_present_duration` | Minutes from today's check-in to its check-out, or to now while the child is in care; unknown otherwise. | `check_in_time`, `check_out_time`, `main_group` |
 | `calendar.aula_<child>_<institution>_events` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
 | `calendar.aula_<child>_<institution>_weekly_plans` | The weekly plan's tasks and comments, one all-day event each. | |
 | `calendar.aula_<child>_<institution>_birthdays` | The birthdays Aula ties to the child, such as its class's, with the age each turns. | |
@@ -187,22 +187,29 @@ allowed once Aula no longer lists it.
 | `calendar.aula_<child>_<institution>_newsletter` | The MinUddannelse newsletters, one for each week, with their HTML as the description. | |
 | `image.aula_<child>_<institution>_picture` | The child's profile picture in Aula, read anew when it is shown, as Aula's link to it expires within the hour; the time it last changed. Aula's link is never an attribute. | `child_id` |
 | `todo.aula_<child>_<institution>_important` | What the weekly plan marks as important - its tasks: homework, things to bring, things to decide - each due on its day: the number not ticked. Ticking one is remembered in Home Assistant only, never told to Aula; a task cannot be added, renamed or removed, as the plan is the teachers'. | |
-| `binary_sensor.aula_<child>_<institution>_school_today` | On when the child has lessons today; off on a day without, and on a holiday. | `start`, `end` |
+| `binary_sensor.aula_<child>_<institution>_school_today` | On where today's kind is `school`: lessons are held, on a holiday too; off on a vacation, a closure, a weekend, a holiday without lessons and a day without lessons; unknown where the kind is not known. | `start`, `end` |
 | `binary_sensor.aula_<child>_<institution>_school_tomorrow` | The same for tomorrow. | `start`, `end` |
-| `sensor.aula_<child>_<institution>_school_start` | When the child's first lesson today starts; unknown on a day off. | |
-| `sensor.aula_<child>_<institution>_school_end` | When the child's last lesson today ends; unknown on a day off. | |
+| `sensor.aula_<child>_<institution>_school_start` | When the child's first held lesson today starts, where today's kind is `school`; unknown otherwise. | |
+| `sensor.aula_<child>_<institution>_school_end` | When the child's last held lesson today ends, where today's kind is `school`; unknown otherwise. | |
 | `binary_sensor.aula_<child>_<institution>_vacation_request` | On while the institution waits for an answer to a vacation request that can still be answered: `count` of them, and the first `deadline`. | `count`, `deadline` |
 
-`check_in_time_expected` and `check_out_time_expected` are the times the family planned the child
-to come and go today, and the websocket API sends them as planned; none where Aula tells only its default
-time, which is no plan, such as 05:00 to 23:59 on a day without one.
+Every child entity shows the child's day today as the websocket API's `aula_connect/day/subscribe`
+sends it, made by the same functions. `check_in_time` and `check_out_time` are today's own, never
+another day's that Aula still tells; `check_in_time_expected` is the planned entry and
+`check_out_time_expected` the time the child leaves by - the exit, or a child that decides itself
+the end of its interval - none where Aula tells only its default time, which is no plan;
+`exit_with` is who fetches the child, as the guardian wrote it. `date` is today, `phase` the
+presence's phase and `since` the first day of a sickness or absence, or a vacation's start. The
+presence entities are unavailable while Aula's daily overview cannot be read, and Home
+Assistant's own unknown where a fact is not known.
 
 The weekly plan and birthday calendars and the list of what is important come with an institution that has
 weekly plans in Aula, the EasyIQ calendar with one that has EasyIQ's weekly plans, and the
 newsletter calendar with one that has MinUddannelse's newsletters.
 
-A school day is told from the lessons in the institution's calendar; a day with a holiday in it
-counts as a day off. The day moves on within 10 minutes of midnight.
+A school day is told from the lessons held in the institution's calendar, a cancelled lesson not
+counted. A vacation with lessons is off. The day moves on at midnight in Denmark, whatever Home
+Assistant's time zone.
 
 ### For each parent
 
@@ -272,15 +279,16 @@ can, and lets Aula's notifications say when to ask for more.
   not at all once it has gone home, or on a day off, until the institution opens again. A child
   still checked in while the institution is closed - after closing, at night, on a weekend or a
   closed day - is read every hour until it is checked out, as Aula checks it out by itself, late at
-  night or early in the morning. It is also read at midnight, as what Aula tells is never of a
-  later day than it is read on: a day's presence is never shown, nor taken as sick, on the next.
-  On a day the institution is not open - one of its closed days in Aula, such as a holiday, a day
-  its hours mark closed, or a weekend day it tells no hours for - Aula tells the last day the child
-  was registered, so the child has no presence that day: the presence sensors are unknown, and
-  nothing is remembered of the day. Where the hours could not be read and no closed day names
-  today, what Aula tells is taken as today's.
-  The hours and the closed days are read once a day; an institution that tells no hours in Aula
-  is taken as open on weekdays from 6 to 18. The minutes present count on in Home Assistant between reads.
+  night or early in the morning. It is not read at midnight: Aula keeps telling the day before
+  until its status is reset, so a new day's first read is when its institution opens.
+  What Aula tells is dated before it is kept: a check-in only with a status that says the child
+  came, a check-out only once it has gone, and nothing on a day the child does not attend, such as
+  a closed day or a weekend, as Aula then still tells the last day the child was registered. Each
+  day's registration is remembered 60 days, so a past day keeps when the child came and went. A
+  status read at or after the institution's close does not replace the day's.
+  The hours, the closed days, the vacations and today's and tomorrow's plans are read once a day,
+  and again an hour after a read fails; an institution that tells no hours in Aula is taken as
+  open until 18. The minutes present count on in Home Assistant between reads.
 - The way each child is reported sick is read once an hour, where someone may report sick.
 - The calendars are looked at every 10 minutes. Events, weekly plans, EasyIQ plans and
   newsletters are read again every 2 hours, birthdays once a day, two weeks ahead.
@@ -335,19 +343,19 @@ unavailable entities show it for as long as it lasts.
 
 ## Examples
 
-A notification when a child is checked out:
+A notification when a child has gone home - checked out, or gone from its institution:
 
 ```yaml
 automation:
-  - alias: "Alma is checked out"
+  - alias: "Alma has gone home"
     triggers:
       - trigger: state
         entity_id: sensor.aula_alma_school_status
-        to: "checked_out"
+        to: "gone"
     actions:
       - action: notify.notify
         data:
-          message: "Alma has been checked out ({{ state_attr('sensor.aula_alma_school_status', 'exit_with') }})."
+          message: "Alma has gone home ({{ state_attr('sensor.aula_alma_school_status', 'exit_with') }})."
 ```
 
 A notification when a message arrives in Aula:
@@ -602,7 +610,7 @@ shared ones.
 |--------|----------------------|
 | `aula_connect.report_sick` | Reports the child sick today at the institution Aula has it at, the way that institution lets guardians: in Aula's presence module, or through IST's Tabulex where its Aula widget is how the institution takes sick reports. Responds with the way it was reported. |
 | `aula_connect.undo_sick` | Takes back today's sick report. |
-| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the route, whether the child is found there (in Tabulex, by its name), at the same institution, and whether it is reported sick there today already. It takes the right to report sick. |
+| `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the `route`, and `sick_report`: whether the child is reported sick today, whether it can be reported or the report taken back now, and why not (`no_route`, `no_custody`, `already_reported`, or in Tabulex, looked up by its name, `child_not_found` or `other_institution`). Through Aula the daily overview is read first. It takes the right to report sick. |
 | `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to the day before `end`: the start today or later, the end after it and at most a year and a day after it, a comment of at most 250 characters. |
 | `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
 | `aula_connect.answer_vacation_request` | Answers the institution's vacation request `vacation_request_id`: for each weekday from today, whether the child comes, with `entry` and `exit` times where the request asks for them, and a `comment` of at most 1000 characters. |
@@ -678,11 +686,13 @@ the child's `device_id`, as the actions that change Aula do.
 | `aula_connect.get_media` | One picture or video by `media_id` (one of the `media_ids` an event tells), read alone from Aula, at Home Assistant's own addresses as for `get_album`. Takes the right to see the pictures. |
 | `aula_connect.get_threads` | The newest threads as last read, as `aula_connect/thread/subscribe` sends them, and `more`, whether Aula has more further back; with `page` (from 0, the newest), that page of the threads, read from Aula when called. A sensitive one without its text. Takes the right to read the messages. With a child's `device_id`, the threads about the child that can be replied in, and the one remembered for it, as `aula_connect/child/thread/list` answers, `thread_ids` found further back too; that takes the right to reply instead, and no `page`. |
 | `aula_connect.get_thread` | A thread's newest messages by `thread_id`, also of a thread further back than the newest; with the `page` of `get_threads` it was listed on, it is looked for there first, however far back. A sensitive thread is never read. An attachment's `url` and `thumbnail` are null, as for `get_posts`. Takes the right to read the messages. |
-| `aula_connect.get_opening_hours` | The child's institution's closed days, each from `start` to the day before `end`, and its hours from `start` to the day before `end`, at most 62 days. Any user. |
-| `aula_connect.get_vacations` | The vacations and time off registered for the child. Any user. |
+| `aula_connect.get_days` | The facts of each of the child's days from `start` to the day before `end`, at most 21 days, weekends included, as `aula_connect/day/subscribe` sends them: the kind of day, whether the child attends, the institution's hours or closure, a holiday, a vacation, the lessons, the plan, the presence and whether a message about the child was written. The weeks' plans, hours and vacations are read where older than a quarter of an hour, and the calendar of the days; what cannot be read is null. Any user. |
+| `aula_connect.get_child` | The child as `aula_connect/child/subscribe` sends it: its login, picture and rights, and whether Aula registers its presence, how it is reported sick and whether it can be now, the vacation requests waiting for an answer and whether it has a timetable. Any user. |
+| `aula_connect.get_opening_hours` | The child's institution's closed days, each from `start` to the day before `end`, and the institution on each day from `start` to the day before `end`, at most 62 days: whether it is open, its hours and what closes it. Any user. |
+| `aula_connect.get_vacations` | The child's vacations, in order of their start: those registered, and each run of a vacation request's days answered not coming. Any user. |
 | `aula_connect.get_vacation_requests` | `vacation_requests`, the child's vacation requests, each from `start` to the day before `end`, every weekday with the answer Aula has. Any user. |
 | `aula_connect.get_notifications` | What Aula's notifications leave unread, by kind, each item with its `event_type` and Aula's ids of what it is about, from the notifications last read; of the messages, the threads unread by their own read mark. Takes the right to see what is unread. |
-| `aula_connect.get_plans` | The child's days from `start` to the day before `end`, at most 21 days, each with its plan in Aula's presence module, when the child came and went (`presence`), and why it cannot be planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, or `unsupported` for a plan whose way home or repeat Aula Connect does not know), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`), each `value` with how often (`count`) and when it was last used (`last_used`). Read where older than a quarter of an hour. Any user. |
+| `aula_connect.get_plans` | The child's days from `start` to the day before `end`, at most 21 days, each with its plan in Aula's presence module, why it cannot be planned (`past`, `weekend`, `too_far`, `closed`, `vacation`, `no_custody`, or `unsupported` for a plan whose way home or repeat Aula Connect does not know) and the hours a plan is held to (`bounds`), the ways the child may go home, the times the guardian may set, whether they have custody of it, who may fetch it: the people Aula relates to it and the names saved, each with the `id` it is deleted by, and the times and names used most (`often`), each `value` with how often (`count`) and when it was last used (`last_used`). Read where older than a quarter of an hour. Any user. |
 | `aula_connect.get_plan_overlap` | The period of the child's plans saved before that a plan from `date`, repeating by `repeat` until the day before `repeat_end`, would overwrite, from its `start` to the day before its `end`, as Aula tells it; none for a plan that does not repeat. Takes the right to plan coming and going. |
 | `aula_connect.get_go_home_with` | The children the child may go home with, as Aula lists them to choose from, each with its group; read now and kept nowhere. Takes the right to plan coming and going. |
 | `aula_connect.get_packing` | What the child brings on `date` - [the things to bring](#things-to-bring) for the subjects on its timetable that day, with the changes applied - and the changes that can apply that day. Any user. |

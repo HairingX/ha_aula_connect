@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import TypedDict
 
-from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, Platform
+from homeassistant.const import Platform
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -13,7 +13,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.util import dt as dt_util
 import logging
 
 from aula_connect import AnomalyKind, set_time_zone
@@ -23,6 +22,7 @@ from aula_connect.login import AulaLoginClient
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import AulaDataCoordinator, AulaDataCoordinatorData
 from .aula_calendar_coordinator import AulaCalendarCoordinator
+from .child_day import held_on
 from .devices import device_child, listed_device
 from .entity import CHILD_KEYS, device_info, keyed_on_child, keyed_on_parent
 from . import family_actions
@@ -47,6 +47,7 @@ from .const import (
     CONF_SHARED_RIGHTS,
     CONF_THINGS,
     DEFAULT_SHARED_RIGHTS,
+    INSTITUTION_ZONE,
     NEW_OWNER_RIGHTS,
     NEW_RIGHTS,
     RETIRED_RIGHTS,
@@ -55,6 +56,7 @@ from .const import (
     WAS_HOMEWORK,
     account_id,
     anomaly_issue_id,
+    institution_today,
 )
 from .services import async_register_services
 from .session import aula_session
@@ -79,18 +81,12 @@ CONFIG_SCHEMA = _config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the integration's websocket commands and actions, read the changes sent to Aula not
-    yet settled, and give Aula's times Home Assistant's time zone, now and whenever it is changed.
+    yet settled, and read Aula's local times in the institutions' time zone.
 
     The changes no login has a child of are listed no more; each time a device is disabled,
     enabled or removed, those whose every child left has a part found are settled."""
-    # Aula sends some of the institution's local times as UTC; Home Assistant's zone is taken as the institution's.
-    set_time_zone(dt_util.get_default_time_zone())
-
-    @callback
-    def time_zone_changed(_: Event) -> None:
-        set_time_zone(dt_util.get_default_time_zone())
-
-    hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, time_zone_changed)
+    # Aula sends some of the institution's local times as UTC; every institution in Aula is in Denmark.
+    set_time_zone(INSTITUTION_ZONE)
     await async_set_up_unsettled(hass)
     # A change kept for a login removed meanwhile is listed only while another login has its child.
     unsettled_of(hass).async_keep(family_actions.still_held(hass))
@@ -154,8 +150,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     calendar_coordinator = AulaCalendarCoordinator(entry.title, hass, client, entry)
 
     await data_coordinator.async_config_entry_first_refresh()
+    entry.async_on_unload(_follow_calendars(data_coordinator, calendar_coordinator))
     await calendar_coordinator.async_config_entry_first_refresh()
     entry.async_on_unload(data_coordinator.async_follow_days())
+
+    @callback
+    def note_held() -> None:
+        today = institution_today()
+        for child in data_coordinator.data.children:
+            if held_on(calendar_coordinator.get_events(child.institution_profile), today):
+                memory.note_held(child.id, today)
+
+    note_held()
+    entry.async_on_unload(calendar_coordinator.async_add_listener(note_held))
 
     posts = AulaPostsCoordinator(hass, entry, client, data_coordinator)
     albums = AulaAlbumsCoordinator(hass, entry, client, data_coordinator)
@@ -208,6 +215,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
 
     # No update listener: writing the renewed tokens to the entry would reload it each time.
     return True
+
+
+def _follow_calendars(data: AulaDataCoordinator, calendar: AulaCalendarCoordinator) -> Callable[[], None]:
+    """Follow the calendar of each child the data coordinator last read, whichever entities are
+    enabled, until the callback returned is called."""
+    followed = dict[int, Callable[[], None]]()
+
+    @callback
+    def follow() -> None:
+        children = {child.id: child for child in data.data.children}
+        for child_id in [child_id for child_id in followed if child_id not in children]:
+            followed.pop(child_id)()
+        for child_id, child in children.items():
+            if child_id not in followed:
+                followed[child_id] = calendar.async_follow_events([child.institution_profile])
+
+    follow()
+    stop_listening = data.async_add_listener(follow)
+
+    @callback
+    def stop() -> None:
+        stop_listening()
+        for unfollow in followed.values():
+            unfollow()
+
+    return stop
 
 
 UNREAD_ENTITIES = {"unread_message", "unread_gallery", "unread_calendar", "unread_post", "unread_presence"}

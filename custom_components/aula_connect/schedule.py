@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta, tzinfo
 
-from aula_connect.api.models.module import AulaChildProfile, AulaDailyOverview, AulaOpeningDay, AulaPresenceStatus
+from aula_connect.api.models.module import AulaChildProfile, AulaOpeningDay
+
+from .child_day import Plan
 
 FALLBACK_OPEN = time(6, 0)
 FALLBACK_CLOSE = time(18, 0)
@@ -22,16 +24,10 @@ AROUND = timedelta(minutes=30)
 LOOK_AHEAD = 14
 """How many days ahead the next opening is looked for."""
 
-AT_INSTITUTION = {
-    AulaPresenceStatus.PRESENT,
-    AulaPresenceStatus.FIELDTRIP,
-    AulaPresenceStatus.SLEEPING,
-    AulaPresenceStatus.SPARE_TIME_ACTIVITY,
-    AulaPresenceStatus.PHYSICAL_PLACEMENT,
-}
-"""The statuses of a child the institution has checked in and not yet out."""
-AWAY_ALL_DAY = {AulaPresenceStatus.CHECKED_OUT, AulaPresenceStatus.REPORTED_ABSENT}
-"""The statuses of a child that does not come back before the institution opens again."""
+AT_INSTITUTION = frozenset({"present", "field_trip", "sleeping", "spare_time_activity", "physical_placement"})
+"""The states of a child the institution has checked in and not yet out."""
+AWAY_ALL_DAY = frozenset({"gone", "absent"})
+"""The states of a child that does not come back before the institution opens again."""
 
 
 def hours_on(day: date, code: str, opening: Iterable[AulaOpeningDay], zone: tzinfo | None) -> tuple[datetime, datetime] | None:
@@ -60,8 +56,9 @@ def next_opening(now: datetime, code: str, opening: Iterable[AulaOpeningDay]) ->
     return now + timedelta(days=1)
 
 
-def presence_due(now: datetime, child: AulaChildProfile, overview: AulaDailyOverview | None, opening: Iterable[AulaOpeningDay]) -> datetime:
-    """When the child's presence is next worth reading, after it was read at `now`.
+def presence_due(now: datetime, child: AulaChildProfile, state: str | None, planned: Plan | None, opening: Iterable[AulaOpeningDay]) -> datetime:
+    """When the child's presence is next worth reading, after it was read at `now`, its state and
+    plan of today being `state` and `planned`.
 
     Often while it is expected to arrive or leave, less often while it is there, and not at all
     once it has gone home, until its institution opens again. A child still checked in while the
@@ -71,8 +68,7 @@ def presence_due(now: datetime, child: AulaChildProfile, overview: AulaDailyOver
     known = list(opening)
     code = child.institution_profile.institution_code
     hours = hours_on(now.date(), code, known, now.tzinfo)
-    status = overview.status if overview is not None else None
-    if status in AT_INSTITUTION and (hours is None or not hours[0] <= now < hours[1]):
+    if state in AT_INSTITUTION and (hours is None or not hours[0] <= now < hours[1]):
         # Aula checks a child out by itself, late at night or early in the morning.
         return now + SELDOM if hours is None or now >= hours[1] else min(now + SELDOM, hours[0])
     if hours is None:
@@ -80,13 +76,13 @@ def presence_due(now: datetime, child: AulaChildProfile, overview: AulaDailyOver
     opens, closes = hours
     if now < opens:
         return opens
-    if status in AWAY_ALL_DAY:
+    if state in AWAY_ALL_DAY:
         return next_opening(now, code, known)
-    if status == AulaPresenceStatus.SICK:
+    if state == "sick":
         # A sick report can be taken back in Aula's own app, and the child come after all.
         return now + SELDOM if now + SELDOM < closes else next_opening(now, code, known)
-    if status in AT_INSTITUTION:
-        leaves = _at(now, planned_out(overview) if overview is not None else None)
+    if state in AT_INSTITUTION:
+        leaves = _at(now, None if planned is None else planned["leaves_by"])
         if leaves is None:
             return now + PRESENT
         if leaves - AROUND <= now <= leaves + AROUND:
@@ -96,23 +92,11 @@ def presence_due(now: datetime, child: AulaChildProfile, overview: AulaDailyOver
         return now + PRESENT
     if now >= closes:
         return next_opening(now, code, known)
-    arrives = _at(now, planned_in(overview) if overview is not None else None)
+    arrives = _at(now, None if planned is None else planned["entry"])
     if arrives is None:
         return now + PRESENT
     return now + ARRIVING if now <= arrives + AROUND else now + SELDOM
 
 
-def planned_in(overview: AulaDailyOverview) -> time | None:
-    """When the child is planned to come today; None where Aula tells only its default time, which
-    is no plan of the family's."""
-    return None if overview.is_default_check_in_time_expected else overview.check_in_time_expected
-
-
-def planned_out(overview: AulaDailyOverview) -> time | None:
-    """When the child is planned to go today; None where Aula tells only its default time, which
-    is no plan of the family's."""
-    return None if overview.is_default_check_out_time_expected else overview.check_out_time_expected
-
-
-def _at(now: datetime, at: time | None) -> datetime | None:
-    return None if at is None else datetime.combine(now.date(), at, now.tzinfo)
+def _at(now: datetime, at: str | None) -> datetime | None:
+    return None if at is None else datetime.combine(now.date(), time.fromisoformat(at), now.tzinfo)

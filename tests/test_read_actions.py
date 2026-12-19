@@ -101,8 +101,9 @@ async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: Ho
     with pytest.raises(probatio.Invalid):
         await _get(hass, "get_thread", thread_id=5, page=-1)
     hours = await _get(hass, "get_opening_hours", start="2026-12-28", end="2026-12-29", **child)
-    assert hours["days"] == [{"date": "2026-12-28", "closed": False, "open": "06:30", "close": "17:00"}]
-    assert [vacation["id"] for vacation in (await _get(hass, "get_vacations", **child))["vacations"]] == [4]
+    closure = {"reason": "closed_period", "name": "Juleferie", "start": "2026-12-21", "end": "2027-01-02"}
+    assert hours["days"] == [{"date": "2026-12-28", "institution": {"open": False, "hours": None, "closure": closure}}]
+    assert [vacation["vacation_id"] for vacation in (await _get(hass, "get_vacations", **child))["vacations"]] == [4]
     assert [request["id"] for request in (await _get(hass, "get_vacation_requests", **child))["vacation_requests"]] == [1]
     assert (await _get(hass, "get_event", event_id=3, **child))["event"]["booked"] is not None
     unread = (await _get(hass, "get_notifications"))["unread"]

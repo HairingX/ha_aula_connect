@@ -1,27 +1,37 @@
 """What an entry remembers of a family between restarts: the days each child was sick, the thread
 the family writes to its teachers in, the days it wrote there, what is important ticked at home,
 what was ticked packed each day, the times and the name who fetched it each day was planned with in
-Aula, and when it came and went each day, as Aula told it that day."""
+Aula, the record of each date Aula's daily overview was dated to, and the dates a lesson was held.
+
+Aula's daily comment and the location of the record of the institutions' today are kept in memory
+alone, never on disk.
+"""
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, time, timedelta
-from typing import TypedDict
+from typing import Any, TypedDict, cast
 
+from aula_connect.api.models.module import AulaPresenceStatus
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.storage import Store
-from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .child_day import Registration
+from .const import DOMAIN, INSTITUTION_ZONE, institution_today
+
+STORE_VERSION = 2
 
 KEPT = timedelta(days=60)
 """How long a sick day, a day written, the thread written in, a tick, a day's things packed, a day
-planned and a day's coming and going are remembered."""
+planned, a date's record and a date a lesson was held are remembered."""
 
 SAVE_DELAY = 1.0
 """Seconds a change waits before it is written, so that several are written at once."""
+
+CAME_OR_GONE = range(AulaPresenceStatus.PRESENT, AulaPresenceStatus.CHECKED_OUT + 1)
+"""The statuses that say the child came, or came and went."""
 
 
 class RememberedThread(TypedDict):
@@ -48,12 +58,14 @@ class Used(TypedDict):
     last_used: str
 
 
-class PresenceDay(TypedDict):
-    """When a child came and went on a day, as "HH:MM", as Aula told it that day; None where it
-    told none."""
+class Record(TypedDict):
+    """A date's record as it is written: the times as "HH:MM:SS", and when it was read."""
 
+    status: int
     check_in: str | None
     check_out: str | None
+    read_at: str
+    after_close: bool
 
 
 class ChildMemory(TypedDict, total=False):
@@ -68,16 +80,24 @@ class ChildMemory(TypedDict, total=False):
     """The things ticked packed, by their day, each by its key."""
     planned: dict[str, PlannedDay]
     """What each day was planned with, by its day."""
-    presence: dict[str, PresenceDay]
-    """When the child came and went, by its day."""
+    records: dict[str, Record]
+    """The record of each date, by its day."""
+    held: list[str]
+    """The dates a lesson was held."""
 
 
-def previous_school_day(day: date) -> date:
-    """The weekday before `day`; holidays are not known here, and are counted as school days."""
-    before = day - timedelta(days=1)
-    while before.weekday() >= 5:
-        before -= timedelta(days=1)
-    return before
+class FamilyData(TypedDict):
+    """What an entry remembers."""
+
+    held_since: str
+    """Since when the dates a lesson was held are noted."""
+    children: dict[str, ChildMemory]
+
+
+def migrated(old: Mapping[str, Any], today: date) -> FamilyData:
+    """What version 1 remembered, as version 2 keeps it: the undated times of coming and going are dropped."""
+    children = {child: cast(ChildMemory, {key: value for key, value in kept.items() if key != "presence"}) for child, kept in old.items()}
+    return {"held_since": today.isoformat(), "children": children}
 
 
 def school_year_start(day: date) -> date:
@@ -85,22 +105,51 @@ def school_year_start(day: date) -> date:
     return date(day.year if day.month >= 8 else day.year - 1, 8, 1)
 
 
+class _Store(Store[FamilyData]):
+    async def _async_migrate_func(self, old_major_version: int, old_minor_version: int, old_data: dict[str, Any]) -> FamilyData:
+        if old_major_version == 1:
+            return migrated(old_data, institution_today())
+        # Home Assistant then keeps what another minor version of this major version kept, as it is.
+        raise NotImplementedError
+
+
+def _time(value: str | None) -> time | None:
+    return None if value is None else time.fromisoformat(value)
+
+
+def _seconds(value: time | None) -> str | None:
+    return None if value is None else value.strftime("%H:%M:%S")
+
+
 class FamilyMemory:
     """The memory of one entry, kept in Home Assistant's storage, private to it."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        self._store: Store[dict[str, ChildMemory]] = Store(hass, 1, f"{DOMAIN}.family.{entry_id}", private=True)
+        self._store = _Store(hass, STORE_VERSION, f"{DOMAIN}.family.{entry_id}", private=True)
         self._children: dict[str, ChildMemory] = {}
+        self._held_since = institution_today()
+        self._today: dict[int, Registration] = {}
+        """The latest record of the institutions' today of each child, with its comment and location."""
+        self._lookups: dict[int, str | None] = {}
+        """Why the last look-up in Tabulex found each child cannot be reported sick."""
         self._listeners: list[Callable[[], None]] = []
+
+    def _data(self) -> FamilyData:
+        return {"held_since": self._held_since.isoformat(), "children": self._children}
 
     async def async_load(self) -> None:
         """Read what was remembered, forgetting what is older than KEPT."""
-        self._children = await self._store.async_load() or {}
-        self._prune(dt_util.now().date())
+        saved = await self._store.async_load()
+        if saved is None:
+            await self._store.async_save(self._data())
+        else:
+            self._children = saved["children"]
+            self._held_since = date.fromisoformat(saved["held_since"])
+        self._prune(institution_today())
 
     async def async_save(self) -> None:
         """Write what is remembered now, rather than after SAVE_DELAY."""
-        await self._store.async_save(self._children)
+        await self._store.async_save(self._data())
 
     async def async_remove(self) -> None:
         """Forget everything, for good."""
@@ -110,15 +159,15 @@ class FamilyMemory:
         return self._children.setdefault(str(child_id), {})
 
     def _save(self) -> None:
-        self._store.async_delay_save(lambda: self._children, SAVE_DELAY)
+        self._store.async_delay_save(self._data, SAVE_DELAY)
 
     @callback
     def async_listen(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
-        """Call `listener` each time a tick changes, until the returned callback."""
+        """Call `listener` each time what is remembered changes, until the returned callback."""
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener)
 
-    def _ticked(self) -> None:
+    def _changed(self) -> None:
         self._save()
         for listener in list(self._listeners):
             listener()
@@ -130,15 +179,17 @@ class FamilyMemory:
                 child["sick"] = [day for day in child["sick"] if day >= oldest]
             if "wrote" in child:
                 child["wrote"] = [day for day in child["wrote"] if day >= oldest]
+            if "held" in child:
+                child["held"] = [day for day in child["held"] if day >= oldest]
             if "done" in child:
                 child["done"] = {task: due for task, due in child["done"].items() if due >= oldest}
             if "packed" in child:
                 child["packed"] = {day: things for day, things in child["packed"].items() if day >= oldest}
             if "planned" in child:
                 child["planned"] = {day: planned for day, planned in child["planned"].items() if day >= oldest}
-            if "presence" in child:
-                child["presence"] = {day: came for day, came in child["presence"].items() if day >= oldest}
-            if "thread" in child and dt_util.as_local(datetime.fromisoformat(child["thread"]["at"])).date().isoformat() < oldest:
+            if "records" in child:
+                child["records"] = {day: record for day, record in child["records"].items() if day >= oldest}
+            if "thread" in child and datetime.fromisoformat(child["thread"]["at"]).astimezone(INSTITUTION_ZONE).date().isoformat() < oldest:
                 del child["thread"]
 
     def note_sick(self, child_id: int, day: date) -> None:
@@ -148,7 +199,7 @@ class FamilyMemory:
         if day.isoformat() not in days:
             child["sick"] = sorted([*days, day.isoformat()])
             self._prune(day)
-            self._save()
+            self._changed()
 
     def forget_sick(self, child_id: int, day: date) -> None:
         """Forget that the child was sick on `day`, as when the report is taken back."""
@@ -156,43 +207,115 @@ class FamilyMemory:
         days = child.get("sick", [])
         if day.isoformat() in days:
             child["sick"] = [found for found in days if found != day.isoformat()]
-            self._save()
+            self._changed()
 
     def was_sick(self, child_id: int, day: date) -> bool:
         """Whether the child is remembered as sick on `day`."""
         return day.isoformat() in self._child(child_id).get("sick", [])
 
-    def sick_since(self, child_id: int, today: date, sick_today: bool) -> date | None:
-        """The first school day of the child's sickness that goes on to today or the school day before.
+    def sick_days(self, child_id: int) -> frozenset[date]:
+        """The dates the child is remembered as sick."""
+        return frozenset(date.fromisoformat(day) for day in self._child(child_id).get("sick", []))
 
-        None where the child is sick neither today nor on the previous school day.
-        """
-        day = today if sick_today else previous_school_day(today)
-        if day != today and not self.was_sick(child_id, day):
-            return None
-        first = day
-        while self.was_sick(child_id, previous_school_day(first)):
-            first = previous_school_day(first)
-        return first
+    def note_lookup(self, child_id: int, block: str | None) -> None:
+        """Keep, until the next, why the last look-up in Tabulex found the child cannot be reported sick; None where it can."""
+        if self._lookups.get(child_id) != block or child_id not in self._lookups:
+            self._lookups[child_id] = block
+            for listener in list(self._listeners):
+                listener()
+
+    def lookup(self, child_id: int) -> str | None:
+        """Why the last look-up in Tabulex found the child cannot be reported sick; None where it can, or none was made."""
+        return self._lookups.get(child_id)
 
     def note_wrote(self, child_id: int, thread_id: int, at: datetime) -> None:
         """Remember that the family wrote in `thread_id` about the child, and that thread as the child's."""
         child = self._child(child_id)
         child["thread"] = {"id": thread_id, "at": at.isoformat()}
         days = child.get("wrote", [])
-        day = dt_util.as_local(at).date()
+        day = at.astimezone(INSTITUTION_ZONE).date()
         if day.isoformat() not in days:
             child["wrote"] = sorted([*days, day.isoformat()])
             self._prune(day)
-        self._save()
+        self._changed()
 
     def wrote_on(self, child_id: int, day: date) -> bool:
         """Whether the family wrote about the child on `day` through Home Assistant."""
         return day.isoformat() in self._child(child_id).get("wrote", [])
 
+    def wrote_days(self, child_id: int) -> frozenset[date]:
+        """The dates the family wrote about the child through Home Assistant."""
+        return frozenset(date.fromisoformat(day) for day in self._child(child_id).get("wrote", []))
+
     def thread(self, child_id: int) -> RememberedThread | None:
         """The thread remembered for the child; None where none is."""
         return self._child(child_id).get("thread")
+
+    def note_registration(self, child_id: int, registration: Registration) -> None:
+        """Keep `registration` as the record of its date, but where a status 0 read at or after the
+        close would replace a record that says the child came or went."""
+        child = self._child(child_id)
+        day = registration.day.isoformat()
+        records = child.get("records", {})
+        kept = records.get(day)
+        if registration.status == AulaPresenceStatus.NOT_PRESENT and registration.after_close and kept is not None and kept["status"] in CAME_OR_GONE:
+            return
+        before = self._today.get(child_id)
+        if registration.day == institution_today():
+            self._today[child_id] = registration
+        record: Record = {
+            "status": registration.status,
+            "check_in": _seconds(registration.check_in),
+            "check_out": _seconds(registration.check_out),
+            "read_at": registration.read_at.isoformat(),
+            "after_close": registration.after_close,
+        }
+        child["records"] = {**records, day: record}
+        self._prune(registration.day)
+        same = kept is not None and {**kept, "read_at": ""} == {**record, "read_at": ""}
+        shown = (None, None) if before is None or before.day != registration.day else (before.comment, before.location)
+        if same and shown == (registration.comment, registration.location):
+            self._save()
+        else:
+            self._changed()
+
+    def records(self, child_id: int) -> dict[date, Registration]:
+        """The record of each date of the child; only the institutions' today's with its comment and location."""
+        found = {
+            date.fromisoformat(day): Registration(
+                date.fromisoformat(day),
+                kept["status"],
+                _time(kept["check_in"]),
+                _time(kept["check_out"]),
+                None,
+                None,
+                datetime.fromisoformat(kept["read_at"]),
+                kept["after_close"],
+            )
+            for day, kept in self._child(child_id).get("records", {}).items()
+        }
+        today = self._today.get(child_id)
+        if today is not None and today.day == institution_today() and today.day in found and found[today.day].read_at == today.read_at:
+            found[today.day] = today
+        return found
+
+    def note_held(self, child_id: int, day: date) -> None:
+        """Remember that a lesson of the child was held on `day`."""
+        child = self._child(child_id)
+        days = child.get("held", [])
+        if day.isoformat() not in days:
+            child["held"] = sorted([*days, day.isoformat()])
+            self._prune(day)
+            self._changed()
+
+    def held(self, child_id: int) -> frozenset[date]:
+        """The dates a lesson of the child is remembered as held."""
+        return frozenset(date.fromisoformat(day) for day in self._child(child_id).get("held", []))
+
+    @property
+    def held_since(self) -> date:
+        """Since when the dates a lesson was held are noted."""
+        return self._held_since
 
     def ticked(self, child_id: int) -> set[str]:
         """The ids of the child's important tasks ticked at home."""
@@ -210,8 +333,8 @@ class FamilyMemory:
             ticked.pop(task_id, None)
         if ticked != before:
             child["done"] = ticked
-            self._prune(dt_util.now().date())
-            self._ticked()
+            self._prune(institution_today())
+            self._changed()
 
     def packed(self, child_id: int, day: date) -> set[str]:
         """The keys of the things ticked packed for the child's `day`."""
@@ -230,8 +353,8 @@ class FamilyMemory:
         if things:
             packed[day.isoformat()] = sorted(things)
         child["packed"] = packed
-        self._prune(dt_util.now().date())
-        self._ticked()
+        self._prune(institution_today())
+        self._changed()
 
     def note_planned(self, child_id: int, start: date, end: date, days: Mapping[date, PlannedDay]) -> None:
         """Remember what the child's days from `start` to `end`, both included, are planned with in
@@ -241,28 +364,9 @@ class FamilyMemory:
         planned = {day: kept for day, kept in before.items() if not start.isoformat() <= day <= end.isoformat()}
         planned.update({day.isoformat(): kept for day, kept in days.items()})
         child["planned"] = planned
-        self._prune(dt_util.now().date())
+        self._prune(institution_today())
         if child["planned"] != before:
             self._save()
-
-    def note_presence(self, child_id: int, day: date, check_in: time | None, check_out: time | None) -> None:
-        """Remember when the child came and went on `day`, as Aula tells it on that day; where it
-        tells neither, the day is forgotten."""
-        child = self._child(child_id)
-        before = child.get("presence", {})
-        came = dict(before)
-        if check_in is None and check_out is None:
-            came.pop(day.isoformat(), None)
-        else:
-            came[day.isoformat()] = {"check_in": _clock(check_in), "check_out": _clock(check_out)}
-        if came != before:
-            child["presence"] = came
-            self._prune(day)
-            self._save()
-
-    def presence(self, child_id: int, day: date) -> PresenceDay | None:
-        """When the child came and went on `day`; None where nothing is remembered of it."""
-        return self._child(child_id).get("presence", {}).get(day.isoformat())
 
     def often(self, child_id: int) -> dict[str, list[Used]]:
         """The child's times of coming and going and the names who fetched it on the days
@@ -286,6 +390,3 @@ class FamilyMemory:
             "picked_up_by": most([(day, kept["by"]) for day, kept in planned]),
         }
 
-
-def _clock(value: time | None) -> str | None:
-    return None if value is None else value.strftime("%H:%M")

@@ -17,7 +17,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from html import unescape
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote, unquote_plus, urlsplit
@@ -49,7 +49,6 @@ from aula_connect.api.models.module import (
     AulaPresenceActivityType,
     AulaPresenceConfiguration,
     AulaPresencePlanChange,
-    AulaPresenceStatus,
     AulaRepeatPattern,
     AulaSickReportRoute,
     AulaVacationDay,
@@ -70,14 +69,15 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .aula_data import AulaConfigEntry, AulaRuntimeData
-from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, pending_vacation_requests
-from .const import DOMAIN
+from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, PLANS, REQUEST_DAYS, VACATION_REQUESTS, VACATIONS
+from .child_day import DayInputs, day_locked, hours_by_day, institution_on, name_key, plan_bounds, sick_report_on, vacations_of
+from .const import DOMAIN, INSTITUTION_ZONE, institution_midnight, institution_now, institution_today
+from .day_facts import custody_of, day_inputs, plans_answer
 from .devices import disabled_children, entry_children
-from .enums import ATTACHMENT_KIND, CALENDAR_EVENT_TYPE, EVENT_ANSWER, MESSAGE_KIND, PRESENCE_STATUS, REPEAT_OF, SICK_ROUTE, mapped
-from .family import FamilyMemory, previous_school_day, school_year_start
-from .presence_plans import PLAN_DAYS, day_locked, fields_of, hours_of, supported, weeks_of
+from .enums import ATTACHMENT_KIND, CALENDAR_EVENT_TYPE, EVENT_ANSWER, MESSAGE_KIND, REPEAT_OF, SICK_ROUTE, mapped
+from .family import FamilyMemory, school_year_start
+from .presence_plans import PLAN_DAYS, fields_of, supported, weeks_of
 from .redact import error_text
-from .schedule import planned_in, planned_out
 from .clash import about, touches
 from .unsettled import OUTCOMES_KEPT, Outcome, Status, Unsettled, WriteFailedError, as_sent, children_of, kept_key, same_change, unsettled_of
 from .notifications import (
@@ -610,11 +610,12 @@ def _memory(hass: HomeAssistant, runtime: AulaRuntimeData) -> FamilyMemory | Non
 
 
 def _plans_read(runtime: AulaRuntimeData, child_ids: Iterable[int]) -> Callable[[Changed[Any]], None]:
-    """What reads the children's plans again, in the background."""
+    """What reads the children's plans and vacations again, in the background."""
     children = tuple(child_ids)
 
     def after(_: Changed[Any]) -> None:
         runtime.plans.async_changed(children)
+        runtime.data_coordinator.async_read_soon(VACATIONS, PLANS)
 
     return after
 
@@ -654,7 +655,7 @@ async def run(hass: HomeAssistant, runtime: AulaRuntimeData, sending: Sending, p
     children = children_of(command, sending.arguments, prepared.children)
     unsettled = unsettled_of(hass)
     kept = as_sent(runtime.entry_id, sending.arguments)
-    day = dt_util.now().date()
+    day = institution_today()
     same = same_change(command, kept, day)
     touched = touches(command, kept, prepared.read, children, day)
     if (holding := unsettled.blocking(same, touched)) is not None:
@@ -912,41 +913,14 @@ def _day_after(day: date | None) -> str | None:
     return None if day is None else (day + timedelta(days=1)).isoformat()
 
 
-def today(runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
-    """The child's presence today, with the times the family planned it to come and go, never
-    Aula's defaults, whether it is sick and since when, and its vacation requests to answer."""
-    data = runtime.data_coordinator.data
-    day = dt_util.now().date()
-    overview = data.overview(child)
-    sick_today = overview.status == AulaPresenceStatus.SICK if overview is not None else runtime.memory.was_sick(child.id, day)
-    since = runtime.memory.sick_since(child.id, day, sick_today)
-    return {
-        "presence": None if overview is None else {
-            "status": mapped(PRESENCE_STATUS, overview.status),
-            "check_in": _clock(overview.check_in_time),
-            "check_out": _clock(overview.check_out_time),
-            "planned_entry": _clock(planned_in(overview)),
-            "planned_exit": _clock(planned_out(overview)),
-            "exit_with": overview.exit_with or None,
-        },
-        "sick": {
-            "route": mapped(SICK_ROUTE, data.sick_routes.get(child.id, AulaSickReportRoute.NONE)),
-            "sick_today": sick_today,
-            "since": None if since is None else since.isoformat(),
-            "wrote_yesterday": runtime.memory.wrote_on(child.id, previous_school_day(day)),
-        },
-        "vacation_requests_pending": len(pending_vacation_requests(data, child)),
-    }
-
-
 def sick_done(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile, sick: bool) -> Check[AulaSickReportRoute]:
     """Whether the child is told as reported sick today where it is to be `sick`, or as not, with
     the way it is reported along where it is; None on a day after the check was made, as Aula tells
     only today's presence."""
-    day = dt_util.now().date()
+    day = institution_today()
 
     async def check() -> Done[AulaSickReportRoute] | bool | None:
-        if dt_util.now().date() != day:
+        if institution_today() != day:
             return None
         found = await _aula(hass, runtime, lambda: runtime.client.check_sick_report(child))
         if found.sick_today is None:
@@ -961,23 +935,38 @@ async def prepare_report_sick(hass: HomeAssistant, runtime: AulaRuntimeData, chi
 
     async def finish(changed: Changed[AulaSickReportRoute]) -> dict[str, Any]:
         if (memory := _memory(hass, runtime)) is not None:
-            memory.note_sick(child.id, dt_util.now().date())
+            memory.note_sick(child.id, institution_today())
         return changed.answer(route=mapped(SICK_ROUTE, changed.value or AulaSickReportRoute.AULA))
 
     return Prepared(
-        sick_done(hass, runtime, child, True), lambda: runtime.client.report_sick(child), finish, after=_reading(runtime, DAILY_OVERVIEWS)
+        sick_done(hass, runtime, child, True),
+        lambda: runtime.client.report_sick(child),
+        finish,
+        refused=_sick_custody(runtime, child),
+        after=_reading(runtime, DAILY_OVERVIEWS),
     )
 
 
 async def check_sick_report(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
-    """What reporting the child sick would do, found without sending anything."""
+    """The way the child is reported sick, and whether it is and may be, found without sending
+    anything: through Aula's presence module by the child's presence read anew, through Tabulex by
+    looking the child up, kept until the next look-up."""
     check = await _aula(hass, runtime, lambda: runtime.client.check_sick_report(child))
-    return {
-        "route": mapped(SICK_ROUTE, check.route),
-        "child_found": check.found,
-        "same_institution": check.same_institution,
-        "sick_today": check.sick_today,
-    }
+    if check.route == AulaSickReportRoute.AULA:
+        await runtime.data_coordinator.async_read(DAILY_OVERVIEWS)
+    elif check.route == AulaSickReportRoute.TABULEX:
+        block = "child_not_found" if check.found is False else "other_institution" if check.same_institution is False else None
+        runtime.memory.note_lookup(child.id, block)
+    inputs = replace(day_inputs(runtime, child), route=check.route)
+    return {"route": mapped(SICK_ROUTE, check.route), "sick_report": sick_report_on(inputs, custody_of(child))}
+
+
+def _sick_custody(runtime: AulaRuntimeData, child: AulaChildProfile) -> RefusedError | None:
+    """Why a sick report of the child is refused where Aula's presence module takes it and the
+    guardian has no custody of the child, nor extended access to it; None where it is not."""
+    if runtime.data_coordinator.data.sick_routes.get(child.id) == AulaSickReportRoute.AULA and not custody_of(child):
+        return RefusedError("no_custody", "Aula lets only a guardian with custody of the child report it sick or take the report back")
+    return None
 
 
 async def prepare_undo_sick(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile) -> Prepared[AulaSickReportRoute]:
@@ -990,10 +979,10 @@ async def prepare_undo_sick(hass: HomeAssistant, runtime: AulaRuntimeData, child
 
     async def finish(changed: Changed[AulaSickReportRoute]) -> dict[str, Any]:
         if (memory := _memory(hass, runtime)) is not None:
-            memory.forget_sick(child.id, dt_util.now().date())
+            memory.forget_sick(child.id, institution_today())
         return changed.answer(route=mapped(SICK_ROUTE, AulaSickReportRoute.AULA))
 
-    return Prepared(sick_done(hass, runtime, child, False), undo, finish, after=_reading(runtime, DAILY_OVERVIEWS))
+    return Prepared(sick_done(hass, runtime, child, False), undo, finish, refused=_sick_custody(runtime, child), after=_reading(runtime, DAILY_OVERVIEWS))
 
 
 def _profiles(hass: HomeAssistant) -> list[AulaProfile]:
@@ -1071,7 +1060,7 @@ async def threads(
     remembered_id = None if remembered is None else remembered["id"]
     found = await _about(hass, runtime, child, [*([] if remembered_id is None else [remembered_id]), *wanted])
     thread = next((thread for thread in found if thread.id == remembered_id), None)
-    year = dt_util.start_of_local_day(school_year_start(dt_util.now().date()))
+    year = institution_midnight(school_year_start(institution_today()))
     stale = thread is None or _aware(thread.started_datetime) < year or not _can_reply(thread)
     return {
         "threads": [thread_answer(hass, runtime, thread, unread, readable) for thread in found],
@@ -1164,7 +1153,7 @@ async def prepare_reply(
 
     def wrote() -> None:
         if (memory := _memory(hass, runtime)) is not None:
-            memory.note_wrote(child.id, thread_id, dt_util.now())
+            memory.note_wrote(child.id, thread_id, institution_now())
 
     return _reply(hass, runtime, thread, text, wrote)
 
@@ -1770,41 +1759,22 @@ async def opening_hours(hass: HomeAssistant, runtime: AulaRuntimeData, child: Au
     closed = await _aula(hass, runtime, lambda: client.get_closed_days([child]))
     days = await _aula(hass, runtime, lambda: client.get_opening_hours([child], start, last))
     code = child.institution_code
+    hours = hours_by_day(days, code, start, last)
     return {
         "closed_days": [
             {"name": day.name, "start": day.start_date.isoformat(), "end": _day_after(day.end_date)}
             for day in closed
             if day.institution_code == code
         ],
-        "days": [
-            {
-                "date": day.day.isoformat(),
-                "closed": day.closed,
-                "open": day.open_time.strftime("%H:%M") if day.open_time else None,
-                "close": day.close_time.strftime("%H:%M") if day.close_time else None,
-            }
-            for day in days
-            if day.institution_code == code
-        ],
+        "days": [{"date": day.isoformat(), "institution": institution_on(code, day, hours, closed)} for day in hours],
     }
 
 
 async def vacations(hass: HomeAssistant, runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
-    """The vacations registered for the child, each to the day after its last."""
+    """The child's vacations, in order of their start: those registered, read anew, and the runs
+    of days answered not coming to a vacation request, each to the day after its last."""
     found = await _aula(hass, runtime, lambda: runtime.client.get_vacations([child]))
-    return {
-        "vacations": [
-            {
-                "id": vacation.id,
-                "start": vacation.start_date.isoformat(),
-                "end": _day_after(vacation.end_date),
-                "comment": vacation.description,
-                "editable": vacation.is_editable,
-            }
-            for vacation in found
-            if vacation.child_id == child.id
-        ]
-    }
+    return {"vacations": vacations_of(replace(day_inputs(runtime, child), vacations=found))}
 
 
 async def prepare_add_vacation(
@@ -1905,7 +1875,7 @@ async def vacation_requests(hass: HomeAssistant, runtime: AulaRuntimeData, child
             "start": request.start_date.isoformat(),
             "end": _day_after(request.end_date),
             "deadline": None if request.response_deadline is None else request.response_deadline.isoformat(),
-            "deadline_passed": request.response_deadline is not None and request.response_deadline < dt_util.now().date(),
+            "deadline_passed": request.response_deadline is not None and request.response_deadline < institution_today(),
             "missing_answer": request.missing_answer,
             "note": request.note_to_guardian,
             "times_required": bool(times),
@@ -1940,7 +1910,7 @@ async def prepare_answer_vacation_request(
         lambda: client.answer_vacation_request(response_id, days, comment),
         _answering(),
         refused=missing,
-        after=_reading(runtime, VACATION_REQUESTS, NOTIFICATIONS),
+        after=_reading(runtime, VACATION_REQUESTS, REQUEST_DAYS, NOTIFICATIONS),
         read=read,
         title=title,
     )
@@ -1972,12 +1942,11 @@ async def plans(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, 
     """
     if not start < end <= start + timedelta(days=PLAN_DAYS):
         raise InvalidError("invalid_period", f"The period must run forward and be at most {PLAN_DAYS} days", {"days": str(PLAN_DAYS)})
-    store = runtime.plans
     try:
-        await store.async_fresh(child, weeks_of(start, end))
+        await runtime.plans.async_fresh(child, weeks_of(start, end))
     except UpdateFailed as err:
         raise update_error(err) from None
-    return store.answer(child, start, end)
+    return plans_answer(runtime, child, start, end)
 
 
 def _no_custody(children: Iterable[AulaChildProfile]) -> RefusedError | None:
@@ -2042,17 +2011,13 @@ async def prepare_save_plan(hass: HomeAssistant, runtime: AulaRuntimeData, child
     before = next((plan for plan in planned if plan.child_id == child.id and plan.day == day), None)
     read: dict[str, Any] = {"plan_id": None if before is None else before.id}
     code = child.institution_code
-    hours = [found for found in opening if found.institution_code == code]
-    locked = day_locked(
-        day,
-        dt_util.now().date(),
-        hours,
-        [found for found in closed if found.institution_code == code],
-        [found for found in vacations if found.child_id == child.id],
-    )
+    hours = hours_by_day(opening, code, day, day)
+    inputs = DayInputs(child=child, today=institution_today(), hours=hours, closed=closed, vacations=vacations, requests=[])
+    locked = day_locked(inputs, day)
     if locked is None and before is not None and not supported(before):
         locked = "unsupported"
-    held = hours_of(day, hours)
+    bounds = plan_bounds(institution_on(code, day, hours, closed))
+    held = None if bounds is None else (time.fromisoformat(bounds["earliest"]), time.fromisoformat(bounds["latest"]))
     configuration = next((found for found in configurations if found.child_id == child.id), None)
     refused = _no_custody([child])
     if refused is None and locked is not None:
@@ -2140,13 +2105,8 @@ async def prepare_add_pickup(hass: HomeAssistant, runtime: AulaRuntimeData, chil
         _answering(),
         refused=_no_custody(children),
         after=_plans_read(runtime, [child.id for child in children]),
-        title=_words(name),
+        title=" ".join(name.split()),
     )
-
-
-def _words(text: str) -> str:
-    """`text` with one space between its words, and none around them."""
-    return " ".join(text.split())
 
 
 def pickup_added(hass: HomeAssistant, runtime: AulaRuntimeData, children: Sequence[AulaChildProfile], name: str) -> Check:
@@ -2154,8 +2114,8 @@ def pickup_added(hass: HomeAssistant, runtime: AulaRuntimeData, children: Sequen
 
     async def check() -> bool:
         found = await _aula(hass, runtime, lambda: runtime.client.get_pickup_responsibles(list(children)))
-        named = {(each.child_id, _words(other.name)) for each in found for other in each.suggestions}
-        return all((child.id, _words(name)) in named for child in children)
+        named = {(each.child_id, name_key(other.name)) for each in found for other in each.suggestions}
+        return all((child.id, name_key(name)) in named for child in children)
 
     return check
 
@@ -2362,8 +2322,8 @@ def ids_answer(ids: NotifiedIds) -> dict[str, Any]:
 
 def all_day_dates(start: datetime, end: datetime) -> tuple[date, date]:
     """The local days an all-day event covers: the first, and the day after the last."""
-    first = dt_util.as_local(start).date()
-    last = dt_util.as_local(end)
+    first = start.astimezone(INSTITUTION_ZONE).date()
+    last = end.astimezone(INSTITUTION_ZONE)
     after = last.date() if last.time() == time(0) else last.date() + timedelta(days=1)
     return first, max(after, first + timedelta(days=1))
 

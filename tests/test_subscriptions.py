@@ -363,13 +363,17 @@ async def test_the_vacation_requests_are_read_when_a_quarter_old_while_a_day_is_
 ) -> None:
     await set_up(hass, freezer)
     reads = aula.reads.count("get_vacation_requests")
-    answer = await _ask(client, {"type": "aula_connect/today/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id})
-    assert answer["success"]
-    assert (await client.receive_json())["event"]["vacation_requests_pending"] == 0
+    children = await _ask(client, {"type": "aula_connect/child/subscribe"})
+    [child] = (await client.receive_json())["event"]["children"]
+    assert child["vacation_requests_pending"] == 0
+    answer = await _ask(client, {"type": "aula_connect/day/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-29"})
+    assert answer["success"], answer
+    await client.receive_json()
     aula.vacation_requests = [vacation_request(5)]
-    [told] = await _round(hass, freezer, 15, client)
+    told = await _round(hass, freezer, 15, client)
     assert aula.reads.count("get_vacation_requests") == reads + 1
-    assert told["event"]["vacation_requests_pending"] == 1
+    [child] = [message["event"]["children"][0] for message in told if message["id"] == children["id"]]
+    assert child["vacation_requests_pending"] == 1
 
 
 async def test_the_vacation_requests_a_quarter_old_are_read_at_once_when_a_day_is_shown(
@@ -392,7 +396,7 @@ async def test_a_day_sent_again_unchanged_is_not_sent(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    answer = await _ask(client, {"type": "aula_connect/today/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    answer = await _ask(client, {"type": "aula_connect/day/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-29"})
     await client.receive_json()
     [entry] = hass.config_entries.async_entries(DOMAIN)
     entry.runtime_data.data_coordinator.async_update_listeners()
@@ -404,7 +408,7 @@ async def test_a_child_whose_device_is_disabled_ends_its_subscriptions_and_is_ba
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    today = await _ask(client, {"type": "aula_connect/today/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    today = await _ask(client, {"type": "aula_connect/day/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-29"})
     await client.receive_json()
     registry = dr.async_get(hass)
     device = registry.async_get_child_device_by_identifier((DOMAIN, f"{_entry_id(hass)}_{CHILD.id}"), _entry_id(hass))
@@ -412,13 +416,13 @@ async def test_a_child_whose_device_is_disabled_ends_its_subscriptions_and_is_ba
     registry.async_update_child_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert await client.receive_json() == {"id": today["id"], "type": "event", "event": {"ended": True}}
-    refused = await _ask(client, {"type": "aula_connect/today/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    refused = await _ask(client, {"type": "aula_connect/day/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-29"})
     assert refused["error"]["code"] == "not_found"
     registry.async_update_child_device(device.id, disabled_by=None)
     freezer.tick(timedelta(seconds=31))
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
-    again = await _ask(client, {"type": "aula_connect/today/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id})
+    again = await _ask(client, {"type": "aula_connect/day/subscribe", "entry_id": _entry_id(hass), "child_id": CHILD.id, "start": "2026-12-28", "end": "2026-12-29"})
     assert again["success"]
 
 

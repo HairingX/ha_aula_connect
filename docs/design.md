@@ -15,9 +15,12 @@ MitID's cookies are the login's, and must not mix with other integrations' or ot
 Home Assistant lets go of an entry's session when the entry is unloaded; a login lets go of its
 own when it ends, or when the dialog is closed, which also stops it.
 
-Aula sends some of an institution's local times as UTC. The library takes Home Assistant's time
-zone as the institutions' (`set_time_zone`), set when the integration is set up and again when
-the zone is changed in Home Assistant's settings.
+Aula sends some of an institution's local times as UTC. Every Danish institution keeps Danish
+time, so the library is told Europe/Copenhagen (`set_time_zone`), once when the integration is
+set up, and every date the integration forms - today, a day's start, midnight - is formed in that
+zone (`institution_now`, `institution_today`), never in Home Assistant's: a Home Assistant set to
+another zone shows the same days as one in Denmark. `aula_connect/info` names the zone
+(`time_zone`).
 
 ## The entry
 
@@ -121,34 +124,25 @@ more, as Aula's own app has push notifications to say so and the integration non
   for the diagnostics (`threads_not_as_notified`): Aula notifies each message, a thread may be
   muted, and a thread may be read between two reads, so a difference is no fault in itself. The daily
   overviews (presence) it reads when they are worth reading (`schedule.py`): every 5 minutes
-  while a child is expected to arrive or leave, by the times the family planned (`planned_entry`,
-  `planned_exit`: Aula's expected times, but where Aula marks one as its default
-  (`isDefaultEntryTime`, `isDefaultExitTime`), which is no plan, such as 05:00 to 23:59 on a
-  day with none), every 15 while it is there,
+  while a child is expected to arrive or leave, by the day's plan (its `entry` and `leaves_by`:
+  never a time Aula marks as its default (`isDefaultEntryTime`, `isDefaultExitTime`), which is no
+  plan, such as 05:00 to 23:59 on a day with none), every 15 while it is there,
   hourly while it is sick, hourly while it is still checked in and the institution is closed -
   after closing, at night, at weekends and on closed days, with no limit at midnight, as Aula
   checks children out by itself late at night or early in the morning - and not at all once it
-  has gone home, until its institution opens again. An overview tells of no day after the one it
-  was read on, so a round starts at each local midnight and the first round of each day reads them,
-  and one of an earlier day is neither kept, sent - by the sensors or the websocket API - nor noted
-  as a sick day. The institutions' hours
-  for the next two weeks are read once a day for this; a weekday Aula tells no hours for is 6 to
-  18, a weekend day closed. The sick-report routes it reads hourly, where someone may report sick.
+  has gone home, until its institution opens again. A round starts at each midnight in
+  Copenhagen, but it does not read the overviews: Aula still answers with the day before, which a
+  read at midnight would date to the new day. A date's first read is at its institution's opening.
+  Once a day, and at set-up, it reads the institutions' hours and closed days for the next two
+  weeks, the children's registered vacations, and their plans of today and tomorrow; a read of
+  the hours that fails is tried again an hour later, the last good values kept meanwhile. A
+  weekday Aula tells no hours for is 6 to 18, a weekend day closed. The sick-report routes it
+  reads hourly, where someone may report sick.
 
-  Aula's daily overview (`presence.getDailyOverview`) names no day, and on a day the institution
-  is not open it tells the last day the child was registered. This was seen on a real installation
-  on Saturday 2026-12-19, the institutions closed for the Christmas holiday: two children were shown
-  as gone home today at Friday's check-out times. So a child's overview counts as today's only on a
-  day its institution is open - not on one of its closed days in Aula (`presence.getClosedDays`,
-  such as a holiday, read once a day with the hours and kept where a read fails), nor on a day the
-  hours read mark closed, nor on a weekend day they tell no hours for - and one function
-  (`todays_overview`) decides it for every reader: the presence sensors, which are then unknown
-  rather than unavailable, `today/subscribe`, whose `presence` is then null, and the family's
-  memory, which then notes neither the times nor a sick day, and forgets the times it held of that
-  day. Where the hours could not be read - none read yet, or the last read not reaching today -
-  and no closed day names today, the overview is taken as today's, since a closed day taken
-  wrongly would hide a child's real presence. When presence is next read is worked out from Aula's answer as it is, so
-  that a child still checked in is read hourly until Aula checks it out, on a closed day too.
+  Aula's daily overview (`presence.getDailyOverview`) names no day: how it is dated is under
+  [A child's day](#a-childs-day). When presence is next read is worked out from the child's
+  presence today and its plan, so that a child still checked in is read hourly until Aula checks
+  it out, on a closed day too.
 
   `homeassistant.update_entity` reads everything at once (`async_request_refresh` is forced).
   Apart from its rounds, it reads parts alone (`async_read`), without the login check and
@@ -248,7 +242,11 @@ lists the child. A child Aula lists anew gets its device and entities at the rea
 
 ## Entities
 
-- Three sensors per child (status, presence, minutes present), from the daily overview.
+- Three sensors per child (status, presence, minutes present), and per child the school day
+  today and tomorrow and its start and end, each a fact of the child's day of today in
+  Copenhagen, made by the same functions as `aula_connect/day/subscribe`'s (see
+  [A child's day](#a-childs-day)). The presence entities are unavailable only while the overviews
+  cannot be read; where their fact is not known, they are Home Assistant's unknown.
 - Five binary sensors per entry, for what is unread, from the message threads and notifications.
 - An event entity per entry for each kind of Aula's notifications - calendar, schedule, presence
   (Aula's coming and going), messages, posts, pictures (Gallery and Album), documents, administration and file
@@ -759,10 +757,10 @@ subscriptions send `{"ended": true}` once, as Home Assistant reloads an entry wh
 enabled but not when one is disabled (`config_entries.py`, `EntityRegistryDisabledHandler`), and
 the child is no longer read; while Aula no longer lists the child, nothing is sent of it. When the entry is unloaded (as it is to reload it
 or remove it), the subscription sends `{"ended": true}` once and sends nothing more;
-unsubscribing afterwards is still answered as a success. A child's day today follows the same
-rules, and while one is subscribed, the vacation requests are read once a quarter of an hour old.
-Its `planned_entry` and `planned_exit` are the times the family planned the child to come and go,
-null where Aula tells only its default time, as the presence sensors' expected times are.
+unsubscribing afterwards is still answered as a success. A child's days
+(`aula_connect/day/subscribe`) follow the same rules, sending a day again only where it changed,
+at Copenhagen's midnight too; while one is subscribed, the vacation requests are read once a
+quarter of an hour old, and the plans of its weeks as the plans' own subscription reads them.
 A Meebook task's content is sent as Meebook has it, HTML included. Times are ISO 8601 with
 their offset; an all-day event is sent as the local days it covers, its `end` the day after the
 last. A lesson's `teachers` are full names, and its `status` `normal`, `substitute`, or `other`
@@ -1050,6 +1048,62 @@ Aula tells only today's presence, so a sick report can neither be read back nor 
 day. The arguments, a reply's text among them, are never logged, and the diagnostics hold nothing
 of the list.
 
+## A child's day
+
+A child's day is a set of facts of one date (`child_day.py`): what kind of day it is and whether
+the child attends, its institution's hours and closure, a holiday, a vacation, the lessons, the
+plan and the presence. Each fact is one pure function of what was read (`DayInputs`), made the
+same for every reader: `aula_connect/day/subscribe`, `get_days`, the entities, the plans and the
+children's listing. A date is never assumed to be today: today is a date like any other, passed
+in, Copenhagen's. A fact whose input could not be read is null, never guessed.
+
+**Dating.** The daily overview names no day, and on a day the institution is not open it tells
+the last day the child was registered: seen on a real installation on Saturday 2026-12-19, the
+institutions closed for the Christmas holiday, where two children were shown as gone home today
+at Friday's check-out times. So each overview is dated once, as it is read (`dated_overview`),
+on every path that reads it, and kept as the date's record in the family's memory (Store version
+2: `records`, the status, the times, when it was read and whether after the close). It is dated
+to today only where today is a care day; a status brings only the times it stands for - none for
+0, 1 and 2, the check-in for 3 to 7, both for 8 - and a status Aula does not know brings none. A
+status 0 read after the close does not replace a record of 3 to 8, as Aula was seen to reset the
+status after the day and keep the times. The location and the comment are kept in memory for
+today alone. Version 1's undated times are dropped by the Store's migration.
+
+**`care_day`** is whether the institution cares for the child on a date: false where a closure
+covers it (a closed day in Aula, or hours marked closed), a vacation covers it, or it is a
+Saturday or Sunday whose hours were read and are neither general nor specific; true where none
+of these holds and the closed days, the hours and the vacations were read; null otherwise. It
+never reads the calendar. Where it is false, the day has no plan and its presence is `off`.
+
+**`kind`** is the first row that holds, in order; where a row is reached whose input was not
+read, it is null:
+
+| # | `kind` | Holds where |
+|---|---|---|
+| 1 | `vacation` | a registered vacation, or a request's answered day, covers the date |
+| 2 | `school` | at least one lesson is held |
+| 3 | `closed` | a closure covers the date |
+| 4 | `unknown` | the hours are of a kind not known, or a lesson's status is not known and none is held |
+| 5 | `open` | the institution is open |
+| 6 | `weekend` | a Saturday or Sunday |
+| 7 | `holiday` | a holiday of the calendar covers the date |
+| 8 | `no_school` | a weekday, and the child has a timetable |
+| 9 | `weekday` | a weekday, and the child has no timetable |
+
+`attends` is true for `school`, `open` and `weekday`, false for `vacation`, `closed`, `weekend`,
+`holiday` and `no_school`, and null otherwise. Whether a child has a timetable is whether the
+memory holds a held lesson in the last 60 days (`held`); null until it covers them.
+
+**`presence`** is the first row that holds, in order: null on today where the overviews cannot be
+read; `sick` or `absent` by the record's status 1 or 2, unless the day is no care day; the state
+of a status 3 to 7, `gone` on a date passed; `gone` for 8; `unknown` for a status not known;
+`sick` where the child was reported sick through Tabulex that day; `not_registered` where Aula
+lists no overview of the child; `vacation`; `off` on no care day; `upcoming` after today;
+`not_arrived` today by a status 0; `did_not_come` on a date passed whose 0 was read after the
+close; null otherwise. Its `phase` groups the states: `expected`, `in_care`, `gone`,
+`not_coming`, `none` and `unknown`. `since` is the first date of a vacation, or of a run of sick
+or absent days, a date without a record continuing it.
+
 ## Planned coming and going
 
 A child's plans in Aula's presence module (its Times tab), who may fetch it, and what keeps a day from being
@@ -1067,10 +1121,11 @@ entry and exit times and, where the child is fetched, the name who fetches it - 
 disk, in the family's memory (`FamilyMemory`), kept 60 days, a day on vacation left out: a week
 read again replaces what it said. From it the plans tell `often`, every time of coming, of
 going and name who fetched the child, each with how often and when it was last used, the most
-used first and the last used first among those used as often, for a client to offer. Aula tells a guardian the child's check-in and check-out of today alone, in
-its daily overview; each time the overview is read, the times it tells are written to the same
-memory under the day, and a day it tells neither of is forgotten, so that `presence` of the days
-gone by is what Aula last told of each on the day itself. A change made through Aula Connect - a plan, a repeat ended, a
+used first and the last used first among those used as often, for a client to offer. Aula tells a guardian the child's
+presence of today alone, in its daily overview; each read is dated and kept as the day's record
+(see [A child's day](#a-childs-day)), so that the presence of the days gone by is what Aula last
+told of each on the day itself. While a child's days are subscribed to (`aula_connect/day/subscribe`),
+their weeks are subscribed to here as the plans' are. A change made through Aula Connect - a plan, a repeat ended, a
 name added or deleted, a vacation registered or deleted - forgets what of the child is not
 subscribed to and reads what is again, in the background; a read it overlapped keeps what it read, as due to be
 read again.
@@ -1231,8 +1286,7 @@ the posts and the messages are told there without Aula's links, `url` and `thumb
 
 Some websocket commands have no action, as they serve a client's screen and not an automation:
 `aula_connect/week/subscribe`, whose day an automation reads with `get_packing` and the
-calendars; `aula_connect/today/subscribe`, whose parts are the entities and the actions that
-read the vacations, the requests and the sick report's route; `aula_connect/notification/list`,
+calendars; `aula_connect/notification/list`,
 whose items an automation reads with `get_notifications` and the event entities; the ticks
 (`aula_connect/task/tick`, `aula_connect/pack/tick`), which the to-do lists of what is important
 tick; `aula_connect/refresh`, as the read actions read where their coordinator's rule says; and

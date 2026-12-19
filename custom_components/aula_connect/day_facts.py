@@ -1,0 +1,131 @@
+"""The inputs of a child's facts merged from what each reader holds, and the facts made of them for
+the API and the entities alike: the newest read of a date is taken, a subscription's own before
+the daily one."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date, timedelta
+from typing import Any
+
+from aula_connect.api.models.module import AulaChildProfile, AulaOpeningDay, AulaPresencePlan
+
+from .aula_data import AulaRuntimeData
+from .aula_data_coordinator import daily_inputs
+from .child_day import (
+    CalendarRead,
+    ChildDay,
+    DayInputs,
+    child_day,
+    day_locked,
+    institution_on,
+    name_key,
+    pending_requests,
+    plan_bounds,
+    planned_on,
+    sick_report_on,
+    timetable_of,
+)
+from .const import institution_today
+from .enums import EXIT_TYPE_OF, SICK_ROUTE, mapped
+from .presence_plans import fields_of, supported
+
+
+def window_of(runtime: AulaRuntimeData, child: AulaChildProfile) -> CalendarRead | None:
+    """What the calendar coordinator has read of the child's institution's calendar; None where nothing."""
+    coordinator = runtime.calendar_coordinator
+    institution = child.institution_profile
+    read = coordinator.events_read_for(institution)
+    return None if read is None else CalendarRead(read[0], read[1], coordinator.get_events(institution))
+
+
+def day_inputs(runtime: AulaRuntimeData, child: AulaChildProfile, calendar: CalendarRead | None = None) -> DayInputs:
+    """What is read of the child for its facts, by the institutions' today: the weeks and parts
+    kept while subscribed before the data coordinator's daily read, and `calendar`, a range read
+    of the institution's calendar, before the calendar coordinator's."""
+    coordinator = runtime.data_coordinator
+    data = coordinator.data
+    failed = not coordinator.last_update_success or data.overview_failed
+    inputs = daily_inputs(data, runtime.memory, child, institution_today(), failed)
+    window = window_of(runtime, child)
+    reads = [read for read in (calendar, window) if read is not None]
+    inputs = replace(inputs, calendar=reads, window=window)
+    kept = runtime.plans.kept(child.id)
+    if kept is None:
+        return inputs
+    hours: dict[date, AulaOpeningDay | None] = dict(inputs.hours)
+    plans: dict[date, AulaPresencePlan | None] = dict(inputs.plans)
+    for monday, week in kept.weeks.items():
+        opening = {found.day: found for found in week.opening}
+        planned = {found.day: found for found in week.plans}
+        for offset in range(7):
+            day = monday + timedelta(days=offset)
+            hours[day] = opening.get(day)
+            plans[day] = planned.get(day)
+    inputs = replace(inputs, hours=hours, plans=plans, pickup=kept.pickup)
+    if kept.read_at is not None:
+        inputs = replace(inputs, closed=kept.closed, vacations=kept.vacations)
+    return inputs
+
+
+def child_days(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date, calendar: CalendarRead | None = None) -> list[ChildDay]:
+    """The facts of each of the child's dates from `start` to the day before `end`."""
+    inputs = day_inputs(runtime, child, calendar)
+    return [child_day(inputs, start + timedelta(days=offset)) for offset in range((end - start).days)]
+
+
+def custody_of(child: AulaChildProfile) -> bool:
+    """Whether the guardian has custody of the child, or extended access to it, as far as Aula tells."""
+    return child.has_custody_or_extended_access is not False
+
+
+def child_facts(runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
+    """The facts of the child that are no date's: whether Aula registers its presence, how it is
+    reported sick and whether it is, its vacation requests waiting for an answer, and whether it has a timetable."""
+    inputs = day_inputs(runtime, child)
+    return {
+        "registers_presence": inputs.registers_presence,
+        "sick_route": None if inputs.route is None else mapped(SICK_ROUTE, inputs.route),
+        "sick_report": sick_report_on(inputs, custody_of(child)),
+        "vacation_requests_pending": pending_requests(inputs),
+        "timetable": timetable_of(inputs),
+    }
+
+
+def plans_answer(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
+    """The child's days from `start` to the day before `end`, weekends too, each with its plan, why
+    it cannot be planned and the hours a plan is held to, the ways it may go home, the times the
+    guardian may set, whether they have custody of it, who may fetch it, as last read, and the
+    times and names used of the days remembered.
+
+    A plan whose way home or repeat the API does not name is locked as `unsupported`, so that it is
+    not saved over."""
+    inputs = day_inputs(runtime, child)
+    custody = custody_of(child)
+    days = list[dict[str, Any]]()
+    for offset in range((end - start).days):
+        day = start + timedelta(days=offset)
+        raw = inputs.plans.get(day)
+        locked = day_locked(inputs, day, raw is not None and raw.on_vacation, custody)
+        if raw is not None and not supported(raw):
+            locked = "unsupported"
+        institution = institution_on(child.institution_code, day, inputs.hours, inputs.closed)
+        days.append({"date": day.isoformat(), "plan": planned_on(inputs, day), "locked": locked, "bounds": plan_bounds(institution)})
+    kept = runtime.plans.kept(child.id)
+    pickup = None if kept is None else kept.pickup
+    configuration = None if kept is None else kept.configuration
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "days": days,
+        "types": [] if configuration is None else [EXIT_TYPE_OF[kind] for kind in configuration.activity_types() if kind in EXIT_TYPE_OF],
+        "fields": fields_of(configuration),
+        "custody": custody,
+        "pickup": {
+            "parents": []
+            if pickup is None
+            else [{"name": person.name, "relation": person.relation, "key": name_key(person.name)} for person in pickup.related_persons],
+            "others": [] if pickup is None else [{"id": other.id, "name": other.name, "key": name_key(other.name)} for other in pickup.suggestions],
+        },
+        "often": runtime.memory.often(child.id),
+    }

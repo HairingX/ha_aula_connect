@@ -66,6 +66,7 @@ KNOWN_STATUSES = frozenset(int(status) for status in AulaPresenceStatus)
 PHASE: Mapping[str, str] = {
     "upcoming": "expected",
     "not_arrived": "expected",
+    "did_not_come": "not_coming",
     "present": "in_care",
     "sleeping": "in_care",
     "field_trip": "in_care",
@@ -75,7 +76,6 @@ PHASE: Mapping[str, str] = {
     "sick": "not_coming",
     "absent": "not_coming",
     "vacation": "not_coming",
-    "did_not_come": "not_coming",
     "off": "none",
     "not_registered": "none",
     UNKNOWN: UNKNOWN,
@@ -344,6 +344,24 @@ def institution_on(code: str, day: date, hours: Mapping[date, AulaOpeningDay | N
     return {"open": True if kind in OPEN_KINDS else None, "hours": {"open": clock(opening.open_time), "close": clock(opening.close_time), "kind": kind}, "closure": None}
 
 
+def hours_by_day(opening: Iterable[AulaOpeningDay], code: str, start: date | None, through: date | None) -> dict[date, AulaOpeningDay | None]:
+    """The hours of the institution `code` read for each date from `start` to `through`, None
+    where Aula lists none; no date where they were not read."""
+    if start is None or through is None:
+        return {}
+    listed = {found.day: found for found in opening if found.institution_code == code}
+    return {start + timedelta(days=offset): listed.get(start + timedelta(days=offset)) for offset in range((through - start).days + 1)}
+
+
+def plans_by_day(plans: Iterable[AulaPresencePlan], child_id: int, start: date | None, through: date | None) -> dict[date, AulaPresencePlan | None]:
+    """The child's plan read for each date from `start` to `through`, None where it has none; no
+    date where they were not read."""
+    if start is None or through is None:
+        return {}
+    listed = {plan.day: plan for plan in plans if plan.child_id == child_id}
+    return {start + timedelta(days=offset): listed.get(start + timedelta(days=offset)) for offset in range((through - start).days + 1)}
+
+
 def _institution(inputs: DayInputs, day: date) -> InstitutionDay:
     return institution_on(inputs.child.institution_code, day, inputs.hours, inputs.closed)
 
@@ -361,6 +379,30 @@ def _close_of(institution: InstitutionDay) -> time:
     if hours is None or hours["close"] is None:
         return FALLBACK_CLOSE
     return time.fromisoformat(hours["close"])
+
+
+def one_year_after(day: date) -> date:
+    """The same day a year later; the 28th of February for the 29th."""
+    if (day.month, day.day) == (2, 29):
+        return date(day.year + 1, 2, 28)
+    return day.replace(year=day.year + 1)
+
+
+def day_locked(inputs: DayInputs, day: date, on_vacation: bool = False, custody: bool = True) -> str | None:
+    """Why `day` cannot be planned, as Aula's portal keeps it from being planned; None where it can."""
+    if day.weekday() >= 5:
+        return "weekend"
+    if day < inputs.today:
+        return "past"
+    if day > one_year_after(inputs.today):
+        return "too_far"
+    if _institution(inputs, day)["closure"] is not None:
+        return "closed"
+    if on_vacation or vacation_on(inputs, day) is not None:
+        return "vacation"
+    if not custody:
+        return "no_custody"
+    return None
 
 
 # Dating the overview
@@ -730,10 +772,10 @@ def person_of(text: str, exit_type: str | None, pickup: AulaPickupResponsibles |
 
 
 def series_of(plan: AulaPresencePlan) -> Series | None:
-    """The series the plan repeats in; None where it does not repeat."""
-    if plan.repeat_pattern == AulaRepeatPattern.NEVER or plan.repeat_from is None:
+    """The series the plan repeats in; None where it does not repeat, or Aula tells no repeat."""
+    if plan.repeat_pattern is None or plan.repeat_pattern == AulaRepeatPattern.NEVER or plan.repeat_from is None:
         return None
-    repeat = UNKNOWN if plan.repeat_pattern is None else REPEAT_OF.get(plan.repeat_pattern, UNKNOWN)
+    repeat = REPEAT_OF.get(plan.repeat_pattern, UNKNOWN)
     parity = None
     if plan.repeat_pattern == AulaRepeatPattern.EVERY_2_WEEKS:
         parity = "even" if plan.repeat_from.isocalendar().week % 2 == 0 else "odd"

@@ -144,7 +144,7 @@ async def _saved(hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_stora
     freezer.tick(timedelta(seconds=5))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    return hass_storage[f"{DOMAIN}.family.{_entry_id(hass)}"]["data"][str(CHILD.id)]
+    return hass_storage[f"{DOMAIN}.family.{_entry_id(hass)}"]["data"]["children"][str(CHILD.id)]
 
 
 async def test_homework_ticked_done_is_sent_with_the_days_and_on_the_list_and_never_told_to_aula(

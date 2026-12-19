@@ -12,11 +12,10 @@ from aula_connect.api.models.module import AulaChildProfile
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
-from homeassistant.util import dt as dt_util
 
 from . import family_actions
 from .aula_data import AulaConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, institution_midnight, institution_today
 from .redact import error_text
 
 READ_DAYS = 21
@@ -46,7 +45,7 @@ async def _check(hass: HomeAssistant, entry: AulaConfigEntry, child: AulaChildPr
         check = await family_actions.check_sick_report(hass, entry.runtime_data, child)
     except family_actions.FamilyActionError as err:
         return {"error": err.translation_key}
-    return {key: check[key] for key in ("route", "child_found", "same_institution", "sick_today")}
+    return {"route": check["route"], **check["sick_report"]}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaConfigEntry) -> dict[str, Any]:
@@ -60,7 +59,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaCon
     where an administrator made one, is added as it is.
     """
     runtime = entry.runtime_data
-    start = dt_util.start_of_local_day() - timedelta(days=dt_util.now().weekday())
+    today = institution_today()
+    start = institution_midnight(today - timedelta(days=today.weekday()))
     try:
         failed = await runtime.client.read_everything(start, start + timedelta(days=READ_DAYS))
     except Exception as error:

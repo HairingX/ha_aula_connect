@@ -102,7 +102,7 @@ async def test_reading_aula_on_a_slow_network_never_holds_up_home_assistant(
     assert aula.network.requests > 50, aula.network.requests
     assert max(lags) < 0.05, max(lags)
     presence = hass.states.get("sensor.aula_presence_alma_school")
-    assert presence is not None and presence.state == "present"
+    assert presence is not None and presence.state == "in_care"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -122,7 +122,7 @@ async def test_a_network_that_fails_now_and_then_keeps_the_entities(
         availability.append(state.state)
 
     assert aula.network.failures > 0
-    assert set(availability) == {"present"}
+    assert set(availability) == {"in_care"}
     assert "Unexpected error" not in caplog.text
     assert "Traceback" not in caplog.text
     assert "access_token=access" not in caplog.text

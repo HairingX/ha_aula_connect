@@ -21,81 +21,106 @@
             "days": [
               {
                 "date": "2026-12-28",
-                "plan": null,
+                "plan": {
+                  "id": null,
+                  "entry": null,
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": null,
+                  "self_decider": null,
+                  "spare_time": null,
+                  "comment": null,
+                  "outside_opening_hours": false,
+                  "series": null
+                },
                 "locked": null,
-                "presence": null
+                "bounds": null
               },
               {
                 "date": "2026-12-29",
                 "plan": {
                   "id": 5,
-                  "exit_type": "picked_up_by",
                   "entry": "08:00",
-                  "exit": "15:30",
-                  "exit_with": "Mor",
-                  "self_decider_start": null,
-                  "self_decider_end": null,
-                  "comment": "Husk madpakke",
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": "picked_up_by",
+                  "exit_with": {
+                    "text": "Mor",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": null,
+                    "pickup_id": null,
+                    "key": "mor"
+                  },
+                  "self_decider": null,
                   "spare_time": {
                     "start": "14:00",
                     "end": "15:00",
                     "comment": null
                   },
-                  "repeat": "weekly",
-                  "repeat_start": "2026-12-29",
-                  "repeat_end": "2027-04-01",
-                  "entry_is_default": false,
-                  "exit_is_default": true,
-                  "outside_opening_hours": false
+                  "comment": "Husk madpakke",
+                  "outside_opening_hours": false,
+                  "series": {
+                    "repeat": "weekly",
+                    "start": "2026-12-29",
+                    "end": "2027-04-01",
+                    "parity": null
+                  }
                 },
                 "locked": null,
-                "presence": null
+                "bounds": null
               },
               {
                 "date": "2026-12-30",
                 "plan": {
                   "id": null,
-                  "exit_type": null,
                   "entry": "08:00",
-                  "exit": "15:30",
-                  "exit_with": "Mor",
-                  "self_decider_start": null,
-                  "self_decider_end": null,
-                  "comment": "Husk madpakke",
+                  "exit": null,
+                  "leaves_by": null,
+                  "exit_type": null,
+                  "exit_with": {
+                    "text": "Mor",
+                    "name": null,
+                    "relation": null,
+                    "group": null,
+                    "kind": null,
+                    "pickup_id": null,
+                    "key": "mor"
+                  },
+                  "self_decider": null,
                   "spare_time": null,
-                  "repeat": "never",
-                  "repeat_start": "2026-12-29",
-                  "repeat_end": null,
-                  "entry_is_default": false,
-                  "exit_is_default": true,
-                  "outside_opening_hours": false
+                  "comment": "Husk madpakke",
+                  "outside_opening_hours": false,
+                  "series": null
                 },
                 "locked": "vacation",
-                "presence": null
+                "bounds": null
               },
               {
                 "date": "2026-12-31",
                 "plan": null,
                 "locked": "closed",
-                "presence": null
+                "bounds": null
               },
               {
                 "date": "2027-01-01",
                 "plan": null,
                 "locked": "vacation",
-                "presence": null
+                "bounds": null
               },
               {
                 "date": "2027-01-02",
                 "plan": null,
                 "locked": "weekend",
-                "presence": null
+                "bounds": null
               },
               {
                 "date": "2027-01-03",
                 "plan": null,
                 "locked": "weekend",
-                "presence": null
+                "bounds": null
               }
             ],
             "types": [
@@ -114,13 +139,15 @@
               "parents": [
                 {
                   "name": "Pat Example",
-                  "relation": "Mor"
+                  "relation": "Mor",
+                  "key": "pat example"
                 }
               ],
               "others": [
                 {
                   "id": 31,
-                  "name": "Kim Sample"
+                  "name": "Kim Sample",
+                  "key": "kim sample"
                 }
               ]
             },

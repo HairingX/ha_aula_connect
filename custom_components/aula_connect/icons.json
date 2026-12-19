@@ -17,6 +17,38 @@
       },
       "school_end": {
         "default": "mdi:clock-end"
+      },
+      "status": {
+        "default": "mdi:map-marker-question",
+        "state": {
+          "upcoming": "mdi:map-marker-right",
+          "not_arrived": "mdi:map-marker-alert",
+          "present": "mdi:map-marker",
+          "sleeping": "mdi:sleep",
+          "field_trip": "mdi:bus",
+          "spare_time_activity": "mdi:soccer",
+          "physical_placement": "mdi:map-marker-radius",
+          "gone": "mdi:map-marker-check",
+          "sick": "mdi:hospital-marker",
+          "absent": "mdi:map-marker-minus",
+          "vacation": "mdi:beach",
+          "did_not_come": "mdi:map-marker-remove",
+          "off": "mdi:map-marker-off",
+          "not_registered": "mdi:map-marker-off"
+        }
+      },
+      "presence": {
+        "default": "mdi:map-marker-question",
+        "state": {
+          "expected": "mdi:map-marker-right",
+          "in_care": "mdi:map-marker",
+          "gone": "mdi:map-marker-check",
+          "not_coming": "mdi:map-marker-minus",
+          "none": "mdi:map-marker-off"
+        }
+      },
+      "presence_duration": {
+        "default": "mdi:timer"
       }
     },
     "image": {
@@ -128,6 +160,12 @@
     },
     "get_thread": {
       "service": "mdi:message-text-outline"
+    },
+    "get_days": {
+      "service": "mdi:calendar-today"
+    },
+    "get_child": {
+      "service": "mdi:account-child"
     },
     "get_opening_hours": {
       "service": "mdi:clock-outline"

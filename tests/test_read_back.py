@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -16,8 +16,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect import family_actions
-from custom_components.aula_connect.const import DOMAIN
+from custom_components.aula_connect import const, family_actions
+from custom_components.aula_connect.const import DOMAIN, INSTITUTION_ZONE, institution_now
 from custom_components.aula_connect.unsettled import unsettled_of
 from custom_components.aula_connect.services import CHANGING
 from custom_components.aula_connect.websocket_api import CHANGES as REGISTERED
@@ -493,7 +493,8 @@ async def test_a_check_of_a_change_not_listed_is_not_found_and_reads_nothing(has
 
 
 def _later_badge() -> dict[str, object]:
-    return _note("PostSharedWithMe:502:Badge", "Posts", postId=502, triggered=dt_util.utcnow().isoformat())
+    """A badge of now, its time the institution's written as UTC, as Aula writes it."""
+    return _note("PostSharedWithMe:502:Badge", "Posts", postId=502, triggered=institution_now().replace(tzinfo=UTC).isoformat())
 
 
 @pytest.mark.usefixtures("local_cookies", "socket_enabled")
@@ -683,8 +684,8 @@ async def test_a_series_saved_is_still_read_back_once_its_first_day_has_passed(
         answer = await _ask(client, {"type": "aula_connect/plan/save", **fields})
         listed = answer["error"]["translation_placeholders"]["unsettled_id"]
         del api.failing_writes["presence.updatePresenceTemplate"]
-        later = datetime.combine(WEDNESDAY + timedelta(days=1), datetime.min.time(), dt_util.get_default_time_zone()).replace(hour=9)
-        monkeypatch.setattr(family_actions, "dt_util", SimpleNamespace(now=lambda: later, utcnow=dt_util.utcnow))
+        later = datetime.combine(WEDNESDAY + timedelta(days=1), datetime.min.time(), INSTITUTION_ZONE).replace(hour=9)
+        monkeypatch.setattr(const, "dt_util", SimpleNamespace(now=later.astimezone))
         sent = api.requests.count("presence.updatePresenceTemplate")
 
         checked = await _ask(client, {"type": "aula_connect/unsettled/check", "unsettled_id": listed})

@@ -49,7 +49,9 @@ from .websocket_api import (
     THING,
     VACATION_COMMENT,
     VACATION_REQUEST_COMMENT,
+    async_days,
     async_lessons_read,
+    child_for,
     check_unsettled,
     last_day,
     not_boolean,
@@ -406,6 +408,14 @@ async def _check_sick_report(hass: HomeAssistant, called: Called) -> ServiceResp
     return await family_actions.check_sick_report(hass, called.entry.runtime_data, _child(called))
 
 
+async def _days(_: HomeAssistant, called: Called) -> ServiceResponse:
+    return await async_days(called.entry, _child(called), called.data["start"], called.data["end"])
+
+
+async def _child_answer(hass: HomeAssistant, called: Called) -> ServiceResponse:
+    return child_for(hass, called.entry, _child(called), called.user)
+
+
 async def _event(hass: HomeAssistant, called: Called) -> ServiceResponse:
     data = called.data
     return {"event": await family_actions.event(hass, called.entry.runtime_data, data["event_id"], called.child, data.get("occurrence"))}
@@ -597,6 +607,8 @@ ACTIONS: dict[str, Action] = {
         ),
     ),
     "get_thread": _read(_thread, _of_entry({probatio.Required("thread_id"): AULA_ID, probatio.Optional("page"): probatio.Any(None, PAGE)}), "messages_read"),
+    "get_days": _read(_days, _of_child({probatio.Required("start"): cv.date, probatio.Required("end"): cv.date})),
+    "get_child": _read(_child_answer, _of_child({})),
     "get_opening_hours": _read(_opening_hours, _of_child({probatio.Required("start"): cv.date, probatio.Required("end"): cv.date})),
     "get_vacations": _read(_vacations, _of_child({})),
     "get_vacation_requests": _read(_vacation_requests, _of_child({})),

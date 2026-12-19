@@ -3,16 +3,16 @@
 from dataclasses import dataclass
 from datetime import timedelta
 import datetime
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from typing import Dict, List, TypeVar
-from homeassistant.util.dt import now
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .redact import error_text
-from .const import DOMAIN
+from .const import DOMAIN, institution_now
 from .retry import read_twice
 import asyncio
 import logging
@@ -206,23 +206,23 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
 
         for key in new_birtyday_keys:
             meta = birthdaylisteners.get(key)
-            if meta: meta.last_updated = now()
+            if meta: meta.last_updated = institution_now()
 
         for key in new_event_keys:
             meta = eventlisteners.get(key)
-            if meta: meta.last_updated = now()
+            if meta: meta.last_updated = institution_now()
 
         for key in new_weeklyplan_keys:
             meta = weekplanlisteners.get(key)
-            if meta: meta.last_updated = now()
+            if meta: meta.last_updated = institution_now()
 
         for key in new_easyiq_keys:
             meta = easyiqweekplanlisteners.get(key)
-            if meta: meta.last_updated = now()
+            if meta: meta.last_updated = institution_now()
 
         for key in new_newsletter_keys:
             meta = newsletterlisteners.get(key)
-            if meta: meta.last_updated = now()
+            if meta: meta.last_updated = institution_now()
 
         return AulaCalendarCoordinatorData(
             updated_birthdays_for_listener_keys=new_birtyday_keys,
@@ -314,14 +314,14 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         request_data_profiles = list[AulaChildProfile]()
         new_birthdaymap = dict[int, List[AulaBirthdayEvent]]()
         for (id, meta) in listeners.items():
-            if meta.last_updated is None or meta.last_updated < now() - BIRTHDAYS_UPDATE_INTERVAL or meta.last_updated.date() < now().date():
+            if meta.last_updated is None or meta.last_updated < institution_now() - BIRTHDAYS_UPDATE_INTERVAL or meta.last_updated.date() < institution_now().date():
                 request_data_profiles.append(meta.keys[0])
             else:
                 new_birthdaymap[id] = self._birthdaymap.get(id, list[AulaBirthdayEvent]())
 
         for profile in request_data_profiles:
             # Aula's answer for several profiles cannot be split between them, so each is read alone.
-            birthdays = await self._client.get_birthday_events([profile], now(), now() + SYNC_EVENT_MAX_TIME)
+            birthdays = await self._client.get_birthday_events([profile], institution_now(), institution_now() + SYNC_EVENT_MAX_TIME)
             _LOGGER.debug("Fetched %s birthdays", len(birthdays))
             new_birthdaymap[profile.id] = birthdays
 
@@ -348,6 +348,23 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
 
     async def async_remove_event_key(self, profile: AulaInstitutionProfile) -> None:
         """Stop following the profile's events for one calendar; forget them when none follows them."""
+        self._forget_event_key(profile)
+
+    @callback
+    def async_follow_events(self, profiles: List[AulaInstitutionProfile]) -> Callable[[], None]:
+        """Follow the institution profiles' events from the next read on, until the callback returned is called."""
+        for profile in profiles:
+            self._event_listeners.setdefault(profile.id, AulaCalendarCoordinatorMeta[AulaInstitutionProfile]()).keys.append(profile)
+            self._eventmap.setdefault(profile.id, [])
+
+        @callback
+        def stop() -> None:
+            for profile in profiles:
+                self._forget_event_key(profile)
+
+        return stop
+
+    def _forget_event_key(self, profile: AulaInstitutionProfile) -> None:
         id = profile.id
         meta = self._event_listeners.get(id)
         if meta is None: return
@@ -370,13 +387,13 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         request_data_institutions = list[AulaInstitutionProfile]()
         new_eventmap = dict[int, List[AulaCalendarEvent]]()
         for (id, meta) in listeners.items():
-            if meta.last_updated is None or meta.last_updated < now() - EVENTS_UPDATE_INTERVAL or meta.last_updated.date() < now().date():
+            if meta.last_updated is None or meta.last_updated < institution_now() - EVENTS_UPDATE_INTERVAL or meta.last_updated.date() < institution_now().date():
                 request_data_institutions.append(meta.keys[0])
             else:
                 new_eventmap[id] = self._eventmap.get(id, list[AulaCalendarEvent]())
         for institution in request_data_institutions:
             # Aula's answer for several profiles cannot be split between them, so each is read alone.
-            events = await self._client.get_calendar_events([institution], now(), now() + SYNC_EVENT_MAX_TIME)
+            events = await self._client.get_calendar_events([institution], institution_now(), institution_now() + SYNC_EVENT_MAX_TIME)
             _LOGGER.debug("Fetched %s events", len(events))
             new_eventmap[institution.id] = events
         return (new_eventmap, [inst.id for inst in request_data_institutions])
@@ -415,14 +432,14 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         request_data_institutions = list[AulaChildProfile]()
         new_weeklyplanmap = dict[int, List[AulaWeeklyPlan]]()
         for (id, meta) in listeners.items():
-            if meta.last_updated is None or meta.last_updated < now() - WEEKLY_PLANS_UPDATE_INTERVAL or meta.last_updated.date() < now().date():
+            if meta.last_updated is None or meta.last_updated < institution_now() - WEEKLY_PLANS_UPDATE_INTERVAL or meta.last_updated.date() < institution_now().date():
                 request_data_institutions.append(meta.keys[0])
             else:
                 new_weeklyplanmap[id] = self._weeklyplanmap.get(id, list[AulaWeeklyPlan]())
 
         for institution in request_data_institutions:
             # Aula's answer for several profiles cannot be split between them, so each is read alone.
-            weekly_plans = await self._client.get_weekly_plans([institution], now(), now() + SYNC_EVENT_MAX_TIME)
+            weekly_plans = await self._client.get_weekly_plans([institution], institution_now(), institution_now() + SYNC_EVENT_MAX_TIME)
             _LOGGER.debug("Fetched %s weekly_plans", len(weekly_plans))
             new_weeklyplanmap[institution.id] = weekly_plans
 
@@ -460,13 +477,13 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         request_data_profiles = list[AulaChildProfile]()
         new_easyiqmap = dict[int, List[AulaEasyiqWeeklyPlan]]()
         for (id, meta) in listeners.items():
-            if meta.last_updated is None or meta.last_updated < now() - EASYIQ_WEEKPLAN_UPDATE_INTERVAL or meta.last_updated.date() < now().date():
+            if meta.last_updated is None or meta.last_updated < institution_now() - EASYIQ_WEEKPLAN_UPDATE_INTERVAL or meta.last_updated.date() < institution_now().date():
                 request_data_profiles.append(meta.keys[0])
             else:
                 new_easyiqmap[id] = self._easyiqweekplanmap.get(id, list[AulaEasyiqWeeklyPlan]())
 
         for profile in request_data_profiles:
-            plans = await self._client.get_easyiq_weekly_plans([profile], now(), now() + SYNC_EVENT_MAX_TIME)
+            plans = await self._client.get_easyiq_weekly_plans([profile], institution_now(), institution_now() + SYNC_EVENT_MAX_TIME)
             _LOGGER.debug("Fetched %s EasyIQ weekly plans", len(plans))
             new_easyiqmap[profile.id] = plans
 
@@ -504,13 +521,13 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
         request_data_profiles = list[AulaChildProfile]()
         new_newslettermap = dict[int, List[AulaWeeklyNewsletter]]()
         for (id, meta) in listeners.items():
-            if meta.last_updated is None or meta.last_updated < now() - NEWSLETTER_UPDATE_INTERVAL or meta.last_updated.date() < now().date():
+            if meta.last_updated is None or meta.last_updated < institution_now() - NEWSLETTER_UPDATE_INTERVAL or meta.last_updated.date() < institution_now().date():
                 request_data_profiles.append(meta.keys[0])
             else:
                 new_newslettermap[id] = self._newslettermap.get(id, list[AulaWeeklyNewsletter]())
 
         for profile in request_data_profiles:
-            newsletters = await self._client.get_newsletters([profile], now(), now() + SYNC_EVENT_MAX_TIME)
+            newsletters = await self._client.get_newsletters([profile], institution_now(), institution_now() + SYNC_EVENT_MAX_TIME)
             _LOGGER.debug("Fetched %s newsletters", len(newsletters))
             new_newslettermap[profile.id] = newsletters
 

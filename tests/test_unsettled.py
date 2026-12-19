@@ -931,7 +931,7 @@ async def test_a_sick_report_aula_answers_while_its_entry_reloads_is_remembered_
     assert entry.runtime_data.memory.was_sick(CHILD.id, NOW.date())
     assert await hass.config_entries.async_unload(entry_id)
     await hass.async_block_till_done()
-    assert hass_storage[f"{DOMAIN}.family.{entry_id}"]["data"][str(CHILD.id)]["sick"]
+    assert hass_storage[f"{DOMAIN}.family.{entry_id}"]["data"]["children"][str(CHILD.id)]["sick"]
 
 
 async def test_a_change_of_the_child_s_listed_through_a_login_not_loaded_is_not_sent_again_through_another(
@@ -1187,8 +1187,9 @@ async def test_one_check_reads_each_child_through_a_login_with_it_and_settles_th
     assert await hass.config_entries.async_unload(first_id)
     await hass.async_block_till_done()
     told = {"result": "not_done", "found": [{"child_id": CHILD.id, "status": "not_done"}, {"child_id": SIBLING.id, "status": "not_done"}]}
+    vacations = third.reads.count("get_vacations")
     assert (await _check(client, listed))["result"] == told
-    assert (third.reads.count("get_vacations"), _statuses(unsettled_of(hass).changes)) == (1, ["not_done"])
+    assert (third.reads.count("get_vacations") - vacations, _statuses(unsettled_of(hass).changes)) == (1, ["not_done"])
 
 
 async def test_a_change_whose_other_children_are_left_out_after_a_part_was_found_is_settled(

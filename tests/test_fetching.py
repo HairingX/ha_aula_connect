@@ -16,7 +16,10 @@ from aula_connect.api.models.module import (
     AulaDailyOverview,
     AulaMessageNotification,
     AulaOpeningDay,
+    AulaPresenceActivityType,
+    AulaPresencePlan,
     AulaPresenceStatus,
+    AulaRepeatPattern,
     AulaSickReportRoute,
 )
 from freezegun.api import FrozenDateTimeFactory
@@ -141,38 +144,42 @@ async def test_updating_an_entity_reads_everything_at_once(
     assert {"get_notifications", "get_message_thread_page", "get_vacation_requests", "get_daily_overviews"} <= set(aula.reads)
 
 
-async def test_a_child_gone_home_is_read_at_the_start_of_the_day_and_not_again_before_its_institution_opens(
+async def test_a_child_gone_home_is_read_next_at_its_institutions_opening_and_never_at_midnight(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
+    """A read at midnight would date the status carried from the day before to the new date."""
     aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), "general_opening_hours", time(6, 30), time(17, 0))]
     aula.daily_overviews = [_overview(AulaPresenceStatus.CHECKED_OUT)]
     await set_up(hass, freezer)
-    for when in (at(28, 10, 5), at(28, 16, 0)):
+    for when in (at(28, 10, 5), at(28, 16, 0), at(29, 0, 0), at(29, 6, 25)):
         assert "get_daily_overviews" not in await _at(hass, freezer, when), when
-    assert "get_daily_overviews" in await _at(hass, freezer, at(29, 0, 0))
-    assert "get_daily_overviews" not in await _at(hass, freezer, at(29, 6, 25))
     assert "get_daily_overviews" in await _at(hass, freezer, at(29, 6, 30))
 
 
 async def test_a_child_expected_soon_is_read_every_five_minutes(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.daily_overviews = [_overview(AulaPresenceStatus.NOT_PRESENT, check_in_time_expected=time(10, 15))]
+    aula.daily_overviews = [_overview(AulaPresenceStatus.NOT_PRESENT)]
+    aula.presence_plans = [
+        AulaPresencePlan(5, SCHOOL.id, date(2026, 12, 28), AulaPresenceActivityType.PICKED_UP_BY, time(10, 15), time(15), "Mor",
+                         None, None, None, None, AulaRepeatPattern.NEVER, date(2026, 12, 28), None, False, False, False, False)
+    ]
     await set_up(hass, freezer)
     assert "get_daily_overviews" in await _at(hass, freezer, at(28, 10, 5))
 
 
-async def test_the_opening_hours_are_read_once_a_day_and_the_fallback_hours_kept_where_they_cannot_be(
+async def test_the_opening_hours_that_cannot_be_read_are_tried_again_an_hour_later_and_the_fallback_hours_kept(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [_overview(AulaPresenceStatus.CHECKED_OUT)]
     with patch.object(aula, "get_opening_hours", side_effect=ConnectionError("down")) as failing:
         await set_up(hass, freezer)
         assert failing.call_count == 2
-        assert "get_daily_overviews" not in await _at(hass, freezer, at(28, 11, 0))
+        assert "get_daily_overviews" not in await _at(hass, freezer, at(28, 10, 30))
         assert failing.call_count == 2
-        assert "get_daily_overviews" in await _at(hass, freezer, at(29, 6, 0))
+        assert "get_daily_overviews" not in await _at(hass, freezer, at(28, 11, 0))
         assert failing.call_count == 4
+        assert "get_daily_overviews" in await _at(hass, freezer, at(29, 6, 0))
 
 
 async def test_the_minutes_present_count_on_between_reads_of_aula(

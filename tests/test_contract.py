@@ -37,6 +37,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.aula_connect import const, enums, family_actions, websocket_api
 from custom_components.aula_connect.aula_data import AulaRuntimeData
+from custom_components.aula_connect.child_day import HOURS_KIND, PHASE
 from custom_components.aula_connect.clash import KINDS
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
@@ -484,6 +485,7 @@ def test_the_limits_are_those_the_code_and_the_library_hold() -> None:
     assert limits["exit_with"] == websocket_api.EXIT_WITH_MAX_LENGTH
     assert (limits["pack_text"], limits["icon"]) == (websocket_api.PACK_TEXT_MAX_LENGTH, websocket_api.ICON_MAX_LENGTH)
     assert limits["text_id"] == websocket_api.ID_MAX_LENGTH
+    assert limits["day_days"] == websocket_api.MAX_DAYS
     assert limits["request_kept_seconds"] == OUTCOMES_KEPT.total_seconds()
 
 
@@ -493,7 +495,13 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
         values = defs[name]["enum"]
         assert len(values) == len(set(values)), name
         assert all(re.fullmatch(r"[a-z0-9_]+", value) for value in values), name
-        assert spec.get("fallback") == (None if spec["closed"] or "other" not in values else "other"), name
+        fallback = spec.get("fallback")
+        if fallback is None:
+            assert spec["closed"] or "other" not in values, name
+        else:
+            assert not spec["closed"] and fallback in values and fallback in ("other", "unknown"), name
+    for name in ("day_kind", "presence_state", "presence_phase", "hours_kind", "exit_type_read", "repeat_read"):
+        assert CONTRACT["enums"][name]["fallback"] == "unknown", name
     assert defs["event_type"]["enum"] == [*EVENT_TYPES, "other"]
     assert defs["unread_kind"]["enum"] == [kind.value for kind in Kind]
     assert set(defs["notification_clear_kind"]["enum"]) <= set(defs["unread_kind"]["enum"])
@@ -506,7 +514,6 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     assert (defs["pack_change_kind"]["enum"], defs["where_kind"]["enum"]) == (CHANGE_KINDS, WHERE_KINDS)
     assert set(defs["change_group"]["enum"]) == {group for groups in KINDS.values() for group in groups}
     tables = {
-        "presence_status": enums.PRESENCE_STATUS,
         "sick_route": enums.SICK_ROUTE,
         "task_type": enums.TASK_TYPE,
         "lesson_status": enums.LESSON_STATUS,
@@ -519,6 +526,11 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
         assert {*table.values(), enums.OTHER} == set(defs[name]["enum"]), name
         assert enums.mapped(table, "a value Aula adds") == CONTRACT["enums"][name]["fallback"], name
     assert list(enums.EXIT_TYPE) == defs["exit_type"]["enum"]
+    assert defs["exit_type_read"]["enum"] == [*defs["exit_type"]["enum"], "unknown"]
+    assert defs["repeat_read"]["enum"] == [*defs["repeat"]["enum"], "unknown"]
+    assert set(defs["presence_state"]["enum"]) == {*PHASE, "unknown"}
+    assert set(defs["presence_phase"]["enum"]) == {*PHASE.values(), "unknown"}
+    assert set(defs["hours_kind"]["enum"]) == {*HOURS_KIND.values(), "unknown"}
 
 
 def test_the_contract_names_the_entities_and_attributes_the_readme_does() -> None:
@@ -662,7 +674,7 @@ BREAKING: list[tuple[Change, str]] = [
     (lambda c: c["entities"]["list"][0]["attributes"].pop("main_group"), "lost main_group"),
     (lambda c: c["entities"]["list"][0]["attributes"].update(check_in_time={"anyOf": [{"type": "null"}, {"type": "integer"}]}), "check_in_time changed its type"),
     (lambda c: c["entities"]["list"][0]["attributes"].update(main_group={"anyOf": [{"type": "null"}, {"type": "string"}]}), "main_group may be null now"),
-    (lambda c: c["entities"]["list"][0]["options"].remove("checked_out"), "lost the states ['checked_out']"),
+    (lambda c: c["entities"]["list"][0]["options"].remove("gone"), "lost the states ['gone']"),
     (lambda c: c["entities"]["event"]["data"]["properties"].pop("title"), "sends no title"),
     (lambda c: c["commands"]["aula_connect/sick/check"]["result"]["properties"].update(route={"type": "integer"}), "route changed its type"),
     (lambda c: c["$defs"]["pack_change_request"]["properties"].pop("icon"), "changes[] takes no icon"),

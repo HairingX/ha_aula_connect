@@ -13,7 +13,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
-from .const import DOMAIN
+from .const import DOMAIN, INSTITUTION_ZONE, institution_today
 from .family_actions import InvalidError, NotFoundError
 from .packing import (
     ICON,
@@ -261,7 +261,7 @@ class PackingStore:
             return
         standard, changes = _split(saved["rules"])
         self._standard = standard
-        self._changes = kept(changes, dt_util.now().date())
+        self._changes = kept(changes, institution_today())
         self._things = saved["things"]
         self._requests = saved["requests"]
         self._tidy()
@@ -308,7 +308,7 @@ class PackingStore:
 
     @callback
     def _async_midnight(self, _: datetime) -> None:
-        still = kept(self._changes, dt_util.now().date())
+        still = kept(self._changes, institution_today())
         ended, requests = len(still) != len(self._changes), len(self._requests)
         self._changes = still
         self._tidy()
@@ -488,7 +488,7 @@ class PackingStore:
         """
         held: dict[date, list[Lesson]] = {}
         for lesson in lessons:
-            day = dt_util.as_local(datetime.fromisoformat(lesson["start"])).date()
+            day = datetime.fromisoformat(lesson["start"]).astimezone(INSTITUTION_ZONE).date()
             held.setdefault(day, []).append(Lesson(lesson["title"], lesson["status"]))
         pack: dict[str, list[PackItem]] = {}
         day = first

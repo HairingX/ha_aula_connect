@@ -591,7 +591,7 @@ def test_a_series_carries_its_end_excluded_and_its_parity() -> None:
     weekly = replace(every_other, repeat_pattern=AulaRepeatPattern.WEEKLY, repeat_from=date(2026, 11, 30), repeat_to=date(2027, 1, 29))
     assert facts.series_of(weekly) == {"repeat": "weekly", "start": "2026-11-30", "end": "2027-01-30", "parity": None}
     assert facts.series_of(replace(every_other, repeat_from=date(2026, 11, 30))) == {"repeat": "every_2_weeks", "start": "2026-11-30", "end": None, "parity": "odd"}
-    assert facts.series_of(replace(every_other, repeat_pattern=None)) == {"repeat": "unknown", "start": "2026-11-23", "end": None, "parity": None}
+    assert facts.series_of(replace(every_other, repeat_pattern=None)) is None
     assert facts.series_of(replace(every_other, repeat_pattern=AulaRepeatPattern.NEVER)) is None
     assert facts.series_of(replace(every_other, repeat_from=None)) is None
 
@@ -699,3 +699,24 @@ def test_held_on_counts_no_cancelled_or_support_lesson() -> None:
     assert not facts.held_on(events, MONDAY)
     assert facts.held_on([*events, lesson(3, MONDAY, time(10), time(11))], MONDAY)
     assert not facts.held_on([lesson(3, MONDAY, time(10), time(11))], MONDAY + timedelta(days=1))
+
+
+def test_hours_and_plans_by_day_hold_only_the_dates_read() -> None:
+    tuesday = MONDAY + timedelta(days=1)
+    other = AulaOpeningDay("OTHER", tuesday, "general_opening_hours", time(7), time(16))
+    assert facts.hours_by_day([general(MONDAY), other], "SOL", MONDAY, tuesday) == {MONDAY: general(MONDAY), tuesday: None}
+    assert facts.hours_by_day([general(MONDAY)], "SOL", None, None) == {}
+    assert facts.plans_by_day([plan(MONDAY), plan(tuesday, child_id=99)], EMMA.id, MONDAY, tuesday) == {MONDAY: plan(MONDAY), tuesday: None}
+    assert facts.plans_by_day([plan(MONDAY)], EMMA.id, MONDAY, None) == {}
+
+
+def test_day_locked_by_the_weekday_the_date_the_institution_the_vacation_and_custody() -> None:
+    vacation = AulaVacation(4711, EMMA.id, date(2026, 12, 17), date(2026, 12, 17), None, True)
+    found = inputs(MONDAY + timedelta(days=1), closed=[JULEFERIE], vacations=[vacation])
+    assert [facts.day_locked(found, day) for day in (date(2026, 12, 19), MONDAY, date(2027, 12, 16), date(2026, 12, 22), date(2026, 12, 17))] == [
+        "weekend", "past", "too_far", "closed", "vacation"
+    ]
+    assert facts.day_locked(found, date(2026, 12, 16), on_vacation=True) == "vacation"
+    assert facts.day_locked(found, date(2026, 12, 16), custody=False) == "no_custody"
+    assert facts.day_locked(found, date(2026, 12, 16)) is None
+    assert facts.one_year_after(date(2028, 2, 29)) == date(2029, 2, 28)

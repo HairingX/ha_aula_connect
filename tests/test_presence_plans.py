@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -14,6 +15,7 @@ from aula_connect.api.models.module import (
     AulaChildProfile,
     AulaClosedDay,
     AulaDailyOverview,
+    AulaLocation,
     AulaOpeningDay,
     AulaPresenceActivityType,
     AulaPresenceConfiguration,
@@ -35,11 +37,11 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockUser, async_fire_time_changed
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
-from custom_components.aula_connect import presence_plans
+from custom_components.aula_connect import child_day, day_facts, presence_plans
 from custom_components.aula_connect.const import DOMAIN
 from custom_components.aula_connect.devices import child_identifier
 from custom_components.aula_connect.family import FamilyMemory, PlannedDay
-from custom_components.aula_connect.presence_plans import hours_of, one_year_after
+from custom_components.aula_connect.child_day import Registration
 
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula, failing_once
 from .test_calendars import set_up, without
@@ -70,22 +72,27 @@ PLAN = AulaPresencePlan(
     False,
 )
 
+MOR: dict[str, Any] = {"text": "Mor", "name": None, "relation": None, "group": None, "kind": None, "pickup_id": None, "key": "mor"}
+"""The way home `PLAN` names: Aula's text, which matches no guardian's or pickup name's."""
+
 PLAN_ANSWER: dict[str, Any] = {
     "id": 5,
-    "exit_type": "picked_up_by",
     "entry": "08:00",
-    "exit": "15:30",
-    "exit_with": "Mor",
-    "self_decider_start": None,
-    "self_decider_end": None,
-    "comment": "Husk madpakke",
+    "exit": None,
+    "leaves_by": None,
+    "exit_type": "picked_up_by",
+    "exit_with": MOR,
+    "self_decider": None,
     "spare_time": {"start": "14:00", "end": "15:00", "comment": None},
-    "repeat": "weekly",
-    "repeat_start": "2026-12-29",
-    "repeat_end": None,
-    "entry_is_default": False,
-    "exit_is_default": True,
+    "comment": "Husk madpakke",
     "outside_opening_hours": False,
+    "series": {"repeat": "weekly", "start": "2026-12-29", "end": None, "parity": None},
+}
+"""`PLAN` as it is sent: its exit is Aula's default, so none is planned."""
+
+NOTHING_PLANNED: dict[str, Any] = {
+    "id": None, "entry": None, "exit": None, "leaves_by": None, "exit_type": None, "exit_with": None,
+    "self_decider": None, "spare_time": None, "comment": None, "outside_opening_hours": False, "series": None,
 }
 
 SAVE: dict[str, Any] = {"date": "2026-12-30", "exit_type": "picked_up_by", "entry": "08:00", "exit": "15:30", "exit_with": "Mor"}
@@ -188,29 +195,23 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
         "start": "2026-12-28",
         "end": "2027-01-04",
         "days": [
-            {"date": "2026-12-28", "plan": None, "presence": None, "locked": None},
-            {"date": "2026-12-29", "plan": {**PLAN_ANSWER, "repeat_end": "2027-04-01"}, "presence": None, "locked": None},
+            {"date": "2026-12-28", "plan": NOTHING_PLANNED, "locked": None, "bounds": None},
+            {"date": "2026-12-29", "plan": {**PLAN_ANSWER, "series": {**PLAN_ANSWER["series"], "end": "2027-04-01"}}, "locked": None, "bounds": None},
             {
                 "date": "2026-12-30",
-                "plan": {
-                    **PLAN_ANSWER,
-                    "id": None,
-                    "exit_type": None,
-                    "spare_time": None,
-                    "repeat": "never",
-                },
-                "presence": None,
+                "plan": {**PLAN_ANSWER, "id": None, "exit_type": None, "spare_time": None, "series": None},
                 "locked": "vacation",
+                "bounds": None,
             },
-            {"date": "2026-12-31", "plan": None, "presence": None, "locked": "closed"},
-            {"date": "2027-01-01", "plan": None, "presence": None, "locked": "vacation"},
-            {"date": "2027-01-02", "plan": None, "presence": None, "locked": "weekend"},
-            {"date": "2027-01-03", "plan": None, "presence": None, "locked": "weekend"},
+            {"date": "2026-12-31", "plan": None, "locked": "closed", "bounds": None},
+            {"date": "2027-01-01", "plan": None, "locked": "vacation", "bounds": None},
+            {"date": "2027-01-02", "plan": None, "locked": "weekend", "bounds": None},
+            {"date": "2027-01-03", "plan": None, "locked": "weekend", "bounds": None},
         ],
         "types": ["picked_up_by", "self_decider", "send_home", "go_home_with"],
         "fields": {"entry": True, "exit": True, "spare_time": False},
         "custody": True,
-        "pickup": {"parents": [{"name": "Pat Example", "relation": "Mor"}], "others": [{"id": 31, "name": "Kim Sample"}]},
+        "pickup": {"parents": [{"name": "Pat Example", "relation": "Mor", "key": "pat example"}], "others": [{"id": 31, "name": "Kim Sample", "key": "kim sample"}]},
         "often": {
             "entry": [{"value": "08:00", "count": 1, "last_used": "2026-12-29"}],
             "exit": [{"value": "15:30", "count": 1, "last_used": "2026-12-29"}],
@@ -219,30 +220,33 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
     }
 
 
-async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_locked_and_tells_none(
+async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_locked_and_told_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """So that no client saves over a plan it cannot show."""
     named = {kind: name for kind, name in presence_plans.EXIT_TYPE_OF.items() if name != "picked_up_by"}
     monkeypatch.setattr(presence_plans, "EXIT_TYPE_OF", named)
+    monkeypatch.setattr(child_day, "EXIT_TYPE_OF", named)
+    monkeypatch.setattr(day_facts, "EXIT_TYPE_OF", named)
     aula.presence_plans = [PLAN]
     await set_up(hass, freezer)
     _, sent = await _subscribe(client, hass)
     [day] = [day for day in sent["days"] if day["date"] == "2026-12-29"]
-    assert (day["plan"]["exit_type"], day["locked"]) == (None, "unsupported")
+    assert (day["plan"]["exit_type"], day["locked"]) == ("unknown", "unsupported")
     assert "picked_up_by" not in sent["types"]
 
 
-async def test_a_day_planned_to_repeat_in_a_way_the_api_has_no_name_for_is_locked_and_tells_none(
+async def test_a_day_planned_to_repeat_in_a_way_the_api_has_no_name_for_is_locked_and_told_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     named = {pattern: name for pattern, name in presence_plans.REPEAT_OF.items() if name != "weekly"}
     monkeypatch.setattr(presence_plans, "REPEAT_OF", named)
+    monkeypatch.setattr(child_day, "REPEAT_OF", named)
     aula.presence_plans = [PLAN]
     await set_up(hass, freezer)
     _, sent = await _subscribe(client, hass)
     [day] = [day for day in sent["days"] if day["date"] == "2026-12-29"]
-    assert (day["plan"]["repeat"], day["plan"]["exit_type"], day["locked"]) == (None, "picked_up_by", "unsupported")
+    assert (day["plan"]["series"]["repeat"], day["plan"]["exit_type"], day["locked"]) == ("unknown", "picked_up_by", "unsupported")
 
 
 async def test_a_day_planned_with_a_way_home_the_api_has_no_name_for_is_not_saved_over(
@@ -311,8 +315,8 @@ async def test_what_was_planned_is_kept_sixty_days_across_a_restart_as_each_week
     assert later.often(99) == {"entry": [], "exit": [], "picked_up_by": []}
 
 
-async def test_when_a_child_came_and_went_is_sent_with_its_day_as_each_read_of_the_day_tells_it(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+async def test_each_read_of_a_childs_day_is_kept_as_the_record_of_its_date_and_no_other_childs(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     other = replace(SCHOOL, id=99)
     aula.daily_overviews = [
@@ -320,44 +324,41 @@ async def test_when_a_child_came_and_went_is_sent_with_its_day_as_each_read_of_t
         AulaDailyOverview(id=2, institution_profile=other, status=AulaPresenceStatus.SICK, check_in_time=time(8)),
     ]
     await set_up(hass, freezer)
-    shown, sent = await _subscribe(client, hass)
-    assert [day["presence"] for day in sent["days"]] == [{"check_in": "07:32", "check_out": None}, None, None, None, None, None, None]
     memory = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.memory
-    assert memory.presence(other.id, date(2026, 12, 28)) is None and not memory.was_sick(other.id, date(2026, 12, 28))
+    monday = date(2026, 12, 28)
+    assert (memory.records(CHILD.id)[monday].status, memory.records(CHILD.id)[monday].check_in) == (AulaPresenceStatus.PRESENT, time(7, 32))
+    assert memory.records(other.id) == {} and not memory.was_sick(other.id, monday)
 
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.SICK, check_in_time=time(7, 32), check_out_time=time(9, 5))]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.CHECKED_OUT, check_in_time=time(7, 32), check_out_time=time(9, 5))]
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_read("daily overviews")
-    changed = await client.receive_json()
-    assert (changed["id"], changed["event"]["days"][0]["presence"]) == (shown, {"check_in": "07:32", "check_out": "09:05"})
-    assert memory.was_sick(CHILD.id, date(2026, 12, 28))
+    record = memory.records(CHILD.id)[monday]
+    assert (record.status, record.check_in, record.check_out) == (AulaPresenceStatus.CHECKED_OUT, time(7, 32), time(9, 5))
 
 
-async def test_when_a_child_came_and_went_is_kept_sixty_days_across_a_restart_and_a_day_aula_tells_nothing_of_is_forgotten(
+async def test_the_records_are_kept_sixty_days_across_a_restart_without_their_comment_or_location(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory
 ) -> None:
     await hass.config.async_set_time_zone("Europe/Copenhagen")
     freezer.move_to(datetime(2026, 12, 28, 10, tzinfo=dt_util.get_default_time_zone()))
     memory = FamilyMemory(hass, "entry")
     await memory.async_load()
-    october, monday, tuesday = date(2026, 10, 30), date(2026, 12, 28), date(2026, 12, 29)
-    memory.note_presence(CHILD.id, october, time(8), time(14))
-    memory.note_presence(CHILD.id, monday, time(7, 32), None)
-    memory.note_presence(CHILD.id, monday, time(7, 32), time(15, 47))
-    memory.note_presence(CHILD.id, tuesday, None, time(12))
-    assert memory.presence(CHILD.id, monday) == {"check_in": "07:32", "check_out": "15:47"}
-    assert memory.presence(CHILD.id, tuesday) == {"check_in": None, "check_out": "12:00"}
-    memory.note_presence(CHILD.id, tuesday, None, None)
-    assert memory.presence(CHILD.id, tuesday) is None
+    october, monday = date(2026, 10, 30), date(2026, 12, 28)
+    read = datetime(2026, 12, 28, 10, tzinfo=dt_util.get_default_time_zone())
+    location = AulaLocation("", 1, "Gymnastiksalen")
+    memory.note_registration(CHILD.id, Registration(october, 8, time(8), time(14), None, None, read.replace(month=10, day=30), False))
+    memory.note_registration(CHILD.id, Registration(monday, 7, time(7, 32), None, location, "Tur i skoven", read, False))
+    assert memory.records(CHILD.id)[monday].comment == "Tur i skoven" and memory.records(CHILD.id)[monday].location == location
     await memory.async_save()
+    assert "Tur i skoven" not in json.dumps(hass_storage) and "Gymnastiksalen" not in json.dumps(hass_storage)
 
     kept = FamilyMemory(hass, "entry")
     await kept.async_load()
-    assert kept.presence(CHILD.id, monday) == {"check_in": "07:32", "check_out": "15:47"}
-    assert kept.presence(CHILD.id, october) == {"check_in": "08:00", "check_out": "14:00"}
+    assert (kept.records(CHILD.id)[monday].check_in, kept.records(CHILD.id)[monday].comment) == (time(7, 32), None)
+    assert kept.records(CHILD.id)[october].check_out == time(14)
     freezer.move_to(datetime(2026, 12, 30, 10, tzinfo=dt_util.get_default_time_zone()))
-    kept.note_presence(CHILD.id, date(2026, 12, 30), time(8), None)
-    assert kept.presence(CHILD.id, october) is None
-    assert kept.presence(99, monday) is None
+    kept.note_registration(CHILD.id, Registration(date(2026, 12, 30), 3, time(8), None, None, None, read.replace(day=30), False))
+    assert october not in kept.records(CHILD.id)
+    assert kept.records(99) == {}
 
 
 async def test_a_day_passed_a_closed_day_and_a_day_more_than_a_year_ahead_cannot_be_planned(
@@ -410,38 +411,40 @@ async def test_the_plans_are_read_once_a_quarter_of_an_hour_while_subscribed_to_
     phone = await hass_ws_client(hass)
     wall = await hass_ws_client(hass)
     await set_up(hass, freezer)
+    daily = _read(aula, "get_presence_plans")
     shown, first = await _subscribe(phone, hass)
     on_wall, same = await _subscribe(wall, hass)
     assert same == first
-    assert (_read(aula, "get_presence_plans"), _read(aula, "get_presence_configurations")) == (1, 1)
+    assert ((_read(aula, "get_presence_plans") - daily), _read(aula, "get_presence_configurations")) == (1, 1)
     assert await _round(hass, freezer, 14, phone, wall) == [[], []]
     aula.presence_plans = [PLAN]
     [[on_phone], [on_screen]] = await _round(hass, freezer, 1, phone, wall)
-    assert (_read(aula, "get_presence_plans"), _read(aula, "get_pickup_responsibles")) == (2, 2)
+    assert ((_read(aula, "get_presence_plans") - daily), _read(aula, "get_pickup_responsibles")) == (2, 2)
     assert (on_phone["id"], on_phone["event"]["days"][1]["plan"]) == (shown, PLAN_ANSWER)
     assert (on_screen["id"], on_screen["event"]) == (on_wall, on_phone["event"])
     assert await _round(hass, freezer, 15, phone, wall) == [[], []]
-    assert _read(aula, "get_presence_plans") == 3
+    assert (_read(aula, "get_presence_plans") - daily) == 3
     await _unsubscribe(phone, shown)
     await _unsubscribe(wall, on_wall)
     await _later(hass, freezer, 60)
-    assert _read(aula, "get_presence_plans") == 3
+    assert (_read(aula, "get_presence_plans") - daily) == 3
 
 
 async def test_a_week_no_longer_subscribed_to_is_read_again_when_subscribed_to_after_a_quarter_of_an_hour(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
+    daily = _read(aula, "get_presence_plans")
     shown, _ = await _subscribe(client, hass)
     await _unsubscribe(client, shown)
     await _subscribe(client, hass)
-    assert _read(aula, "get_presence_plans") == 1
+    assert (_read(aula, "get_presence_plans") - daily) == 1
     next_week, _ = await _subscribe(client, hass, start="2027-01-04", end="2027-01-11")
     await _unsubscribe(client, next_week)
     await _later(hass, freezer, 16)
-    assert _read(aula, "get_presence_plans") == 3
+    assert (_read(aula, "get_presence_plans") - daily) == 3
     await _subscribe(client, hass, start="2027-01-04", end="2027-01-11")
-    assert _read(aula, "get_presence_plans") == 4
+    assert (_read(aula, "get_presence_plans") - daily) == 4
 
 
 async def test_plans_that_cannot_be_read_at_the_start_are_an_error(
@@ -483,22 +486,24 @@ async def test_a_subscription_to_plans_asks_for_a_child_of_a_loaded_entry_and_at
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
+    daily = _read(aula, "get_presence_plans")
     assert (await _error(client, _child(hass, "plan/subscribe", start="2026-12-28", end="2027-01-19")))["code"] == "invalid_format"
     assert (await _error(client, _child(hass, "plan/subscribe", start="2026-12-28", end="2026-12-28")))["code"] == "invalid_format"
     assert (await _error(client, {**_child(hass, "plan/subscribe", **WEEK), "child_id": 99}))["code"] == "not_found"
-    assert aula.reads.count("get_presence_plans") == 0
+    assert (aula.reads.count("get_presence_plans") - daily) == 0
 
 
 async def test_a_subscription_to_plans_ends_when_the_entry_is_unloaded(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
+    daily = _read(aula, "get_presence_plans")
     shown, _ = await _subscribe(client, hass)
     assert await hass.config_entries.async_unload(_entry_id(hass))
     ended = await client.receive_json()
     assert (ended["id"], ended["event"]) == (shown, {"ended": True})
     await _later(hass, freezer, 30)
-    assert _read(aula, "get_presence_plans") == 1
+    assert (_read(aula, "get_presence_plans") - daily) == 1
 
 
 async def test_an_entry_unloaded_while_the_plans_are_read_answers_that_the_entry_is_not_loaded(
@@ -780,7 +785,7 @@ async def test_a_repeat_is_deleted_from_a_day_once_and_the_plans_are_read_again_
     assert aula.writes == [("delete_presence_plan_repeat", (CHILD.id, 5, date(2026, 12, 30)))]
     await hass.async_block_till_done(wait_background_tasks=True)
     changed = await client.receive_json()
-    assert (changed["id"], changed["event"]["days"][2]["plan"]) == (shown, None)
+    assert (changed["id"], changed["event"]["days"][2]["plan"]) == (shown, NOTHING_PLANNED)
 
 
 async def test_a_name_to_fetch_the_children_is_added_and_deleted_once_each(
@@ -793,7 +798,7 @@ async def test_a_name_to_fetch_the_children_is_added_and_deleted_once_each(
     assert added == {"after_error": False}
     await hass.async_block_till_done(wait_background_tasks=True)
     changed = await client.receive_json()
-    assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [{"id": 31, "name": "Kim Sample"}, {"id": 32, "name": "Farmor"}])
+    assert (changed["id"], changed["event"]["pickup"]["others"]) == (shown, [{"id": 31, "name": "Kim Sample", "key": "kim sample"}, {"id": 32, "name": "Farmor", "key": "farmor"}])
     reads = _read(aula, "get_pickup_responsibles")
     deleted = await _result(client, {"type": "aula_connect/pickup/delete", "entry_id": entry_id, "pickup_id": 32})
     assert deleted == {"after_error": False}
@@ -923,15 +928,25 @@ async def test_a_change_for_a_child_whose_plans_were_never_read_reads_only_the_d
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    await _result(client, _child(hass, "plan/save", **SAVE))
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert _read(aula, "get_presence_plans") == 1
+    read = aula.get_presence_plans
+    asked = list[tuple[date, date]]()
+
+    async def reading(children: list[Any], start: date, end: date) -> Any:
+        asked.append((start, end))
+        return await read(children, start, end)
+
+    with patch.object(aula, "get_presence_plans", reading):
+        await _result(client, _child(hass, "plan/save", **SAVE))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    today_and_tomorrow = (date(2026, 12, 28), date(2026, 12, 29))
+    assert sorted(asked) == sorted([(date(2026, 12, 30), date(2026, 12, 30)), today_and_tomorrow])
 
 
 async def test_the_plans_of_a_child_gone_from_aula_are_not_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
+    daily = _read(aula, "get_presence_plans")
     await _subscribe(client, hass)
     aula.parent = replace(PARENT, children=[])
     coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
@@ -940,7 +955,7 @@ async def test_the_plans_of_a_child_gone_from_aula_are_not_read(
     store = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.plans
     store.async_changed([CHILD.id])
     await _later(hass, freezer, 30)
-    assert _read(aula, "get_presence_plans") == 1
+    assert (_read(aula, "get_presence_plans") - daily) == 1
 
 
 async def test_a_child_gone_from_aula_keeps_no_other_shown_child_from_being_read(
@@ -1004,6 +1019,7 @@ async def test_the_plans_action_answers_after_one_read_and_reads_again_what_a_ch
 ) -> None:
     aula.presence_plans = [PLAN]
     await set_up(hass, freezer)
+    daily = _read(aula, "get_presence_plans")
     store = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.plans
     read = getattr(aula, meanwhile)
 
@@ -1014,9 +1030,9 @@ async def test_the_plans_action_answers_after_one_read_and_reads_again_what_a_ch
     with patch.object(aula, meanwhile, changed_meanwhile):
         plans = await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
     assert plans["days"][1]["plan"] == PLAN_ANSWER
-    assert (_read(aula, "get_presence_configurations"), _read(aula, "get_presence_plans")) == (1, 1)
+    assert (_read(aula, "get_presence_configurations"), (_read(aula, "get_presence_plans") - daily)) == (1, 1)
     await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
-    assert (_read(aula, "get_presence_configurations"), _read(aula, "get_presence_plans")) == (2, 2)
+    assert (_read(aula, "get_presence_configurations"), (_read(aula, "get_presence_plans") - daily)) == (2, 2)
 
 
 async def test_the_actions_do_what_the_websocket_commands_do(
@@ -1071,12 +1087,3 @@ async def test_the_changing_actions_take_the_right_to_plan_coming_and_going(
             await _call(hass, service, data)
         assert refused.value.translation_key == "right_missing"
     assert aula.writes == []
-
-
-def test_the_day_a_year_after_the_29th_of_february_is_the_28th() -> None:
-    assert one_year_after(date(2028, 2, 29)) == date(2029, 2, 28)
-    assert one_year_after(date(2026, 12, 28)) == date(2027, 12, 28)
-
-
-def test_a_day_whose_hours_aula_tells_without_times_holds_no_time() -> None:
-    assert hours_of(date(2026, 12, 30), [AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", None, None)]) is None

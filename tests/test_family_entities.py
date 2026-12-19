@@ -86,7 +86,6 @@ async def test_a_school_day_has_its_first_lessons_start_and_its_last_lessons_end
     aula.events[SCHOOL.id] = [
         _lesson(1, at(28, 8), at(28, 9)),
         _lesson(2, at(28, 13), at(28, 14, 30)),
-        _lesson(3, at(29, 8), at(29, 9)),
         event(4, "Juleferie", at(29, 0), at(30, 0), type="holiday", all_day=True),
         _lesson(5, at(30, 10), at(30, 11)),
     ]
@@ -105,13 +104,13 @@ async def test_a_school_day_has_its_first_lessons_start_and_its_last_lessons_end
     assert _state(hass, "binary_sensor.aula_school_tomorrow_alma_school").state == "on"
 
 
-async def test_a_school_day_is_unknown_and_unavailable_while_the_events_cannot_be_read(
+async def test_a_school_day_is_unknown_while_the_events_cannot_be_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     with patch.object(aula, "get_calendar_events", AsyncMock(side_effect=ConnectionError("down"))):
         await set_up(hass, freezer)
-    assert _state(hass, "binary_sensor.aula_school_today_alma_school").state == "unavailable"
-    assert _state(hass, "sensor.aula_school_end_alma_school").state == "unavailable"
+    assert _state(hass, "binary_sensor.aula_school_today_alma_school").state == "unknown"
+    assert _state(hass, "sensor.aula_school_end_alma_school").state == "unknown"
 
 
 async def test_a_school_day_entity_asks_the_calendar_to_be_read_again(
@@ -167,13 +166,15 @@ async def test_a_vacation_request_awaiting_an_answer_is_counted_with_its_first_d
     assert (state.state, state.attributes["count"], state.attributes["deadline"]) == ("off", 0, None)
 
 
-async def test_the_vacation_requests_are_unavailable_while_they_cannot_be_read(
+async def test_the_vacation_requests_keep_what_was_last_read_while_they_cannot_be_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
+    aula.vacation_requests = [vacation_request(1)]
     await set_up(hass, freezer)
     with patch.object(aula, "get_vacation_requests", AsyncMock(side_effect=ConnectionError("down"))):
         await _read_again(hass)
-    assert _state(hass, "binary_sensor.aula_vacation_request_alma_school").state == "unavailable"
+    state = _state(hass, "binary_sensor.aula_vacation_request_alma_school")
+    assert (state.state, state.attributes["count"]) == ("on", 1)
 
 
 PICTURE_URL = "https://media.example.com/alma.jpg?Signature=s3cr3t"
