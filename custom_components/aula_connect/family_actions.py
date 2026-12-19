@@ -917,7 +917,7 @@ def today(runtime: AulaRuntimeData, child: AulaChildProfile) -> dict[str, Any]:
     Aula's defaults, whether it is sick and since when, and its vacation requests to answer."""
     data = runtime.data_coordinator.data
     day = dt_util.now().date()
-    overview = data.overview(child.id)
+    overview = data.overview(child)
     sick_today = overview.status == AulaPresenceStatus.SICK if overview is not None else runtime.memory.was_sick(child.id, day)
     since = runtime.memory.sick_since(child.id, day, sick_today)
     return {

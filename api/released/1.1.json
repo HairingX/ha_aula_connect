@@ -8998,6 +8998,7 @@
         "type": "object",
         "properties": {
           "presence": {
+            "description": "The child's presence today, as Aula's daily overview tells it; null where none of today's is read, and on a day the child's institution is not open - one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for - as Aula then tells the last day the child was registered. Where the hours could not be read and no closed day names today, the overview is taken as today's.",
             "anyOf": [
               {
                 "type": "null"
@@ -12867,6 +12868,7 @@
       {
         "entity_id": "sensor.aula_<child>_<institution>_status",
         "scope": "child",
+        "description": "Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered.",
         "options": [
           "not_present",
           "sick",
@@ -12978,6 +12980,7 @@
       {
         "entity_id": "sensor.aula_<child>_<institution>_presence",
         "scope": "child",
+        "description": "Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered.",
         "options": [
           "not_present",
           "present"
@@ -13051,6 +13054,7 @@
       {
         "entity_id": "sensor.aula_<child>_<institution>_present_duration",
         "scope": "child",
+        "description": "Unknown, with every attribute but `main_group` null, on a day the child's institution is not open: one of its closed days in Aula, or a day the opening hours read mark closed or a weekend day they tell no hours for; Aula's daily overview then tells the last day the child was registered.",
         "attributes": {
           "check_in_time": {
             "anyOf": [

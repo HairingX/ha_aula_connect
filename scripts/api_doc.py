@@ -319,6 +319,8 @@ def render(contract: dict[str, Any]) -> str:
     lines += ["## Entities", "", "| Entity | One per | States | Attributes |", "| --- | --- | --- | --- |"]
     for entity in cast(list[dict[str, Any]], entities["list"]):
         states = ", ".join(f"`{state}`" for state in cast(list[str], entity.get("options", [])))
+        if "description" in entity:
+            states = f"{states}. {entity['description']}" if states else str(entity["description"])
         attributes = "; ".join(_attribute(name, schema) for name, schema in cast(dict[str, Any], entity["attributes"]).items())
         lines.append(f"| `{entity['entity_id']}` | {entity['scope']} | {states} | {attributes} |")
     lines += ["", "### Event data", "", "The event entities fire these event types:", ""]

@@ -128,12 +128,28 @@ more, as Aula's own app has push notifications to say so and the integration non
   hourly while it is sick, hourly while it is still checked in and the institution is closed -
   after closing, at night, at weekends and on closed days, with no limit at midnight, as Aula
   checks children out by itself late at night or early in the morning - and not at all once it
-  has gone home, until its institution opens again. An overview tells of the day it was read
-  on alone, so a round starts at each local midnight and the first round of each day reads them,
+  has gone home, until its institution opens again. An overview tells of no day after the one it
+  was read on, so a round starts at each local midnight and the first round of each day reads them,
   and one of an earlier day is neither kept, sent - by the sensors or the websocket API - nor noted
   as a sick day. The institutions' hours
   for the next two weeks are read once a day for this; a weekday Aula tells no hours for is 6 to
   18, a weekend day closed. The sick-report routes it reads hourly, where someone may report sick.
+
+  Aula's daily overview (`presence.getDailyOverview`) names no day, and on a day the institution
+  is not open it tells the last day the child was registered. This was seen on a real installation
+  on Saturday 2026-12-19, the institutions closed for the Christmas holiday: two children were shown
+  as gone home today at Friday's check-out times. So a child's overview counts as today's only on a
+  day its institution is open - not on one of its closed days in Aula (`presence.getClosedDays`,
+  such as a holiday, read once a day with the hours and kept where a read fails), nor on a day the
+  hours read mark closed, nor on a weekend day they tell no hours for - and one function
+  (`todays_overview`) decides it for every reader: the presence sensors, which are then unknown
+  rather than unavailable, `today/subscribe`, whose `presence` is then null, and the family's
+  memory, which then notes neither the times nor a sick day, and forgets the times it held of that
+  day. Where the hours could not be read - none read yet, or the last read not reaching today -
+  and no closed day names today, the overview is taken as today's, since a closed day taken
+  wrongly would hide a child's real presence. When presence is next read is worked out from Aula's answer as it is, so
+  that a child still checked in is read hourly until Aula checks it out, on a closed day too.
+
   `homeassistant.update_entity` reads everything at once (`async_request_refresh` is forced).
   Apart from its rounds, it reads parts alone (`async_read`), without the login check and
   sharing a lock with the rounds so that neither overwrites what the other read: after a change

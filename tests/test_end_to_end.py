@@ -68,12 +68,23 @@ def local_cookies() -> Iterator[None]:
         yield
 
 
+def open_every_day() -> list[dict[str, object]]:
+    """Aula's opening hours from 6 to 18 on each day from yesterday to two weeks ahead, so that the
+    presence read is today's whatever day the tests run on."""
+    today = dt_util.now().date()
+    return [
+        {"date": (today + timedelta(days=ahead)).isoformat(), "type": "general_opening_hours", "openTime": "06:00", "closeTime": "18:00"}
+        for ahead in range(-1, 15)
+    ]
+
+
 @asynccontextmanager
 async def set_up(
     hass: HomeAssistant, arrange: Callable[[SimulatedAulaApi], None]
 ) -> AsyncGenerator[tuple[SimulatedAulaLogin, SimulatedAulaApi]]:
     """Set up an entry through the MitID login against the simulated Aula that `arrange` fills."""
     async with SimulatedAulaLogin() as login, SimulatedAulaApi() as api:
+        api.opening_hours = open_every_day()
         arrange(api)
 
         def login_client(session: aiohttp.ClientSession, **kwargs: Any) -> AulaLoginClient:
