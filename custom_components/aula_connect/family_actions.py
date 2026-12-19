@@ -20,7 +20,7 @@ from html import unescape
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
-from urllib.parse import urlsplit
+from urllib.parse import unquote, unquote_plus, urlsplit
 
 from aula_connect.api.aula_errors import (
     AulaCredentialError,
@@ -2213,9 +2213,11 @@ async def go_home_with(hass: HomeAssistant, runtime: AulaRuntimeData, child: Aul
 
 
 def names_change(address: str) -> bool:
-    """Whether a word of `address`'s path, as it is written or in its camel-cased parts, tells of a
-    change, by the words the library's probe never reads unasked."""
-    path = urlsplit(address).path
+    """Whether a word of `address`'s path or query, as it is written or in its camel-cased parts,
+    tells of a change, by the words the library's probe never reads unasked."""
+    split = urlsplit(address)
+    # Aula's own API names its method in the query, so the query is read as the path is.
+    path = f"{unquote(split.path)} {unquote_plus(split.query)}"
     whole = re.findall(r"[a-z]+", path.lower())
     parts = re.findall(r"[a-z]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", path).lower())
     spaced = f" {' '.join(parts)} "

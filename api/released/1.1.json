@@ -12379,7 +12379,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Addresses to read too, with GET; one whose path names a change is refused, and nothing is read."
+            "description": "Addresses to read too, with GET; one whose path or query names a change is refused, and nothing is read."
           }
         },
         "required": [

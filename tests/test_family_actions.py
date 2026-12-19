@@ -746,7 +746,19 @@ async def test_an_administrator_probes_the_widgets_whose_report_is_in_the_diagno
 
 
 @pytest.mark.parametrize(
-    "address", ["/api/children/delete", "https://service.example/api/saveAbsence", "/api/Fravaer/Opret", "/api/log-out", "/api/sendMessage?id=1"]
+    "address",
+    [
+        "/api/children/delete",
+        "https://service.example/api/saveAbsence",
+        "/api/Fravaer/Opret",
+        "/api/log-out",
+        "/api/sendMessage?id=1",
+        "/api/?method=presence.deleteVacation",
+        "https://service.example/api?action=delete&id=1",
+        "/api/v1/children?op=save",
+        "/Absence.aspx?cmd=Opret",
+        "/api/?method=presence%2EdeleteVacation",
+    ],
 )
 async def test_a_probe_reads_no_address_that_names_a_change_and_nothing_at_all(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, hass_admin_user: MockUser, address: str
@@ -760,7 +772,10 @@ async def test_a_probe_reads_no_address_that_names_a_change_and_nothing_at_all(
     assert "probe_widgets" not in aula.reads
 
 
-@pytest.mark.parametrize("address", ["/api/children", "/api/posts", "/api/settings", "/api/addresses", "/api/presence/absence"])
+@pytest.mark.parametrize(
+    "address",
+    ["/api/children", "/api/posts", "/api/settings", "/api/addresses", "/api/presence/absence", "/api/?method=presence.getVacations&offset=10"],
+)
 def test_an_address_that_names_no_change_is_one_a_probe_reads(address: str) -> None:
     assert not family_actions.names_change(address)
 

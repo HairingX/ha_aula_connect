@@ -776,7 +776,7 @@ loads and answers, to learn how a child could be reported sick there. It follows
 browser does, but never into Aula's, MitID's or UniLogin's own logins; reads the scripts of the
 page it ends at; and reads with GET the addresses the service's own code names, but never one
 whose name tells of a change, such as delete, save, send or report. With `reads`, it also reads
-the addresses given, and refuses any whose name tells of a change, reading nothing. It responds with how each step, page and answer is built - host, path,
+the addresses given, and refuses any whose path or query tells of a change, reading nothing. It responds with how each step, page and answer is built - host, path,
 status, the names of fields and cookies, a page's title and headings, the scripts' text, and
 each JSON answer by its shape and pseudonymised as the diagnostics pseudonymise Aula's - never a
 value of a token, cookie or field. It posts nothing but each login's own forms. Only an

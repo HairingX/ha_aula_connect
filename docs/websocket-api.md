@@ -3945,7 +3945,7 @@ It only answers. For an administrator.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `config_entry_id` | text | yes | The login's config entry. |
-| `reads` | list of text | no | Addresses to read too, with GET; one whose path names a change is refused, and nothing is read. |
+| `reads` | list of text | no | Addresses to read too, with GET; one whose path or query names a change is refused, and nothing is read. |
 
 **Response**
 
