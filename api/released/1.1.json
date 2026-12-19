@@ -6715,7 +6715,7 @@
                               "$ref": "#/$defs/exit_type"
                             }
                           ],
-                          "description": "Null where none is set, or Aula's is not known (the day is then locked unsupported)."
+                          "description": "Null where none is set, or where Aula names one Aula Connect cannot read; null too, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for."
                         },
                         "entry": {
                           "anyOf": [
@@ -6820,7 +6820,7 @@
                               "$ref": "#/$defs/repeat"
                             }
                           ],
-                          "description": "How the plan repeats; null for a repeat the API has no name for, the day then locked as `unsupported`."
+                          "description": "How the plan repeats: `never` too where Aula names a repeat Aula Connect cannot read; null, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for."
                         },
                         "repeat_start": {
                           "anyOf": [
@@ -7621,7 +7621,7 @@
                 "type": "boolean"
               }
             ],
-            "description": "Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name."
+            "description": "Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name, and where there is no route (`none`)."
           },
           "sick_today": {
             "anyOf": [

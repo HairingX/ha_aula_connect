@@ -517,6 +517,22 @@ async def test_an_entry_unloaded_while_the_plans_are_read_answers_that_the_entry
     assert hass.config_entries.async_entries(DOMAIN)[0].state is ConfigEntryState.NOT_LOADED
 
 
+async def test_an_entry_reloaded_while_the_plans_are_read_answers_that_the_entry_is_not_loaded(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    read = aula.get_presence_configurations
+
+    async def reloading(*args: Any) -> Any:
+        assert await hass.config_entries.async_reload(_entry_id(hass))
+        return await read(*args)
+
+    with patch.object(aula, "get_presence_configurations", reloading):
+        error = await _error(client, _child(hass, "plan/subscribe", **WEEK))
+    assert (error["code"], error["translation_key"]) == ("not_found", "entry_not_loaded")
+    assert hass.config_entries.async_entries(DOMAIN)[0].state is ConfigEntryState.LOADED
+
+
 async def test_a_childs_device_disabled_while_the_plans_are_read_answers_that_the_child_is_not_found(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

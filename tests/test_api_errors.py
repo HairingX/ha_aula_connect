@@ -318,7 +318,7 @@ async def test_a_change_without_a_request_key_is_refused_and_sends_nothing(
     assert aula.writes == []
 
 
-@pytest.mark.transcript("request_conflict")
+@pytest.mark.transcript("request_conflict", commands={"aula_connect/sick/report"})
 async def test_a_request_key_sent_again_with_another_change_is_a_conflict_and_sends_nothing(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
@@ -334,7 +334,7 @@ async def test_a_request_key_sent_again_with_another_change_is_a_conflict_and_se
     assert len(aula.writes) == writes
 
 
-@pytest.mark.transcript("failed change replayed")
+@pytest.mark.transcript("failed change replayed", commands={"aula_connect/sick/report"})
 async def test_a_request_key_that_failed_is_bound_to_its_change_as_well(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

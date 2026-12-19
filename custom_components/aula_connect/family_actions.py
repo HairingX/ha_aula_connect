@@ -858,11 +858,11 @@ def request_answer(hass: HomeAssistant, user_id: str, request_key: str, age: flo
     """What became of the call the user `user_id` sent with `request_key` `age` seconds ago, reading
     nothing: `preparing` while it is made ready; `not_sent` where nothing is kept of it, as nothing
     was sent; `forgotten` where nothing is kept of it and it is older than what is kept, so it
-    cannot be told; `done` with
-    what it answered; `failed` with the error it was answered with, its code, message,
-    translation key and placeholders; or `unsettled`, with the listed change it is or that refused
-    it, whether that is the same, and that change's status, or what it was settled as, None where
-    neither is kept. Every field is sent, None where the status has none."""
+    cannot be told; `done` with what it answered; `failed` with the error it was answered with, its
+    code, message, translation key, translation domain and placeholders; or `unsettled`, with the
+    listed change it is or that refused it, whether that is the same, and that change's status, or
+    what it was settled as, None where neither is kept. Every field is sent, None where the status
+    has none."""
     unsettled = unsettled_of(hass)
     key = kept_key(user_id, request_key)
     none: dict[str, Any] = {"result": None, "error": None, "unsettled_id": None, "same": None, "change": None}

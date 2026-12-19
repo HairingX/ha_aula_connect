@@ -136,7 +136,7 @@ def plan_answer(plan: AulaPresencePlan) -> dict[str, Any]:
         "self_decider_end": _clock(plan.self_decider_end),
         "comment": plan.comment,
         "spare_time": None if spare is None else {"start": _clock(spare.start_time), "end": _clock(spare.end_time), "comment": spare.comment},
-        # A repeat this library does not know is sent as none, so that no series is offered to change.
+        # A repeat the library cannot read is sent as never, so that no series is offered to change.
         "repeat": REPEAT_OF.get(plan.repeat_pattern or AulaRepeatPattern.NEVER),
         "repeat_start": None if plan.repeat_from is None else plan.repeat_from.isoformat(),
         "repeat_end": _day_after(plan.repeat_to),

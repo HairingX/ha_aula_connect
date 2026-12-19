@@ -1537,7 +1537,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `days[].date` | [day](#day) | yes |  |
 | `days[].plan` | object or null | yes |  |
 | `days[].plan.id` | [aula_id](#aula_id) or null | yes | The plan's id, which a series is deleted by; null where Aula tells none. |
-| `days[].plan.exit_type` | [exit_type](#exit_type) or null | yes | Null where none is set, or Aula's is not known (the day is then locked unsupported). |
+| `days[].plan.exit_type` | [exit_type](#exit_type) or null | yes | Null where none is set, or where Aula names one Aula Connect cannot read; null too, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for. |
 | `days[].plan.entry` | [time_of_day](#time_of_day) or null | yes |  |
 | `days[].plan.exit` | [time_of_day](#time_of_day) or null | yes |  |
 | `days[].plan.exit_with` | text or null | yes |  |
@@ -1548,7 +1548,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `days[].plan.spare_time.start` | [time_of_day](#time_of_day) | yes |  |
 | `days[].plan.spare_time.end` | [time_of_day](#time_of_day) | yes |  |
 | `days[].plan.spare_time.comment` | text or null | yes |  |
-| `days[].plan.repeat` | [repeat](#repeat) or null | yes | How the plan repeats; null for a repeat the API has no name for, the day then locked as `unsupported`. |
+| `days[].plan.repeat` | [repeat](#repeat) or null | yes | How the plan repeats: `never` too where Aula names a repeat Aula Connect cannot read; null, the day then locked as `unsupported`, for one Aula Connect reads that the API has no name for. |
 | `days[].plan.repeat_start` | [day](#day) or null | yes |  |
 | `days[].plan.repeat_end` | [day](#day) or null | yes | Excluded; null for no end. |
 | `days[].plan.entry_is_default` | boolean | yes |  |
@@ -1770,7 +1770,7 @@ A command, since revision 1. It takes the right `sick_reports`. The action `chec
 | --- | --- | --- | --- |
 | `route` | [sick_route](#sick_route) | yes |  |
 | `child_found` | boolean | yes |  |
-| `same_institution` | boolean or null | yes | Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name. |
+| `same_institution` | boolean or null | yes | Whether the child is at the institution Aula has it at: always where Aula takes the report; through Tabulex, true where it is found there, false where a child of its name is only at another institution, and null where Tabulex has no child of its name, and where there is no route (`none`). |
 | `sick_today` | boolean or null | yes |  |
 
 **Errors**

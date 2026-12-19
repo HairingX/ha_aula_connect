@@ -133,17 +133,17 @@ AULA_ID = probatio.All(int, not_boolean, probatio.Range(min=1))
 CHILD_IDS = probatio.All([AULA_ID], probatio.Length(min=1, max=MAX_CHILDREN))
 """The children one change applies to, by Aula's ids."""
 
-VACATION_COMMENT = probatio.Any(None, probatio.All(str, probatio.Length(max=VACATION_COMMENT_MAX_LENGTH)))
-"""A vacation's comment, no longer than Aula takes, or none."""
+VACATION_COMMENT = probatio.All(str, probatio.Length(max=VACATION_COMMENT_MAX_LENGTH))
+"""A vacation's comment, no longer than Aula takes."""
 
-VACATION_REQUEST_COMMENT = probatio.Any(None, probatio.All(str, probatio.Length(max=VACATION_REQUEST_COMMENT_MAX_LENGTH)))
-"""The comment of an answer to a vacation request, or none."""
+VACATION_REQUEST_COMMENT = probatio.All(str, probatio.Length(max=VACATION_REQUEST_COMMENT_MAX_LENGTH))
+"""The comment of an answer to a vacation request."""
 
-PACK_TEXT = probatio.Any(None, probatio.All(str, probatio.Length(max=PACK_TEXT_MAX_LENGTH)))
-"""A thing brought, or the subject a change of it is for, or none."""
+PACK_TEXT = probatio.All(str, probatio.Length(max=PACK_TEXT_MAX_LENGTH))
+"""A thing brought, or the subject a change of it is for."""
 
-EXIT_WITH = probatio.Any(None, probatio.All(str, probatio.Length(max=EXIT_WITH_MAX_LENGTH)))
-"""The name a child goes home with, or none."""
+EXIT_WITH = probatio.All(str, probatio.Length(max=EXIT_WITH_MAX_LENGTH))
+"""The name a child goes home with."""
 
 THING = probatio.All(str, probatio.Length(min=1, max=PACK_TEXT_MAX_LENGTH))
 """A thing brought, by its name."""
@@ -285,16 +285,16 @@ ADD_VACATION_SCHEMA: VolDictType = {
     probatio.Required("child_ids"): CHILD_IDS,
     probatio.Required("start"): cv.date,
     probatio.Required("end"): cv.date,
-    probatio.Optional("comment"): VACATION_COMMENT,
+    probatio.Optional("comment"): probatio.Any(None, VACATION_COMMENT),
 }
 PACK_CHANGE_SCHEMA: VolDictType = {
     probatio.Required("kind"): probatio.In(CHANGE_KINDS),
     probatio.Required("where"): {
         probatio.Required("kind"): probatio.In(WHERE_KINDS),
-        probatio.Optional("name"): PACK_TEXT,
+        probatio.Optional("name"): probatio.Any(None, PACK_TEXT),
     },
-    probatio.Optional("thing"): PACK_TEXT,
-    probatio.Optional("replaces"): PACK_TEXT,
+    probatio.Optional("thing"): probatio.Any(None, PACK_TEXT),
+    probatio.Optional("replaces"): probatio.Any(None, PACK_TEXT),
     probatio.Optional("icon"): probatio.Any(None, ICON),
 }
 REQUEST_KEY = probatio.All(str, probatio.Length(min=1, max=64))
@@ -452,7 +452,7 @@ ANSWER_VACATION_REQUEST_SCHEMA: VolDictType = {
         vacation_request_id=AULA_ID,
         days=probatio.All([DAY_SCHEMA], probatio.Length(min=1, max=MAX_ANSWERED_DAYS)),
     ),
-    probatio.Optional("comment"): VACATION_REQUEST_COMMENT,
+    probatio.Optional("comment"): probatio.Any(None, VACATION_REQUEST_COMMENT),
 }
 
 
@@ -464,7 +464,7 @@ PLAN_FIELDS: VolDictType = {
     probatio.Optional("exit_type"): probatio.Any(None, probatio.In(list(PLAN_TYPES))),
     probatio.Optional("entry"): CLOCK,
     probatio.Optional("exit"): CLOCK,
-    probatio.Optional("exit_with"): EXIT_WITH,
+    probatio.Optional("exit_with"): probatio.Any(None, EXIT_WITH),
     probatio.Optional("self_decider_start"): CLOCK,
     probatio.Optional("self_decider_end"): CLOCK,
     probatio.Optional("comment"): probatio.Any(None, PLAN_COMMENT),
@@ -1628,6 +1628,7 @@ class _ChildSubscription(ABC):
         self._answered = False
         self._pending = False
         self._ended = False
+        self._unloaded = False
         self._sent: dict[str, Any] | None = None
         self._remove_listeners = [
             entry.runtime_data.data_coordinator.async_add_listener(self._async_children_updated),
@@ -1688,7 +1689,8 @@ class _ChildSubscription(ABC):
 
     def _gone(self) -> NotFoundError:
         """Why the subscription ended before it was answered: its entry unloaded, or the child gone."""
-        if self._entry.state is not ConfigEntryState.LOADED:
+        # An entry reloaded meanwhile is loaded again by the time the read is done.
+        if self._unloaded:
             return NotFoundError("entry_not_loaded", "The Aula Connect entry is not loaded")
         return NotFoundError("child_not_found", "No such child", {"child_id": str(self._child.id)})
 
@@ -1703,6 +1705,7 @@ class _ChildSubscription(ABC):
     def _async_entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
         # An entry is unloaded before it is removed or reloaded.
         if entry.entry_id == self._entry.entry_id and entry.state is not ConfigEntryState.LOADED:
+            self._unloaded = True
             self._async_end()
 
     @callback

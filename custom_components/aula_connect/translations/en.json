@@ -843,7 +843,7 @@
       "message": "Nothing was sent to Aula: the child is on vacation {date}."
     },
     "plan_day_unsupported": {
-      "message": "Nothing was sent to Aula: {date} is planned with a way home Aula Connect does not know, which a save would overwrite."
+      "message": "Nothing was sent to Aula: {date} is planned with a way home or a repeat Aula Connect does not know, which a save would overwrite."
     },
     "plan_outside_hours": {
       "message": "Nothing was sent to Aula: a time is outside the institution's hours that day, {open} to {close}."
@@ -1439,7 +1439,7 @@
     },
     "get_plans": {
       "name": "Get coming and going",
-      "description": "Responds with the child's days in a period of at most 21 days, weekends included, each with its plan in Aula's presence module and why it cannot be planned (a weekend as weekend, and a plan with a way home Aula Connect does not know as unsupported), the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
+      "description": "Responds with the child's days in a period of at most 21 days, weekends included, each with its plan in Aula's presence module and why it cannot be planned (a weekend as weekend, and a plan with a way home or a repeat Aula Connect does not know as unsupported), the ways the child may go home, the times the guardian may set, whether they have custody of it, and who may fetch it. What is older than a quarter of an hour is read first.",
       "fields": {
         "device_id": {
           "name": "Child",

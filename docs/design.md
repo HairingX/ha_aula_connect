@@ -361,11 +361,13 @@ kept beside the one that replaced it.
   hour old (see [Planned coming and going](#planned-coming-and-going)), answers, and sends
   `start`, `end`, `days`, every day of the period, each with its `date`, its `plan` (null where
   Aula has none: `id`, null where Aula tells none, `exit_type` - `picked_up_by`, `self_decider`,
-  `send_home`, `go_home_with` or null, null too for a way home the API does not name, the day
-  then locked `unsupported` so that no client saves over it - `entry`, `exit`, `exit_with`,
+  `send_home`, `go_home_with` or null, null too for a way home Aula Connect cannot read, and for
+  one it reads that the API does not name, the day then locked `unsupported` so that no client
+  saves over it - `entry`, `exit`, `exit_with`,
   `self_decider_start`, `self_decider_end`, `comment`, `spare_time` with `start`, `end` and
-  `comment`, `repeat` - `never`, `weekly` or `every_2_weeks`, `never` for one this library does
-  not know - `repeat_start`, `repeat_end`, the day after the series' last, null for no end,
+  `comment`, `repeat` - `never`, `weekly` or `every_2_weeks`, `never` too for one Aula Connect
+  cannot read, and null for one it reads that the API does not name, the day then locked
+  `unsupported` - `repeat_start`, `repeat_end`, the day after the series' last, null for no end,
   `entry_is_default`, `exit_is_default`, `outside_opening_hours`), `presence`, when the child came and
   went that day (null where nothing is remembered: `check_in` and `check_out`, "HH:MM" or null),
   and `locked`, why it cannot be
@@ -385,7 +387,7 @@ kept beside the one that replaced it.
   `comment`), `repeat` (`never` without one) and `repeat_end`, the day after the series' last, and,
   with `presence_plans`, saves the plan (`presence.updatePresenceTemplate`), refused as
   `service_validation_error` with `plan_day_` and the day's `locked` where it cannot be planned,
-  `plan_day_unsupported` where the plan it holds has a way home the API does not name.
+  `plan_day_unsupported` where the plan it holds has a way home or a repeat the API does not name.
   `aula_connect/plan/overlap/get` takes the child, `date`, `repeat` and `repeat_end` and answers
   `overlap`, the period (`start`, `end`, the day after its last, null for no end) Aula says a
   repeat would overwrite, or null - asking Aula nothing for `never`.
@@ -1213,19 +1215,20 @@ names every entity and attribute there is, and no other.
 
 The tests hold the integration to the API's contract, `api/aula_connect.api.json`
 (`tests/contract.py`, `tests/test_contract.py`): the websocket commands and actions registered are
-the contract's, but for those pending, each listed with the name it is registered under now; the
-request of each command no longer pending, converted to JSON Schema by probatio, is the contract's,
-and its examples are taken or refused as they say; every answer, event and error such a command
-sends in any test, and every response and error of such an action, is validated against the
-contract, an error's code and translation key among those it lists; the error keys are
-translated; the groups of changes are the clash table's; the limits and enums are the code's; the
-entities and attributes are the README's; and `docs/websocket-api.md` is what the contract
-generates. A test marked `transcript` compares its websocket exchanges with the named case in
-`api/transcripts/`, written anew with `AULA_CONNECT_RECORD_TRANSCRIPTS=1`. Once nothing is
-pending, each revision is kept in `api/released/`, and a later contract of the same API may only
-add to it: no command, action, field, enum value, entity or attribute removed, no request field
-made required, no answer field's type or nullability changed, no closed enum changed and no limit
-changed.
+the contract's; the request of each command, converted to JSON Schema by probatio, is the
+contract's, and its examples are taken or refused as they say; every answer, event and error a
+command sends in any test, and every response and error of an action, is validated against the
+contract, an error's code and translation key among those it lists and its placeholders those the
+key declares; the error keys are translated; the groups of changes are the clash table's; the
+limits and enums are the code's; the entities and attributes are the README's; and
+`docs/websocket-api.md` is what the contract generates. A test marked `transcript` compares its
+websocket exchanges with the named case in `api/transcripts/`, written anew with
+`AULA_CONNECT_RECORD_TRANSCRIPTS=1`. Each revision is kept in `api/released/`, and a later
+contract of the same API may only add to it: no command, action, field, enum value, entity,
+attribute or placeholder removed, no request field made required, no answer field's type,
+nullability, pattern or format changed and no answer's bound loosened, no closed enum changed, no
+limit tightened, no right, error code or action response changed, and no new ending of a
+subscription.
 
 Unless a test is marked
 `fresh_install`, the entity registry holds the made-up account's entities as an installation from

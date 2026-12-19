@@ -843,7 +843,7 @@
       "message": "Intet blev sendt til Aula: barnet holder ferie {date}."
     },
     "plan_day_unsupported": {
-      "message": "Intet blev sendt til Aula: {date} er planlagt med en måde at komme hjem på, som Aula Connect ikke kender, og den ville blive overskrevet."
+      "message": "Intet blev sendt til Aula: {date} er planlagt med en måde at komme hjem på eller en gentagelse, som Aula Connect ikke kender, og den ville blive overskrevet."
     },
     "plan_outside_hours": {
       "message": "Intet blev sendt til Aula: en tid er uden for institutionens åbningstid den dag, {open} til {close}."
@@ -1439,7 +1439,7 @@
     },
     "get_plans": {
       "name": "Hent komme/gå",
-      "description": "Svarer med barnets dage i en periode på højst 21 dage, weekender med, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges (en weekend som weekend, og en plan med en måde at komme hjem på, som Aula Connect ikke kender, som unsupported), de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
+      "description": "Svarer med barnets dage i en periode på højst 21 dage, weekender med, hver med sin plan i Aulas Komme/gå og hvorfor den ikke kan planlægges (en weekend som weekend, og en plan med en måde at komme hjem på eller en gentagelse, som Aula Connect ikke kender, som unsupported), de måder barnet må komme hjem på, de tider forælderen må sætte, om forælderen har forældremyndighed, og hvem der må hente barnet. Det, der er ældre end et kvarter, læses først.",
       "fields": {
         "device_id": {
           "name": "Barn",

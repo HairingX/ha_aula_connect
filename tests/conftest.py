@@ -191,7 +191,7 @@ def aula() -> Iterator[FakeAula]:
 def answers_held_to_the_contract(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[contract.Exchanges]:
     """Fail a test in which a websocket command held to the contract answers, sends or refuses
     with what the contract does not have; in a test marked `transcript`, compare its exchanges with
-    the transcript of that name."""
+    the transcript of that name, those of the marker's `commands` alone where it names them."""
     exchanges = contract.Exchanges()
     handle = ActiveConnection.async_handle
     send = ActiveConnection.send_message
@@ -209,8 +209,11 @@ def answers_held_to_the_contract(monkeypatch: pytest.MonkeyPatch, request: pytes
     yield exchanges
     if (marker := request.keywords.get("transcript")) is not None:
         record = os.environ.get(contract.RECORD) == "1"
-        case = str(cast(pytest.Mark, marker).args[0])
-        assert contract.Transcripts(contract.TRANSCRIPTS).differences(case, exchanges.transcript(), record) == []
+        mark = cast(pytest.Mark, marker)
+        recorded = exchanges.transcript()
+        if (commands := mark.kwargs.get("commands")) is not None:
+            recorded = {command: held for command, held in recorded.items() if command in commands}
+        assert contract.Transcripts(contract.TRANSCRIPTS).differences(str(mark.args[0]), recorded, record) == []
     assert exchanges.problems == []
 
 

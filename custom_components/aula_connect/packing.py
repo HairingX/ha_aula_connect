@@ -38,9 +38,9 @@ class Thing(TypedDict):
     name: str
     icon: str | None
 
-    """A thing a change brought that the standard has not, with the day the last change bringing it was made."""
+
 class Used(TypedDict):
-    """A thing a change brought that the standard has not, with when the last change bringing it was made."""
+    """A thing a change brought that the standard has not, with the local day the last change bringing it was made."""
 
     name: str
     icon: str | None
