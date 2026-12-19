@@ -87,7 +87,7 @@ async def set_up(
     freezer.move_to(NOW)
     entry = MockConfigEntry(
         domain=DOMAIN,
-        unique_id=account_id(DATA["mitid_username"]),
+        unique_id=account_id("parent"),
         title="Aula",
         data={**DATA, "entity_prefix": "Aula"},
         options=ALL_ALLOWED if options is None else options,
