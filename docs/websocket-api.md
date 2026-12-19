@@ -137,6 +137,7 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `plan_day_weekend` | `date`: The day refused, `YYYY-MM-DD`. |
 | `plan_outside_hours` | `open`: When the institution opens, `HH:MM`.; `close`: When the institution closes, `HH:MM`. |
 | `post_not_found` | `post_id`: The post's id asked for. |
+| `probe_read_changes` | `address`: The address asked to be read that names a change. |
 | `request_conflict` | none |
 | `right_missing` | `right`: The right missing. |
 | `sick_report_final` | none |
@@ -3944,13 +3945,13 @@ It only answers. For an administrator.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `config_entry_id` | text | yes | The login's config entry. |
-| `reads` | list of text | no |  |
+| `reads` | list of text | no | Addresses to read too, with GET; one whose path names a change is refused, and nothing is read. |
 
 **Response**
 
 object.
 
-**Errors**: `cannot_connect`, `login_expired`.
+**Errors**: `cannot_connect`, `login_expired`, `probe_read_changes`.
 
 ### `aula_connect.read`
 

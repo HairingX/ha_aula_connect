@@ -20,6 +20,7 @@ from html import unescape
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlsplit
 
 from aula_connect.api.aula_errors import (
     AulaCredentialError,
@@ -31,6 +32,7 @@ from aula_connect.api.aula_errors import (
 )
 from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import shown_media
+from aula_connect.widget_probe import CHANGING, CHANGING_WORDS
 from aula_connect.api.models.module import (
     AulaAlbum,
     AulaAlbumMedia,
@@ -2210,8 +2212,26 @@ async def go_home_with(hass: HomeAssistant, runtime: AulaRuntimeData, child: Aul
     return {"children": [{"name": other.name, "group": other.main_group} for other in found]}
 
 
+def names_change(address: str) -> bool:
+    """Whether a word of `address`'s path, as it is written or in its camel-cased parts, tells of a
+    change, by the words the library's probe never reads unasked."""
+    path = urlsplit(address).path
+    whole = re.findall(r"[a-z]+", path.lower())
+    parts = re.findall(r"[a-z]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", path).lower())
+    spaced = f" {' '.join(parts)} "
+    return any(word.startswith(CHANGING) for word in (*whole, *parts)) or any(
+        f" {word} " in spaced or word.replace(" ", "") in whole for word in CHANGING_WORDS
+    )
+
+
 async def probe_widgets(hass: HomeAssistant, runtime: AulaRuntimeData, reads: list[str]) -> dict[str, Any]:
-    """Follow once how each widget with a login of its own logs the guardian in, read what its service names and `reads`, and tell what was found; no value of a secret."""
+    """Follow once how each widget with a login of its own logs the guardian in, read what its service names and `reads`, and tell what was found; no value of a secret.
+
+    Raises:
+        InvalidError: An address of `reads` names a change, and nothing was read.
+    """
+    if changing := next((address for address in reads if names_change(address)), None):
+        raise InvalidError("probe_read_changes", "A probe reads no address that names a change", {"address": changing})
     # The library follows each chain on a session of its own, closed after it: a service's cookies are not Aula's.
     report = await _aula(hass, runtime, lambda: runtime.client.probe_widgets(reads=reads))
     return report.as_dict()

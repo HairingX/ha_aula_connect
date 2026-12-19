@@ -1391,6 +1391,9 @@
     "threads_child_or_page": {
       "message": "The threads are read either for a child, with thread ids, or by page, without a child: not both."
     },
+    "probe_read_changes": {
+      "message": "The address {address} names a change, and a probe reads none: nothing was read."
+    },
     "task_not_found": {
       "message": "What is important that day has no task with the id {task_id}."
     },
@@ -1738,7 +1741,7 @@
         },
         "reads": {
           "name": "Further addresses",
-          "description": "Addresses, or paths on the page each login ends at, read with GET too."
+          "description": "Addresses, or paths on the page each login ends at, read with GET too. One that names a change is refused."
         }
       }
     },

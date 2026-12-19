@@ -255,6 +255,9 @@
     "post_not_found": {
       "post_id": "The post's id asked for."
     },
+    "probe_read_changes": {
+      "address": "The address asked to be read that names a change."
+    },
     "request_conflict": {},
     "right_missing": {
       "right": "The right missing."
@@ -12375,7 +12378,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Addresses to read too, with GET; one whose path names a change is refused, and nothing is read."
           }
         },
         "required": [
@@ -12388,7 +12392,8 @@
       },
       "keys": [
         "cannot_connect",
-        "login_expired"
+        "login_expired",
+        "probe_read_changes"
       ]
     },
     "read": {

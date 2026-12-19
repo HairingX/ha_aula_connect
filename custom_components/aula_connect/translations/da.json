@@ -1391,6 +1391,9 @@
     "threads_child_or_page": {
       "message": "Trådene læses enten for et barn, med tråd-id'er, eller side for side, uden et barn: ikke begge dele."
     },
+    "probe_read_changes": {
+      "message": "Adressen {address} nævner en ændring, og en undersøgelse læser ingen sådan: intet blev læst."
+    },
     "task_not_found": {
       "message": "Det vigtige den dag har ingen opgave med id'et {task_id}."
     },
@@ -1738,7 +1741,7 @@
         },
         "reads": {
           "name": "Flere adresser",
-          "description": "Adresser, eller stier på siden, hvert login ender på, der også læses med GET."
+          "description": "Adresser, eller stier på siden, hvert login ender på, der også læses med GET. En, der nævner en ændring, afvises."
         }
       }
     },
