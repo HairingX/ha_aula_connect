@@ -2374,7 +2374,7 @@ async def prepare_delete_plan_repeat(hass: HomeAssistant, runtime: AulaRuntimeDa
     series = next((plan for plan in plans if plan.id == plan_id and plan.child_id == child.id), None)
     read: dict[str, Any] = {}
     if series is not None and series.repeat_pattern is not None:
-        read = {"repeat": REPEAT_OF.get(series.repeat_pattern), "repeat_to": None if series.repeat_to is None else series.repeat_to.isoformat()}
+        read = {"repeat": mapped(REPEAT_OF, series.repeat_pattern), "repeat_to": None if series.repeat_to is None else series.repeat_to.isoformat()}
     return Prepared(
         plan_repeat_deleted(hass, runtime, child, plan_id, day),
         lambda: runtime.client.delete_presence_plan_repeat(child, plan_id, day),

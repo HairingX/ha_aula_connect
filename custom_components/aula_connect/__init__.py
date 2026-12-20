@@ -15,7 +15,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 import logging
 
-from aula_connect import AnomalyKind, set_time_zone
+from aula_connect import set_time_zone
 from aula_connect.client import AulaClient
 from aula_connect.login import AulaLoginClient
 
@@ -30,6 +30,7 @@ from .event import has_events
 from .family import FamilyMemory
 from .notification_events import NotificationEvents, async_forget as async_forget_notifications
 from .packing_store import PackingStore, async_forget as async_forget_packing, async_move_standard
+from .unknown_values import forget_known_values, forget_unknown_values
 from .unsettled import async_forget_own as async_forget_own_unsettled, async_set_up as async_set_up_unsettled, unsettled_of
 from .pictures import AulaPictureView
 from .presence_plans import PresencePlans
@@ -50,6 +51,7 @@ from .const import (
     INSTITUTION_ZONE,
     NEW_OWNER_RIGHTS,
     NEW_RIGHTS,
+    REPORTED_NEW,
     RETIRED_RIGHTS,
     DOMAIN,
     IMPORTANT,
@@ -114,6 +116,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     """
     if CONF_ACCESS_TOKEN not in entry.data or not entry.data[CONF_ACCESS_TOKEN]:
         raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_expired")
+    forget_known_values(hass)
 
     access_token = entry.data[CONF_ACCESS_TOKEN]
     refresh_token = entry.data.get(CONF_REFRESH_TOKEN, "")
@@ -303,14 +306,16 @@ async def async_remove_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> Non
     """Remove the entry's repair issues, and forget what it remembered of the family, the
     notifications it has seen, the changes to what is packed and those sent to Aula not yet settled
     through it, but those of a child another entry, loaded or not, has a device of; and those of
-    children no entry left has. The last entry removed removes the list of them."""
-    for kind in AnomalyKind:
+    children no entry left has. The last entry removed removes the list of them, and the issues of the
+    values Aula sent that are not known."""
+    for kind in REPORTED_NEW:
         ir.async_delete_issue(hass, DOMAIN, anomaly_issue_id(kind, entry.entry_id))
     await FamilyMemory(hass, entry.entry_id).async_remove()
     await async_forget_notifications(hass, entry.entry_id)
     await async_forget_packing(hass, entry.entry_id)
     unsettled = unsettled_of(hass)
     if all(other.entry_id == entry.entry_id for other in hass.config_entries.async_entries(DOMAIN)):
+        forget_unknown_values(hass)
         await unsettled.async_remove()
         return
     unsettled.async_keep(family_actions.still_held(hass, entry.entry_id))

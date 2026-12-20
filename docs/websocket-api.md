@@ -33,8 +33,11 @@ integration to; the contract is the authority, and this page says the same in wo
   `translation_placeholders`. Errors Home Assistant raises by itself carry only `code` and
   `message`.
 - An enum is **closed** where a client sends it: a value is added only with a new major API. An
-  **open** enum is one Aula Connect sends: it may gain values, and where it has a fallback, a
-  value Aula Connect does not know is sent as the fallback.
+  **open** enum is one Aula Connect sends, and it may gain values. A client reads a value of an
+  open enum it does not know as `unknown`.
+- An open enum whose fallback is `unknown` holds what Aula sent: Aula Connect sends `unknown` for
+  a value from Aula it does not know, and raises a repair issue naming it. An open enum without a
+  fallback is worked out by Aula Connect, which never sends `unknown` in it.
 - `null` and an empty list are always sent as such: a field listed is always present.
 - A client ignores a field of an answer or an event it does not know, and reads an unknown error
   key by its `code`.
@@ -2773,17 +2776,17 @@ Sent once when a subscription about one login ends; nothing follows it.
 
 Where a sick report goes: Aula's presence module, Tabulex, or nowhere.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`aula`, `tabulex`, `none`, `other`
+`aula`, `tabulex`, `none`, `unknown`
 
 ### task_type
 
 What a weekly plan's item is: a task, such as homework, or a comment.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`task`, `comment`, `other`
+`task`, `comment`, `unknown`
 
 ### lesson_status
 
@@ -2795,19 +2798,19 @@ An open enum: it may gain values. A value Aula Connect does not know is sent as 
 
 ### calendar_event_type
 
-What kind of event Aula's calendar holds.
+What kind of event Aula's calendar holds; `other` is Aula's own kind.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`event`, `holiday`, `presence_holiday`, `birthday`, `other`, `excursion`, `school_home_meeting`, `parental_meeting`, `performance_meeting`, `vacation_registration`
+`lesson`, `event`, `holiday`, `presence_holiday`, `birthday`, `other`, `excursion`, `school_home_meeting`, `parental_meeting`, `performance_meeting`, `vacation_registration`, `unknown`
 
 ### event_type
 
 Aula's kind of notification, in snake case.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`new_message_private_inbox`, `new_message_common_inbox`, `new_sensitive_message_private_inbox`, `new_sensitive_message_common_inbox`, `added_to_common_inbox`, `removed_from_common_inbox`, `invited_to_event_no_response_required`, `invited_to_event_response_required`, `substitute_added`, `lesson_note_changed`, `invited_to_repeating_event`, `event_changed_no_response_required`, `event_changed_response_required`, `event_cancelled_no_reason`, `invited_to_parental_meeting`, `invited_to_school_home_meeting`, `invited_to_performance_meeting`, `granted_rights_for_other_calendar`, `removed_rights_for_others_calendar`, `lost_room_because_of_external_scheduling`, `someone_else_responded_to_event`, `someone_else_removed_your_response_to_event`, `post_shared_with_me`, `post_was_removed_from_group_by_admin`, `post_was_deleted`, `dashboard_was_updated`, `album_shared`, `new_media`, `media_added_to_album`, `tagged_in_media`, `new_common_file`, `updated_sharing_common_file`, `new_or_updated_common_file`, `new_or_updated_secure_document`, `vacation_response_required`, `vacation_request_cancelled_no_reason`, `post_was_reported`, `media_was_reported`, `comment_was_reported`, `event_cancelled_by_someone_else`, `event_changed_by_someone_else`, `widget_notification`, `invited_to_exception_event`, `invited_to_single_occurrence_of_event`, `single_occurrence_event_cancelled_no_reason`, `invited_to_survey`, `deletion_rules_info`, `resource_reservation_declined`, `general_information_sent`, `new_post_comment`, `file_scan_failed_post`, `file_scan_failed_event`, `file_scan_failed_event_occurrence_exception`, `file_scan_failed_private_inbox_message`, `file_scan_failed_otp_inbox_message`, `file_scan_failed_common_inbox_message`, `file_scan_failed_internal_secure_document`, `file_scan_failed_external_secure_file`, `file_scan_failed_album`, `file_scan_failed_profile_picture`, `file_scan_failed_common_file`, `failed_esdh_export`, `other`
+`new_message_private_inbox`, `new_message_common_inbox`, `new_sensitive_message_private_inbox`, `new_sensitive_message_common_inbox`, `added_to_common_inbox`, `removed_from_common_inbox`, `invited_to_event_no_response_required`, `invited_to_event_response_required`, `substitute_added`, `lesson_note_changed`, `invited_to_repeating_event`, `event_changed_no_response_required`, `event_changed_response_required`, `event_cancelled_no_reason`, `invited_to_parental_meeting`, `invited_to_school_home_meeting`, `invited_to_performance_meeting`, `granted_rights_for_other_calendar`, `removed_rights_for_others_calendar`, `lost_room_because_of_external_scheduling`, `someone_else_responded_to_event`, `someone_else_removed_your_response_to_event`, `post_shared_with_me`, `post_was_removed_from_group_by_admin`, `post_was_deleted`, `dashboard_was_updated`, `album_shared`, `new_media`, `media_added_to_album`, `tagged_in_media`, `new_common_file`, `updated_sharing_common_file`, `new_or_updated_common_file`, `new_or_updated_secure_document`, `vacation_response_required`, `vacation_request_cancelled_no_reason`, `post_was_reported`, `media_was_reported`, `comment_was_reported`, `event_cancelled_by_someone_else`, `event_changed_by_someone_else`, `widget_notification`, `invited_to_exception_event`, `invited_to_single_occurrence_of_event`, `single_occurrence_event_cancelled_no_reason`, `invited_to_survey`, `deletion_rules_info`, `resource_reservation_declined`, `general_information_sent`, `new_post_comment`, `file_scan_failed_post`, `file_scan_failed_event`, `file_scan_failed_event_occurrence_exception`, `file_scan_failed_private_inbox_message`, `file_scan_failed_otp_inbox_message`, `file_scan_failed_common_inbox_message`, `file_scan_failed_internal_secure_document`, `file_scan_failed_external_secure_file`, `file_scan_failed_album`, `file_scan_failed_profile_picture`, `file_scan_failed_common_file`, `failed_esdh_export`, `unknown`
 
 ### unread_kind
 
@@ -2837,9 +2840,9 @@ An open enum: it may gain values.
 
 The guardian's answer to an invitation, as Aula has it.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`waiting`, `accepted`, `declined`, `tentative`, `other`
+`waiting`, `accepted`, `declined`, `tentative`, `blocked`, `unknown`
 
 ### request_status
 
@@ -2877,17 +2880,17 @@ An open enum: it may gain values.
 
 What a message in a thread is.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`message`, `message_edited`, `message_deleted`, `auto_reply`, `recipients_added`, `recipients_removed`, `other`
+`message`, `message_edited`, `message_deleted`, `auto_reply`, `recipients_added`, `recipients_removed`, `unknown`
 
 ### attachment_kind
 
 What is attached to a message.
 
-An open enum: it may gain values. A value Aula Connect does not know is sent as `other`.
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
-`file`, `media`, `link`, `document`, `other`
+`file`, `media`, `link`, `document`, `unknown`
 
 ### event_answer
 
@@ -3356,9 +3359,9 @@ Whom a way home names.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `text` | text | yes | Aula's text as it is. |
-| `name` | text or null | yes |  |
-| `relation` | text or null | yes |  |
-| `group` | text or null | yes |  |
+| `name` | text or null | yes | The name in Aula's text, without its last part in parentheses. |
+| `relation` | text or null | yes | The last part in parentheses, for a guardian or a name saved to fetch the child, such as "Mor". |
+| `group` | text or null | yes | The last part in parentheses, for a child: its group, such as "3.A". |
 | `kind` | [person_kind](#person_kind) or null | yes | Null where the text matches no guardian, name saved to fetch the child, or child. |
 | `pickup_id` | [aula_id](#aula_id) or null | yes | Where it is a name saved to fetch the child. |
 | `key` | text or null | yes | The name's identity: its words joined by single spaces, case-folded. |

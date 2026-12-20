@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaPresenceStatus
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any, cast
@@ -138,7 +139,7 @@ RELEASED_DAY = {
 async def test_an_installation_of_the_last_release_keeps_every_entity_working_and_changes_nothing_in_aula_until_chosen(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT)]
     await set_up_entries(hass, freezer, released(hass, "Aula", minor_version=2, options={}, child_keys=RELEASED_DAY, child_device=False))
     entry = _entry(hass)
     assert (entry.state, entry.version, entry.minor_version) == (ConfigEntryState.LOADED, 2, 10)

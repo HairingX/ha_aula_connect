@@ -20,6 +20,8 @@ from aula_connect.api.models.constants import (
 from aula_connect.api.utils.list_utils import list_without_none
 from aula_connect.api.models.module import (
     AulaBirthdayEvent,
+    AulaLessonStatus,
+    AulaUnknown,
     AulaChildProfile,
     AulaEasyiqDailyPlan,
     AulaEasyiqEvent,
@@ -257,7 +259,7 @@ class AulaEventCalendar(AulaCalendarEntityBase, CalendarEntity):
 
     def _create_calendar_event(self, event: AulaCalendarEvent) -> CalendarEvent|None:
         """The calendar event that shows Aula's event, at the booked time slot of a meeting."""
-        icon = CALENDAR_EVENT_ICON.get(event.type, "")
+        icon = "" if isinstance(event.type, AulaUnknown) else CALENDAR_EVENT_ICON.get(event.type, "")
         summary = event.title
         details = list[str]()
         start_datetime = event.start_datetime
@@ -285,7 +287,7 @@ class AulaEventCalendar(AulaCalendarEntityBase, CalendarEntity):
             )
             if initials:
                 summary = f"{summary} ({initials})"
-            if event.lesson.lesson_status == "substitute":
+            if event.lesson.lesson_status is AulaLessonStatus.SUBSTITUTE:
                 summary = f"{summary} - {get_label('substitute')}"
             teachers = ", ".join(
                 p.teacher_name for p in event.lesson.participants if p.teacher_name
@@ -383,7 +385,7 @@ class AulaWeeklyPlanCalendar(AulaCalendarEntityBase, CalendarEntity):
 
     def _create_calendar_event(self, weekplan: AulaWeeklyPlan, dailyplan: AulaDailyPlan, task: AulaDailyPlanTask) -> CalendarEvent:
         """The all-day calendar event that shows a task of the plan."""
-        icon = WEEKLY_PLAN_TASK_ICON.get(task.type, "")
+        icon = "" if isinstance(task.type, AulaUnknown) else WEEKLY_PLAN_TASK_ICON.get(task.type, "")
         summary = task.title if task.title else task.content
         if len(summary) > 75: summary = summary[:73] + "..."
         summaryparts = summary.split("\n", 1)

@@ -48,7 +48,7 @@
                   "exit_type": "picked_up_by",
                   "exit_with": {
                     "text": "Mor",
-                    "name": null,
+                    "name": "Mor",
                     "relation": null,
                     "group": null,
                     "kind": null,
@@ -84,7 +84,7 @@
                   "exit_type": null,
                   "exit_with": {
                     "text": "Mor",
-                    "name": null,
+                    "name": "Mor",
                     "relation": null,
                     "group": null,
                     "kind": null,

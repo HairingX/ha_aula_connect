@@ -3,6 +3,8 @@ each fact of a date made by one function from the inputs read."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.aula_open_enums import DAILY_OVERVIEW_STATUS, LESSON_STATUS, OPENING_HOURS_TYPE
+from aula_connect.api.models.module import AulaCalendarEventType, AulaOpeningHoursType, AulaPresenceStatus
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -52,9 +54,8 @@ EMMA = AulaChildProfile(
 )
 MONDAY = date(2026, 12, 14)
 METTE: dict[str, Any] = {
-    "text": "Mette Hansen (Mor)", "name": None, "relation": None, "group": None, "kind": "guardian", "pickup_id": None, "key": "mette hansen"
+    "text": "Mette Hansen (Mor)", "name": "Mette Hansen", "relation": "Mor", "group": None, "kind": "guardian", "pickup_id": None, "key": "mette hansen"
 }
-"""Mette as I1 sends her: the name, relation and group are parsed from the text later."""
 PICKUP = AulaPickupResponsibles(41, [AulaRelatedPerson("Mette Hansen", "Mor", 51)], [AulaPickupSuggestion(61, "Kim Nielsen", 41)])
 JULEFERIE = AulaClosedDay("SOL", "Juleferie", date(2026, 12, 19), date(2027, 1, 1))
 
@@ -64,11 +65,11 @@ def at(day: date, hour: int, minute: int = 0) -> datetime:
 
 
 def general(day: date, opens: time | None = time(6, 30), closes: time | None = time(17, 0), kind: str = "general_opening_hours") -> AulaOpeningDay:
-    return AulaOpeningDay("SOL", day, kind, opens, closes)
+    return AulaOpeningDay("SOL", day, OPENING_HOURS_TYPE.read(kind), opens, closes)
 
 
-def overview(status: int, check_in: time | None = None, check_out: time | None = None, **fields: Any) -> AulaDailyOverview:
-    return AulaDailyOverview(id=1, institution_profile=SOLSKOLEN, status=status, check_in_time=check_in, check_out_time=check_out, **fields)
+def overview(status: int | None, check_in: time | None = None, check_out: time | None = None, **fields: Any) -> AulaDailyOverview:
+    return AulaDailyOverview(id=1, institution_profile=SOLSKOLEN, status=DAILY_OVERVIEW_STATUS.read_nullable(status), check_in_time=check_in, check_out_time=check_out, **fields)
 
 
 def lesson(event_id: int, day: date, start: time, end: time, status: str | None = "normal", title: str = "Dansk") -> AulaCalendarEvent:
@@ -84,8 +85,8 @@ def lesson(event_id: int, day: date, start: time, end: time, status: str | None 
         response_required=False,
         start_datetime=datetime.combine(day, start, INSTITUTION_ZONE),
         title=title,
-        type="lesson",
-        lesson=AulaCalendarEventLesson(lesson_id=str(event_id), lesson_status=status, participants=[]) if status is not None else None,
+        type=AulaCalendarEventType.LESSON,
+        lesson=AulaCalendarEventLesson(lesson_id=str(event_id), lesson_status=LESSON_STATUS.read(status), participants=[]) if status is not None else None,
     )
 
 
@@ -155,7 +156,7 @@ def inputs(today: date = MONDAY, **fields: Any) -> DayInputs:
 
 
 def registration(day: date, status: int, check_in: time | None = None, check_out: time | None = None, hour: int = 10) -> Registration:
-    return Registration(day, status, check_in, check_out, None, None, at(day, hour), hour >= 17)
+    return Registration(day, DAILY_OVERVIEW_STATUS.read(status), check_in, check_out, None, None, at(day, hour), hour >= 17)
 
 
 def recorded(*records: Registration) -> Mapping[date, Registration]:
@@ -168,7 +169,7 @@ def recorded(*records: Registration) -> Mapping[date, Registration]:
 def test_status_zero_dates_no_times() -> None:
     institution = facts.institution_on("SOL", MONDAY, {MONDAY: general(MONDAY)}, [])
     dated = facts.dated_overview(overview(0, time(7, 41), time(15, 12)), at(MONDAY, 7), institution)
-    assert dated == Registration(MONDAY, 0, None, None, None, None, at(MONDAY, 7), False)
+    assert dated == Registration(MONDAY, AulaPresenceStatus.NOT_PRESENT, None, None, None, None, at(MONDAY, 7), False)
 
 
 def test_a_came_status_dates_the_check_in_only() -> None:
@@ -217,10 +218,15 @@ def test_a_weekday_without_hours_read_dates_the_overview_and_a_weekend_with_hour
     assert weekend is not None and weekend.check_in == time(9)
 
 
+def test_overview_without_status_dates_nothing() -> None:
+    institution = facts.institution_on("SOL", MONDAY, {MONDAY: general(MONDAY)}, [])
+    assert facts.dated_overview(overview(None, time(7, 45), time(9)), at(MONDAY, 10), institution) is None
+
+
 def test_an_unknown_status_dates_no_times() -> None:
     institution = facts.institution_on("SOL", MONDAY, {MONDAY: general(MONDAY)}, [])
     dated = facts.dated_overview(overview(25, time(7, 45), time(9)), at(MONDAY, 10), institution)
-    assert dated is not None and (dated.status, dated.check_in, dated.check_out) == (25, None, None)
+    assert dated is not None and (dated.status, dated.check_in, dated.check_out) == (DAILY_OVERVIEW_STATUS.read(25), None, None)
 
 
 # institution_on
@@ -441,7 +447,7 @@ def test_each_status_has_its_state() -> None:
     gym = AulaLocation(description="", id=7, name="Gymnastiksalen", icon=None)
     states = {}
     for status in (*range(9), 25):
-        record = Registration(MONDAY, status, time(8, 5) if 3 <= status <= 8 else None, time(15) if status == 8 else None,
+        record = Registration(MONDAY, DAILY_OVERVIEW_STATUS.read(status), time(8, 5) if 3 <= status <= 8 else None, time(15) if status == 8 else None,
                               gym if status == 7 else None, "Tur i skoven" if 3 <= status <= 8 else None, at(MONDAY, 10, 30), False)
         presence = facts.presence_on(inputs(records=recorded(record)), MONDAY)
         states[status] = (presence["state"], presence["phase"], presence["check_in"], presence["check_out"])
@@ -457,7 +463,7 @@ def test_each_status_has_its_state() -> None:
         8: ("gone", "gone", "08:05", "15:00"),
         25: ("unknown", "unknown", None, None),
     }
-    placed = Registration(MONDAY, 7, time(8, 5), None, gym, "Tur i skoven", at(MONDAY, 10), False)
+    placed = Registration(MONDAY, AulaPresenceStatus.PHYSICAL_PLACEMENT, time(8, 5), None, gym, "Tur i skoven", at(MONDAY, 10), False)
     presence = facts.presence_on(inputs(records=recorded(placed)), MONDAY)
     assert presence["location"] == {"name": "Gymnastiksalen", "description": None, "icon": None}
     assert presence["comment"] == "Tur i skoven"
@@ -606,7 +612,7 @@ def test_a_series_carries_its_end_excluded_and_its_parity() -> None:
                        activity_type=AulaPresenceActivityType.GO_HOME_WITH, exit_with="Oliver Jensen (3.A)")
     planned = facts.planned_on(inputs(date(2026, 11, 30), plans={date(2026, 12, 7): every_other}), date(2026, 12, 7))
     assert planned is not None and planned["series"] == {"repeat": "every_2_weeks", "start": "2026-11-23", "end": None, "parity": "even"}
-    assert planned["exit_with"] == {"text": "Oliver Jensen (3.A)", "name": None, "relation": None, "group": None, "kind": "child", "pickup_id": None, "key": "oliver jensen"}
+    assert planned["exit_with"] == {"text": "Oliver Jensen (3.A)", "name": "Oliver Jensen", "relation": None, "group": "3.A", "kind": "child", "pickup_id": None, "key": "oliver jensen"}
     weekly = replace(every_other, repeat_pattern=AulaRepeatPattern.WEEKLY, repeat_from=date(2026, 11, 30), repeat_to=date(2027, 1, 29))
     assert facts.series_of(weekly) == {"repeat": "weekly", "start": "2026-11-30", "end": "2027-01-30", "parity": None}
     assert facts.series_of(replace(every_other, repeat_from=date(2026, 11, 30))) == {"repeat": "every_2_weeks", "start": "2026-11-30", "end": None, "parity": "odd"}
@@ -628,6 +634,25 @@ def test_person_kind_by_name_key(text: str, exit_type: str, kind: str | None, pi
     person = facts.person_of(text, exit_type, PICKUP)
     assert (person["text"], person["kind"], person["pickup_id"]) == (text, kind, pickup_id)
     assert facts.person_of(text, exit_type, None)["kind"] == ("child" if exit_type == "go_home_with" else None)
+
+
+@pytest.mark.parametrize(
+    ("text", "exit_type", "pickup", "parsed"),
+    [
+        ("Mette Hansen (Mor)", "picked_up_by", PICKUP, ("Mette Hansen", "Mor", None)),
+        ("Kim Nielsen (Nabo)", "picked_up_by", PICKUP, ("Kim Nielsen", "Nabo", None)),
+        ("Oliver Jensen (3.A)", "go_home_with", None, ("Oliver Jensen", None, "3.A")),
+        ("Oliver Jensen", "go_home_with", None, ("Oliver Jensen", None, None)),
+        ("Bedstemor (Mormor)", "picked_up_by", PICKUP, ("Bedstemor", None, None)),
+        ("Mette Hansen (Mor)", "picked_up_by", None, ("Mette Hansen", None, None)),
+    ],
+    ids=["a guardian", "a pickup name", "a child", "a child without a group", "no match", "the pickup names not read"],
+)
+def test_person_relation_and_group_by_kind(
+    text: str, exit_type: str, pickup: AulaPickupResponsibles | None, parsed: tuple[str, str | None, str | None]
+) -> None:
+    person = facts.person_of(text, exit_type, pickup)
+    assert (person["name"], person["relation"], person["group"]) == parsed
 
 
 def test_name_key_casefolds_and_drops_the_relation() -> None:
@@ -722,7 +747,7 @@ def test_held_on_counts_no_cancelled_or_support_lesson() -> None:
 
 def test_hours_and_plans_by_day_hold_only_the_dates_read() -> None:
     tuesday = MONDAY + timedelta(days=1)
-    other = AulaOpeningDay("OTHER", tuesday, "general_opening_hours", time(7), time(16))
+    other = AulaOpeningDay("OTHER", tuesday, AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(7), time(16))
     assert facts.hours_by_day([general(MONDAY), other], "SOL", MONDAY, tuesday) == {MONDAY: general(MONDAY), tuesday: None}
     assert facts.hours_by_day([general(MONDAY)], "SOL", None, None) == {}
     assert facts.plans_by_day([plan(MONDAY), plan(tuesday, child_id=99)], EMMA.id, MONDAY, tuesday) == {MONDAY: plan(MONDAY), tuesday: None}

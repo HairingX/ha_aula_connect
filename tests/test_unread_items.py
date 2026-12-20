@@ -3,6 +3,8 @@ they are opened."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import NotificationType
+from aula_connect.api.models.module import AulaEventResponse
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -102,7 +104,7 @@ async def test_a_kind_s_unread_items_are_told_one_by_one_an_event_read_once_for_
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     detail = event_detail(id=5)
-    aula.event_details[5] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    aula.event_details[5] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None)])
     aula.notifications = [invitation("5"), invitation("6"), invitation("7", badge=False), _substitute(9)]
     await set_up(hass, freezer)
     answer = await _result(client, hass, "notification/list", kind="calendar")
@@ -123,13 +125,13 @@ async def test_a_kind_s_unread_items_are_told_one_by_one_an_event_read_once_for_
     assert aula.writes == []
 
 
-async def test_an_event_type_aula_adds_is_told_as_other(
+async def test_an_event_type_aula_adds_is_told_as_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.notifications = [note(AulaPostSharedWithMeNotification, "PostSharedAnew", "Posts", "2", post_id=2)]
     await set_up(hass, freezer)
     [item] = (await _result(client, hass, "notification/list", kind="posts"))["notifications"]
-    assert (item["key"], item["event_type"], item["post_id"]) == ("PostSharedAnew:2", "other", 2)
+    assert (item["key"], item["event_type"], item["post_id"]) == ("PostSharedAnew:2", "unknown", 2)
 
 
 async def test_a_post_is_told_by_its_notification_never_read_alone_and_its_title_only_to_who_reads_the_news(
@@ -332,7 +334,7 @@ async def test_the_unread_threads_are_listed_in_aula_s_order(
 async def test_a_picture_opened_has_only_its_own_badges_deleted_once(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.notifications = [album_note(7, 71), album_note(7, 71, "Alert"), album_note(7, 72)]
+    aula.notifications = [album_note(7, 71), album_note(7, 71, NotificationType.ALERT), album_note(7, 72)]
     await set_up(hass, freezer)
     assert await _result(client, hass, "media/mark_seen", media_id=71) == {"notifications_deleted": 1}
     assert aula.writes == [("mark_media_shown", ([71],))]

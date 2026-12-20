@@ -22,7 +22,7 @@ from aula_connect.api.aula_proxy_client import (
     VACATION_COMMENT_MAX_LENGTH,
 )
 from aula_connect.api.models.aula_notification_models import AulaPostSharedWithMeNotification
-from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaPosts, AulaRepeatPattern
+from aula_connect.api.models.module import EVENT_ANSWERS, PARTICIPANTS_MAX, AulaPosts, AulaRepeatPattern, AulaUnknown
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.auth.models import User
 from homeassistant.components.event import ATTR_EVENT_TYPE, ATTR_EVENT_TYPES
@@ -37,7 +37,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.aula_connect import const, enums, family_actions, websocket_api
 from custom_components.aula_connect.aula_data import AulaRuntimeData
-from custom_components.aula_connect.child_day import HOURS_KIND, PHASE, YEARS_AHEAD
+from custom_components.aula_connect.child_day import PHASE, YEARS_AHEAD
 from custom_components.aula_connect.clash import KINDS
 from custom_components.aula_connect.const import DOMAIN, RIGHTS
 from custom_components.aula_connect.family_actions import MAX_HOURS_DAYS
@@ -525,13 +525,12 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
         assert len(values) == len(set(values)), name
         assert all(re.fullmatch(r"[a-z0-9_]+", value) for value in values), name
         fallback = spec.get("fallback")
-        if fallback is None:
-            assert spec["closed"] or "other" not in values, name
-        else:
-            assert not spec["closed"] and fallback in values and fallback in ("other", "unknown"), name
+        assert "other" not in values or name == "calendar_event_type", name
+        if fallback is not None:
+            assert not spec["closed"] and fallback == "unknown" and fallback in values, name
     for name in ("day_kind", "presence_state", "presence_phase", "hours_kind", "exit_type_read", "repeat_read"):
         assert CONTRACT["enums"][name]["fallback"] == "unknown", name
-    assert defs["event_type"]["enum"] == [*EVENT_TYPES, "other"]
+    assert defs["event_type"]["enum"] == [*EVENT_TYPES, "unknown"]
     assert defs["unread_kind"]["enum"] == [kind.value for kind in Kind]
     assert set(defs["notification_clear_kind"]["enum"]) <= set(defs["unread_kind"]["enum"])
     assert set(defs["right"]["enum"]) == set(RIGHTS) - contract.RETIRING_RIGHTS
@@ -543,25 +542,14 @@ def test_every_enum_is_one_the_code_has_and_says_whether_a_client_sends_it() -> 
     assert defs["event_answer"]["enum"] == list(EVENT_ANSWERS)
     assert (defs["pack_change_kind"]["enum"], defs["where_kind"]["enum"]) == (CHANGE_KINDS, WHERE_KINDS)
     assert set(defs["change_group"]["enum"]) == {group for groups in KINDS.values() for group in groups}
-    tables = {
-        "sick_route": enums.SICK_ROUTE,
-        "task_type": enums.TASK_TYPE,
-        "calendar_event_type": enums.CALENDAR_EVENT_TYPE,
-        "event_answer_read": enums.EVENT_ANSWER,
-        "message_kind": enums.MESSAGE_KIND,
-        "attachment_kind": enums.ATTACHMENT_KIND,
-    }
-    for name, table in tables.items():
-        assert {*table.values(), enums.OTHER} == set(defs[name]["enum"]), name
-        assert enums.mapped(table, "a value Aula adds") == CONTRACT["enums"][name]["fallback"], name
     assert list(enums.EXIT_TYPE) == defs["exit_type"]["enum"]
     assert defs["exit_type_read"]["enum"] == [*defs["exit_type"]["enum"], "unknown"]
     assert defs["repeat_read"]["enum"] == [*defs["repeat"]["enum"], "unknown"]
     assert set(defs["presence_state"]["enum"]) == {*PHASE, "unknown"}
     assert set(defs["presence_phase"]["enum"]) == {*PHASE.values(), "unknown"}
-    assert set(defs["hours_kind"]["enum"]) == {*HOURS_KIND.values(), "unknown"}
+    assert set(defs["hours_kind"]["enum"]) == {*enums.HOURS_KIND.values(), "unknown"}
     assert defs["lesson_status"]["enum"] == [*dict.fromkeys(enums.LESSON_STATUS.values()), "unknown"]
-    assert CONTRACT["enums"]["lesson_status"]["fallback"] == enums.lesson_status("a status Aula adds")
+    assert CONTRACT["enums"]["lesson_status"]["fallback"] == enums.mapped(enums.LESSON_STATUS, AulaUnknown("a field", "a status Aula adds"))
 
 
 def test_the_contract_names_the_entities_and_attributes_the_readme_does() -> None:

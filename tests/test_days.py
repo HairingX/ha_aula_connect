@@ -3,6 +3,7 @@ and the family's memory they are kept in."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaPresenceStatus
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -247,9 +248,9 @@ async def test_status_zero_replaces_the_days_record_only_before_the_close(
     monday = date(2026, 12, 28)
     memory = FamilyMemory(hass, "records")
     await memory.async_load()
-    memory.note_registration(CHILD.id, Registration(monday, 3, time(8, 5), None, None, None, datetime(2026, 12, 28, 9, tzinfo=TZ), False))
+    memory.note_registration(CHILD.id, Registration(monday, AulaPresenceStatus.PRESENT, time(8, 5), None, None, None, datetime(2026, 12, 28, 9, tzinfo=TZ), False))
     reset = datetime(2026, 12, 28, 21 if after_close else 10, tzinfo=TZ)
-    memory.note_registration(CHILD.id, Registration(monday, 0, None, None, None, None, reset, after_close))
+    memory.note_registration(CHILD.id, Registration(monday, AulaPresenceStatus.NOT_PRESENT, None, None, None, None, reset, after_close))
     presence = presence_on(inputs(monday, records=memory.records(CHILD.id)), monday)
     assert (presence["state"], presence["check_in"]) == (state, "08:05" if after_close else None)
 

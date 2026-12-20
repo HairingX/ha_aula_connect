@@ -18,9 +18,10 @@ from .redact import error_text
 from .notifications import notified_threads, unread_threads, unread_vacation_requests
 from .rights import used
 from .schedule import LOOK_AHEAD, presence_due
-from .const import ANOMALY_HELP, ANOMALY_WINDOW, CONF_REPORT_NEW, DOMAIN, anomaly_issue_id, institution_now
+from .const import ANOMALY_HELP, ANOMALY_WINDOW, CONF_REPORT_NEW, DOMAIN, REPORTED_NEW, anomaly_issue_id, institution_now
 from .midnight import async_track_midnight
 from .retry import read_twice
+from .unknown_values import report_unknown_values
 import asyncio
 from collections.abc import Awaitable, Callable
 import logging
@@ -39,11 +40,13 @@ from aula_connect.api.models.module import (
     AulaVacation,
     AulaVacationRequest,
     AulaVacationRequestDetail,
-    AULA_NOTIFICATION_TYPES
+    AULA_NOTIFICATION_TYPES,
+    sick_route_of,
 )
 from aula_connect import AnomalyKind
 from aula_connect.client import AulaClient
 from aula_connect.api.aula_errors import AulaCredentialError
+from aula_connect.api.aula_proxy_client import AulaProxyClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,7 +66,7 @@ DAILY_OVERVIEWS = "daily overviews"
 MESSAGE_THREADS = "message threads"
 NOTIFICATIONS = "notifications"
 VACATION_REQUESTS = "vacation requests"
-SICK_ROUTES = "sick report routes"
+PRESENCE_CONFIGURATIONS = "presence configurations"
 OPENING_HOURS = "opening hours"
 CLOSED_DAYS = "closed days"
 VACATIONS = "vacations"
@@ -77,8 +80,8 @@ PLANNED_DAYS = 1
 REQUEST_DAYS_KEPT = timedelta(days=60)
 """How long after a vacation request has ended its days are still read."""
 
-SICK_ROUTES_INTERVAL = timedelta(hours=1)
-"""How often the way each child is reported sick is read again; it changes only with the institution's settings."""
+CONFIGURATIONS_INTERVAL = timedelta(hours=1)
+"""How often the children's presence configurations are read again; they change only with the institution's settings."""
 
 @dataclass
 class AulaDataCoordinatorData:
@@ -290,26 +293,29 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             self._report_anomalies()
 
     def _report_anomalies(self) -> None:
-        """Ask for the diagnostics, one issue a kind, while Aula sends what is not known, where
-        the options ask to be told; else only log it, and take away an issue left from before.
+        """Raise the issue of each value Aula sent that is not known; and ask for the diagnostics,
+        one issue a kind, while Aula sends anything else not known, where the options ask to be
+        told, else only log it, and take away an issue left from before.
 
         An issue goes once nothing of its kind was met within the window; an issue left from
         before the client was made stays until the client has watched a whole window, as deleting
         it would forget that the user ignored it.
         """
+        report_unknown_values(self.hass, self._client.anomalies())
         now = dt_util.utcnow()
         found: dict[AnomalyKind, list[str]] = {}
         for anomaly in self._client.anomalies(since=now - ANOMALY_WINDOW):
-            found.setdefault(anomaly.kind, []).append(anomaly.detail)
+            if anomaly.kind in REPORTED_NEW:
+                found.setdefault(anomaly.kind, []).append(anomaly.detail)
         # Only those who help develop Aula Connect are asked: no one else can act on it.
         if not self._report_new:
-            for kind in AnomalyKind:
+            for kind in REPORTED_NEW:
                 ir.async_delete_issue(self.hass, DOMAIN, anomaly_issue_id(kind, self._entry_id))
             for kind, details in found.items():
                 _LOGGER.debug("Aula sent what is not known (%s): %s", kind.value, _listed(sorted(details)))
             return
         watched_a_window = now - self._watching_since >= ANOMALY_WINDOW
-        for kind in AnomalyKind:
+        for kind in REPORTED_NEW:
             issue = anomaly_issue_id(kind, self._entry_id)
             details = found.get(kind)
             if details is None:
@@ -535,6 +541,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         try:
             logindata = await read_twice("the login", self._client.login)
             profiles = logindata.profiles
+            has_tabulex = any(AulaProxyClient.is_tabulex(widget.widget_supplier, widget.url) for widget in logindata.widgets)
             self.aula_version = logindata.api_version
         except AulaCredentialError:
             raise
@@ -635,7 +642,11 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             if read_overviews:
                 registers_presence = frozenset(overview.institution_profile.id for overview in daily_overviews)
 
-        sick_routes = await self._sick_routes(book, children, before.sick_routes if before else {}, failures) if "sick_reports" in wanted else {}
+        sick_routes = (
+            await self._presence_configurations(book, children, has_tabulex, before.sick_routes if before else {}, failures)
+            if "sick_reports" in wanted
+            else {}
+        )
 
         if failures:
             # Logged once when Aula can be read only in part, and once when it can be read in full.
@@ -676,7 +687,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
         and their plans of today and tomorrow: those `asked`, and all once a day, a read that failed
         tried again an hour after it failed; a part that fails keeps what was read of it before."""
         today = now.date()
-        daily_due = book.daily_read != today and (book.daily_failed_at is None or now - book.daily_failed_at >= SICK_ROUTES_INTERVAL)
+        daily_due = book.daily_read != today and (book.daily_failed_at is None or now - book.daily_failed_at >= CONFIGURATIONS_INTERVAL)
         wanted = set(DAILY) if daily_due else asked
         found = dict[str, Any]()
         through = today + timedelta(days=LOOK_AHEAD)
@@ -733,7 +744,7 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             key = request.response_id
             flipped = book.unanswered.get(key, request.missing_answer) != request.missing_answer
             failed_at = book.details_failed.get(key)
-            waiting = failed_at is not None and now - failed_at < SICK_ROUTES_INTERVAL
+            waiting = failed_at is not None and now - failed_at < CONFIGURATIONS_INTERVAL
             due = again or flipped or (not waiting and (key not in kept or kept[key] is None or book.details_read.get(key) != today))
             if not due:
                 days[key] = kept.get(key)
@@ -753,26 +764,29 @@ class AulaDataCoordinator(DataUpdateCoordinator[AulaDataCoordinatorData]):
             book.details_failed.pop(key, None)
         return days
 
-    async def _sick_routes(
-        self, book: _Bookkeeping, children: List[AulaChildProfile], kept: dict[int, AulaSickReportRoute], failures: dict[str, str]
+    async def _presence_configurations(
+        self,
+        book: _Bookkeeping,
+        children: List[AulaChildProfile],
+        has_tabulex: bool,
+        kept: dict[int, AulaSickReportRoute],
+        failures: dict[str, str],
     ) -> dict[int, AulaSickReportRoute]:
-        """The way each child is reported sick, read again once SICK_ROUTES_INTERVAL has passed."""
+        """The way each child is reported sick, by the children's presence configurations, read
+        in one request again once CONFIGURATIONS_INTERVAL has passed."""
         now = dt_util.utcnow()
-        if book.routes_read is not None and now - book.routes_read < SICK_ROUTES_INTERVAL and all(
+        if book.routes_read is not None and now - book.routes_read < CONFIGURATIONS_INTERVAL and all(
             child.id in kept for child in children
         ):
             return kept
-
-        async def read() -> List[tuple[int, AulaSickReportRoute]]:
-            return [(child.id, await self._client.get_sick_report_route(child)) for child in children]
-
         try:
-            routes = dict(await read_twice(SICK_ROUTES, read))
+            configurations = await read_twice(PRESENCE_CONFIGURATIONS, lambda: self._client.get_presence_configurations(children))
         except AulaCredentialError:
             raise
         except Exception as ex:
-            failures[SICK_ROUTES] = self.failures.failed(SICK_ROUTES, ex)
+            failures[PRESENCE_CONFIGURATIONS] = self.failures.failed(PRESENCE_CONFIGURATIONS, ex)
             return kept
-        self.failures.read(SICK_ROUTES)
+        self.failures.read(PRESENCE_CONFIGURATIONS)
+        routes = {child.id: sick_route_of(configurations, child, has_tabulex) for child in children}
         book.routes_read = now
         return routes

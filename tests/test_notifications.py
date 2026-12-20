@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from aula_connect.api.models.aula_notification_models import (
+    NotificationArea,
+    NotificationType,
     AulaEventCancelledNoReasonNotification,
     AulaFileScanFailedExternalSecureFileNotification,
     AulaInvitedToParentalMeetingNotification,
@@ -15,12 +17,12 @@ from aula_connect.api.models.aula_notification_models import (
     AulaTaggedInMediaNotification,
 )
 
+from custom_components.aula_connect.enums import snake_case
 from custom_components.aula_connect.notifications import (
     EVENT_TYPES,
     EventNotified,
     event_notified,
     ids_of,
-    snake_case,
     title_of,
     unread_pictures,
 )
@@ -29,7 +31,8 @@ from .test_calendars import at
 
 
 def _note(kind: type[Any], notification_id: str, area: str = "", **fields: Any) -> Any:
-    return kind(notification_id=notification_id, notification_area=area, notification_type="Badge", **fields)
+    known = NotificationArea(area) if area else None
+    return kind(notification_id=notification_id, notification_area=known, notification_type=NotificationType.BADGE, **fields)
 
 
 def test_every_event_type_is_named_once_in_snake_case() -> None:

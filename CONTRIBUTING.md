@@ -15,7 +15,8 @@ integration learns what changed only from what its users send.
 ## The repair notices
 
 Aula Connect raises a notice under Settings > System > Repairs when Aula sends something it does
-not know. A notice goes away by itself once Aula has not sent it again for a day. Each needs the
+not know. A notice goes away by itself once Aula has not sent it again for a day, but for a value
+Aula Connect does not know, which stays until an update knows it. Each but that one needs the
 diagnostics to be fixed: see [Downloading the diagnostics](#downloading-the-diagnostics).
 
 ### Aula's API has a new version
@@ -45,6 +46,17 @@ Aula sent a field, or a type of a field, Aula Connect has not seen in its answer
 notice names where, such as "GET calendar.getEventById: data.newField (str)", never what Aula
 sent there. It most likely still works as before. Report it with the form **Aula sends something
 new**, with the diagnostics attached, so that what Aula sends is known when it is needed.
+
+### Aula sends a value Aula Connect does not know
+
+Aula sent a value Aula Connect has no name for, such as a new status of a child's presence. The
+notice names the field, as the method and the key Aula sent it under, such as
+"presence.getDailyOverview status", and the value, such as `25`: never anything else Aula sent.
+Until Aula Connect knows the value, what it stands for is shown and sent as `unknown`. One
+notice stands for every login, is kept across restarts, and goes once an update of Aula Connect
+knows the value. Search the issues for the field and the value, and report them with the form
+**Aula sends something new**, saying what Aula's own app showed at the time, if you know it. No
+diagnostics are needed.
 
 ## Downloading the diagnostics
 

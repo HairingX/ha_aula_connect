@@ -135,5 +135,10 @@ ANOMALY_HELP: dict[AnomalyKind, str] = {
     AnomalyKind.UNKNOWN_NOTIFICATION_AREA: f"{CONTRIBUTING_URL}#aula-sends-notifications-aula-connect-does-not-know",
     AnomalyKind.UNREADABLE_RESPONSE: f"{CONTRIBUTING_URL}#aula-connect-could-not-read-an-answer-from-aula",
     AnomalyKind.UNKNOWN_SHAPE: f"{CONTRIBUTING_URL}#aula-sends-answers-in-a-new-shape",
+    AnomalyKind.UNKNOWN_VALUE: f"{CONTRIBUTING_URL}#aula-sends-a-value-aula-connect-does-not-know",
 }
 """Where each kind of repair issue tells what to do."""
+
+REPORTED_NEW = tuple(kind for kind in AnomalyKind if kind is not AnomalyKind.UNKNOWN_VALUE)
+"""The kinds of what Aula sent that is not known that are told only where the options ask: a
+value not known is raised for everyone, as its fact is shown as unknown until it is known."""

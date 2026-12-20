@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaEventResponse, AulaLessonStatus, AulaUnknown
 import asyncio
 import json
 from dataclasses import replace
@@ -150,7 +151,8 @@ async def test_the_children_of_every_loaded_entry_are_listed(
     # The second is from before its rights, and shares what is unread besides the reading, and
     # changing what is packed.
     before = ["unread", "news_read", "gallery_read", "contacts", "pack_changes"]
-    # Aula lists no daily overview of the child, and the sick report routes are read only with their right.
+    # Aula lists no daily overview of the child, and the presence configurations are read only
+    # with the right to report sick.
     facts = {"registers_presence": False, "sick_route": None, "sick_report": None, "vacation_requests_pending": 0, "timetable": None}
     first = {
         "entry_id": _entry_id(hass), **alma, "picture_entity": "image.aula_picture_alma_school", "rights": every, **facts, "sick_route": "aula",
@@ -218,7 +220,7 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
             "Math",
             at(29, 9),
             at(29, 10),
-            lesson=AulaCalendarEventLesson("L1", "substitute", [teacher, nameless]),
+            lesson=AulaCalendarEventLesson("L1", AulaLessonStatus.SUBSTITUTE, [teacher, nameless]),
             primary_resource=AulaCalendarEventResource(5, "Room 4"),
         ),
         _lesson(2, "Art", at(28, 8), at(28, 9)),
@@ -329,25 +331,26 @@ async def test_the_days_are_the_lessons_events_tasks_and_birthdays_aula_was_read
     }
 
 
-async def test_a_kind_aula_adds_is_sent_as_other_and_a_lesson_status_as_unknown(
+async def test_a_kind_and_a_lesson_status_aula_adds_are_sent_as_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.events[SCHOOL.id] = [
-        _lesson(1, "Math", at(29, 9), at(29, 10), lesson=AulaCalendarEventLesson("L1", "postponed", [])),
-        event(4, "Fair", at(30, 9), at(30, 10), type="fair"),
+        _lesson(1, "Math", at(29, 9), at(29, 10), lesson=AulaCalendarEventLesson("L1", AulaUnknown("calendar.getEventsByProfileIdsAndResourceIds lessonStatus", "postponed"), [])),
+        event(4, "Fair", at(30, 9), at(30, 10), type=AulaUnknown("calendar.getEventsByProfileIdsAndResourceIds type", "fair")),
     ]
-    aula.weekly_plans = [_plan(AulaDailyPlan(date(2026, 12, 29), [_task(41, "Sing", type="poll")]))]
+    aula.weekly_plans = [_plan(AulaDailyPlan(date(2026, 12, 29), [_task(41, "Sing", type=AulaUnknown("/aulaapi/relatedweekplan/all type", "poll"))]))]
     await set_up(hass, freezer)
     days = await _subscribe(client, _entry_id(hass), "2026-12-28", "2027-01-04")
     assert [(lesson["status"], lesson["held"]) for lesson in days["lessons"]] == [("unknown", None)]
-    assert [item["type"] for item in days["events"]] == ["other"]
-    assert [task["type"] for task in days["tasks"]] == ["other"]
+    assert [item["type"] for item in days["events"]] == ["unknown"]
+    assert [task["type"] for task in days["tasks"]] == ["unknown"]
 
 
 async def test_lessons_are_held_but_cancelled_and_support_is_two_teachers(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    statuses = ["", "substitute", "cancelled", "absent", "toBeDeleted", "will_be_updated", "moved"]
+    statuses = [None, *AulaLessonStatus, AulaUnknown("calendar.getEventsByProfileIdsAndResourceIds lessonStatus", "moved")]
+    statuses.remove(AulaLessonStatus.NORMAL)
     aula.events[SCHOOL.id] = [
         _lesson(index + 1, "IDR", at(29, 8 + index), at(29, 9 + index), lesson=AulaCalendarEventLesson("L1", status, []))
         for index, status in enumerate(statuses)
@@ -795,9 +798,9 @@ def event_detail(**fields: Any) -> AulaEventDetail:
         "co_organizer_names": ["John Roe"],
         "invited_group_names": ["3A"],
         "invitations": [
-            AulaEventInvitation(PARENT_AT_SCHOOL.id, "accepted", at(20, 10)),
-            AulaEventInvitation(99, "waiting", None),
-            AulaEventInvitation(98, "declined", at(21, 9)),
+            AulaEventInvitation(PARENT_AT_SCHOOL.id, AulaEventResponse.ACCEPTED, at(20, 10)),
+            AulaEventInvitation(99, AulaEventResponse.WAITING, None),
+            AulaEventInvitation(98, AulaEventResponse.DECLINED, at(21, 9)),
         ],
         "response_required": True,
         "response_deadline": at(25, 23),
@@ -867,7 +870,7 @@ async def test_an_event_tells_which_of_the_entry_s_children_aula_lists_as_invite
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     detail = event_detail()
-    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None)])
     aula.event_details[4] = event_detail(id=4)
     await set_up(hass, freezer)
     await client.send_json_auto_id({"type": "aula_connect/event/get", "entry_id": _entry_id(hass), "event_id": 3})
@@ -882,7 +885,7 @@ async def test_an_event_asked_with_a_null_child_is_read_as_without_a_child(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     detail = event_detail()
-    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None)])
     await set_up(hass, freezer)
     await client.send_json_auto_id({"type": "aula_connect/event/get", "entry_id": _entry_id(hass), "event_id": 3, "child_id": None})
     result = await client.receive_json()

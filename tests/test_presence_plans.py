@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaSickReportRoute
+from aula_connect.api.models.module import AulaOpeningHoursType
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -72,7 +74,7 @@ PLAN = AulaPresencePlan(
     False,
 )
 
-MOR: dict[str, Any] = {"text": "Mor", "name": None, "relation": None, "group": None, "kind": None, "pickup_id": None, "key": "mor"}
+MOR: dict[str, Any] = {"text": "Mor", "name": "Mor", "relation": None, "group": None, "kind": None, "pickup_id": None, "key": "mor"}
 """The way home `PLAN` names: Aula's text, which matches no guardian's or pickup name's."""
 
 PLAN_ANSWER: dict[str, Any] = {
@@ -194,7 +196,7 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
 ) -> None:
     on_vacation = replace(PLAN, id=None, day=date(2026, 12, 30), activity_type=None, repeat_pattern=None, spare_time_activity=None, on_vacation=True)
     aula.presence_plans = [replace(PLAN, repeat_to=date(2027, 3, 31)), on_vacation]
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 31), "closed_day", None, None)]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 31), AulaOpeningHoursType.CLOSED_DAY, None, None)]
     aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 1, 1), date(2027, 1, 1), None, True), AulaVacation(8, 99, date(2026, 12, 28), date(2026, 12, 28), None, True)]
     await set_up(hass, freezer)
     _, sent = await _subscribe(client, hass)
@@ -353,8 +355,8 @@ async def test_the_records_are_kept_sixty_days_across_a_restart_without_their_co
     october, monday = date(2026, 10, 30), date(2026, 12, 28)
     read = datetime(2026, 12, 28, 10, tzinfo=dt_util.get_default_time_zone())
     location = AulaLocation("", 1, "Gymnastiksalen")
-    memory.note_registration(CHILD.id, Registration(october, 8, time(8), time(14), None, None, read.replace(month=10, day=30), False))
-    memory.note_registration(CHILD.id, Registration(monday, 7, time(7, 32), None, location, "Tur i skoven", read, False))
+    memory.note_registration(CHILD.id, Registration(october, AulaPresenceStatus.CHECKED_OUT, time(8), time(14), None, None, read.replace(month=10, day=30), False))
+    memory.note_registration(CHILD.id, Registration(monday, AulaPresenceStatus.PHYSICAL_PLACEMENT, time(7, 32), None, location, "Tur i skoven", read, False))
     assert memory.records(CHILD.id)[monday].comment == "Tur i skoven" and memory.records(CHILD.id)[monday].location == location
     await memory.async_save()
     assert "Tur i skoven" not in json.dumps(hass_storage) and "Gymnastiksalen" not in json.dumps(hass_storage)
@@ -364,7 +366,7 @@ async def test_the_records_are_kept_sixty_days_across_a_restart_without_their_co
     assert (kept.records(CHILD.id)[monday].check_in, kept.records(CHILD.id)[monday].comment) == (time(7, 32), None)
     assert kept.records(CHILD.id)[october].check_out == time(14)
     freezer.move_to(datetime(2026, 12, 30, 10, tzinfo=dt_util.get_default_time_zone()))
-    kept.note_registration(CHILD.id, Registration(date(2026, 12, 30), 3, time(8), None, None, None, read.replace(day=30), False))
+    kept.note_registration(CHILD.id, Registration(date(2026, 12, 30), AulaPresenceStatus.PRESENT, time(8), None, None, None, read.replace(day=30), False))
     assert october not in kept.records(CHILD.id)
     assert kept.records(99) == {}
 
@@ -386,6 +388,7 @@ async def test_a_child_without_a_presence_configuration_offers_nothing_to_set(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.presence_configurations = []
+    aula.routes[CHILD.id] = AulaSickReportRoute.NONE
     aula.pickup = []
     await set_up(hass, freezer)
     _, sent = await _subscribe(client, hass)
@@ -420,10 +423,11 @@ async def test_the_plans_are_read_once_a_quarter_of_an_hour_while_subscribed_to_
     wall = await hass_ws_client(hass)
     await set_up(hass, freezer)
     daily = _read(aula, "get_presence_plans")
+    configured = _read(aula, "get_presence_configurations")
     shown, first = await _subscribe(phone, hass)
     on_wall, same = await _subscribe(wall, hass)
     assert same == first
-    assert ((_read(aula, "get_presence_plans") - daily), _read(aula, "get_presence_configurations")) == (1, 1)
+    assert ((_read(aula, "get_presence_plans") - daily), _read(aula, "get_presence_configurations") - configured) == (1, 1)
     assert await _round(hass, freezer, 14, phone, wall) == [[], []]
     aula.presence_plans = [PLAN]
     [[on_phone], [on_screen]] = await _round(hass, freezer, 1, phone, wall)
@@ -468,13 +472,14 @@ async def test_plans_that_cannot_be_read_later_keep_what_was_read_and_are_tried_
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, caplog: pytest.LogCaptureFixture
 ) -> None:
     await set_up(hass, freezer)
+    configured = _read(aula, "get_presence_configurations")
     shown, _ = await _subscribe(client, hass)
     with patch.object(aula, "get_presence_plans", failing_once(aula.get_presence_plans)):
         assert await _round(hass, freezer, 15, client) == [[]]
         assert "could not be read for a child's coming and going: down" in caplog.text
         aula.presence_plans = [PLAN]
         assert await _round(hass, freezer, 14, client) == [[]]
-        assert _read(aula, "get_presence_configurations") == 2
+        assert _read(aula, "get_presence_configurations") - configured == 2
         [[changed]] = await _round(hass, freezer, 1, client)
     assert (changed["id"], changed["event"]["days"][1]["plan"]) == (shown, PLAN_ANSWER)
 
@@ -535,9 +540,13 @@ async def test_an_entry_reloaded_while_the_plans_are_read_answers_that_the_entry
 ) -> None:
     await set_up(hass, freezer)
     read = aula.get_presence_configurations
+    reloads: list[bool] = []
 
     async def reloading(*args: Any) -> Any:
-        assert await hass.config_entries.async_reload(_entry_id(hass))
+        # The entry set up again reads the configurations too: it is reloaded once.
+        if not reloads:
+            reloads.append(True)
+            assert await hass.config_entries.async_reload(_entry_id(hass))
         return await read(*args)
 
     with patch.object(aula, "get_presence_configurations", reloading):
@@ -661,6 +670,7 @@ async def test_a_plan_for_a_child_aula_tells_nothing_of_how_it_comes_and_goes_is
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.presence_configurations = []
+    aula.routes[CHILD.id] = AulaSickReportRoute.NONE
     await set_up(hass, freezer)
     error = await _error(client, _child(hass, "plan/save", **SAVE))
     assert error["code"] == "service_validation_error"
@@ -674,7 +684,7 @@ async def test_a_plan_for_a_child_aula_tells_nothing_of_how_it_comes_and_goes_is
 async def test_a_day_that_cannot_be_planned_is_not_sent(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, day: str, reason: str
 ) -> None:
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 31), "closed_day", None, None)]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 31), AulaOpeningHoursType.CLOSED_DAY, None, None)]
     aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 1, 1), date(2027, 1, 1), None, True)]
     await set_up(hass, freezer)
     error = await _error(client, _child(hass, "plan/save", **{**SAVE, "date": day}))
@@ -695,7 +705,7 @@ async def test_a_day_that_cannot_be_planned_is_not_sent(
 async def test_a_time_outside_the_institutions_hours_is_not_sent(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, plan: dict[str, Any]
 ) -> None:
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17))]
     await set_up(hass, freezer)
     error = await _error(client, _child(hass, "plan/save", **{**SAVE, **plan}))
     assert error["code"] == "service_validation_error"
@@ -713,7 +723,7 @@ async def test_a_time_outside_the_institutions_hours_is_not_sent(
 async def test_a_time_at_the_edge_of_the_institutions_hours_is_sent(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, plan: dict[str, Any]
 ) -> None:
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), "specific_opening_hours", time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.SPECIFIC_OPENING_HOURS, time(6, 30), time(17))]
     await set_up(hass, freezer)
     await _result(client, _child(hass, "plan/save", **{**SAVE, **plan}))
     assert len(aula.writes) == 1
@@ -723,8 +733,8 @@ async def test_a_time_the_guardian_may_not_set_is_not_held_to_the_institutions_h
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.opening_days = [
-        AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17)),
-        AulaOpeningDay("OTHER", date(2026, 12, 30), "general_opening_hours", time(9), time(10)),
+        AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17)),
+        AulaOpeningDay("OTHER", date(2026, 12, 30), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(9), time(10)),
     ]
     aula.presence_configurations = [AulaPresenceConfiguration(CHILD.id, {"drop_off_time": AulaPresencePermission.READABLE}, pickup=True)]
     await set_up(hass, freezer)
@@ -735,7 +745,7 @@ async def test_a_time_the_guardian_may_not_set_is_not_held_to_the_institutions_h
 async def test_a_day_whose_hours_aula_does_not_tell_holds_no_time(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), "default_opening_hours", time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.DEFAULT_OPENING_HOURS, time(6, 30), time(17))]
     await set_up(hass, freezer)
     await _result(client, _child(hass, "plan/save", **{**SAVE, "entry": "05:00"}))
     assert len(aula.writes) == 1
@@ -1035,6 +1045,7 @@ async def test_the_plans_action_answers_after_one_read_and_reads_again_what_a_ch
     aula.presence_plans = [PLAN]
     await set_up(hass, freezer)
     daily = _read(aula, "get_presence_plans")
+    configured = _read(aula, "get_presence_configurations")
     store = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.plans
     read = getattr(aula, meanwhile)
 
@@ -1045,9 +1056,9 @@ async def test_the_plans_action_answers_after_one_read_and_reads_again_what_a_ch
     with patch.object(aula, meanwhile, changed_meanwhile):
         plans = await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
     assert plans["days"][1]["plan"] == PLAN_ANSWER
-    assert (_read(aula, "get_presence_configurations"), (_read(aula, "get_presence_plans") - daily)) == (1, 1)
+    assert (_read(aula, "get_presence_configurations") - configured, (_read(aula, "get_presence_plans") - daily)) == (1, 1)
     await _call(hass, "get_plans", {"child_id": CHILD.id, **WEEK})
-    assert (_read(aula, "get_presence_configurations"), (_read(aula, "get_presence_plans") - daily)) == (2, 2)
+    assert (_read(aula, "get_presence_configurations") - configured, (_read(aula, "get_presence_plans") - daily)) == (2, 2)
 
 
 async def test_the_actions_do_what_the_websocket_commands_do(

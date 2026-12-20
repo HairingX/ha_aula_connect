@@ -1927,10 +1927,9 @@ class _WeekSubscription(_ChildSubscription):
 
 
 def _lesson(read: Mapping[str, Any]) -> dict[str, Any]:
-    """A lesson as read, with its status as the API names it, whether it is held, whether it is a
-    second teacher in another lesson, and its subject's key."""
-    status = lesson_status(read["status"])
-    return {**read, "status": status, "held": lesson_held(status), "support": is_support(read["title"]), "subject_key": subject_key(read["title"])}
+    """A lesson as read, with whether it is held, whether it is a second teacher in another lesson,
+    and its subject's key."""
+    return {**read, "held": lesson_held(read["status"]), "support": is_support(read["title"]), "subject_key": subject_key(read["title"])}
 
 
 class _PlansSubscription(_ChildSubscription):
@@ -2031,7 +2030,7 @@ async def async_calendar_read(entry: AulaConfigEntry, child: AulaChildProfile, d
 
 async def async_child_lessons(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]] | None:
     """The child's lessons from the first day to the day before the last, as the days have them,
-    each `status` as Aula tells it; None where Aula could not be read."""
+    each `status` as the API names it; None where Aula could not be read."""
     read = await _async_events(entry, child, days)
     return None if read is None else read[0]
 
@@ -2041,7 +2040,7 @@ def _not_read(what: str) -> family_actions.AulaError:
 
 
 async def async_lessons_read(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]]:
-    """The child's lessons from the first day to the day before the last, each `status` as Aula tells it.
+    """The child's lessons from the first day to the day before the last, each `status` as the API names it.
 
     Raises:
         AulaError: Aula could not be read.
@@ -2164,7 +2163,7 @@ async def _async_events(
                     "title": event.title,
                     "teachers": [p.teacher_name for p in lesson.participants if p.teacher_name] if lesson else [],
                     "location": location,
-                    "status": lesson.lesson_status if lesson else None,
+                    "status": lesson_status(None if lesson is None else lesson.lesson_status),
                 }))
             else:
                 if booked and location is None:

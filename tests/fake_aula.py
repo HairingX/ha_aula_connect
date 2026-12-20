@@ -19,6 +19,7 @@ from aula_connect.api.models.aula_notification_models import (
     shown_media,
 )
 from aula_connect.api.models.module import (
+    AulaWidget,
     AulaContact,
     AulaGroup,
     AULA_NOTIFICATION_TYPES,
@@ -208,11 +209,6 @@ class FakeAula:
     async def answer_vacation_request(self, response_id: int, days: Sequence[AulaVacationDay], comment: str = "") -> None:
         self._call("answer_vacation_request", response_id, list(days), comment)
 
-    async def get_sick_report_route(self, child: AulaChildProfile) -> AulaSickReportRoute:
-        self.asked.append(child.id)
-        self._call("get_sick_report_route", write=False)
-        return self.routes.get(child.id, AulaSickReportRoute.AULA)
-
     async def report_sick(self, child: AulaChildProfile) -> AulaSickReportRoute:
         self._call("report_sick", child.id)
         route = self._route(child)
@@ -260,8 +256,15 @@ class FakeAula:
         return [day for day in self.opening_days if start <= day.day <= end]
 
     async def get_presence_configurations(self, children: list[AulaChildProfile]) -> list[AulaPresenceConfiguration]:
+        """The configurations kept, each child asked whose route is Aula's able to report sick there."""
+        self.asked.extend(child.id for child in children)
         self._call("get_presence_configurations", write=False)
-        return list(self.presence_configurations)
+        found = {configuration.child_id: configuration for configuration in self.presence_configurations}
+        for child in children:
+            if self.routes.get(child.id, AulaSickReportRoute.AULA) is AulaSickReportRoute.AULA:
+                kept = found.get(child.id, AulaPresenceConfiguration(child.id))
+                found[child.id] = replace(kept, modules={**kept.modules, "report_sick": AulaPresencePermission.EDITABLE})
+        return list(found.values())
 
     async def get_presence_plans(self, children: list[AulaChildProfile], start: date, end: date) -> list[AulaPresencePlan]:
         self._call("get_presence_plans", write=False)
@@ -427,7 +430,9 @@ class FakeAula:
     async def login(self) -> AulaLoginData:
         if self.login_error is not None:
             raise self.login_error
-        return AulaLoginData(api_version=23, profiles=[self.parent], widgets=[])
+        tabulex = AulaWidget(1, "Tabulex", "0101", url="https://example.com/tabulexaulalogin", widget_supplier="IST")
+        widgets = [tabulex] if AulaSickReportRoute.TABULEX in self.routes.values() else []
+        return AulaLoginData(api_version=23, profiles=[self.parent], widgets=widgets)
 
     def has_widget(self, widget_id: str) -> bool:
         return widget_id in self.widgets

@@ -3,6 +3,8 @@ driven as reads of Aula through the fake client at the times they tell of."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.aula_open_enums import DAILY_OVERVIEW_STATUS
+from aula_connect.api.models.module import AulaOpeningHoursType
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -33,7 +35,7 @@ from .keys import send_keyed
 from .test_calendars import ALL_ALLOWED, DATA
 from .test_child_day import holiday, lesson
 
-PAT = {"text": "Pat Example (Mor)", "name": None, "relation": None, "group": None, "kind": "guardian", "pickup_id": None, "key": "pat example"}
+PAT = {"text": "Pat Example (Mor)", "name": "Pat Example", "relation": "Mor", "group": None, "kind": "guardian", "pickup_id": None, "key": "pat example"}
 """The child's guardian as a way home names them; the name, relation and group are not parsed yet."""
 
 NOTHING = {"lessons": 0, "cancelled": 0, "unknown": 0, "start": None, "end": None}
@@ -51,7 +53,7 @@ def at(day: date, hour: int, minute: int = 0) -> datetime:
 def general(first: date, last: date) -> list[AulaOpeningDay]:
     """General hours, 06:30 to 17:00, of every weekday from `first` to `last`."""
     days = (first + timedelta(days=offset) for offset in range((last - first).days + 1))
-    return [AulaOpeningDay("S1", day, "general_opening_hours", time(6, 30), time(17)) for day in days if day.weekday() < 5]
+    return [AulaOpeningDay("S1", day, AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17)) for day in days if day.weekday() < 5]
 
 
 def plan(day: date, plan_id: int, entry: time, exit_time: time, exit_with: str = "Pat Example (Mor)", **fields: Any) -> AulaPresencePlan:
@@ -80,7 +82,7 @@ def plan(day: date, plan_id: int, entry: time, exit_time: time, exit_with: str =
 
 
 def seen(status: int, check_in: time | None = None, check_out: time | None = None, **fields: Any) -> AulaDailyOverview:
-    return AulaDailyOverview(id=1, institution_profile=SCHOOL, status=status, check_in_time=check_in, check_out_time=check_out, **fields)
+    return AulaDailyOverview(id=1, institution_profile=SCHOOL, status=DAILY_OVERVIEW_STATUS.read(status), check_in_time=check_in, check_out_time=check_out, **fields)
 
 
 def presence(state: str, phase: str, **fields: Any) -> dict[str, Any]:
@@ -152,7 +154,7 @@ async def test_s1_a_closed_saturday_is_off_and_friday_keeps_its_own_times(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, connect: Callable[[], Awaitable[MockHAClientWebSocket]]
 ) -> None:
     friday = date(2026, 12, 18)
-    aula.opening_days = [AulaOpeningDay("S1", friday, "specific_opening_hours", time(6, 30), time(13))]
+    aula.opening_days = [AulaOpeningDay("S1", friday, AulaOpeningHoursType.SPECIFIC_OPENING_HOURS, time(6, 30), time(13))]
     aula.closed_days = [JULEFERIE]
     aula.events[SCHOOL.id] = lessons(friday, 4)
     aula.presence_plans = [plan(friday, 5502, time(7, 45), time(13))]
@@ -334,7 +336,7 @@ async def test_s11_a_date_ahead_is_upcoming_with_its_plan_in_a_series_every_othe
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, connect: Callable[[], Awaitable[MockHAClientWebSocket]]
 ) -> None:
     monday = date(2026, 12, 7)
-    aula.opening_days = [AulaOpeningDay("S1", monday, "specific_opening_hours", time(6, 30), time(15))]
+    aula.opening_days = [AulaOpeningDay("S1", monday, AulaOpeningHoursType.SPECIFIC_OPENING_HOURS, time(6, 30), time(15))]
     aula.events[SCHOOL.id] = lessons(monday, 6)
     every_other = {"activity_type": AulaPresenceActivityType.GO_HOME_WITH, "repeat_pattern": AulaRepeatPattern.EVERY_2_WEEKS, "repeat_from": date(2026, 11, 23)}
     aula.presence_plans = [plan(day, 7702, time(7, 45), time(14), "Oliver Jensen (3.A)", **every_other) for day in (date(2026, 11, 23), monday)]
@@ -345,7 +347,7 @@ async def test_s11_a_date_ahead_is_upcoming_with_its_plan_in_a_series_every_othe
     assert day["institution"] == {"open": True, "hours": {"open": "06:30", "close": "15:00", "kind": "specific"}, "closure": None}
     assert day["planned"] == {
         "id": 7702, "entry": "07:45", "exit": "14:00", "leaves_by": "14:00", "exit_type": "go_home_with",
-        "exit_with": {"text": "Oliver Jensen (3.A)", "name": None, "relation": None, "group": None, "kind": "child", "pickup_id": None, "key": "oliver jensen"},
+        "exit_with": {"text": "Oliver Jensen (3.A)", "name": "Oliver Jensen", "relation": None, "group": "3.A", "kind": "child", "pickup_id": None, "key": "oliver jensen"},
         "self_decider": None, "spare_time": None, "comment": None, "outside_opening_hours": False,
         "series": {"repeat": "every_2_weeks", "start": "2026-11-23", "end": None, "parity": "even"},
     }

@@ -3,6 +3,7 @@ shown to every user they can hold back."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaMessageType
 import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -622,7 +623,7 @@ async def test_a_reply_not_known_done_before_a_restart_is_read_back_by_what_was_
 ) -> None:
     aula.threads = [message_thread(1, "m1")]
     guardian = PARENT_AT_SCHOOL.id
-    reply = AulaMessage("m2", "Message", NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
+    reply = AulaMessage("m2", AulaMessageType.MESSAGE, NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
     aula.thread_messages = {1: [reply]}
     newest = {"message_id": "m1", "sent": at(28, 9).isoformat()}
     await started_with(hass, freezer, hass_storage, [_kept("a", "thread/reply", {"thread_id": 1, "text": "Alma er syg"}, "unknown", baseline=newest)])
@@ -685,7 +686,7 @@ async def test_a_reply_found_done_by_a_check_marks_its_thread_read_and_is_rememb
     await set_up(hass, freezer)
     memory = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.memory
     guardian = PARENT_AT_SCHOOL.id
-    sent = AulaMessage("r1", "Message", NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
+    sent = AulaMessage("r1", AulaMessageType.MESSAGE, NOW, sender=AulaThreadRecipient("Pat", "Pat", "", "guardian", guardian), text=AulaMessageText("<p>Alma er syg</p>"))
     _taken_without_an_answer(aula, "reply", lambda: aula.thread_messages.setdefault(1, []).append(sent))
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "thread_id": 1, "text": "Alma er syg"}
     if for_child:

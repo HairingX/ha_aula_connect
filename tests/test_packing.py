@@ -68,7 +68,7 @@ def change(
 
 
 def names(things: list[Thing], rules: list[Rule], changes: list[Change], day: date, *titles: str, child: int = ALMA) -> list[str]:
-    return [item["name"] for item in day_pack(things, rules, changes, child, day, [Lesson(title, None) for title in titles])]
+    return [item["name"] for item in day_pack(things, rules, changes, child, day, [Lesson(title, "normal") for title in titles])]
 
 
 def test_the_rules_of_the_days_subjects_say_what_to_bring_in_the_timetables_order() -> None:
@@ -96,16 +96,16 @@ def test_a_rule_is_for_every_child_only_some_or_all_but_some() -> None:
 
 
 def test_a_thing_brought_for_two_subjects_is_shown_once_with_the_first() -> None:
-    pack = day_pack([], [rule("Idræt", "Vand"), rule("Musik", "vand ")], [], ALMA, MONDAY, [Lesson("Musik", None), Lesson("Idræt", None)])
+    pack = day_pack([], [rule("Idræt", "Vand"), rule("Musik", "vand ")], [], ALMA, MONDAY, [Lesson("Musik", "normal"), Lesson("Idræt", "normal")])
     assert [(item["name"], item["subject"]) for item in pack] == [("vand", "Musik")]
 
 
 def test_a_thing_is_named_and_shown_with_its_icon_as_the_things_have_it_wherever_it_is_brought() -> None:
     things: list[Thing] = [{"name": "Idrætstaske", "icon": "mdi:bag-personal"}, {"name": "Vand", "icon": None}]
-    [bag, water] = day_pack(things, [rule("Idræt", "idrætstaske", "VAND")], [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    [bag, water] = day_pack(things, [rule("Idræt", "idrætstaske", "VAND")], [], ALMA, MONDAY, [Lesson("Idræt", "normal")])
     assert (bag["name"], bag["icon"], water["name"], water["icon"]) == ("Idrætstaske", "mdi:bag-personal", "Vand", None)
     added = [change("add", "2026-11-02", "2026-11-02", ("day", None), thing="IDRÆTSTASKE")]
-    [bag] = day_pack(things, [], added, ALMA, MONDAY, [Lesson("Dansk", None)])
+    [bag] = day_pack(things, [], added, ALMA, MONDAY, [Lesson("Dansk", "normal")])
     assert (bag["name"], bag["icon"]) == ("Idrætstaske", "mdi:bag-personal")
 
 
@@ -119,7 +119,7 @@ def test_a_thing_shows_what_it_holds_for_the_child_one_level_deep() -> None:
         holder("idrætstaske", "Hårelastik", reach="only", children=[BO]),
         holder("Idrætstaske", "Håndklæde"),
     ]
-    [bag] = day_pack(things, rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    [bag] = day_pack(things, rules, [], ALMA, MONDAY, [Lesson("Idræt", "normal")])
     assert bag == {
         "name": "Idrætstaske",
         "key": "idrætstaske",
@@ -130,9 +130,9 @@ def test_a_thing_shows_what_it_holds_for_the_child_one_level_deep() -> None:
         "changed": False,
         "change_ids": [],
     }
-    [bag] = day_pack(things, rules, [], BO, MONDAY, [Lesson("Idræt", None)])
+    [bag] = day_pack(things, rules, [], BO, MONDAY, [Lesson("Idræt", "normal")])
     assert [content["name"] for content in bag["contents"]] == ["Håndklæde", "Hårelastik"]
-    [plain] = day_pack(things, [rule("Idræt", "Bold")], [], BO, MONDAY, [Lesson("Idræt", None)])
+    [plain] = day_pack(things, [rule("Idræt", "Bold")], [], BO, MONDAY, [Lesson("Idræt", "normal")])
     assert plain == {"name": "Bold", "key": "bold", "icon": None, "subject": "Idræt", "subject_key": "idræt", "contents": [], "changed": False, "change_ids": []}
 
 
@@ -145,13 +145,13 @@ def test_a_thing_reached_from_itself_at_any_depth_is_left_out() -> None:
         holder("Tørklæde", "Kam", "Hue"),
         holder("Hue", "Kam"),
     ]
-    [bag] = day_pack([], rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    [bag] = day_pack([], rules, [], ALMA, MONDAY, [Lesson("Idræt", "normal")])
     assert [content["name"] for content in bag["contents"]] == ["Tørklæde"]
 
 
 def test_the_standard_brings_its_days_things_after_the_subjects_on_a_day_with_lessons_held() -> None:
     rules = [daily("Madpakke", "Frugt"), rule("Idræt", "Sko"), daily("Bodysuit", reach="only", children=[BO])]
-    pack = day_pack([], rules, [], ALMA, MONDAY, [Lesson("Idræt", None)])
+    pack = day_pack([], rules, [], ALMA, MONDAY, [Lesson("Idræt", "normal")])
     assert [(item["name"], item["subject"], item["changed"]) for item in pack] == [("Sko", "Idræt", False), ("Madpakke", None, False), ("Frugt", None, False)]
     assert names([], rules, [], MONDAY) == []
     assert names([], rules, [], MONDAY, "Dansk", child=BO) == ["Madpakke", "Frugt", "Bodysuit"]
@@ -163,7 +163,7 @@ def test_a_change_of_the_day_replaces_or_removes_a_thing_the_standard_brings_eve
         change("replace", "2026-11-02", "2026-11-02", ("day", None), thing="Kagemand", replaces="madpakke", change_id="1"),
         change("remove", "2026-11-02", "2026-11-02", ("day", None), replaces="Frugt", change_id="2"),
     ]
-    pack = day_pack([], rules, changes, ALMA, MONDAY, [Lesson("Dansk", None)])
+    pack = day_pack([], rules, changes, ALMA, MONDAY, [Lesson("Dansk", "normal")])
     assert [(item["name"], item["changed"]) for item in pack] == [("Kagemand", True)]
     assert names([], rules, changes, date(2026, 11, 3), "Dansk") == ["Madpakke", "Frugt"]
 
@@ -171,7 +171,7 @@ def test_a_change_of_the_day_replaces_or_removes_a_thing_the_standard_brings_eve
 def test_a_change_puts_one_thing_in_place_of_another_on_its_days_only() -> None:
     rules = [rule("Idræt", "Sko", "Vand")]
     instead = [change("replace", "2026-11-02", "2026-11-02", ("subject", "IDR"), thing="Udesko", replaces="sko")]
-    pack = day_pack([], rules, instead, ALMA, MONDAY, [Lesson("Idræt", None)])
+    pack = day_pack([], rules, instead, ALMA, MONDAY, [Lesson("Idræt", "normal")])
     assert [(item["name"], item["changed"]) for item in pack] == [("Udesko", True), ("Vand", False)]
     assert names([], rules, instead, date(2026, 11, 3), "Idræt") == ["Sko", "Vand"]
     assert names([], rules, instead, MONDAY, "Idræt", child=BO) == ["Sko", "Vand"]
@@ -217,18 +217,18 @@ def test_a_change_adds_to_and_removes_from_what_a_thing_holds() -> None:
         change("remove", "2026-11-02", None, ("thing", "Pose"), replaces="Kam", change_id="6"),
     ]
     rules = [rule("Idræt", "Taske", "Pose"), holder("Taske", "Voks", "Kam")]
-    bag, pouch = day_pack(things, rules, changes, ALMA, MONDAY, [Lesson("Idræt", None)])
+    bag, pouch = day_pack(things, rules, changes, ALMA, MONDAY, [Lesson("Idræt", "normal")])
     assert (bag["contents"], bag["changed"]) == ([{"name": "Kam", "icon": None}, {"name": "Hue", "icon": "mdi:hat"}], True)
     assert (pouch["name"], pouch["changed"]) == ("Pose", False)
-    [bag, _] = day_pack(things, rules, changes, BO, MONDAY, [Lesson("Idræt", None)])
+    [bag, _] = day_pack(things, rules, changes, BO, MONDAY, [Lesson("Idræt", "normal")])
     assert [content["name"] for content in bag["contents"]] == ["Voks", "Børste"]
-    [bag, _] = day_pack(things, rules, changes, ALMA, date(2026, 11, 1), [Lesson("Idræt", None)])
+    [bag, _] = day_pack(things, rules, changes, ALMA, date(2026, 11, 1), [Lesson("Idræt", "normal")])
     assert bag["changed"] is False
 
 
 def test_a_change_adds_to_a_subject_only_on_the_days_it_is_on_the_timetable() -> None:
     added = [change("add", "2026-11-01", None, ("subject", "Svømning"), thing="Badehætte")]
-    pack = day_pack([], [rule("Svømning", "Badetøj")], added, ALMA, MONDAY, [Lesson("SVØ", None)])
+    pack = day_pack([], [rule("Svømning", "Badetøj")], added, ALMA, MONDAY, [Lesson("SVØ", "normal")])
     assert [(item["name"], item["subject"], item["changed"]) for item in pack] == [("Badetøj", "SVØ", False), ("Badehætte", "SVØ", True)]
     assert names([], [], added, MONDAY, "Idræt") == []
 
@@ -236,7 +236,7 @@ def test_a_change_adds_to_a_subject_only_on_the_days_it_is_on_the_timetable() ->
 def test_the_days_own_additions_come_on_a_day_with_lessons_or_made_for_that_day_alone() -> None:
     lunch = change("add", "2026-11-01", None, ("day", None), thing="Madpakke", change_id="1")
     trip = change("add", "2026-11-07", "2026-11-07", ("day", None), thing="Regntøj", change_id="2")
-    pack = day_pack([], [rule("Idræt", "Sko")], [lunch, trip], ALMA, MONDAY, [Lesson("Idræt", None)])
+    pack = day_pack([], [rule("Idræt", "Sko")], [lunch, trip], ALMA, MONDAY, [Lesson("Idræt", "normal")])
     assert [(item["name"], item["subject"], item["changed"]) for item in pack] == [("Sko", "Idræt", False), ("Madpakke", None, True)]
     assert names([], [], [lunch, trip], date(2026, 11, 7)) == ["Regntøj"]
     assert names([], [], [lunch, trip], date(2026, 11, 8)) == []

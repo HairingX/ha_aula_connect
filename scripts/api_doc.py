@@ -54,8 +54,11 @@ integration to; the contract is the authority, and this page says the same in wo
   `translation_placeholders`. Errors Home Assistant raises by itself carry only `code` and
   `message`.
 - An enum is **closed** where a client sends it: a value is added only with a new major API. An
-  **open** enum is one Aula Connect sends: it may gain values, and where it has a fallback, a
-  value Aula Connect does not know is sent as the fallback.
+  **open** enum is one Aula Connect sends, and it may gain values. A client reads a value of an
+  open enum it does not know as `unknown`.
+- An open enum whose fallback is `unknown` holds what Aula sent: Aula Connect sends `unknown` for
+  a value from Aula it does not know, and raises a repair issue naming it. An open enum without a
+  fallback is worked out by Aula Connect, which never sends `unknown` in it.
 - `null` and an empty list are always sent as such: a field listed is always present.
 - A client ignores a field of an answer or an event it does not know, and reads an unknown error
   key by its `code`.
