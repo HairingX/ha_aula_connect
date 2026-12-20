@@ -15,11 +15,14 @@ import pytest
 from aula_connect.api.models.module import (
     AulaGoHomeWithChild,
     AulaOpeningDay,
+    AulaPickupResponsibles,
+    AulaPickupSuggestion,
     AulaPresenceActivityType,
     AulaPresenceConfiguration,
     AulaPresencePermission,
     AulaPresencePlan,
     AulaPresencePlanChange,
+    AulaRelatedPerson,
     AulaRepeatPattern,
     AulaSpareTimeActivity,
     AulaVacationDay,
@@ -33,7 +36,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.aula_connect.clash import about, touches
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.family_actions import check_event_answer, going_with
+from custom_components.aula_connect.family_actions import check_event_answer, going_with, picking_up
 
 from .contract import CONTRACT, ROOT
 from .fake_aula import CHILD, FakeAula
@@ -357,6 +360,28 @@ async def test_picked_up_by_save_adds_a_new_name_and_go_home_with_refuses_an_unk
     error = await _error(client, hass, "plan/save", "unknown", **_plan(exit_type="go_home_with", exit_with="Farmor"))
     assert (error["translation_key"], error["translation_placeholders"]) == ("plan_go_home_with_unknown", {"name": "Farmor"})
     assert aula.writes == []
+
+
+def test_one_who_collects_is_named_as_aula_names_them_where_one_alone_matches() -> None:
+    pickup = AulaPickupResponsibles(
+        11,
+        [AulaRelatedPerson("Pat Example", "Mor", 21), AulaRelatedPerson("Lu Example", None, 22), AulaRelatedPerson("Bo Twin", "Far", 23)],
+        [AulaPickupSuggestion(31, "Kim Sample", 11), AulaPickupSuggestion(32, "Bo Twin", 11)],
+    )
+    names = ("pat  example", "Pat Example (Far)", "lu example", "KIM sample", "Bo Twin", "Farmor")
+    assert [picking_up(name, pickup) for name in names] == ["Pat Example (Mor)", "Pat Example (Mor)", "Lu Example", "Kim Sample", None, None]
+
+
+async def test_picked_up_by_a_guardian_named_alone_is_sent_as_aula_names_them(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    await set_up(hass, freezer)
+    await _result(client, hass, "plan/save", "guardian", **_plan(exit_with="pat example"))
+    await _result(client, hass, "plan/save", "saved", **_plan(exit_with="kim  SAMPLE"))
+    assert [(method, args[1].exit_with) for method, args in aula.writes] == [
+        ("save_presence_plan", "Pat Example (Mor)"),
+        ("save_presence_plan", "Kim Sample"),
+    ]
 
 
 def test_a_child_to_go_home_with_is_named_by_its_group_where_two_share_a_name() -> None:

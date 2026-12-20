@@ -2204,7 +2204,7 @@
         },
         "exit_with": {
           "name": "With",
-          "description": "Who fetches the child, or the child it goes home with, as the list of children to go home with names it."
+          "description": "Who fetches the child, a guardian by their name alone, or the child it goes home with, as the list of children to go home with names it."
         },
         "self_decider_start": {
           "name": "Decides from",

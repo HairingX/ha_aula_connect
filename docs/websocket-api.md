@@ -1510,7 +1510,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `exit_type` | [exit_type](#exit_type) or null | no |  |
 | `entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
-| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`. |
+| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. For `picked_up_by`, a guardian's name or a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is sent as Aula names it - a guardian's with their relation in parentheses - where one alone has it; any other name is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`. |
 | `self_decider_start` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |
@@ -4329,7 +4329,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | `exit_type` | [exit_type](#exit_type) or null | no |  |
 | `entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
-| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`. |
+| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. For `picked_up_by`, a guardian's name or a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is sent as Aula names it - a guardian's with their relation in parentheses - where one alone has it; any other name is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`. |
 | `self_decider_start` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |

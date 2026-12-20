@@ -2136,6 +2136,18 @@ def known_pickup(name: str, pickup: AulaPickupResponsibles) -> bool:
     return any(name_key(other.name) == key for other in (*pickup.related_persons, *pickup.suggestions))
 
 
+def picking_up(name: str, pickup: AulaPickupResponsibles) -> str | None:
+    """Whom `name` names to fetch the child, by its `name_key`, as Aula's portal names them: a
+    guardian as their name and relation, a name saved to fetch the child as saved; None where it
+    names none, or not one alone."""
+    key = name_key(name)
+    found = [
+        *(person.name if not person.relation else f"{person.name} ({person.relation})" for person in pickup.related_persons if name_key(person.name) == key),
+        *(other.name for other in pickup.suggestions if name_key(other.name) == key),
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def going_with(name: str, listed: Sequence[AulaGoHomeWithChild]) -> AulaGoHomeWithChild | None:
     """The child of `listed` that `name` names: by its name and group as Aula names it, else by
     its `name_key` where one child alone has it; None where it names none, or not one alone."""
@@ -2327,6 +2339,8 @@ async def prepare_save_plan(
             refused = err
     if listed is not None and (other := going_with(_words(change.exit_with), listed)) is not None:
         change = replace(change, exit_with=other.exit_with)
+    if pickup is not None and (named := picking_up(_words(change.exit_with), pickup)) is not None:
+        change = replace(change, exit_with=named)
     request = build_plan_request(change, scope, before, fields_of(configuration))
     name = request.exit_with
     new = pickup is not None and name is not None and not known_pickup(name, pickup)
