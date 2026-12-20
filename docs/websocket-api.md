@@ -157,7 +157,7 @@ The placeholders each translation key's errors carry in `translation_placeholder
 | `vacation_request_not_found` | `vacation_request_id`: The vacation request's id asked for. |
 | `plan_field_missing` | `field`: What the plan lacks: `scope`, `exit_type`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `entry` or `spare_time`. |
 | `plan_times_order` | `first`: The time that must come first: `entry`, `self_decider_start` or `spare_time.start`.; `then`: The time it must come before: `exit`, `self_decider_start`, `self_decider_end` or `spare_time.end`.; `date`: The day refused, `YYYY-MM-DD`. |
-| `plan_repeat_end` | `reason`: `before_day`, before the plan's day, or `too_far`, more than a year ahead.; `day`: Excluded: the earliest end the repeat takes for `before_day`, the latest for `too_far`, `YYYY-MM-DD`. |
+| `plan_repeat_end` | `reason`: `before_day`, before the plan's day, or `too_far`, more than a year after today.; `day`: Excluded: the earliest end the repeat takes for `before_day`, the latest for `too_far`, `YYYY-MM-DD`. |
 | `pickup_name_length` | `min`: The fewest characters a name has once stripped.; `max`: The most. |
 | `plan_go_home_with_unknown` | `name`: The name given, by its words. |
 | `vacation_period` | `reason`: `start_past`, it starts before today; `end_before_start`, it ends before it starts; or `end_too_far`, more than a year after it starts. |
@@ -1306,7 +1306,7 @@ An empty object.
 
 ### `aula_connect/pickup/create`
 
-Add a name who may collect the children.
+Add a name who may collect the children. Where each child has the name already, as a guardian's or a name saved for it, matched by its words, case-folded, without a closing parenthesis, the change is done and nothing is sent.
 
 A change, since revision 1. It takes the right `presence_plans`. The action `add_pickup` does the same.
 
@@ -1316,7 +1316,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `add
 | --- | --- | --- | --- |
 | `entry_id` | text, at most 64 characters | yes | The login, by its config entry's id. |
 | `child_ids` | list of [aula_id](#aula_id), 1 to 20 items | yes | The children, by Aula's ids; all of one login. |
-| `name` | text, at most 100 characters | yes | Stripped before it is saved; 2 characters at least once stripped (`pickup_name`), else `pickup_name_length`. |
+| `name` | text, at most 100 characters | yes | Stripped before it is saved; 2 characters at least once stripped (`pickup_name_min`), else `pickup_name_length`. |
 | `request_key` | [request_key](#request_key) | yes |  |
 
 **Answer**
@@ -1506,7 +1506,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `exit_type` | [exit_type](#exit_type) or null | no |  |
 | `entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
-| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. |
+| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`. |
 | `self_decider_start` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |
@@ -1516,7 +1516,7 @@ A change, since revision 1. It takes the right `presence_plans`. The action `sav
 | `spare_time.comment` | text, at most 250 characters or null | no |  |
 | `repeat` | [repeat](#repeat) | no | Default `"never"`. |
 | `repeat_end` | [day](#day) or null | no | Excluded; null for no end. |
-| `scope` | [plan_scope](#plan_scope) or null | no | Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day. Else `plan_field_missing`. |
+| `scope` | [plan_scope](#plan_scope) or null | no | Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day, with `repeat` and `repeat_end` the series' as they are to be saved. Else `plan_field_missing`. |
 
 **Answer**
 
@@ -3563,7 +3563,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `device_id` | list of text, 1 to 20 items | yes | The children's devices, all of one login. |
-| `name` | text, at most 100 characters | yes | Stripped before it is saved; 2 characters at least once stripped (`pickup_name`), else `pickup_name_length`. |
+| `name` | text, at most 100 characters | yes | Stripped before it is saved; 2 characters at least once stripped (`pickup_name_min`), else `pickup_name_length`. |
 
 **Response**
 
@@ -4325,7 +4325,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | `exit_type` | [exit_type](#exit_type) or null | no |  |
 | `entry` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `exit` | [time_of_day_request](#time_of_day_request) or null | no |  |
-| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. |
+| `exit_with` | text, at most 200 characters or null | no | Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`. |
 | `self_decider_start` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `self_decider_end` | [time_of_day_request](#time_of_day_request) or null | no |  |
 | `comment` | text, at most 250 characters or null | no |  |
@@ -4335,7 +4335,7 @@ It answers where asked to. It takes the right `presence_plans`. It does what `au
 | `spare_time.comment` | text, at most 250 characters or null | no |  |
 | `repeat` | [repeat](#repeat) | no | Default `"never"`. |
 | `repeat_end` | [day](#day) or null | no | Excluded; null for no end. |
-| `scope` | [plan_scope](#plan_scope) or null | no | Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day. Else `plan_field_missing`. |
+| `scope` | [plan_scope](#plan_scope) or null | no | Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day, with `repeat` and `repeat_end` the series' as they are to be saved. Else `plan_field_missing`. |
 
 **Response**
 

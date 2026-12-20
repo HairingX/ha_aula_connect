@@ -347,7 +347,7 @@
       "date": "The day refused, `YYYY-MM-DD`."
     },
     "plan_repeat_end": {
-      "reason": "`before_day`, before the plan's day, or `too_far`, more than a year ahead.",
+      "reason": "`before_day`, before the plan's day, or `too_far`, more than a year after today.",
       "day": "Excluded: the earliest end the repeat takes for `before_day`, the latest for `too_far`, `YYYY-MM-DD`."
     },
     "pickup_name_length": {
@@ -7051,7 +7051,7 @@
     "aula_connect/pickup/create": {
       "kind": "change",
       "since": 1,
-      "description": "Add a name who may collect the children.",
+      "description": "Add a name who may collect the children. Where each child has the name already, as a guardian's or a name saved for it, matched by its words, case-folded, without a closing parenthesis, the change is done and nothing is sent.",
       "right": "presence_plans",
       "request": {
         "type": "object",
@@ -7073,7 +7073,7 @@
           "name": {
             "type": "string",
             "maxLength": 100,
-            "description": "Stripped before it is saved; 2 characters at least once stripped (`pickup_name`), else `pickup_name_length`."
+            "description": "Stripped before it is saved; 2 characters at least once stripped (`pickup_name_min`), else `pickup_name_length`."
           },
           "request_key": {
             "$ref": "#/$defs/request_key"
@@ -7719,7 +7719,7 @@
                 "maxLength": 200
               }
             ],
-            "description": "Who the child goes home with, by name; null for none."
+            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
           },
           "self_decider_start": {
             "anyOf": [
@@ -7821,7 +7821,7 @@
                 "$ref": "#/$defs/plan_scope"
               }
             ],
-            "description": "Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day. Else `plan_field_missing`."
+            "description": "Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day, with `repeat` and `repeat_end` the series' as they are to be saved. Else `plan_field_missing`."
           }
         },
         "additionalProperties": false,
@@ -12078,7 +12078,7 @@
           "name": {
             "type": "string",
             "maxLength": 100,
-            "description": "Stripped before it is saved; 2 characters at least once stripped (`pickup_name`), else `pickup_name_length`."
+            "description": "Stripped before it is saved; 2 characters at least once stripped (`pickup_name_min`), else `pickup_name_length`."
           }
         },
         "required": [
@@ -13865,7 +13865,7 @@
                 "maxLength": 200
               }
             ],
-            "description": "Who the child goes home with, by name; null for none."
+            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
           },
           "self_decider_start": {
             "anyOf": [
@@ -13967,7 +13967,7 @@
                 "$ref": "#/$defs/plan_scope"
               }
             ],
-            "description": "Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day. Else `plan_field_missing`."
+            "description": "Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day, with `repeat` and `repeat_end` the series' as they are to be saved. Else `plan_field_missing`."
           }
         },
         "required": [

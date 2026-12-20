@@ -1209,6 +1209,9 @@ end. A name to fetch the child that matches, by its `name_key`, no guardian and 
 it is saved first (`presence.savePickupNames`), in the same change, as the portal does; a change
 whose name is saved but whose plan is not is read back by its plan. `pickup/create` of a name
 every child asked has already sends nothing, and is done.
+A child to go home with is the listed one Aula names as the client wrote it, name and group, or
+else the one listed child alone with its `name_key`, and is sent as Aula names it; where two share
+the name, the name alone is refused, as it names neither.
 That a repeat overwrites the plans its overlap names is Aula's text, not yet tried on a real
 account.
 

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from aula_connect.api.models.module import (
+    AulaGoHomeWithChild,
     AulaOpeningDay,
     AulaPresenceActivityType,
     AulaPresenceConfiguration,
@@ -31,7 +32,7 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 
 from custom_components.aula_connect.clash import about, touches
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.family_actions import check_event_answer
+from custom_components.aula_connect.family_actions import check_event_answer, going_with
 
 from .contract import CONTRACT, ROOT
 from .fake_aula import CHILD, FakeAula
@@ -280,12 +281,18 @@ def test_every_refusal_of_the_api_is_tested_before_sending() -> None:
 def _raised(tree: ast.AST) -> list[tuple[str, int, str, set[str] | None]]:
     """Each error made in `tree` with a translation key it names: the key, or the start of one
     formed, with `*` after it, and the names of the placeholders, None where they are not written
-    out."""
+    out. A vacation request's refusal carries its date and the names given to it."""
     found = list[tuple[str, int, str, set[str] | None]]()
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or not node.func.id.endswith("Error") or not node.args:
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or not node.args:
             continue
         first = node.args[0]
+        if node.func.id == "_request_refusal":
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                found.append((first.value, node.lineno, "RefusedError", {"date", *(word.arg for word in node.keywords if word.arg is not None)}))
+            continue
+        if not node.func.id.endswith("Error"):
+            continue
         if isinstance(first, ast.Constant) and isinstance(first.value, str):
             key = first.value
         elif isinstance(first, ast.JoinedStr) and isinstance(start := first.values[0], ast.Constant):
@@ -314,12 +321,20 @@ def test_every_raise_of_a_key_carries_exactly_its_placeholders() -> None:
                 checked.add(each)
                 if names is not None:
                     assert names == set(declared[each]), f"{path.name}:{line} {each} carries {sorted(names)}, not {sorted(declared[each])}"
-    assert {"plan_field_missing", "plan_outside_hours", "vacation_period", "event_participants_too_many", "plan_day_past"} <= checked
+    assert {key for *_, key, _ in REFUSALS} | {"plan_day_past"} <= checked
 
 
 def test_a_raise_whose_placeholders_differ_from_its_keys_is_caught() -> None:
-    code = 'RefusedError("vacation_period", "x", {"why": y})\nRefusedError(f"plan_day_{z}", "x", {"date": d})\nRefusedError("a", "b", given)\nf(1)'
-    assert _raised(ast.parse(code)) == [("vacation_period", 1, "RefusedError", {"why"}), ("plan_day_*", 2, "RefusedError", {"date"}), ("a", 3, "RefusedError", None)]
+    code = (
+        'RefusedError("vacation_period", "x", {"why": y})\nRefusedError(f"plan_day_{z}", "x", {"date": d})\nRefusedError("a", "b", given)\nf(1)\n'
+        '_request_refusal("vacation_request_day_locked", "x", d, why=w)\n_request_refusal(key, "x", d)'
+    )
+    assert _raised(ast.parse(code)) == [
+        ("vacation_period", 1, "RefusedError", {"why"}),
+        ("plan_day_*", 2, "RefusedError", {"date"}),
+        ("a", 3, "RefusedError", None),
+        ("vacation_request_day_locked", 5, "RefusedError", {"date", "why"}),
+    ]
 
 
 async def test_picked_up_by_save_adds_a_new_name_and_go_home_with_refuses_an_unknown_one(
@@ -340,6 +355,27 @@ async def test_picked_up_by_save_adds_a_new_name_and_go_home_with_refuses_an_unk
     aula.writes.clear()
     error = await _error(client, hass, "plan/save", "unknown", **_plan(exit_type="go_home_with", exit_with="Farmor"))
     assert (error["translation_key"], error["translation_placeholders"]) == ("plan_go_home_with_unknown", {"name": "Farmor"})
+    assert aula.writes == []
+
+
+def test_a_child_to_go_home_with_is_named_by_its_group_where_two_share_a_name() -> None:
+    listed = [AulaGoHomeWithChild("Bo Sample", "3A"), AulaGoHomeWithChild("Bo Sample", "5B"), AulaGoHomeWithChild("Cy Sample", "2C")]
+    assert [going_with(name, listed) for name in ("bo sample (5b)", "Bo  Sample (3A)", "cy sample", "Bo Sample", "Bo Sample (9Z)")] == [
+        listed[1], listed[0], listed[2], None, None
+    ]
+
+
+async def test_a_child_to_go_home_with_of_a_shared_name_is_sent_as_named_or_refused(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    aula.go_home_with = [AulaGoHomeWithChild("Bo Sample", "3A"), AulaGoHomeWithChild("Bo Sample", "5B")]
+    await set_up(hass, freezer)
+    await _result(client, hass, "plan/save", "group", **_plan(exit_type="go_home_with", exit_with="Bo Sample (5B)"))
+    [(_, (_, change))] = aula.writes
+    assert change.exit_with == "Bo Sample (5B)"
+    aula.writes.clear()
+    error = await _error(client, hass, "plan/save", "either", **_plan(exit_type="go_home_with", exit_with="Bo Sample"))
+    assert (error["translation_key"], error["translation_placeholders"]) == ("plan_go_home_with_unknown", {"name": "Bo Sample"})
     assert aula.writes == []
 
 

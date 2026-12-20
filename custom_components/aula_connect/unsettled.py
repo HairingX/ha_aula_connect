@@ -233,8 +233,14 @@ def _plan_save(command: str, arguments: dict[str, Any], _: date) -> list[Any]:
     spare: dict[str, Any] | None = arguments.get("spare_time")
     if spare is not None:
         spare = {**spare, "comment": _trimmed(spare.get("comment"))}
-    plan = [arguments.get(name) for name in _PLAN]
-    return [command, arguments.get("child_id"), arguments.get("date"), plan, _trimmed(arguments.get("comment")), spare, arguments.get("repeat") or "never"]
+    scope = arguments.get("scope")
+    # A single day of a series is saved as not repeating, with the series' own end, whatever repeat
+    # and end are sent with it.
+    alone = scope == "day"
+    plan = [None if alone and name == "repeat_end" else arguments.get(name) for name in _PLAN]
+    what = [command, arguments.get("child_id"), arguments.get("date"), plan, _trimmed(arguments.get("comment")), spare]
+    what.append("never" if alone else arguments.get("repeat") or "never")
+    return what if scope is None else [*what, scope]
 
 
 def _plan_delete_repeat(command: str, arguments: dict[str, Any], _: date) -> list[Any]:

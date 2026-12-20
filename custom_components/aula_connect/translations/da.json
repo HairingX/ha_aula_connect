@@ -1557,7 +1557,7 @@
       "message": "Intet blev sendt til Aula: den {date} skal {first} komme før {then}."
     },
     "plan_repeat_end": {
-      "message": "Intet blev sendt til Aula: gentagelsen kan ikke slutte sådan ({reason}); slut skal være {day} eller inden for den."
+      "message": "Intet blev sendt til Aula: gentagelsen kan ikke slutte den dag ({reason}); den nærmeste slutdag, den tager, er {day}."
     },
     "pickup_name_length": {
       "message": "Intet blev sendt til Aula: et navn, der må hente barnet, har {min} til {max} tegn."
@@ -1700,7 +1700,7 @@
     },
     "answer_vacation_request": {
       "name": "Besvar ferieanmodning",
-      "description": "Besvarer institutionens ferieanmodning: for hver hverdag fra i dag, om barnet kommer, med tider hvor anmodningen beder om dem. Svarer, hvor der spørges, med det, der blev gjort.",
+      "description": "Besvarer institutionens ferieanmodning: for hver hverdag efter i dag, om barnet kommer, med tider hvor anmodningen beder om dem. Svarer, hvor der spørges, med det, der blev gjort.",
       "fields": {
         "device_id": {
           "name": "Barn",

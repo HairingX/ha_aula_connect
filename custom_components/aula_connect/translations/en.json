@@ -1557,7 +1557,7 @@
       "message": "Nothing was sent to Aula: on {date}, {first} must come before {then}."
     },
     "plan_repeat_end": {
-      "message": "Nothing was sent to Aula: the repeat cannot end so ({reason}); the end must be {day} or within it."
+      "message": "Nothing was sent to Aula: the repeat cannot end on that day ({reason}); the nearest end it takes is {day}."
     },
     "pickup_name_length": {
       "message": "Nothing was sent to Aula: a name who may fetch the child has {min} to {max} characters."
@@ -1700,7 +1700,7 @@
     },
     "answer_vacation_request": {
       "name": "Answer vacation request",
-      "description": "Answers the institution's vacation request: for each weekday from today, whether the child comes, with its times where the request asks for them. Responds, where asked, with what was done.",
+      "description": "Answers the institution's vacation request: for each weekday after today, whether the child comes, with its times where the request asks for them. Responds, where asked, with what was done.",
       "fields": {
         "device_id": {
           "name": "Child",

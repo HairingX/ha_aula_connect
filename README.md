@@ -464,7 +464,7 @@ refuse before anything is sent - a day that cannot be planned, a deadline passed
 long - is `service_validation_error`, as an action raises it, with the placeholders its key
 declares: a plan lacking a field (`plan_field_missing`, naming the `field`), times out of order
 (`plan_times_order`) or outside the day's hours (`plan_outside_hours`, naming the `field` and the
-`date`), a repeat ending before the day or more than a year ahead (`plan_repeat_end`), a name to
+`date`), a repeat ending before the day or more than a year after today (`plan_repeat_end`), a name to
 fetch too short or too long once stripped (`pickup_name_length`), a child to go home with that is
 not listed (`plan_go_home_with_unknown`), a vacation's days that cannot be registered
 (`vacation_period`, with its `reason`), a vacation request's day left unanswered, without its
@@ -624,7 +624,7 @@ shared ones.
 | `aula_connect.check_sick_report` | Sends nothing: tells what `report_sick` would do - the `route`, and `sick_report`: whether the child is reported sick today, whether it can be reported or the report taken back now, and why not (`no_route`, `no_custody`, `already_reported`, or in Tabulex, looked up by its name, `child_not_found` or `other_institution`). Through Aula the daily overview is read first. It takes the right to report sick. |
 | `aula_connect.add_vacation` | Registers a vacation or time off, whole days from `start` to the day before `end`: the start today or later, the end after it and at most a year and a day after it, a comment of at most 250 characters; else it is refused before anything is sent (`vacation_period`). |
 | `aula_connect.delete_vacation` | Deletes a vacation registered for one of the children, where Aula lets it be changed. |
-| `aula_connect.answer_vacation_request` | Answers the institution's vacation request `vacation_request_id`: for each weekday from today, whether the child comes, with `entry` and `exit` times where the request asks for them, the entry first and within the day's hours, and a `comment` of at most 1000 characters. Every weekday that can be answered is answered, and none that cannot - today or past, a closed day, a deadline passed - or it is refused before anything is sent. |
+| `aula_connect.answer_vacation_request` | Answers the institution's vacation request `vacation_request_id`: for each weekday after today, whether the child comes, with `entry` and `exit` times where the request asks for them, the entry first and within the day's hours, and a `comment` of at most 1000 characters. Every weekday that can be answered is answered, and none that cannot - today or past, a closed day, a deadline passed - or it is refused before anything is sent. |
 | `aula_connect.reply_to_thread` | Replies in the thread `thread_id`, to everyone in it, as plain text, and marks it read to the reply; with `device_id`, the thread is remembered for that child. Nothing is sent without a thread. Responds with `read`, whether the thread was marked read. |
 | `aula_connect.mark_thread_read` | Tells Aula the thread `thread_id` was read. Responds with `changed`, whether it was sent. |
 | `aula_connect.mark_thread_unread` | Tells Aula the thread `thread_id` was not read, as Aula's "Mark as unread" does. Responds with `changed`, whether it was sent. |

@@ -2136,9 +2136,15 @@ def known_pickup(name: str, pickup: AulaPickupResponsibles) -> bool:
 
 
 def going_with(name: str, listed: Sequence[AulaGoHomeWithChild]) -> AulaGoHomeWithChild | None:
-    """The child of `listed` that `name` names, by its `name_key`; None where it names none."""
+    """The child of `listed` that `name` names: by its name and group as Aula names it, else by
+    its `name_key` where one child alone has it; None where it names none, or not one alone."""
+    words = _words(name).casefold()
+    exact = next((other for other in listed if _words(other.exit_with).casefold() == words), None)
+    if exact is not None:
+        return exact
     key = name_key(name)
-    return next((other for other in listed if name_key(other.name) == key), None)
+    found = [other for other in listed if name_key(other.name) == key]
+    return found[0] if len(found) == 1 else None
 
 
 def _missing(field_name: str) -> RefusedError:
