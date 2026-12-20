@@ -375,3 +375,36 @@ async def test_s12_past_dates_are_settled_from_their_records(
         presence("did_not_come", "not_coming"),
         {"state": None, "phase": None, "since": None, "check_in": None, "check_out": None, "location": None, "comment": None},
     ]
+
+
+def weekdays_of_lessons(first: date, last: date) -> list[Any]:
+    """Four lessons each weekday from `first` to `last`."""
+    days = (first + timedelta(days=offset) for offset in range((last - first).days + 1))
+    return [found for day in days if day.weekday() < 5 for found in lessons(day, 4)]
+
+
+@pytest.mark.transcript("S13 a plain weekend", commands={DAY_SUBSCRIBE})
+async def test_s13_a_plain_weekend_is_a_run_of_days_off_that_ends_on_monday(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, connect: Callable[[], Awaitable[MockHAClientWebSocket]]
+) -> None:
+    friday = date(2026, 12, 11)
+    aula.opening_days = general(date(2026, 12, 7), date(2026, 12, 18))
+    aula.events[SCHOOL.id] = weekdays_of_lessons(date(2026, 12, 7), date(2026, 12, 18))
+    await start(hass, freezer, at(friday, 9))
+    sent = await days(connect, hass, friday, date(2026, 12, 15))
+    weekend = {"start": "2026-12-12", "end": "2026-12-14", "weekend": True, "name": None}
+    assert [day["days_off"] for day in sent] == [None, weekend, weekend, None]
+
+
+@pytest.mark.transcript("S14 a closed period ending ahead of the dates asked for", commands={DAY_SUBSCRIBE})
+async def test_s14_a_closed_period_ends_on_its_first_school_day_read_ahead_of_the_dates(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, connect: Callable[[], Awaitable[MockHAClientWebSocket]]
+) -> None:
+    friday = date(2026, 12, 18)
+    aula.opening_days = general(date(2026, 12, 14), friday)
+    aula.closed_days = [JULEFERIE]
+    aula.events[SCHOOL.id] = [*weekdays_of_lessons(date(2026, 12, 14), friday), *weekdays_of_lessons(date(2027, 1, 5), date(2027, 1, 29))]
+    await start(hass, freezer, at(friday, 9))
+    sent = await days(connect, hass, friday, date(2026, 12, 23))
+    juleferie = {"start": "2026-12-19", "end": "2027-01-05", "weekend": False, "name": "Juleferie"}
+    assert [day["days_off"] for day in sent] == [None, juleferie, juleferie, juleferie, juleferie]

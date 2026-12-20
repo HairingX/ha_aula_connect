@@ -284,8 +284,17 @@ class Bounds(TypedDict):
     latest: str
 
 
-class ChildDay(TypedDict):
-    """Every fact of one child's date."""
+class DaysOff(TypedDict):
+    """A run of days off: the longest stretch of consecutive dates the child does not attend."""
+
+    start: str | None
+    end: str | None
+    weekend: bool | None
+    name: str | None
+
+
+class DayFacts(TypedDict):
+    """Every fact of one child's date that is made of the date alone."""
 
     date: str
     kind: str | None
@@ -297,6 +306,12 @@ class ChildDay(TypedDict):
     planned: Plan | None
     presence: Presence
     wrote: bool
+
+
+class ChildDay(DayFacts):
+    """Every fact of one child's date, with the run of days off it is in."""
+
+    days_off: DaysOff | None
 
 
 def clock(value: time | None) -> str | None:
@@ -610,6 +625,20 @@ def holiday_on(inputs: DayInputs, day: date) -> Holiday | None:
     return None if found is None else {"event_id": found.id, "title": found.title}
 
 
+def last_lesson(inputs: DayInputs) -> date | None:
+    """The latest date on which a read of the calendar holds a lesson of the child, a support
+    lesson left out, whatever its status; None where none does."""
+    reads = [*inputs.calendar, *([] if inputs.window is None else [inputs.window])]
+    days = (
+        day
+        for read in reads
+        for event in read.events
+        if event.type == AulaCalendarEventType.LESSON and not is_support(event.title)
+        if read.start <= (day := event.start_datetime.astimezone(INSTITUTION_ZONE).date()) < read.end
+    )
+    return max(days, default=None)
+
+
 def timetable_of(inputs: DayInputs) -> bool | None:
     """Whether the child has a timetable: a lesson held around today, or kept in the memory; None
     until the memory has kept the held lessons long enough to tell that it has none."""
@@ -666,7 +695,11 @@ def day_kind(inputs: DayInputs, day: date) -> str | None:
     timetable = timetable_of(inputs)
     if timetable is None:
         return None
-    return "no_school" if timetable else "weekday"
+    if not timetable:
+        return "weekday"
+    # A school's lessons of the weeks ahead are not in Aula before its timetable is published.
+    last = last_lesson(inputs)
+    return None if last is None or day > last else "no_school"
 
 
 ATTENDS: Mapping[str, bool] = {
@@ -921,9 +954,10 @@ def sick_report_on(inputs: DayInputs, custody: bool) -> SickReport | None:
 # The day
 
 
-def child_day(inputs: DayInputs, day: date) -> ChildDay:
-    """Every fact of the child's `day`."""
-    kind = day_kind(inputs, day)
+def child_day(inputs: DayInputs, day: date, attending: Attending | None = None) -> DayFacts:
+    """Every fact of the child's `day` that is made of the date alone; its kind as `attending`
+    has worked it out, where given."""
+    kind = day_kind(inputs, day) if attending is None else attending.kind(day)
     return {
         "date": day.isoformat(),
         "kind": kind,
@@ -936,3 +970,125 @@ def child_day(inputs: DayInputs, day: date) -> ChildDay:
         "presence": presence_on(inputs, day),
         "wrote": day in inputs.wrote,
     }
+
+
+# Days off
+
+
+class Attending:
+    """The kind of each date for the child, as one set of inputs tells it, worked out once a date."""
+
+    def __init__(self, inputs: DayInputs) -> None:
+        self._inputs = inputs
+        self._kinds = dict[date, str | None]()
+
+    def kind(self, day: date) -> str | None:
+        """What `day` is for the child."""
+        if day not in self._kinds:
+            self._kinds[day] = day_kind(self._inputs, day)
+        return self._kinds[day]
+
+    def __call__(self, day: date) -> bool | None:
+        """Whether the child attends on `day`."""
+        return attends_of(self.kind(day))
+
+
+def _runs_off(attending: Attending, days: Iterable[date]) -> list[tuple[date, date]]:
+    """The first and last date of each run of days off that holds one of `days`, in order."""
+    runs: list[tuple[date, date]] = []
+    for day in sorted(set(days)):
+        if attending(day) is not False or (runs and runs[-1][0] <= day <= runs[-1][1]):
+            continue
+        first, last = day, day
+        while attending(first - timedelta(days=1)) is False:
+            first -= timedelta(days=1)
+        while attending(last + timedelta(days=1)) is False:
+            last += timedelta(days=1)
+        runs.append((first, last))
+    return runs
+
+
+def _holds_weekday(first: date, last: date) -> bool:
+    """Whether a Monday to Friday is among the dates from `first` to `last`."""
+    return any((first + timedelta(days=offset)).weekday() < 5 for offset in range((last - first).days + 1))
+
+
+def _name_of(inputs: DayInputs, dates: Sequence[date]) -> str | None:
+    """The closed period's name or holiday's title covering the most of `dates`; ties go to the one
+    covering the earliest date, then a closed period before a holiday, then the text."""
+    covered = dict[tuple[int, str], list[date]]()
+    for day in dates:
+        closure = _institution(inputs, day)["closure"]
+        holiday = holiday_on(inputs, day)
+        named = [(0, closure["name"] if closure is not None and closure["reason"] == "closed_period" else None), (1, None if holiday is None else holiday["title"])]
+        for source, text in named:
+            if text is not None and text.strip():
+                covered.setdefault((source, text.strip()), []).append(day)
+    ranked = sorted(covered.items(), key=lambda found: (-len(found[1]), found[1][0], found[0]))
+    return ranked[0][0][1] if ranked else None
+
+
+def _days_off(inputs: DayInputs, attending: Attending, first: date, last: date) -> DaysOff:
+    """The run of days off from `first` to `last`."""
+    dates = [first + timedelta(days=offset) for offset in range((last - first).days + 1)]
+    after = last + timedelta(days=1)
+    start = first.isoformat() if attending(first - timedelta(days=1)) is True else None
+    end = after.isoformat() if attending(after) is True else None
+    if _holds_weekday(first, last):
+        weekend: bool | None = False
+    else:
+        weekend = True if start is not None and end is not None else None
+    return {"start": start, "end": end, "weekend": weekend, "name": _name_of(inputs, dates)}
+
+
+def days_off_of(inputs: DayInputs, days: Iterable[date], attending: Attending | None = None) -> dict[date, DaysOff | None]:
+    """The run of days off each of `days` is in, every date of one run with an equal one; None
+    where the child attends on the date, or it is not known whether it does.
+
+    A run is followed as far as the inputs tell: a bound is None where the date beside the run is
+    not known to be attended.
+    """
+    asked = list(days)
+    attending = Attending(inputs) if attending is None else attending
+    found: dict[date, DaysOff | None] = dict.fromkeys(asked)
+    for first, last in _runs_off(attending, asked):
+        run = _days_off(inputs, attending, first, last)
+        for day in asked:
+            if first <= day <= last:
+                found[day] = run
+    return found
+
+
+def _ahead(inputs: DayInputs, day: date) -> str | None:
+    """What more of Aula may tell the kind of `day`, not known: its calendar, its hours, or the
+    lessons of the weeks after it; None where reading cannot."""
+    if not _vacations_read(inputs, day):
+        return None
+    if _calendar_of(inputs, day) is None:
+        return "calendar"
+    if inputs.closed is None:
+        return None
+    if day not in inputs.hours:
+        return "hours"
+    return "lessons" if timetable_of(inputs) is True else None
+
+
+def reach_edge(inputs: DayInputs, start: date, end: date) -> date | None:
+    """The earliest date that ends a run of days off holding a Monday to Friday, among the runs
+    meeting the dates from `start` to the day before `end`, whose kind reading the weeks after
+    them may tell; None where there is none.
+
+    A date before `end` counts only where the lessons of the weeks after it may tell it, as its own
+    calendar and hours are read with the dates.
+    """
+    attending = Attending(inputs)
+    dates = [start + timedelta(days=offset) for offset in range((end - start).days)]
+    edges = list[date]()
+    for first, last in _runs_off(attending, dates):
+        after = last + timedelta(days=1)
+        if not _holds_weekday(first, last) or attending.kind(after) is not None:
+            continue
+        reason = _ahead(inputs, after)
+        if reason == "lessons" or (reason is not None and after >= end):
+            edges.append(after)
+    return min(edges, default=None)

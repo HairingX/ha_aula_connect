@@ -815,7 +815,8 @@ or remove it), the subscription sends `{"ended": true}` once and sends nothing m
 unsubscribing afterwards is still answered as a success. A child's days
 (`aula_connect/day/subscribe`) follow the same rules, sending a day again only where it changed,
 at Copenhagen's midnight too; while one is subscribed, the vacation requests are read once a
-quarter of an hour old, and the plans of its weeks as the plans' own subscription reads them.
+quarter of an hour old, the plans of its weeks as the plans' own subscription reads them, and the
+weeks ahead that a run of its days off reaches (see [A child's day](#a-childs-day)).
 A child's vacation requests are listed with each request's days read from Aula, and the
 institution's hours as they are held, those of the days ahead not held read once for the span of
 them all: a day gone by cannot be answered, whatever its hours.
@@ -1112,15 +1113,15 @@ of the list.
 
 The integration delivers whole facts for any child and date a client asks for; it never chooses the
 day, nor how it is shown. A client chooses which date to show and how, and reads the facts as given,
-combining no fields into a fact of its own: its next school day is the first date with
-`attends: true`, and lateness is its own comparison of its clock with `planned.entry`. The few
+combining no fields into a fact of its own: its next school day is `days_off.end` of a date
+not attended, and lateness is its own comparison of its clock with `planned.entry`. The few
 facts that are as of now - a date's `presence` ahead or passed, the pending vacation requests, the
 sick report, what can be answered or planned - are computed anew at Copenhagen's midnight and sent
 where they changed.
 
 A child's day is a set of facts of one date (`child_day.py`): what kind of day it is and whether
 the child attends, its institution's hours and closure, a holiday, a vacation, the lessons, the
-plan and the presence. Each fact is one pure function of what was read (`DayInputs`), made the
+plan, the presence and the run of days off it is in. Each fact is one pure function of what was read (`DayInputs`), made the
 same for every reader: `aula_connect/day/subscribe`, `get_days`, the entities, the plans and the
 children's listing. A date is never assumed to be today: today is a date like any other, passed
 in, Copenhagen's. A fact whose input could not be read is null, never guessed.
@@ -1160,6 +1161,10 @@ read, it is null:
 | 8 | `no_school` | a weekday, and the child has a timetable |
 | 9 | `weekday` | a weekday, and the child has no timetable |
 
+A weekday of row 8 that lies after the latest date on which any read of the calendar holds a lesson
+of the child is null instead: its lessons are not in Aula yet, as before a school year's timetable
+is published, and a break must never be given an end it does not have.
+
 `attends` is true for `school`, `open` and `weekday`, false for `vacation`, `closed`, `weekend`,
 `holiday` and `no_school`, and null otherwise. Whether a child has a timetable is whether a held
 lesson is in the calendar read around today or in the memory's last 60 days (`held`); false only
@@ -1174,6 +1179,45 @@ lists no overview of the child; `vacation`; `off` on no care day; `upcoming` aft
 close; null otherwise. Its `phase` groups the states: `expected`, `in_care`, `gone`,
 `not_coming`, `none` and `unknown`. `since` is the first date of a vacation, or of a run of sick
 or absent days, a date without a record continuing it.
+
+**`days_off`** is the run of days off a date is in: an object exactly where `attends` is false,
+null where it is true or null, so that it cannot contradict the date beside it. The run is the
+longest stretch of consecutive dates whose `attends` is false; `start` is its first date and `end`
+the first date after it, excluded, each null where the date beyond it is not known to be attended -
+not read, or of `attends` null, which a run never steps over: a date not known inside a break splits
+it in two, each with a null bound. `weekend` is judged by the dates' weekdays, never their kind:
+false as soon as a date of the run is a Monday to Friday, true where both bounds are known and
+every date is a Saturday or Sunday, null otherwise. `name` is the text covering the most dates of
+the run, of a closed period's name and a holiday's title, trimmed: ties go to the earliest date
+covered, then a closed period before a holiday, then the text; a vacation never names a run, as
+its comment is the guardian's and a request's title the institution's question. Every date of one
+run gets an equal object, whatever period was asked for, as each is made by one walk
+(`days_off_of`) over the same inputs; the entities never compute it.
+
+| The dates | `start` | `end` | `weekend` | `name` |
+|---|---|---|---|---|
+| An ordinary Saturday and Sunday | the Saturday | the Monday | true | null |
+| A weekend registered as a vacation, or closed | the Saturday | the Monday | true | null |
+| A closed Friday and the weekend | the Friday | the Monday | false | the closure's name |
+| A closed Wednesday | the Wednesday | the Thursday | false | the closure's name |
+| The Christmas break, lessons again on Tuesday 5 January | 19 December | 5 January | false | Juleferie |
+| The summer break, the new year's lessons not yet in Aula | its first date | null | false | its name |
+
+It follows `attends`, while presence's `off` follows `care_day`, so the two can differ: a holiday
+on a weekday at an institution that lists no hours is a day off, but a care day.
+
+**Reading ahead.** A run's bounds are known only as far as the hours and the calendar were read.
+Each child's calendar is read a week at a time, from Monday to Monday, for every reader of the
+child alike: each week of its days subscribed to, read again when the calendar coordinator reads
+the child's events anew, or once a day. Where a run of days off holding a weekday reaches a date
+beyond what was read, or a weekday without lessons after the last lesson read, the hours and the
+calendar of up to three weeks after it are read, again where that run reaches further, at most
+three rounds and never more than nine weeks ahead of the dates subscribed to: a plain weekend reads
+nothing. The first answer of a subscription waits for it, a later change of the run reads it in
+the background. Those weeks are kept while a subscription holds the dates they were read for, read
+again once a day, and dropped a quarter of an hour after the last one ends; a read that fails
+leaves the bound null and is tried again a quarter of an hour after. Nothing is read backwards: a
+run's `start` is null where the date before it was not read.
 
 ## Planned coming and going
 
@@ -1196,7 +1240,9 @@ used first and the last used first among those used as often, for a client to of
 presence of today alone, in its daily overview; each read is dated and kept as the day's record
 (see [A child's day](#a-childs-day)), so that the presence of the days gone by is what Aula last
 told of each on the day itself. While a child's days are subscribed to (`aula_connect/day/subscribe`),
-their weeks are subscribed to here as the plans' are. A change made through Aula Connect - a plan, a repeat ended, a
+their weeks are subscribed to here as the plans' are, with the child's calendar of each week and
+the hours and calendar of the weeks ahead that a run of days off reaches, which never set the
+plans nor go to the family's memory. A change made through Aula Connect - a plan, a repeat ended, a
 name added or deleted, a vacation registered or deleted - forgets what of the child is not
 subscribed to and reads what is again, in the background; a read it overlapped keeps what it read, as due to be
 read again.

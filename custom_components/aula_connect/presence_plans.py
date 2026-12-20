@@ -1,11 +1,16 @@
 """A child's planned coming and going in Aula's presence module, who may fetch it, its
-institution's hours and closed days and its vacations, read from Aula only while subscribed to and
-kept in memory alone.
+institution's hours and closed days, its vacations and its calendar, read from Aula only while
+subscribed to and kept in memory alone.
 
 What is kept of a child is read when it is first subscribed to and older than PLANS_INTERVAL,
 every PLANS_INTERVAL while it is subscribed to, and again after a change made through Aula Connect. Of it, only
 the times and the name who fetches the child that each day read was planned with are written to
 disk, by the family's memory, to tell those used most.
+
+The calendar of the child's institution profile is kept by week, one for every reader of the
+child, read when the calendar coordinator has read the profile anew since, and once a day. The
+hours and calendar of the weeks ahead that a run of days off reaches are kept apart from the
+plans, read once a day while the child's days are held.
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ import logging
 
 from aula_connect.api.aula_errors import AulaCredentialError
 from aula_connect.api.models.module import (
+    AulaCalendarEvent,
     AulaChildProfile,
     AulaClosedDay,
     AulaOpeningDay,
@@ -36,11 +42,13 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data_coordinator import AulaDataCoordinator
 from .child_day import clock
-from .const import DOMAIN
+from .const import DOMAIN, institution_midnight
 from .enums import EXIT_TYPE, EXIT_TYPE_OF, REPEAT_OF
 from .family import FamilyMemory, PlannedDay
+from .periods import async_sources
 from .read_failures import ReadFailures
 
 _LOGGER = logging.getLogger(__name__)
@@ -57,6 +65,15 @@ PLAN_TYPES = EXIT_TYPE
 PLAN_SCOPES = ("day", "series")
 """What saving a day of a series changes: the day alone, or the series from it."""
 
+REACH_INTERVAL = timedelta(days=1)
+"""How old the hours and calendar of a week ahead, and a week's calendar, may be."""
+
+REACH_WEEKS = 9
+"""The most weeks after the dates asked for that a run of days off is followed into."""
+
+BLOCK_WEEKS = 3
+"""The most weeks read at once."""
+
 def monday_of(day: date) -> date:
     """The Monday of the week `day` is in."""
     return day - timedelta(days=day.weekday())
@@ -66,6 +83,17 @@ def weeks_of(start: date, end: date) -> list[date]:
     """The Mondays of the weeks from `start` to the day before `end`."""
     first = monday_of(start)
     return [first + timedelta(days=offset) for offset in range(0, (end - first).days, 7)]
+
+
+def blocks_of(mondays: Iterable[date]) -> list[list[date]]:
+    """The Mondays of consecutive weeks together, at most BLOCK_WEEKS at a time, in order."""
+    found = list[list[date]]()
+    for monday in sorted(set(mondays)):
+        if found and len(found[-1]) < BLOCK_WEEKS and found[-1][-1] + timedelta(days=7) == monday:
+            found[-1].append(monday)
+        else:
+            found.append([monday])
+    return found
 
 
 def supported(plan: AulaPresencePlan) -> bool:
@@ -100,8 +128,29 @@ class KeptWeek:
     opening: list[AulaOpeningDay]
 
 
+@dataclass
+class KeptEvents:
+    """The events of a child's institution profile meeting one week, Monday to Sunday."""
+
+    read_at: datetime
+    window_at: datetime | None
+    """When the calendar coordinator had last read the profile, at the read; None where it had not."""
+    events: list[AulaCalendarEvent]
+
+
+@dataclass
+class KeptHours:
+    """A child's institution's hours of one week ahead, Monday to Sunday."""
+
+    read_at: datetime
+    opening: list[AulaOpeningDay]
+
+
 COMING_AND_GOING = "coming and going"
 """What reading a child's coming and going is called among the reads that failed."""
+
+DAYS_AHEAD = "days ahead"
+"""What reading the weeks ahead of a child's days is called among the reads that failed."""
 
 
 @dataclass
@@ -119,6 +168,14 @@ class KeptChild:
     vacations: list[AulaVacation] = field(default_factory=lambda: list[AulaVacation]())
     closed: list[AulaClosedDay] = field(default_factory=lambda: list[AulaClosedDay]())
     weeks: dict[date, KeptWeek] = field(default_factory=lambda: dict[date, KeptWeek]())
+    calendar: dict[date, KeptEvents] = field(default_factory=lambda: dict[date, KeptEvents]())
+    """The calendar of the child's institution profile, by the Monday of each week."""
+    reach: dict[date, KeptHours] = field(default_factory=lambda: dict[date, KeptHours]())
+    """The hours of each week ahead read for a run of days off, by its Monday."""
+    holds: int = 0
+    """How many readers hold the weeks ahead."""
+    reach_failed_at: datetime | None = None
+    """When reading a week ahead last failed; None where the last read did not."""
     subscribed: dict[date, int] = field(default_factory=lambda: dict[date, int]())
     """How many subscriptions there are to each week, by its Monday."""
     listeners: list[CALLBACK_TYPE] = field(default_factory=lambda: list[CALLBACK_TYPE]())
@@ -128,21 +185,40 @@ class KeptChild:
     def subscribed_weeks(self) -> list[date]:
         return [monday for monday, subscribers in self.subscribed.items() if subscribers]
 
+    def forget(self, now: datetime) -> None:
+        """Forget the weeks ahead no reader holds once they would be read again, and the calendar of
+        every week no longer kept or subscribed to."""
+        if not self.holds:
+            self.reach = {monday: hours for monday, hours in self.reach.items() if now - hours.read_at < PLANS_INTERVAL}
+        self.calendar = {
+            monday: events
+            for monday, events in self.calendar.items()
+            if monday in self.weeks or monday in self.reach or self.subscribed.get(monday)
+        }
+
 
 class PresencePlans:
     """The children's planned coming and going, who may fetch them, and what keeps a day from
     being planned, read from Aula while subscribed to and kept in memory."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator, memory: FamilyMemory
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: AulaClient,
+        data: AulaDataCoordinator,
+        calendar: AulaCalendarCoordinator,
+        memory: FamilyMemory,
     ) -> None:
         self._hass = hass
         self._memory = memory
         self._entry = entry
         self._client = client
         self._data = data
+        self._calendar = calendar
         self._children = dict[int, KeptChild]()
         self._lock = asyncio.Lock()
+        self._reaching = dict[int, asyncio.Lock]()
         self._due: CALLBACK_TYPE | None = None
         self.failures = ReadFailures()
         """The latest failure of each child's read, the child never named."""
@@ -188,6 +264,122 @@ class PresencePlans:
             self._async_schedule()
 
         return unsubscribe
+
+    @callback
+    def async_hold(self, child_id: int) -> CALLBACK_TYPE:
+        """Keep the child's weeks ahead until the returned callback is called; then they are kept
+        only while they would not be read again."""
+        kept = self._children.setdefault(child_id, KeptChild())
+        kept.holds += 1
+
+        @callback
+        def release() -> None:
+            kept.holds -= 1
+            kept.forget(dt_util.utcnow())
+
+        return release
+
+    def reaching(self, child_id: int) -> asyncio.Lock:
+        """The lock held while the weeks ahead of the child's days are followed."""
+        return self._reaching.setdefault(child_id, asyncio.Lock())
+
+    def reach_weeks(self, child_id: int) -> list[date]:
+        """The Mondays of the weeks ahead kept of the child."""
+        kept = self._children.get(child_id)
+        return [] if kept is None else sorted(kept.reach)
+
+    def reach_due(self, child_id: int) -> list[date]:
+        """The Mondays of the weeks ahead kept of the child whose hours are REACH_INTERVAL old."""
+        kept = self._children.get(child_id)
+        now = dt_util.utcnow()
+        return [] if kept is None else sorted(monday for monday, hours in kept.reach.items() if now - hours.read_at >= REACH_INTERVAL)
+
+    def reach_block(self, child_id: int, monday: date, until: date) -> list[date]:
+        """The Mondays of the weeks ahead to read next from the week of `monday`: from the first not
+        kept, at most BLOCK_WEEKS, all before `until`."""
+        kept = self._children.get(child_id)
+        reached = set[date]() if kept is None else set(kept.reach)
+        while monday in reached:
+            monday += timedelta(days=7)
+        return [first for week in range(BLOCK_WEEKS) if (first := monday + timedelta(days=7 * week)) < until]
+
+    def _calendar_due(self, child: AulaChildProfile, events: KeptEvents | None, now: datetime) -> bool:
+        return events is None or events.window_at != self._calendar.events_read_at(child.institution_profile) or now - events.read_at >= REACH_INTERVAL
+
+    async def async_calendar(self, child: AulaChildProfile, weeks: Iterable[date]) -> None:
+        """Read the calendar of the child's `weeks` that is due: not kept, kept from before the
+        calendar coordinator last read the child's institution profile, or REACH_INTERVAL old. A
+        read that fails keeps what was read before."""
+        async with self._lock:
+            kept = self._children.setdefault(child.id, KeptChild())
+            now = dt_util.utcnow()
+            kept.forget(now)
+            due = [monday for monday in set(weeks) if self._calendar_due(child, kept.calendar.get(monday), now)]
+            for block in blocks_of(due):
+                events = await self._async_events(child, block)
+                if events is not None:
+                    self._keep_events(kept, child, block, events, now)
+
+    async def _async_events(self, child: AulaChildProfile, block: Sequence[date]) -> list[AulaCalendarEvent] | None:
+        """The events of the child's institution profile meeting the weeks of `block`; None where Aula could not be read."""
+        coordinator = self._calendar
+        institution = child.institution_profile
+        sources = await async_sources(
+            (block[0], block[-1] + timedelta(days=7)),
+            coordinator.events_read_for(institution),
+            lambda: coordinator.get_events(institution),
+            lambda start, end: coordinator.get_events_for_interval([institution], start, end),
+        )
+        if sources is None:
+            return None
+        # An event lasting days is in each part it overlaps, and is one event of the days still.
+        return list({(event.id, event.start_datetime): event for _, items in sources for event in items}.values())
+
+    def _keep_events(self, kept: KeptChild, child: AulaChildProfile, block: Sequence[date], events: Sequence[AulaCalendarEvent], now: datetime) -> None:
+        window_at = self._calendar.events_read_at(child.institution_profile)
+        for monday in block:
+            first, after = institution_midnight(monday), institution_midnight(monday + timedelta(days=7))
+            meeting = [event for event in events if event.start_datetime < after and event.end_datetime > first]
+            kept.calendar[monday] = KeptEvents(now, window_at, meeting)
+
+    async def async_reach(self, child: AulaChildProfile, weeks: Sequence[date]) -> bool:
+        """Read the hours and calendar of the child's `weeks` ahead, and keep each block of them
+        where both could be read; whether all could be. A read is not tried again before
+        PLANS_INTERVAL after one failed."""
+        async with self._lock:
+            kept = self._children.setdefault(child.id, KeptChild())
+            now = dt_util.utcnow()
+            kept.forget(now)
+            if kept.reach_failed_at is not None and now - kept.reach_failed_at < PLANS_INTERVAL:
+                return False
+            read = False
+            for block in blocks_of(weeks):
+                try:
+                    opening = await self._client.get_opening_hours([child], block[0], block[-1] + timedelta(days=6))
+                except AulaCredentialError:
+                    self._entry.async_start_reauth(self._hass)
+                    opening = None
+                except Exception as err:
+                    # Not raised, so that no traceback logs the access token its text may hold.
+                    text = self.failures.failed(DAYS_AHEAD, err, child.id)
+                    _LOGGER.warning("Aula could not be read for the weeks ahead of a child's days: %s", text)
+                    opening = None
+                # The calendar coordinator logs a calendar that cannot be read.
+                events = None if opening is None else await self._async_events(child, block)
+                if opening is None or events is None:
+                    kept.reach_failed_at = now
+                    break
+                self.failures.read(DAYS_AHEAD, child.id)
+                kept.reach_failed_at = None
+                own = [found for found in opening if found.institution_code == child.institution_code]
+                for monday in block:
+                    kept.reach[monday] = KeptHours(now, [found for found in own if monday <= found.day < monday + timedelta(days=7)])
+                self._keep_events(kept, child, block, events, now)
+                read = True
+        if read:
+            for listener in list(kept.listeners):
+                listener()
+        return read and kept.reach_failed_at is None
 
     async def async_fresh(self, child: AulaChildProfile, weeks: Sequence[date]) -> None:
         """Read what of the child and its `weeks` is not read or older than PLANS_INTERVAL.
@@ -251,6 +443,7 @@ class PresencePlans:
             kept.weeks = {
                 monday: week for monday, week in kept.weeks.items() if kept.subscribed.get(monday) or now - week.read_at < PLANS_INTERVAL
             }
+            kept.forget(now)
             parts: tuple[list[AulaPresenceConfiguration], list[AulaPickupResponsibles], list[AulaVacation], list[AulaClosedDay]] | None = None
             read = dict[date, tuple[list[AulaPresencePlan], list[AulaOpeningDay]]]()
             try:

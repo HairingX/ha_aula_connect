@@ -48,7 +48,8 @@ Agreed with the owner, and broken only where the owner has approved it:
   has a coordinator of its own that reads only while a websocket subscription listens, kept in
   memory for every subscriber alike. A child's planned coming and going and who may fetch it are
   read the same way, while subscribed to - and while a child's days are subscribed to, for their
-  weeks - once a quarter of an hour old; today's and tomorrow's plans and the registered vacations
+  weeks and, once a day, the hours and calendar of up to nine weeks ahead of them that a break of
+  those days reaches - once a quarter of an hour old; today's and tomorrow's plans and the registered vacations
   are read once a day too. The children's
   presence is read by their institution's hours and their own day. After a change made in Aula, only what it touched is read again, in the
   background, and the answer does not wait for it.

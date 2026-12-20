@@ -1,5 +1,6 @@
 """The inputs of a child's facts merged from what each reader holds, and the facts made of them: the
-newest read of a date is taken, a subscription's own before the daily one of the same moment."""
+newest read of a date is taken, a subscription's own before the daily one of the same moment; and
+the weeks ahead read for a run of days off."""
 
 from __future__ import annotations
 
@@ -13,10 +14,12 @@ from aula_connect.api.models.module import AulaChildProfile, AulaOpeningDay, Aul
 from .aula_data import AulaRuntimeData
 from .aula_data_coordinator import CLOSED_DAYS, OPENING_HOURS, PLANS, VACATIONS, daily_inputs
 from .child_day import (
+    Attending,
     CalendarRead,
     child_day,
     ChildDay,
     day_locked,
+    days_off_of,
     DayInputs,
     guardian_text,
     institution_on,
@@ -24,12 +27,16 @@ from .child_day import (
     pending_requests,
     plan_bounds,
     planned_on,
+    reach_edge,
     sick_report_on,
     timetable_of,
 )
 from .const import institution_today
 from .enums import EXIT_TYPE_OF, SICK_ROUTE, mapped
-from .presence_plans import fields_of, supported
+from .presence_plans import REACH_WEEKS, fields_of, monday_of, supported
+
+REACH_ROUNDS = 3
+"""The most reads of weeks ahead made at once for a run of days off."""
 
 
 def window_of(runtime: AulaRuntimeData, child: AulaChildProfile) -> CalendarRead | None:
@@ -40,23 +47,28 @@ def window_of(runtime: AulaRuntimeData, child: AulaChildProfile) -> CalendarRead
     return None if read is None else CalendarRead(read[0], read[1], coordinator.get_events(institution))
 
 
-def day_inputs(runtime: AulaRuntimeData, child: AulaChildProfile, calendar: CalendarRead | None = None) -> DayInputs:
-    """What is read of the child for its facts, by the institutions' today: the weeks and parts
-    kept while subscribed before the data coordinator's daily read, and `calendar`, a range read
-    of the institution's calendar, before the calendar coordinator's."""
+def day_inputs(runtime: AulaRuntimeData, child: AulaChildProfile) -> DayInputs:
+    """What is read of the child for its facts, by the institutions' today: the weeks, weeks ahead
+    and parts kept while subscribed before the data coordinator's daily read, and the calendar
+    coordinator's read of the institution's calendar before the weeks of it kept."""
     coordinator = runtime.data_coordinator
     data = coordinator.data
     failed = not coordinator.last_update_success or data.overview_failed
     inputs = daily_inputs(data, runtime.memory, child, institution_today(), failed)
     window = window_of(runtime, child)
-    reads = [read for read in (calendar, window) if read is not None]
-    inputs = replace(inputs, calendar=reads, window=window)
     kept = runtime.plans.kept(child.id)
+    weeks = [] if kept is None else [CalendarRead(monday, monday + timedelta(days=7), kept.calendar[monday].events) for monday in sorted(kept.calendar)]
+    inputs = replace(inputs, calendar=[read for read in (window, *weeks) if read is not None], window=window)
     if kept is None:
         return inputs
     hours: dict[date, AulaOpeningDay | None] = dict(inputs.hours)
     plans: dict[date, AulaPresencePlan | None] = dict(inputs.plans)
     hours_read, plans_read = coordinator.read_at(OPENING_HOURS), coordinator.read_at(PLANS)
+    for monday, ahead in kept.reach.items():
+        opening = {found.day: found for found in ahead.opening}
+        for day in (monday + timedelta(days=offset) for offset in range(7)):
+            if day not in hours or _newer(ahead.read_at, hours_read):
+                hours[day] = opening.get(day)
     for monday, week in kept.weeks.items():
         opening = {found.day: found for found in week.opening}
         planned = {found.day: found for found in week.plans}
@@ -80,10 +92,33 @@ def _newer(read_at: datetime, than: datetime | None) -> bool:
     return than is None or read_at >= than
 
 
-def child_days(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date, calendar: CalendarRead | None = None) -> list[ChildDay]:
-    """The facts of each of the child's dates from `start` to the day before `end`."""
-    inputs = day_inputs(runtime, child, calendar)
-    return [child_day(inputs, start + timedelta(days=offset)) for offset in range((end - start).days)]
+def child_days(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> list[ChildDay]:
+    """The facts of each of the child's dates from `start` to the day before `end`, each with the
+    run of days off it is in."""
+    inputs = day_inputs(runtime, child)
+    attending = Attending(inputs)
+    dates = [start + timedelta(days=offset) for offset in range((end - start).days)]
+    runs = days_off_of(inputs, dates, attending)
+    return [ChildDay(**child_day(inputs, day, attending), days_off=runs[day]) for day in dates]
+
+
+async def async_reach(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> None:
+    """Read the weeks ahead kept of the child that are a day old, then the hours and calendar of the
+    weeks after the dates from `start` to the day before `end` as far as a run of days off holding
+    a Monday to Friday among them goes: at most REACH_WEEKS weeks after them, in at most
+    REACH_ROUNDS reads."""
+    plans = runtime.plans
+    first = monday_of(end - timedelta(days=1)) + timedelta(days=7)
+    until = first + timedelta(weeks=REACH_WEEKS)
+    async with plans.reaching(child.id):
+        due = plans.reach_due(child.id)
+        if due and not await plans.async_reach(child, due):
+            return
+        for _ in range(REACH_ROUNDS):
+            edge = reach_edge(day_inputs(runtime, child), start, end)
+            weeks = [] if edge is None else plans.reach_block(child.id, max(monday_of(edge), first), until)
+            if not weeks or not await plans.async_reach(child, weeks):
+                return
 
 
 def custody_of(child: AulaChildProfile) -> bool:

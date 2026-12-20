@@ -270,8 +270,9 @@ def test_care_day_never_reads_the_calendar() -> None:
     assert facts.care_day(inputs(hours={}), date(2026, 12, 19)) is None
 
 
-KIND_INPUTS: tuple[str, ...] = ("vacation", "lessons", "closure", "hours", "weekday", "holiday", "timetable")
-"""Each input of the truth table, with its values, "not read" among them."""
+KIND_INPUTS: tuple[str, ...] = ("vacation", "lessons", "closure", "hours", "weekday", "holiday", "timetable", "later")
+"""Each input of the truth table, with its values, "not read" among them; `later` is whether a read
+of the calendar holds a lesson after the date."""
 VALUES: dict[str, tuple[Any, ...]] = {
     "vacation": ("not read", None, "registered"),
     "lessons": ("not read", "none", "held", "cancelled", "unknown"),
@@ -280,6 +281,7 @@ VALUES: dict[str, tuple[Any, ...]] = {
     "weekday": (MONDAY, date(2026, 12, 12)),
     "holiday": (False, True),
     "timetable": (None, False, True),
+    "later": (False, True),
 }
 
 
@@ -307,7 +309,10 @@ def _expected(case: dict[str, Any]) -> str | None:
         return "holiday"
     if case["timetable"] is None:
         return None
-    return "no_school" if case["timetable"] else "weekday"
+    if not case["timetable"]:
+        return "weekday"
+    # A cancelled lesson tells that the date's lessons are in Aula.
+    return "no_school" if case["later"] or case["lessons"] == "cancelled" else None
 
 
 def _kind_inputs(case: dict[str, Any]) -> tuple[DayInputs, date]:
@@ -318,7 +323,8 @@ def _kind_inputs(case: dict[str, Any]) -> tuple[DayInputs, date]:
         events.append(lesson(1, day, time(8), time(9), status))
     if case["holiday"]:
         events.append(holiday(2, day, day))
-    calendar = [] if case["lessons"] == "not read" else [read(day, 1, *events)]
+    later = [read(day + timedelta(days=7), 1, lesson(4, day + timedelta(days=7), time(8), time(9)))] if case["later"] else []
+    calendar = [] if case["lessons"] == "not read" else [read(day, 1, *events), *later]
     window = None if case["timetable"] is None else read(day - timedelta(days=30), 1, *([lesson(3, day - timedelta(days=30), time(8), time(9))] if case["timetable"] else []))
     hours: dict[date, AulaOpeningDay | None] = {}
     if case["hours"] != "not read":
@@ -343,7 +349,7 @@ def test_day_kind_truth_table() -> None:
         if kind != _expected(case):
             wrong.append((case, kind))
     assert wrong == []
-    assert len(cases) == 3 * 5 * 4 * 6 * 2 * 2 * 3
+    assert len(cases) == 3 * 5 * 4 * 6 * 2 * 2 * 3 * 2
 
 
 @pytest.mark.parametrize(
@@ -394,7 +400,8 @@ def test_holiday_is_aulas_holiday_event_not_the_familys_vacation() -> None:
 # vacations
 
 
-def _request(response_id: int, title: str, first: date, last: date, *days: tuple[date, bool | None], comment: str | None = None) -> RequestRead:
+def request_read(response_id: int, title: str, first: date, last: date, *days: tuple[date, bool | None], comment: str | None = None) -> RequestRead:
+    """A vacation request of the made-up child with its days answered as `days` give them."""
     request = AulaVacationRequest(None, response_id, EMMA.id, title, first, last, None, None, False, True, False)
     detail = AulaVacationRequestDetail(response_id, EMMA.id, first, last, None, False, False, comment, [AulaVacationDay(day, coming) for day, coming in days])
     return RequestRead(request, detail)
@@ -402,7 +409,7 @@ def _request(response_id: int, title: str, first: date, last: date, *days: tuple
 
 def test_a_request_run_bridges_weekends_and_breaks_at_coming() -> None:
     friday, monday, tuesday, wednesday, thursday = (date(2026, 12, day) for day in (18, 21, 22, 23, 24))
-    run = _request(812, "Juleferie", friday, thursday, (friday, False), (monday, False), (tuesday, True), (wednesday, False), (thursday, None))
+    run = request_read(812, "Juleferie", friday, thursday, (friday, False), (monday, False), (tuesday, True), (wednesday, False), (thursday, None))
     found = facts.vacations_of(inputs(requests=[run]))
     assert [(vacation["start"], vacation["end"]) for vacation in found] == [("2026-12-18", "2026-12-22"), ("2026-12-23", "2026-12-24")]
     assert facts.vacation_on(inputs(requests=[run]), date(2026, 12, 19)) == found[0]
@@ -410,7 +417,7 @@ def test_a_request_run_bridges_weekends_and_breaks_at_coming() -> None:
 
 def test_vacation_request_run_has_its_title_apart_from_its_comment() -> None:
     day = date(2026, 12, 17)
-    run = _request(812, "Ferie i uge 51", day, day, (day, False), comment="Vi er væk")
+    run = request_read(812, "Ferie i uge 51", day, day, (day, False), comment="Vi er væk")
     assert facts.vacations_of(inputs(requests=[run])) == [
         {"source": "request", "vacation_id": None, "vacation_request_id": 812, "start": "2026-12-17", "end": "2026-12-18",
          "title": "Ferie i uge 51", "comment": "Vi er væk", "editable": False}
@@ -420,8 +427,8 @@ def test_vacation_request_run_has_its_title_apart_from_its_comment() -> None:
 def test_vacation_list_and_vacation_on_agree_on_every_date() -> None:
     registered = AulaVacation(4711, EMMA.id, date(2026, 12, 17), date(2026, 12, 18), "Hos bedsteforældre", True)
     other = AulaVacation(4712, 99, date(2026, 12, 15), date(2026, 12, 15), None, True)
-    covered = _request(812, "Uge 51", date(2026, 12, 17), date(2026, 12, 18), (date(2026, 12, 17), False))
-    apart = _request(813, "Uge 52", date(2026, 12, 21), date(2026, 12, 21), (date(2026, 12, 21), False))
+    covered = request_read(812, "Uge 51", date(2026, 12, 17), date(2026, 12, 18), (date(2026, 12, 17), False))
+    apart = request_read(813, "Uge 52", date(2026, 12, 21), date(2026, 12, 21), (date(2026, 12, 21), False))
     found = inputs(vacations=[registered, other], requests=[apart, covered])
     listed = facts.vacations_of(found)
     assert [(vacation["source"], vacation["start"]) for vacation in listed] == [("registered", "2026-12-17"), ("request", "2026-12-21")]
