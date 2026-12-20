@@ -1197,7 +1197,8 @@ run gets an equal object, whatever period was asked for, as each is made by one 
 | The dates | `start` | `end` | `weekend` | `name` |
 |---|---|---|---|---|
 | An ordinary Saturday and Sunday | the Saturday | the Monday | true | null |
-| A weekend registered as a vacation, or closed | the Saturday | the Monday | true | null |
+| A weekend registered as a vacation | the Saturday | the Monday | true | null |
+| A weekend closed by a closed period | the Saturday | the Monday | true | the closure's name |
 | A closed Friday and the weekend | the Friday | the Monday | false | the closure's name |
 | A closed Wednesday | the Wednesday | the Thursday | false | the closure's name |
 | The Christmas break, lessons again on Tuesday 5 January | 19 December | 5 January | false | Juleferie |
@@ -1207,17 +1208,22 @@ It follows `attends`, while presence's `off` follows `care_day`, so the two can 
 on a weekday at an institution that lists no hours is a day off, but a care day.
 
 **Reading ahead.** A run's bounds are known only as far as the hours and the calendar were read.
-Each child's calendar is read a week at a time, from Monday to Monday, for every reader of the
+Each child's calendar is kept a week at a time, from Monday to Monday, for every reader of the
 child alike: each week of its days subscribed to, read again when the calendar coordinator reads
-the child's events anew, or once a day. Where a run of days off holding a weekday reaches a date
+the child's events anew, or once a day, what the coordinator holds taken from it and the rest read
+in as few calls of at most three weeks as fit. Where a run of days off holding a weekday reaches a date
 beyond what was read, or a weekday without lessons after the last lesson read, the hours and the
 calendar of up to three weeks after it are read, again where that run reaches further, at most
 three rounds and never more than nine weeks ahead of the dates subscribed to: a plain weekend reads
 nothing. The first answer of a subscription waits for it, a later change of the run reads it in
-the background. Those weeks are kept while a subscription holds the dates they were read for, read
-again once a day, and dropped a quarter of an hour after the last one ends; a read that fails
-leaves the bound null and is tried again a quarter of an hour after. Nothing is read backwards: a
-run's `start` is null where the date before it was not read.
+the background. Each subscription, and each `get_days` while it answers, holds the weeks ahead its
+runs reached when last followed: up to the date after each run, or, where the lessons after it
+tell that date or a weekday of the run, up to the first lesson read after it. A week held is read
+again, hours and calendar together, once a day, and only then. A week no longer held is dropped a
+quarter of an hour after it was let go of, so that a client subscribing again meanwhile reads
+nothing, and a week gone by is dropped and never read. A read that fails leaves the bound null and
+is tried again a quarter of an hour after. Nothing is read backwards: a run's `start` is null where
+the date before it was not read.
 
 ## Planned coming and going
 

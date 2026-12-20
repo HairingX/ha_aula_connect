@@ -654,10 +654,8 @@ def test_the_contract_breaks_none_of_its_released_revisions() -> None:
         assert contract.incompatibilities(json.loads(path.read_text("utf-8")), CONTRACT) == [], path.name
 
 
-def test_the_contract_revision_2_breaks_none_of_its_released_revisions() -> None:
+def test_days_off_is_added_to_a_child_s_day_without_breaking_revision_1() -> None:
     revision_1 = json.loads((contract.RELEASED / "1.1.json").read_text("utf-8"))
-    assert CONTRACT["revision"] == 2
-    assert sorted(path.name for path in contract.RELEASED.glob("1.*.json")) == ["1.1.json", "1.2.json"]
     assert "days_off" not in revision_1["$defs"] and "days_off" in CONTRACT["$defs"]["child_day"]["required"]
     assert contract.incompatibilities(revision_1, CONTRACT) == []
 

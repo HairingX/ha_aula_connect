@@ -28,12 +28,13 @@ from .child_day import (
     plan_bounds,
     planned_on,
     reach_edge,
+    reach_horizon,
     sick_report_on,
     timetable_of,
 )
 from .const import institution_today
 from .enums import EXIT_TYPE_OF, SICK_ROUTE, mapped
-from .presence_plans import REACH_WEEKS, fields_of, monday_of, supported
+from .presence_plans import REACH_WEEKS, Hold, fields_of, monday_of, supported, weeks_of
 
 REACH_ROUNDS = 3
 """The most reads of weeks ahead made at once for a run of days off."""
@@ -102,23 +103,30 @@ def child_days(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, e
     return [ChildDay(**child_day(inputs, day, attending), days_off=runs[day]) for day in dates]
 
 
-async def async_reach(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date) -> None:
-    """Read the weeks ahead kept of the child that are a day old, then the hours and calendar of the
-    weeks after the dates from `start` to the day before `end` as far as a run of days off holding
-    a Monday to Friday among them goes: at most REACH_WEEKS weeks after them, in at most
-    REACH_ROUNDS reads."""
+async def async_reach(runtime: AulaRuntimeData, child: AulaChildProfile, start: date, end: date, hold: Hold) -> None:
+    """Have `hold` hold the weeks ahead that the runs of days off holding a Monday to Friday among
+    the dates from `start` to the day before `end` reach, and read those a day old; then read the
+    hours and calendar of the weeks after the dates as far as such a run goes: at most REACH_WEEKS
+    weeks after them, in at most REACH_ROUNDS reads, never of a week gone by."""
     plans = runtime.plans
     first = monday_of(end - timedelta(days=1)) + timedelta(days=7)
     until = first + timedelta(weeks=REACH_WEEKS)
+
+    def reached() -> list[date]:
+        horizon = reach_horizon(day_inputs(runtime, child), start, end)
+        return [] if horizon is None else weeks_of(first, min(horizon, until - timedelta(days=1)) + timedelta(days=1))
+
     async with plans.reaching(child.id):
-        due = plans.reach_due(child.id)
-        if due and not await plans.async_reach(child, due):
-            return
-        for _ in range(REACH_ROUNDS):
-            edge = reach_edge(day_inputs(runtime, child), start, end)
-            weeks = [] if edge is None else plans.reach_block(child.id, max(monday_of(edge), first), until)
-            if not weeks or not await plans.async_reach(child, weeks):
-                return
+        plans.async_reached(child.id, hold, reached())
+        due = plans.reach_due(child.id, hold)
+        if not due or await plans.async_reach(child, due, hold):
+            this_week = monday_of(institution_today())
+            for _ in range(REACH_ROUNDS):
+                edge = reach_edge(day_inputs(runtime, child), start, end)
+                weeks = [] if edge is None or edge < this_week else plans.reach_block(child.id, max(monday_of(edge), first), until)
+                if not weeks or not await plans.async_reach(child, weeks, hold):
+                    break
+        plans.async_reached(child.id, hold, reached())
 
 
 def custody_of(child: AulaChildProfile) -> bool:

@@ -75,7 +75,7 @@ from .periods import Days, async_sources, split_days
 from .family import FamilyMemory
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, subject_key, thing_key
 from .child_day import YEARS_AHEAD, is_support
-from .presence_plans import PLAN_DAYS, PLAN_SCOPES, PLAN_TYPES, weeks_of
+from .presence_plans import PLAN_DAYS, PLAN_SCOPES, PLAN_TYPES, Hold, weeks_of
 from .unsettled import OUTCOMES_KEPT, declared, unsettled_of
 from . import unread_items
 
@@ -1587,13 +1587,13 @@ async def ws_subscribe_day(hass: HomeAssistant, connection: ActiveConnection, ms
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
     store = entry.runtime_data.plans
     subscription.async_follow(store.async_subscribe(child.id, weeks_of(start, end), subscription.async_send))
-    await _async_read_days(entry, child, start, end)
+    await _async_read_days(entry, child, start, end, subscription.hold)
     await subscription.async_answer()
 
 
-async def _async_read_days(entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date) -> None:
+async def _async_read_days(entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date, hold: Hold) -> None:
     """Read what of the child's dates from `start` to the day before `end` is not fresh: their
-    weeks, their calendar, and the weeks ahead a run of days off among them reaches."""
+    weeks, their calendar, and the weeks ahead a run of days off among them reaches, held by `hold`."""
     runtime = entry.runtime_data
     weeks = weeks_of(start, end)
     try:
@@ -1601,8 +1601,8 @@ async def _async_read_days(entry: AulaConfigEntry, child: AulaChildProfile, star
     except UpdateFailed:
         # A read that fails leaves the facts as the last read made them, null where none was.
         pass
-    await runtime.plans.async_calendar(child, [*weeks, *runtime.plans.reach_weeks(child.id)])
-    await async_reach(runtime, child, start, end)
+    await runtime.plans.async_calendar(child, weeks)
+    await async_reach(runtime, child, start, end, hold)
 
 
 async def async_days(entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
@@ -1614,9 +1614,9 @@ async def async_days(entry: AulaConfigEntry, child: AulaChildProfile, start: dat
         InvalidError: The period runs backward, or is longer than one subscription covers.
     """
     _check_period(start, end)
-    release = entry.runtime_data.plans.async_hold(child.id)
+    hold, release = entry.runtime_data.plans.async_hold(child.id)
     try:
-        await _async_read_days(entry, child, start, end)
+        await _async_read_days(entry, child, start, end, hold)
         return {"start": start.isoformat(), "end": end.isoformat(), "days": child_days(entry.runtime_data, child, start, end)}
     finally:
         release()
@@ -1850,7 +1850,9 @@ class _DaySubscription(_ChildSubscription):
         super().__init__(hass, connection, msg_id, entry, child)
         self._days = days
         runtime = entry.runtime_data
-        self._remove_listeners.append(runtime.plans.async_hold(child.id))
+        self.hold, release = runtime.plans.async_hold(child.id)
+        """The hold on the child's weeks ahead its dates reach."""
+        self._remove_listeners.append(release)
         self._remove_listeners.append(runtime.calendar_coordinator.async_add_listener(self.async_send))
         self._remove_listeners.append(runtime.memory.async_listen(self.async_send))
         self._remove_listeners.append(runtime.data_coordinator.async_listen_days(self.async_send))
@@ -1864,10 +1866,12 @@ class _DaySubscription(_ChildSubscription):
         runtime = self._entry.runtime_data
         child = self._current_child()
         start, end = self._days
-        await runtime.plans.async_calendar(child, [*weeks_of(start, end), *runtime.plans.reach_weeks(child.id)])
+        await runtime.plans.async_calendar(child, weeks_of(start, end))
         days = child_days(runtime, child, start, end)
         # A run of days off may have grown past what is read; a read that lands sends again.
-        self._entry.async_create_background_task(self._hass, async_reach(runtime, child, start, end), "aula_connect days ahead", eager_start=False)
+        self._entry.async_create_background_task(
+            self._hass, async_reach(runtime, child, start, end, self.hold), "aula_connect days ahead", eager_start=False
+        )
         return {"start": start.isoformat(), "end": end.isoformat(), "days": days}
 
 

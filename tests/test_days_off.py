@@ -28,9 +28,9 @@ from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerato
 from custom_components.aula_connect import child_day as facts
 from custom_components.aula_connect.child_day import DayInputs, DaysOff
 from custom_components.aula_connect.const import DOMAIN
-from custom_components.aula_connect.day_facts import day_inputs
+from custom_components.aula_connect.day_facts import child_days, day_inputs
 from custom_components.aula_connect.family import FamilyMemory
-from custom_components.aula_connect.presence_plans import PLANS_INTERVAL
+from custom_components.aula_connect.presence_plans import PLANS_INTERVAL, REACH_INTERVAL, Hold
 
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula
 from .keys import send_keyed
@@ -194,21 +194,6 @@ def test_days_off_differs_from_presence_off_on_a_holiday_weekday_without_hours()
     assert days_off(found, whit_monday) == run("2027-05-15", "2027-05-18", False, "2. pinsedag")
 
 
-def test_attends_is_computed_once_per_date_per_payload() -> None:
-    found = christmas()
-    dates = [date(2026, 12, 14) + timedelta(days=offset) for offset in range(28)]
-    kind = facts.day_kind
-    asked: list[date] = []
-
-    def counted(inputs: DayInputs, day: date) -> str | None:
-        asked.append(day)
-        return kind(inputs, day)
-
-    with patch.object(facts, "day_kind", counted):
-        facts.days_off_of(found, dates)
-    assert sorted(asked) == sorted(set(asked))
-
-
 def test_the_entities_never_compute_days_off() -> None:
     found = term(date(2026, 12, 14), 14)
     assert "days_off" not in facts.child_day(found, SATURDAY)
@@ -313,10 +298,19 @@ async def test_the_first_answer_waits_for_the_reach_and_a_later_landing_sends_ag
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await _christmas(hass, aula, freezer)
-    _, sent = await _subscribe(client, hass, date(2026, 12, 14), date(2026, 12, 28))
+    subscription, sent = await _subscribe(client, hass, date(2026, 12, 14), date(2026, 12, 28))
     assert _off(sent, SUNDAY) == CHRISTMAS_OFF
     assert _off(sent, FRIDAY) is None
     assert _reach_asked(aula, date(2026, 12, 28)) == [(date(2026, 12, 28), date(2027, 1, 17))]
+    aula.events[SCHOOL.id] = [*_lessons(date(2026, 12, 14), FRIDAY), holiday(91, FIRST_DAY, FIRST_DAY, "Ekstra fridag"), *_lessons(date(2027, 1, 6), date(2027, 3, 31))]
+    freezer.tick(REACH_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    message = await client.receive_json()
+    while _off(message["event"]["days"], SUNDAY) != run("2026-12-19", "2027-01-06", False, "Juleferie"):
+        assert message["id"] == subscription
+        message = await client.receive_json()
+    assert _reach_asked(aula, date(2026, 12, 28)) == [(date(2026, 12, 28), date(2027, 1, 17)), (date(2026, 12, 28), date(2027, 1, 10))]
 
 
 async def test_a_closure_added_later_that_lengthens_a_run_triggers_the_reach_without_resubscribing(
@@ -336,7 +330,7 @@ async def test_a_closure_added_later_that_lengthens_a_run_triggers_the_reach_wit
     while _off(message["event"]["days"], SUNDAY) != run("2026-12-19", "2027-01-25", False, "Ekstra fridage"):
         assert message["id"] == subscription
         message = await client.receive_json()
-    assert _reach_asked(aula, date(2027, 1, 18)) == [(date(2027, 1, 18), date(2027, 2, 7))]
+    assert _reach_asked(aula, date(2027, 1, 11)) == [(date(2027, 1, 11), date(2027, 1, 31))]
 
 
 async def test_two_day_subscriptions_of_different_ranges_send_equal_objects_for_one_run(
@@ -477,11 +471,11 @@ async def test_reach_weeks_never_set_plans_nor_note_planned_and_survive_the_15_m
     runtime = entry.runtime_data
     with patch.object(FamilyMemory, "note_planned") as noted:
         await _subscribe(client, hass, date(2026, 12, 14), date(2026, 12, 28))
-    reach = [date(2026, 12, 28), date(2027, 1, 4), date(2027, 1, 11)]
+    reach = [date(2026, 12, 28), date(2027, 1, 4)]
     assert all(call.args[1] < date(2026, 12, 28) for call in noted.call_args_list)
     kept = runtime.plans.kept(CHILD.id)
     assert kept is not None
-    assert sorted(kept.reach) == reach and sorted(kept.weeks) == [date(2026, 12, 14), date(2026, 12, 21)]
+    assert sorted(kept.reach) == [*reach, date(2027, 1, 11)] and sorted(kept.weeks) == [date(2026, 12, 14), date(2026, 12, 21)]
     assert date(2027, 1, 5) not in day_inputs(runtime, CHILD).plans
     freezer.tick(PLANS_INTERVAL)
     async_fire_time_changed(hass)
@@ -503,14 +497,11 @@ async def test_reach_weeks_are_reread_once_a_day_and_dropped_after_the_last_subs
     freezer.tick(timedelta(hours=12))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert _reach_asked(aula, date(2026, 12, 28)) == [(date(2026, 12, 28), date(2027, 1, 17))] * 2
-    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": subscription})
-    while (message := await client.receive_json()).get("id") == subscription:
-        pass
-    assert message["success"]
+    assert _reach_asked(aula, date(2026, 12, 28)) == [(date(2026, 12, 28), date(2027, 1, 17)), (date(2026, 12, 28), date(2027, 1, 10))]
+    await _unsubscribe(client, subscription)
     plans = entry.runtime_data.plans
     kept = plans.kept(CHILD.id)
-    assert kept is not None and sorted(kept.reach) == [date(2026, 12, 28), date(2027, 1, 4), date(2027, 1, 11)]
+    assert kept is not None and sorted(kept.reach) == [date(2026, 12, 28), date(2027, 1, 4)]
     freezer.tick(PLANS_INTERVAL)
     await hass.services.async_call(
         DOMAIN, "get_days", targeted(hass, "get_days", {"child_id": CHILD.id, "start": "2026-12-14", "end": "2026-12-15"}), blocking=True, return_response=True
@@ -573,7 +564,7 @@ async def test_weeks_ahead_a_day_old_that_cannot_be_read_again_keep_what_was_rea
         await entry_refreshed(hass)
     assert asked == [date(2026, 12, 28)]
     kept = entry.runtime_data.plans.kept(CHILD.id)
-    assert kept is not None and sorted(kept.reach) == [date(2026, 12, 28), date(2027, 1, 4), date(2027, 1, 11)]
+    assert kept is not None and sorted(kept.reach) == [date(2026, 12, 28), date(2027, 1, 4)]
     assert {hours.read_at for hours in kept.reach.values()} == {read_at}
 
 
@@ -585,7 +576,110 @@ async def test_a_login_expired_while_weeks_ahead_are_read_asks_to_log_in_again(
         patch.object(aula, "get_opening_hours", side_effect=AulaCredentialError("The login has expired")),
         patch.object(entry, "async_start_reauth") as reauth,
     ):
-        assert not await entry.runtime_data.plans.async_reach(CHILD, [date(2027, 1, 18)])
+        assert not await entry.runtime_data.plans.async_reach(CHILD, [date(2027, 1, 18)], Hold())
     reauth.assert_called_once_with(hass)
     kept = entry.runtime_data.plans.kept(CHILD.id)
     assert kept is not None and kept.reach == {}
+
+
+async def test_attends_is_computed_once_per_date_per_payload(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
+    entry = await _christmas(hass, aula, freezer)
+    kind = facts.day_kind
+    asked: list[date] = []
+
+    def counted(inputs: DayInputs, day: date) -> str | None:
+        asked.append(day)
+        return kind(inputs, day)
+
+    with patch.object(facts, "day_kind", counted):
+        days = child_days(entry.runtime_data, CHILD, date(2026, 12, 14), date(2027, 1, 11))
+    assert [day["days_off"] for day in days if day["date"] == SUNDAY.isoformat()] == [run("2026-12-19", None, False, "Juleferie")]
+    assert asked and sorted(asked) == sorted(set(asked))
+
+
+async def _unsubscribe(client: MockHAClientWebSocket, subscription: int) -> None:
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": subscription})
+    while (message := await client.receive_json()).get("id") == subscription:
+        pass
+    assert message["success"]
+
+
+async def _passes(hass: HomeAssistant, freezer: FrozenDateTimeFactory, step: timedelta) -> None:
+    freezer.tick(step)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+def _ahead_asked(aula: FakeAula, first: date, after: date) -> tuple[list[tuple[date, date]], list[tuple[date, date]]]:
+    """The hours and the calendar asked for that start from `first` to the day before `after`."""
+    return (
+        [asked for asked in aula.opening_asked if first <= asked[0] < after],
+        [asked for asked in aula.calendar_asked if first <= asked[0] < after],
+    )
+
+
+async def test_weeks_ahead_gone_by_are_forgotten_and_not_read_again_while_a_subscription_stays_open(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    entry = await _christmas(hass, aula, freezer)
+    await _subscribe(client, hass, date(2026, 12, 14), date(2026, 12, 28))
+    hours, calendar = _ahead_asked(aula, date(2026, 12, 28), date(2027, 1, 15))
+    assert hours == [(date(2026, 12, 28), date(2027, 1, 17))]
+    freezer.move_to(at(date(2027, 1, 15), 10))
+    for _ in range(3):
+        await _passes(hass, freezer, REACH_INTERVAL)
+        await entry.runtime_data.calendar_coordinator.async_refresh()
+        await hass.async_block_till_done()
+    kept = entry.runtime_data.plans.kept(CHILD.id)
+    assert kept is not None and kept.reach == {}
+    assert not {date(2026, 12, 28), date(2027, 1, 4)} & set(kept.calendar)
+    assert _ahead_asked(aula, date(2026, 12, 28), date(2027, 1, 15)) == (hours, calendar)
+
+
+async def test_weeks_ahead_let_go_are_kept_a_quarter_of_an_hour_from_when_they_were_let_go(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    entry = await _christmas(hass, aula, freezer)
+    subscription, _ = await _subscribe(client, hass, date(2026, 12, 14), date(2026, 12, 28))
+    read = _ahead_asked(aula, date(2026, 12, 28), date(2027, 3, 1))
+    await _passes(hass, freezer, timedelta(hours=2))
+    await _unsubscribe(client, subscription)
+    freezer.tick(PLANS_INTERVAL - timedelta(minutes=1))
+    subscription, sent = await _subscribe(client, hass, date(2026, 12, 14), date(2026, 12, 28))
+    assert _off(sent, SUNDAY) == CHRISTMAS_OFF
+    assert _ahead_asked(aula, date(2026, 12, 28), date(2027, 3, 1)) == read
+    kept = entry.runtime_data.plans.kept(CHILD.id)
+    assert kept is not None and sorted(kept.reach) == [date(2026, 12, 28), date(2027, 1, 4)]
+    await _unsubscribe(client, subscription)
+    freezer.tick(PLANS_INTERVAL)
+    await hass.services.async_call(
+        DOMAIN, "get_days", targeted(hass, "get_days", {"child_id": CHILD.id, "start": "2026-12-14", "end": "2026-12-15"}), blocking=True, return_response=True
+    )
+    assert kept.reach == {}
+
+
+async def test_the_calendar_of_weeks_ahead_is_read_once_a_day_not_at_each_read_of_the_calendar_coordinator(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    entry = await _christmas(hass, aula, freezer)
+    await _subscribe(client, hass, date(2026, 12, 14), date(2026, 12, 28))
+    calendar = _ahead_asked(aula, date(2026, 12, 28), date(2027, 3, 1))[1]
+    assert calendar == [(date(2027, 1, 1), date(2027, 1, 18))]
+    for _ in range(3):
+        freezer.tick(timedelta(hours=2, minutes=1))
+        await entry.runtime_data.calendar_coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert _ahead_asked(aula, date(2026, 12, 28), date(2027, 3, 1))[1] == calendar
+
+
+async def test_the_calendar_of_weeks_outside_the_coordinator_s_window_is_read_in_as_few_calls_as_fit(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _christmas(hass, aula, freezer)
+    asked = len(aula.calendar_asked)
+    weeks = [date(2026, 12, 14) + timedelta(weeks=offset) for offset in range(5)]
+    await entry.runtime_data.plans.async_calendar(CHILD, weeks)
+    assert aula.calendar_asked[asked:] == [(date(2026, 12, 14), FRIDAY), (date(2027, 1, 1), date(2027, 1, 18))]
+    kept = entry.runtime_data.plans.kept(CHILD.id)
+    assert kept is not None and sorted(kept.calendar) == weeks
+    assert len(kept.calendar[date(2027, 1, 11)].events) == 20

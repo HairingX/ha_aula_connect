@@ -3251,7 +3251,7 @@ text matching `^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?$`.
 
 ### day_kind
 
-What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know.
+What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons, a lesson after it in the calendar; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know.
 
 An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
@@ -3446,7 +3446,7 @@ What a date is for a child, as facts.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `date` | [day](#day) | yes |  |
-| `kind` | [day_kind](#day_kind) or null | yes | Null where an input the kind needs is not read. |
+| `kind` | [day_kind](#day_kind) or null | yes | Null where an input the kind needs is not read, or, for a child with a timetable, on a weekday without lessons after the latest date on which a read of the calendar holds a lesson, as its lessons are not in Aula yet. |
 | `attends` | boolean or null | yes | True for school, open and weekday; false for vacation, closed, weekend, holiday and no_school; null where the kind is null or unknown. |
 | `institution` | [institution_day](#institution_day) | yes |  |
 | `holiday` | object or null | yes | A holiday event of the calendar covering the date. |

@@ -7,7 +7,7 @@ were not read is None; what Aula sends that is not known is `unknown`.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 import re
@@ -625,18 +625,23 @@ def holiday_on(inputs: DayInputs, day: date) -> Holiday | None:
     return None if found is None else {"event_id": found.id, "title": found.title}
 
 
-def last_lesson(inputs: DayInputs) -> date | None:
-    """The latest date on which a read of the calendar holds a lesson of the child, a support
-    lesson left out, whatever its status; None where none does."""
+def _lesson_days(inputs: DayInputs) -> Iterator[date]:
+    """Each date on which a read of the calendar holds a lesson of the child, a support lesson left
+    out, whatever its status."""
     reads = [*inputs.calendar, *([] if inputs.window is None else [inputs.window])]
-    days = (
+    return (
         day
         for read in reads
         for event in read.events
         if event.type == AulaCalendarEventType.LESSON and not is_support(event.title)
         if read.start <= (day := event.start_datetime.astimezone(INSTITUTION_ZONE).date()) < read.end
     )
-    return max(days, default=None)
+
+
+def last_lesson(inputs: DayInputs) -> date | None:
+    """The latest date on which a read of the calendar holds a lesson of the child, a support
+    lesson left out, whatever its status; None where none does."""
+    return max(_lesson_days(inputs), default=None)
 
 
 def timetable_of(inputs: DayInputs) -> bool | None:
@@ -1071,6 +1076,24 @@ def _ahead(inputs: DayInputs, day: date) -> str | None:
     if day not in inputs.hours:
         return "hours"
     return "lessons" if timetable_of(inputs) is True else None
+
+
+def reach_horizon(inputs: DayInputs, start: date, end: date) -> date | None:
+    """The latest date whose read tells the runs of days off holding a Monday to Friday, among the
+    runs meeting the dates from `start` to the day before `end`: the date after each run, or, where
+    the lessons after it tell that date or a weekday of the run, the first date from it with a
+    lesson, date.max where none is read; None where there is no such run."""
+    attending = Attending(inputs)
+    dates = [start + timedelta(days=offset) for offset in range((end - start).days)]
+    horizons = list[date]()
+    for first, last in _runs_off(attending, dates):
+        if not _holds_weekday(first, last):
+            continue
+        after = last + timedelta(days=1)
+        run = (first + timedelta(days=offset) for offset in range((last - first).days + 1))
+        by_lessons = (attending.kind(after) is None and _ahead(inputs, after) == "lessons") or any(attending.kind(day) == "no_school" for day in run)
+        horizons.append(min((day for day in _lesson_days(inputs) if day >= after), default=date.max) if by_lessons else after)
+    return max(horizons, default=None)
 
 
 def reach_edge(inputs: DayInputs, start: date, end: date) -> date | None:
