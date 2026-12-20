@@ -274,6 +274,11 @@ class AulaCalendarCoordinator(DataUpdateCoordinator[AulaCalendarCoordinatorData]
             return None
         return (day, day + SYNC_EVENT_MAX_TIME)
 
+    def events_read_at(self, profile: AulaInstitutionProfile) -> datetime.datetime | None:
+        """When the profile's events were last read; None when they were not."""
+        meta = self._event_listeners.get(profile.id)
+        return None if meta is None else meta.last_updated
+
     def weekly_plans_read_for(self, profile: AulaChildProfile) -> tuple[datetime.date, datetime.date] | None:
         """The first day and the day after the last that the child's weekly plans were last read for; None when they were not."""
         day = self._day_read(self._weekly_plan_listeners.get(profile.id))

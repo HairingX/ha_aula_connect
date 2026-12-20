@@ -1,6 +1,6 @@
 # Aula Connect API
 
-The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 1.
+The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 2.
 
 Every client of Aula Connect - a frontend, a script, another integration - uses the same API: the
 websocket commands below, the actions, and the entities. This reference is generated from the
@@ -2683,7 +2683,7 @@ It ends with `{"ended": true}` when the login is unloaded, or when the child's d
 
 ### `aula_connect/day/subscribe`
 
-The facts of each of a child's dates in the range, weekends included, past, today or ahead; sent anew each time one changes, and at the institutions' midnight. The plans, hours, closed days and vacations of the range's weeks are read while subscribed, once a quarter of an hour old, and its calendar with them; a read that fails leaves the facts as the last good read made them, null where there was none.
+The facts of each of a child's dates in the range, weekends included, past, today or ahead; sent anew each time one changes, and at the institutions' midnight. The plans, hours, closed days and vacations of the range's weeks are read while subscribed, once a quarter of an hour old, and its calendar with them; the hours and calendar beyond the dates asked for are read, once a day, as far as a run of days off holding a weekday reaches, at most nine weeks beyond them; a read that fails leaves the facts as the last good read made them, null where there was none.
 
 A subscription, since revision 1. The action `get_days` does the same.
 
@@ -3251,7 +3251,7 @@ text matching `^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?$`.
 
 ### day_kind
 
-What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know.
+What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons, a lesson after it in the calendar; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know.
 
 An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
 
@@ -3428,6 +3428,17 @@ Whether the child can be reported sick, or the report taken back, now.
 | `cannot_report` | [sick_report_block](#sick_report_block) or null | yes | Why not; null where it can be reported. |
 | `can_undo` | boolean | yes | Where the child is reported through Aula, and the guardian has custody or extended access. |
 
+### days_off
+
+A run of days off: the longest stretch of consecutive dates the child does not attend (attends false), with no date of attends true or null inside it. Every date of one run carries an equal object. The hours and calendar beyond the dates asked for are read as far as the run goes, at most nine weeks beyond them, once a day. Since revision 2.
+
+| Field | Type | Always | Description |
+| --- | --- | --- | --- |
+| `start` | [day](#day) or null | yes | The run's first date. Null where the date before it is not known to be attended (attends null) or was not read. |
+| `end` | [day](#day) or null | yes | Excluded: the first date after the run, which the child attends (attends true). Null where the date after the run is not known to be attended or was not read. |
+| `weekend` | boolean or null | yes | Whether the run holds no date from Monday to Friday, judged by the dates' weekdays and never by their kind. False as soon as a date of the run is a Monday to Friday. True where start and end are known and every date is a Saturday or Sunday. Null otherwise. |
+| `name` | text or null | yes | The name covering the most of the run's dates: a closed period's name or a holiday's title, trimmed. Ties go to the one covering the earliest date, then a closed period before a holiday, then the text. Null where none names a date of the run. A vacation never names it. |
+
 ### child_day
 
 What a date is for a child, as facts.
@@ -3435,7 +3446,7 @@ What a date is for a child, as facts.
 | Field | Type | Always | Description |
 | --- | --- | --- | --- |
 | `date` | [day](#day) | yes |  |
-| `kind` | [day_kind](#day_kind) or null | yes | Null where an input the kind needs is not read. |
+| `kind` | [day_kind](#day_kind) or null | yes | Null where an input the kind needs is not read, or, for a child with a timetable, on a weekday without lessons beyond the two weeks of the calendar read around today and after the latest date on which a read of the calendar holds a lesson, as its lessons are not in Aula yet. |
 | `attends` | boolean or null | yes | True for school, open and weekday; false for vacation, closed, weekend, holiday and no_school; null where the kind is null or unknown. |
 | `institution` | [institution_day](#institution_day) | yes |  |
 | `holiday` | object or null | yes | A holiday event of the calendar covering the date. |
@@ -3461,6 +3472,7 @@ What a date is for a child, as facts.
 | `presence.location.icon` | text or null | yes |  |
 | `presence.comment` | text or null | yes | Aula's daily comment, with a state that says the child came; on the institutions' today only. |
 | `wrote` | boolean | yes | Whether a message about the child was sent through Aula Connect on the date. |
+| `days_off` | [days_off](#days_off) or null | yes | The run of days off this date is in: an object exactly where attends is false, plain weekends included; null where attends is true or null. It follows attends, while presence's state off follows the institution's care, so the two can differ. Since revision 2. |
 
 ### request_day_locked
 

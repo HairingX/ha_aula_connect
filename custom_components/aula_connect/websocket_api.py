@@ -43,7 +43,6 @@ from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntr
 from homeassistant.auth.models import User
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -54,12 +53,11 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from . import access, clash, family_actions, listing, pictures
 from .aula_data import AulaConfigEntry, AulaRuntimeData
-from .aula_calendar_coordinator import AulaCalendarCoordinatorData
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator
 from .subscribed_coordinators import SubscribedCoordinator
 from .calendar import booked_time_slot, celebrated_on, is_meeting, shown_for
 from .const import API, API_REVISION, DEPRECATED, DOMAIN, INSTITUTION_ZONE, institution_midnight
-from .day_facts import child_days, child_facts, plans_answer
+from .day_facts import async_reach, child_days, child_facts, plans_answer
 from .devices import child_identifier
 from .enums import CALENDAR_EVENT_TYPE, REPEAT, TASK_TYPE, lesson_held, lesson_status, mapped
 from .entity import child_unique_id
@@ -73,10 +71,11 @@ from .family_actions import (
     all_day_dates,
 )
 from .notifications import Kind
+from .periods import Days, async_sources, split_days
 from .family import FamilyMemory
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS, subject_key, thing_key
-from .child_day import YEARS_AHEAD, CalendarRead, is_support
-from .presence_plans import PLAN_DAYS, PLAN_SCOPES, PLAN_TYPES, weeks_of
+from .child_day import YEARS_AHEAD, is_support
+from .presence_plans import PLAN_DAYS, PLAN_SCOPES, PLAN_TYPES, Hold, weeks_of
 from .unsettled import OUTCOMES_KEPT, declared, unsettled_of
 from . import unread_items
 
@@ -195,9 +194,6 @@ by its own translation, not here."""
 
 REPLY_TEXT = probatio.All(str, probatio.Strip, probatio.Length(min=1, max=MESSAGE_MAX_LENGTH))
 """A reply's text, bounded coarsely: the library counts it as Aula does, once escaped."""
-
-type Days = tuple[date, date]
-"""A first day and the day after the last."""
 
 # Home Assistant's signatures name probatio's All without its type parameter, which a strict
 # check takes for an unknown type; these are the types they have.
@@ -1577,7 +1573,7 @@ async def ws_vacation_requests(hass: HomeAssistant, connection: ActiveConnection
 async def ws_subscribe_day(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the facts of each of the child's dates from `start` to the day before `end`, and again
     each time one changes; the plans, hours, closed days and vacations of their weeks are read while
-    subscribed to, and their calendar with them."""
+    subscribed to, their calendar with them, and the weeks ahead a run of days off reaches."""
     try:
         _check_period(msg["start"], msg["end"])
         entry, child = _entry_and_child(hass, msg)
@@ -1591,28 +1587,39 @@ async def ws_subscribe_day(hass: HomeAssistant, connection: ActiveConnection, ms
     connection.subscriptions[msg["id"]] = subscription.async_unsubscribe
     store = entry.runtime_data.plans
     subscription.async_follow(store.async_subscribe(child.id, weeks_of(start, end), subscription.async_send))
-    try:
-        await store.async_fresh(child, weeks_of(start, end))
-    except UpdateFailed:
-        # A read that fails leaves the facts as the last read made them, null where none was.
-        pass
+    await _async_read_days(entry, child, start, end, subscription.hold)
     await subscription.async_answer()
 
 
+async def _async_read_days(entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date, hold: Hold) -> None:
+    """Read what of the child's dates from `start` to the day before `end` is not fresh: their
+    weeks, their calendar, and the weeks ahead a run of days off among them reaches, held by `hold`."""
+    runtime = entry.runtime_data
+    weeks = weeks_of(start, end)
+    try:
+        await runtime.plans.async_fresh(child, weeks)
+    except UpdateFailed:
+        # A read that fails leaves the facts as the last read made them, null where none was.
+        pass
+    await runtime.plans.async_calendar(child, weeks)
+    await async_reach(runtime, child, start, end, hold)
+
+
 async def async_days(entry: AulaConfigEntry, child: AulaChildProfile, start: date, end: date) -> dict[str, Any]:
-    """The facts of each of the child's dates from `start` to the day before `end`, their weeks and
-    calendar read first where they are not fresh; a read that fails leaves its facts null.
+    """The facts of each of the child's dates from `start` to the day before `end`, their weeks,
+    calendar and the weeks ahead a run of days off reaches read first where they are not fresh; a
+    read that fails leaves its facts null.
 
     Raises:
         InvalidError: The period runs backward, or is longer than one subscription covers.
     """
     _check_period(start, end)
+    hold, release = entry.runtime_data.plans.async_hold(child.id)
     try:
-        await entry.runtime_data.plans.async_fresh(child, weeks_of(start, end))
-    except UpdateFailed:
-        pass
-    read = await async_calendar_read(entry, child, (start, end))
-    return {"start": start.isoformat(), "end": end.isoformat(), "days": child_days(entry.runtime_data, child, start, end, read)}
+        await _async_read_days(entry, child, start, end, hold)
+        return {"start": start.isoformat(), "end": end.isoformat(), "days": child_days(entry.runtime_data, child, start, end)}
+    finally:
+        release()
 
 
 def _check_period(start: date, end: date) -> None:
@@ -1828,7 +1835,8 @@ class _ChildSubscription(ABC):
 
 class _DaySubscription(_ChildSubscription):
     """Sends the facts of a child's dates each time a read, the memory or the institutions'
-    midnight may have changed one; its calendar is read for its dates, the last good read kept."""
+    midnight may have changed one; the child's weeks ahead are held while it lasts, and followed
+    after each sending."""
 
     def __init__(
         self,
@@ -1841,9 +1849,10 @@ class _DaySubscription(_ChildSubscription):
     ) -> None:
         super().__init__(hass, connection, msg_id, entry, child)
         self._days = days
-        self._calendar: CalendarRead | None = None
-        self._read_from: AulaCalendarCoordinatorData | None = None
         runtime = entry.runtime_data
+        self.hold, release = runtime.plans.async_hold(child.id)
+        """The hold on the child's weeks ahead its dates reach."""
+        self._remove_listeners.append(release)
         self._remove_listeners.append(runtime.calendar_coordinator.async_add_listener(self.async_send))
         self._remove_listeners.append(runtime.memory.async_listen(self.async_send))
         self._remove_listeners.append(runtime.data_coordinator.async_listen_days(self.async_send))
@@ -1854,19 +1863,16 @@ class _DaySubscription(_ChildSubscription):
         self.async_send()
 
     async def _payload(self) -> dict[str, Any]:
-        calendar = self._entry.runtime_data.calendar_coordinator.data
-        # Another listener of a read, such as the memory's, may send before this one is told of it.
-        anew = calendar is not self._read_from and self._child.institution_profile.id in calendar.updated_events_for_listener_keys
-        if self._calendar is None or anew:
-            read = await async_calendar_read(self._entry, self._child, self._days)
-            if read is not None:
-                self._calendar, self._read_from = read, calendar
+        runtime = self._entry.runtime_data
+        child = self._current_child()
         start, end = self._days
-        return {
-            "start": start.isoformat(),
-            "end": end.isoformat(),
-            "days": child_days(self._entry.runtime_data, self._current_child(), start, end, self._calendar),
-        }
+        await runtime.plans.async_calendar(child, weeks_of(start, end))
+        days = child_days(runtime, child, start, end)
+        # A run of days off may have grown past what is read; a read that lands sends again.
+        self._entry.async_create_background_task(
+            self._hass, async_reach(runtime, child, start, end, self.hold), "aula_connect days ahead", eager_start=False
+        )
+        return {"start": start.isoformat(), "end": end.isoformat(), "days": days}
 
 
 class _WeekSubscription(_ChildSubscription):
@@ -1971,61 +1977,9 @@ def _midnight(day: date) -> datetime:
     return institution_midnight(day)
 
 
-def _split(days: Days, read: Days | None) -> tuple[Days | None, list[Days]]:
-    """The part of `days` within `read`, and the parts of `days` outside it."""
-    start, end = days
-    if read is None or read[1] <= start or end <= read[0]:
-        return None, [days]
-    inside = (max(start, read[0]), min(end, read[1]))
-    outside = [part for part in ((start, inside[0]), (inside[1], end)) if part[0] < part[1]]
-    return inside, outside
-
-
-async def _sources[T](
-    days: Days,
-    read: Days | None,
-    cached: Callable[[], list[T]],
-    read_period: Callable[[datetime, datetime], Awaitable[list[T] | None]],
-) -> list[tuple[Days, list[T]]] | None:
-    """What the coordinator holds for the part of `days` it read, and what Aula says now for the
-    rest, by part; None where Aula could not be read for a part."""
-    inside, outside = _split(days, read)
-    sources = list[tuple[Days, list[T]]]()
-    if inside is not None:
-        sources.append((inside, cached()))
-    for part in outside:
-        try:
-            items = await read_period(_midnight(part[0]), _midnight(part[1]))
-        except ConfigEntryAuthFailed:
-            # Logging in again is asked for already.
-            items = None
-        if items is None:
-            return None
-        sources.append((part, items))
-    return sources
-
-
 def _overlaps(start: datetime, end: datetime, days: Days) -> bool:
     first, after = _midnight(days[0]), _midnight(days[1])
     return start < after and (end > first or start >= first)
-
-
-async def async_calendar_read(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> CalendarRead | None:
-    """The events of the child's institution of `days`, the calendar coordinator's where it read
-    them and Aula's now for the rest; None where Aula could not be read."""
-    coordinator = entry.runtime_data.calendar_coordinator
-    institution = child.institution_profile
-    sources = await _sources(
-        days,
-        coordinator.events_read_for(institution),
-        lambda: coordinator.get_events(institution),
-        lambda start, end: coordinator.get_events_for_interval([institution], start, end),
-    )
-    if sources is None:
-        return None
-    # An event lasting days is in each part it overlaps, and is one event of the days still.
-    events = {(event.id, event.start_datetime): event for _, items in sources for event in items}
-    return CalendarRead(days[0], days[1], list(events.values()))
 
 
 async def async_child_lessons(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]] | None:
@@ -2103,7 +2057,7 @@ async def async_child_days(entry: AulaConfigEntry, child: AulaChildProfile, days
         planned = await _async_tasks(entry, child, (weeks[0], weeks[-1] + timedelta(days=7)))
         if planned is None:
             # Where only the rest of the weeks failed, the days asked keep what is held of them.
-            held = not _split(days, entry.runtime_data.calendar_coordinator.weekly_plans_read_for(child))[1]
+            held = not split_days(days, entry.runtime_data.calendar_coordinator.weekly_plans_read_for(child))[1]
             tasks = await _async_tasks(entry, child, days) if held else None
         else:
             tasks = [task for task in planned if days[0] <= date.fromisoformat(task["date"]) < days[1]]
@@ -2132,7 +2086,7 @@ async def _async_events(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | None:
     coordinator = entry.runtime_data.calendar_coordinator
     institution = child.institution_profile
-    sources = await _sources(
+    sources = await async_sources(
         days,
         coordinator.events_read_for(institution),
         lambda: coordinator.get_events(institution),
@@ -2187,7 +2141,7 @@ async def _async_events(
 
 async def _async_tasks(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]] | None:
     coordinator = entry.runtime_data.calendar_coordinator
-    sources = await _sources(
+    sources = await async_sources(
         days,
         coordinator.weekly_plans_read_for(child),
         lambda: coordinator.get_weekly_plans(child),
@@ -2218,7 +2172,7 @@ async def _async_tasks(entry: AulaConfigEntry, child: AulaChildProfile, days: Da
 
 async def _async_birthdays(entry: AulaConfigEntry, child: AulaChildProfile, days: Days) -> list[dict[str, Any]] | None:
     coordinator = entry.runtime_data.calendar_coordinator
-    sources = await _sources(
+    sources = await async_sources(
         days,
         coordinator.birthdays_read_for(child),
         lambda: coordinator.get_birthdays(child),

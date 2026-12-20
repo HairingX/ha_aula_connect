@@ -3,7 +3,7 @@
   "title": "Aula Connect API",
   "description": "The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision.",
   "api": 1,
-  "revision": 1,
+  "revision": 2,
   "deprecations": [],
   "limits": {
     "week_days": 21,
@@ -2436,7 +2436,7 @@
         "weekday",
         "unknown"
       ],
-      "description": "What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know."
+      "description": "What the date is for the child: the child's vacation; lessons held; the institution closed; the institution open without lessons; a weekend; a holiday in the calendar; a weekday without lessons, a lesson after it in the calendar; a weekday the child has no timetable or hours for. `unknown` where an input holds a value Aula Connect does not know."
     },
     "presence_state": {
       "enum": [
@@ -3073,6 +3073,63 @@
       ],
       "description": "Whether the child can be reported sick, or the report taken back, now."
     },
+    "days_off": {
+      "type": "object",
+      "description": "A run of days off: the longest stretch of consecutive dates the child does not attend (attends false), with no date of attends true or null inside it. Every date of one run carries an equal object. The hours and calendar beyond the dates asked for are read as far as the run goes, at most nine weeks beyond them, once a day. Since revision 2.",
+      "properties": {
+        "start": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/day"
+            }
+          ],
+          "description": "The run's first date. Null where the date before it is not known to be attended (attends null) or was not read."
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/day"
+            }
+          ],
+          "description": "Excluded: the first date after the run, which the child attends (attends true). Null where the date after the run is not known to be attended or was not read."
+        },
+        "weekend": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether the run holds no date from Monday to Friday, judged by the dates' weekdays and never by their kind. False as soon as a date of the run is a Monday to Friday. True where start and end are known and every date is a Saturday or Sunday. Null otherwise."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The name covering the most of the run's dates: a closed period's name or a holiday's title, trimmed. Ties go to the one covering the earliest date, then a closed period before a holiday, then the text. Null where none names a date of the run. A vacation never names it."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end",
+        "weekend",
+        "name"
+      ]
+    },
     "child_day": {
       "type": "object",
       "properties": {
@@ -3088,7 +3145,7 @@
               "$ref": "#/$defs/day_kind"
             }
           ],
-          "description": "Null where an input the kind needs is not read."
+          "description": "Null where an input the kind needs is not read, or, for a child with a timetable, on a weekday without lessons beyond the two weeks of the calendar read around today and after the latest date on which a read of the calendar holds a lesson, as its lessons are not in Aula yet."
         },
         "attends": {
           "anyOf": [
@@ -3332,6 +3389,17 @@
         "wrote": {
           "type": "boolean",
           "description": "Whether a message about the child was sent through Aula Connect on the date."
+        },
+        "days_off": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/days_off"
+            }
+          ],
+          "description": "The run of days off this date is in: an object exactly where attends is false, plain weekends included; null where attends is true or null. It follows attends, while presence's state off follows the institution's care, so the two can differ. Since revision 2."
         }
       },
       "additionalProperties": false,
@@ -3345,7 +3413,8 @@
         "school",
         "planned",
         "presence",
-        "wrote"
+        "wrote",
+        "days_off"
       ],
       "description": "What a date is for a child, as facts."
     },
@@ -11891,7 +11960,7 @@
     "aula_connect/day/subscribe": {
       "kind": "subscription",
       "since": 1,
-      "description": "The facts of each of a child's dates in the range, weekends included, past, today or ahead; sent anew each time one changes, and at the institutions' midnight. The plans, hours, closed days and vacations of the range's weeks are read while subscribed, once a quarter of an hour old, and its calendar with them; a read that fails leaves the facts as the last good read made them, null where there was none.",
+      "description": "The facts of each of a child's dates in the range, weekends included, past, today or ahead; sent anew each time one changes, and at the institutions' midnight. The plans, hours, closed days and vacations of the range's weeks are read while subscribed, once a quarter of an hour old, and its calendar with them; the hours and calendar beyond the dates asked for are read, once a day, as far as a run of days off holding a weekday reaches, at most nine weeks beyond them; a read that fails leaves the facts as the last good read made them, null where there was none.",
       "right": null,
       "request": {
         "type": "object",

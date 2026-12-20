@@ -12,7 +12,7 @@ DOMAIN = "aula_connect"
 
 API = 1
 """The version of the websocket API and the actions, raised only where they break a client."""
-API_REVISION = 1
+API_REVISION = 2
 """The revision of the API within its version, raised with each addition a client can rely on."""
 DEPRECATED: tuple[dict[str, str | int], ...] = ()
 """What the API keeps until its next version, each with its kind, its name and the revision it

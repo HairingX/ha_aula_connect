@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from aula_connect import Anomaly
 from aula_connect.api.aula_errors import NoSickReportRouteError, SickReportFinalError, WriteUnconfirmedError
@@ -63,6 +64,8 @@ from aula_connect.api.models.module import (
     AulaWeeklyNewsletter,
     AulaWeeklyPlan,
 )
+
+COPENHAGEN = ZoneInfo("Europe/Copenhagen")
 
 SCHOOL = AulaInstitutionProfile(id=11, institution_code="S1", institution_name="School")
 PARENT_AT_SCHOOL = AulaInstitutionProfile(id=21, institution_code="S1", institution_name="School")
@@ -128,6 +131,8 @@ class FakeAula:
         """The occurrence each event was read for, in order; None for none."""
         self.calendar_reads = 0
         """How many times the institutions' calendar events were read."""
+        self.calendar_asked: list[tuple[date, date]] = []
+        """The first and last date in Copenhagen each read of the calendar events asked for, in order."""
         self.vacation_requests: list[AulaVacationRequest] = []
         self.vacation_request_details: dict[int, AulaVacationRequestDetail] = {}
         self.vacations: list[AulaVacation] = []
@@ -481,9 +486,14 @@ class FakeAula:
     async def get_calendar_events(
         self, institutions: list[AulaInstitutionProfile], start: datetime, end: datetime
     ) -> list[AulaCalendarEvent]:
+        """The events of the institutions that meet the dates asked for, the last one whole, as Aula answers."""
         self.asked.extend(institution.id for institution in institutions)
         self.calendar_reads += 1
-        return [item for institution in institutions for item in self.events.get(institution.id, [])]
+        first, last = start.astimezone(COPENHAGEN).date(), end.astimezone(COPENHAGEN).date()
+        self.calendar_asked.append((first, last))
+        after = datetime.combine(last + timedelta(days=1), time(), COPENHAGEN)
+        since = datetime.combine(first, time(), COPENHAGEN)
+        return [item for institution in institutions for item in self.events.get(institution.id, []) if item.start_datetime < after and item.end_datetime > since]
 
     async def get_event(self, event_id: int, occurrence: date | None = None) -> AulaEventDetail | None:
         self.reads.append("get_event")
