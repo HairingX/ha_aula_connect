@@ -1503,7 +1503,7 @@
       "message": "Intet blev sendt til Aula: {date} er planlagt med en måde at komme hjem på eller en gentagelse, som Aula Connect ikke kender, og den ville blive overskrevet."
     },
     "plan_outside_hours": {
-      "message": "Intet blev sendt til Aula: en tid er uden for institutionens åbningstid den dag, {open} til {close}."
+      "message": "Intet blev sendt til Aula: {field} den {date} er uden for institutionens åbningstid den dag, {open} til {close}."
     },
     "pickup_not_found": {
       "message": "Intet navn gemt til at hente børnene har id'et {pickup_id}."
@@ -1549,6 +1549,42 @@
     },
     "message_too_long": {
       "message": "Intet blev sendt til Aula: beskeden er længere, end Aula tager imod."
+    },
+    "plan_field_missing": {
+      "message": "Intet blev sendt til Aula: planen mangler {field}."
+    },
+    "plan_times_order": {
+      "message": "Intet blev sendt til Aula: den {date} skal {first} komme før {then}."
+    },
+    "plan_repeat_end": {
+      "message": "Intet blev sendt til Aula: gentagelsen kan ikke slutte den dag ({reason}); den nærmeste slutdag, den tager, er {day}."
+    },
+    "pickup_name_length": {
+      "message": "Intet blev sendt til Aula: et navn, der må hente barnet, har {min} til {max} tegn."
+    },
+    "plan_go_home_with_unknown": {
+      "message": "Intet blev sendt til Aula: {name} er ikke blandt de børn, barnet må gå hjem med."
+    },
+    "vacation_period": {
+      "message": "Intet blev sendt til Aula: feriens dage kan ikke registreres ({reason}). Den starter i dag eller senere og slutter efter starten og højst et år efter."
+    },
+    "vacation_request_day_unanswered": {
+      "message": "Intet blev sendt til Aula: {date} er ikke besvaret."
+    },
+    "vacation_request_times_missing": {
+      "message": "Intet blev sendt til Aula: {date} mangler tiderne, barnet kommer og går."
+    },
+    "vacation_request_day_locked": {
+      "message": "Intet blev sendt til Aula: {date} kan ikke besvares ({reason})."
+    },
+    "event_answer_scope_missing": {
+      "message": "Intet blev sendt til Aula: serien kan ikke besvares samlet; besvar én forekomst."
+    },
+    "event_participants_none": {
+      "message": "Intet blev sendt til Aula: mindst én deltager ved en tilmelding."
+    },
+    "event_participants_too_many": {
+      "message": "Intet blev sendt til Aula: der er plads til {room}."
     }
   },
   "issues": {
@@ -1664,7 +1700,7 @@
     },
     "answer_vacation_request": {
       "name": "Besvar ferieanmodning",
-      "description": "Besvarer institutionens ferieanmodning: for hver hverdag fra i dag, om barnet kommer, med tider hvor anmodningen beder om dem. Svarer, hvor der spørges, med det, der blev gjort.",
+      "description": "Besvarer institutionens ferieanmodning: for hver hverdag efter i dag, om barnet kommer, med tider hvor anmodningen beder om dem. Svarer, hvor der spørges, med det, der blev gjort.",
       "fields": {
         "device_id": {
           "name": "Barn",
@@ -2140,7 +2176,7 @@
     },
     "save_plan": {
       "name": "Planlæg komme/gå",
-      "description": "Gemmer i Aulas Komme/gå, hvornår barnet kommer og går en dag, og fra den dag, hvor det gentages, og overskriver det planlagte; sendes én gang. En dag, der er gået, en weekend, en dag mere end et år frem, en lukkedag, en feriedag og en tid uden for institutionens åbningstid afvises.",
+      "description": "Gemmer i Aulas Komme/gå, hvornår barnet kommer og går en dag, og fra den dag, hvor det gentages, og overskriver det planlagte; sendes én gang. En dag, der er gået, en weekend, en dag mere end et år frem, en lukkedag, en feriedag, et felt, planen mangler, tider i forkert rækkefølge og en tid uden for institutionens åbningstid afvises. Et navn til at hente barnet, der ikke er gemt endnu, gemmes først.",
       "fields": {
         "device_id": {
           "name": "Barn",
@@ -2189,6 +2225,10 @@
         "repeat_end": {
           "name": "Gentag til",
           "description": "Dagen efter den sidste, det gentages; uden en, uden slut."
+        },
+        "scope": {
+          "name": "Omfang",
+          "description": "Hvor dagens plan er en dag i en serie: dagen alene eller serien fra den. Krævet da."
         }
       }
     },
@@ -2220,7 +2260,7 @@
         },
         "name": {
           "name": "Navn",
-          "description": "Navnet, 2 til 100 tegn."
+          "description": "Navnet, 2 til 100 tegn uden mellemrum omkring; et navn, der allerede må hente hvert barn, sendes ikke igen."
         }
       }
     },
@@ -2438,6 +2478,12 @@
       "options": {
         "accepted": "Deltager",
         "declined": "Deltager ikke"
+      }
+    },
+    "plan_scope": {
+      "options": {
+        "day": "Denne dag",
+        "series": "Serien fra denne dag"
       }
     }
   }

@@ -54,6 +54,9 @@ PLANS_INTERVAL = timedelta(minutes=15)
 PLAN_TYPES = EXIT_TYPE
 """Each way home a plan can name, by its name in the websocket API."""
 
+PLAN_SCOPES = ("day", "series")
+"""What saving a day of a series changes: the day alone, or the series from it."""
+
 def monday_of(day: date) -> date:
     """The Monday of the week `day` is in."""
     return day - timedelta(days=day.weekday())

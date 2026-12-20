@@ -6,6 +6,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from aula_connect.api.aula_errors import TimeSlotTakenError, WriteUnconfirmedError
 from aula_connect.api.models.aula_event_detail_models import AulaEventInvitation, AulaEventTime, AulaEventTimeSlot
@@ -70,7 +72,7 @@ def _guardian(response: str = "waiting", **fields: Any) -> AulaEventInvitation:
     return AulaEventInvitation(PARENT_AT_SCHOOL.id, response, None, role="guardian", **fields)
 
 
-def _party(**fields: Any) -> Any:
+def party(**fields: Any) -> Any:
     """An open invitation to a repeating event that asks how many come."""
     values: dict[str, Any] = {
         "type": "event",
@@ -128,7 +130,7 @@ def _time(index: int, start: int, free: int, blocked: bool = False, own: bool = 
 async def test_an_invitation_tells_whether_it_may_be_answered_how_many_may_come_and_the_occurrence_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.event_details[3] = _party()
+    aula.event_details[3] = party()
     await set_up(hass, freezer)
     result = await _event(client, hass, event_id=3, occurrence="2026-12-29")
     assert aula.occurrences == [date(2026, 12, 29)]
@@ -152,7 +154,7 @@ async def test_the_room_left_counts_back_the_guardian_s_own_acceptance_and_never
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket,
     fields: dict[str, Any], participants: dict[str, Any],
 ) -> None:
-    aula.event_details[3] = _party(**fields)
+    aula.event_details[3] = party(**fields)
     await set_up(hass, freezer)
     assert (await _event(client, hass, event_id=3))["participants"] == participants
 
@@ -168,7 +170,7 @@ async def test_the_room_left_counts_back_the_guardian_s_own_acceptance_and_never
 async def test_an_invitation_not_the_guardian_s_past_its_deadline_or_deleted_cannot_be_answered(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, fields: dict[str, Any]
 ) -> None:
-    aula.event_details[3] = _party(**fields)
+    aula.event_details[3] = party(**fields)
     await set_up(hass, freezer)
     assert (await _event(client, hass, event_id=3))["can_answer"] is False
 
@@ -176,7 +178,7 @@ async def test_an_invitation_not_the_guardian_s_past_its_deadline_or_deleted_can
 async def test_an_event_that_asks_nothing_and_does_not_repeat_tells_neither(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.event_details[3] = _party(asks_participants=False, repeating=False)
+    aula.event_details[3] = party(asks_participants=False, repeating=False)
     await set_up(hass, freezer)
     result = await _event(client, hass, event_id=3)
     assert (result["participants"], result["series"]) == (None, None)
@@ -220,6 +222,7 @@ async def test_an_invitation_is_answered_and_a_meeting_s_time_booked_moved_and_d
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.event_details[3] = _meeting()
+    aula.event_details[5] = party(id=5)
     await set_up(hass, freezer)
     answered = await _result(client, hass, "event/answer", event_id=5, answer="accepted", occurrence="2026-12-29", adult_count=2, child_count=0)
     assert answered == {"after_error": False}
@@ -242,6 +245,7 @@ async def test_the_actions_answer_book_move_and_decline_as_the_websocket_command
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.event_details[3] = _meeting()
+    aula.event_details[5] = party(id=5)
     await set_up(hass, freezer)
     answer = {"event_id": 5, "answer": "accepted", "occurrence": "2026-12-29", "adult_count": "1", "child_count": 2}
     assert await _call(hass, "answer_event", answer) == {"after_error": False}
@@ -302,6 +306,7 @@ async def test_a_meeting_not_booked_for_the_child_or_not_there_is_not_declined_b
 async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_says_nothing_was_sent(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
+    aula.event_details[5] = party(id=5)
     await set_up(hass, freezer)
     time = {"event_id": 3, "child_id": CHILD.id, "slot_id": 4, "index": 1}
     aula.error = TimeSlotTakenError("The time is taken")
@@ -311,20 +316,21 @@ async def test_a_time_taken_meanwhile_says_so_and_one_refused_before_sending_say
         await _call(hass, "move_meeting_time", time)
     assert taken.value.translation_key == "slot_taken"
     aula.error = ValueError("The deadline has passed")
-    late = await _error(client, hass, "event/answer", event_id=5, answer="accepted")
+    late = await _error(client, hass, "event/answer", event_id=5, answer="declined")
     assert (late["code"], late["message"]) == ("service_validation_error", "Not sent: The deadline has passed")
     aula.error = ConnectionError("down")
     reads = len(aula.reads)
     with pytest.raises(HomeAssistantError) as unreached:
-        await _call(hass, "answer_event", {"event_id": 5, "answer": "accepted"})
+        await _call(hass, "answer_event", {"event_id": 5, "answer": "accepted", "adult_count": 1})
     assert (unreached.value.translation_key, unreached.value.translation_placeholders) == ("not_sent", {"error": "down"})
-    assert len(aula.reads) == reads
+    assert aula.reads[reads:] == ["get_event"]
     aula.error = WriteUnconfirmedError("down")
     error = await _error(client, hass, "meeting/decline", event_id=3, child_id=CHILD.id)
     [declined] = unsettled_of(hass).changes
     assert (error["code"], error["message"]) == ("outcome_unknown", "Aula is not answering now, so whether it was done cannot be seen")
     assert error["translation_placeholders"] == {"unsettled_id": declined["id"]}
-    with pytest.raises(HomeAssistantError) as failed:
+    # Read to be answered, then unreadable when it is read back.
+    with patch.object(aula, "get_event", AsyncMock(side_effect=[aula.event_details[5], ConnectionError("down")])), pytest.raises(HomeAssistantError) as failed:
         await _call(hass, "answer_event", {"event_id": 5, "answer": "declined"})
     assert not isinstance(failed.value, ServiceValidationError)
     [_, answered] = unsettled_of(hass).changes
@@ -373,7 +379,7 @@ async def test_answering_and_booking_the_options_do_not_allow_is_refused_by_the_
 async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again_and_the_kept_event_anew(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.event_details[5] = _party(id=5)
+    aula.event_details[5] = party(id=5)
     aula.notifications = [invitation("5")]
     await set_up(hass, freezer)
     await _result(client, hass, "notification/list", kind="calendar")
@@ -385,15 +391,15 @@ async def test_after_an_answer_the_calendar_and_the_notifications_are_read_again
     assert entry.runtime_data.unread_events == {}
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.calendar_reads > calendar_reads
-    assert "get_notifications" in aula.reads and "get_event" not in aula.reads
+    assert "get_notifications" in aula.reads and aula.reads.count("get_event") == 1
     await _result(client, hass, "notification/list", kind="calendar")
-    assert aula.reads.count("get_event") == 1
+    assert aula.reads.count("get_event") == 2
 
 
 async def test_the_unread_items_read_and_tell_the_occurrence_an_invitation_s_notification_names(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.event_details[5] = _party(id=5)
+    aula.event_details[5] = party(id=5)
     named = invitation("5")
     named.occurrence_datetime = at(29, 23, 30)
     aula.notifications = [named]
@@ -406,7 +412,7 @@ async def test_the_unread_items_read_and_tell_the_occurrence_an_invitation_s_not
 async def test_the_unread_items_read_each_occurrence_of_a_series_its_invitations_name_apart(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.event_details[5] = _party(id=5)
+    aula.event_details[5] = party(id=5)
     first, second = invitation("5"), invitation("6")
     first.occurrence_datetime, second.occurrence_datetime = at(29, 10), at(30, 10)
     aula.notifications = [first, second]
@@ -433,42 +439,42 @@ def _told(detail: Any) -> dict[str, Any]:
 
 
 def test_awaits_answer_follows_can_respond_and_deadline_exceeded() -> None:
-    open_waiting = _told(_party(invitations=[_guardian()]))
+    open_waiting = _told(party(invitations=[_guardian()]))
     assert (open_waiting["can_answer"], open_waiting["awaits_answer"], open_waiting["answer"], open_waiting["answered"]) == (True, True, "waiting", False)
-    answered = _told(_party())
+    answered = _told(party())
     assert (answered["can_answer"], answered["awaits_answer"], answered["answered"]) == (True, False, True)
-    declined = _told(_party(invitations=[_guardian("declined")]))
+    declined = _told(party(invitations=[_guardian("declined")]))
     assert (declined["awaits_answer"], declined["answered"]) == (False, True)
-    passed = _told(_party(invitations=[_guardian()], deadline_exceeded=True))
+    passed = _told(party(invitations=[_guardian()], deadline_exceeded=True))
     assert (passed["can_answer"], passed["awaits_answer"]) == (False, False)
     meeting = _told(_meeting())
     assert (meeting["can_answer"], meeting["awaits_answer"]) == (False, False)
-    uninvited = _told(_party(invitations=[]))
+    uninvited = _told(party(invitations=[]))
     assert (uninvited["answer"], uninvited["awaits_answer"], uninvited["answered"]) == (None, False, False)
     for role, shown in (("guardian", False), ("child", False), ("daycare", False), ("early-student", False), ("middle-late-student", False), ("teacher", True)):
-        assert (_told(_party(creator_role=role))["creator"] is not None) is shown, role
+        assert (_told(party(creator_role=role))["creator"] is not None) is shown, role
 
 
 def test_overdue_only_while_still_asked() -> None:
-    assert _told(_party(invitations=[_guardian()], deadline_exceeded=True))["overdue"] is True
-    assert _told(_party(deadline_exceeded=True))["overdue"] is False
-    assert _told(_party(invitations=[_guardian()]))["overdue"] is False
-    assert _told(_party(invitations=[], deadline_exceeded=True))["overdue"] is False
+    assert _told(party(invitations=[_guardian()], deadline_exceeded=True))["overdue"] is True
+    assert _told(party(deadline_exceeded=True))["overdue"] is False
+    assert _told(party(invitations=[_guardian()]))["overdue"] is False
+    assert _told(party(invitations=[], deadline_exceeded=True))["overdue"] is False
     unbooked = _told(_meeting(deadline_exceeded=True))
     assert (unbooked["overdue"], unbooked["children"]) == (True, [{"child_id": CHILD.id, "booked": None, "needs_booking": False}])
     assert _told(_meeting(deleted=True, deadline_exceeded=True))["overdue"] is False
     booking = AulaEventBooking(CHILD.id, PARENT_AT_SCHOOL.id, AulaCalendarEventTimeSlotEntryIndex(start_datetime=at(29, 14), end_datetime=at(29, 14, 15)), "Room 4")
     booked = _told(_meeting(deadline_exceeded=True, bookings=[booking]))
     assert (booked["overdue"], booked["children"][0]["needs_booking"]) == (False, False)
-    assert _told(_party())["children"] == []
+    assert _told(party())["children"] == []
 
 
 def test_room_counts_the_guardians_own_answer_back() -> None:
-    accepted = _told(_party())["participants"]
+    accepted = _told(party())["participants"]
     assert accepted["max_answer"] == 21 and "free" not in accepted
-    waiting = _told(_party(invitations=[_guardian()]))["participants"]
+    waiting = _told(party(invitations=[_guardian()]))["participants"]
     assert waiting["max_answer"] == 18
-    assert _told(_party(max_participants=None))["participants"]["max_answer"] is None
+    assert _told(party(max_participants=None))["participants"]["max_answer"] is None
     meeting = _told(_meeting())["meeting"]
     assert [(time["index"], time["bookable"]) for time in meeting["times"]] == [(0, False), (1, True), (2, False)]
 

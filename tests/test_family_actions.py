@@ -293,9 +293,9 @@ async def test_a_write_aula_fails_that_cannot_be_read_back_is_unknown_and_logged
     aula.error = ConnectionError("url: /api?access_token=s3cr3t")
     error = await _error(client, _child(hass, "child/thread/list"))
     assert error["message"] == "Aula could not be read: url: /api?access_token=REDACTED"
-    aula.error = ValueError("The vacation starts before today, 2026-12-28")
-    error = await _error(client, {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2026-12-01", "end": "2026-12-02"})
-    assert (error["code"], error["message"]) == ("service_validation_error", "Not sent: The vacation starts before today, 2026-12-28")
+    aula.error = ValueError("The children have no vacation module, s3cr3t")
+    error = await _error(client, {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-02-01", "end": "2027-02-02"})
+    assert (error["code"], error["message"]) == ("service_validation_error", "Not sent: The children have no vacation module, s3cr3t")
 
 
 async def test_a_write_aula_refuses_the_login_for_asks_to_log_in_again(
@@ -518,19 +518,23 @@ async def test_vacations_are_listed_added_and_deleted(
     ]
 
 
-@pytest.mark.parametrize("end", ["2027-07-05", "2027-07-04", "2028-07-07"], ids=["no day", "backward", "over a year and a day"])
+@pytest.mark.parametrize(
+    ("end", "reason"),
+    [("2027-07-05", "end_before_start"), ("2027-07-04", "end_before_start"), ("2028-07-07", "end_too_far")],
+    ids=["no day", "backward", "over a year and a day"],
+)
 async def test_a_vacation_whose_end_is_not_after_its_start_or_more_than_a_year_and_a_day_after_it_is_refused_as_such(
-    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, end: str
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, end: str, reason: str
 ) -> None:
     await set_up(hass, freezer)
     add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": end}
     error = await _error(client, add)
-    assert (error["code"], error["translation_key"], error["translation_placeholders"]) == ("invalid_format", "invalid_period", {"days": "367"})
+    assert (error["code"], error["translation_key"], error["translation_placeholders"]) == ("service_validation_error", "vacation_period", {"reason": reason})
     with pytest.raises(ServiceValidationError) as refused:
         await hass.services.async_call(
             DOMAIN, "add_vacation", targeted(hass, "add_vacation", {"config_entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": end}), blocking=True
         )
-    assert refused.value.translation_key == "invalid_period"
+    assert (refused.value.translation_key, refused.value.translation_placeholders) == ("vacation_period", {"reason": reason})
     assert (aula.writes, unsettled_of(hass).changes) == ([], [])
 
 
@@ -541,7 +545,7 @@ async def test_a_vacation_ending_a_year_and_a_day_after_it_starts_is_sent_as_the
     start = date(2027, 7, 5)
     end = start.replace(year=start.year + CONTRACT["limits"]["vacation_years"]) + timedelta(days=1)
     add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": start.isoformat(), "end": end.isoformat()}
-    assert (await _error(client, {**add, "end": (end + timedelta(days=1)).isoformat()}))["translation_key"] == "invalid_period"
+    assert (await _error(client, {**add, "end": (end + timedelta(days=1)).isoformat()}))["translation_key"] == "vacation_period"
     assert await _result(client, add) == {"after_error": False}
     assert aula.writes == [("add_vacation", ([CHILD.id], date(2027, 7, 5), date(2028, 7, 5), ""))]
 
@@ -586,11 +590,11 @@ async def test_vacation_requests_list_every_weekday_as_answered_and_are_answered
     days = [
         {"date": "2027-02-12", "is_coming": False},
         {"date": "2027-02-15", "is_coming": True, "entry": "08:00", "exit": "15:30"},
+        {"date": "2027-02-16", "is_coming": False},
     ]
     assert await _result(client, _child(hass, "vacation_request/answer", vacation_request_id=1, days=days, comment="Tak")) == {"after_error": False}
-    assert aula.writes == [
-        ("answer_vacation_request", (1, [AulaVacationDay(date(2027, 2, 12), False), AulaVacationDay(date(2027, 2, 15), True, time(8), time(15, 30))], "Tak"))
-    ]
+    sent = [AulaVacationDay(date(2027, 2, 12), False), AulaVacationDay(date(2027, 2, 15), True, time(8), time(15, 30)), AulaVacationDay(date(2027, 2, 16), False)]
+    assert aula.writes == [("answer_vacation_request", (1, sent, "Tak"))]
     for other in (2, 3):
         error = await _error(client, _child(hass, "vacation_request/answer", vacation_request_id=other, days=days))
         assert error["code"] == "not_found"
@@ -681,8 +685,8 @@ async def test_request_hours_are_read_once_and_only_for_the_days_ahead_not_held(
 async def test_a_comment_of_null_is_sent_as_none_as_one_left_out_and_one_too_long_is_refused(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.vacation_requests = [vacation_request(1, start_date=date(2027, 2, 12), end_date=date(2027, 2, 16))]
-    aula.vacation_request_details = {1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 12), date(2027, 2, 16), None, True, False, None, [])}
+    aula.vacation_requests = [vacation_request(1, start_date=date(2027, 2, 12), end_date=date(2027, 2, 12))]
+    aula.vacation_request_details = {1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 12), date(2027, 2, 12), None, True, False, None, [])}
     await set_up(hass, freezer)
     add = {"type": "aula_connect/vacation/create", "entry_id": _entry_id(hass), "child_ids": [CHILD.id], "start": "2027-07-05", "end": "2027-07-24"}
     assert await _result(client, {**add, "comment": None}) == {"after_error": False}
@@ -716,7 +720,7 @@ async def test_the_actions_do_what_the_websocket_commands_do(
 ) -> None:
     aula.threads = [message_thread(1, "m1")]
     aula.vacation_request_details = {
-        1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 15), date(2027, 2, 19), None, False, True, None, [])
+        1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 15), date(2027, 2, 15), None, False, True, None, [])
     }
     aula.vacations = [AulaVacation(7, CHILD.id, date(2027, 1, 1), date(2027, 1, 1), None, True)]
     entry_id = await _entry(hass, freezer)

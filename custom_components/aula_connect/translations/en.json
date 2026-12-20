@@ -1503,7 +1503,7 @@
       "message": "Nothing was sent to Aula: {date} is planned with a way home or a repeat Aula Connect does not know, which a save would overwrite."
     },
     "plan_outside_hours": {
-      "message": "Nothing was sent to Aula: a time is outside the institution's hours that day, {open} to {close}."
+      "message": "Nothing was sent to Aula: {field} on {date} is outside the institution's hours that day, {open} to {close}."
     },
     "pickup_not_found": {
       "message": "No name saved to fetch the children has the id {pickup_id}."
@@ -1549,6 +1549,42 @@
     },
     "message_too_long": {
       "message": "Nothing was sent to Aula: the message is longer than Aula takes."
+    },
+    "plan_field_missing": {
+      "message": "Nothing was sent to Aula: the plan needs its {field}."
+    },
+    "plan_times_order": {
+      "message": "Nothing was sent to Aula: on {date}, {first} must come before {then}."
+    },
+    "plan_repeat_end": {
+      "message": "Nothing was sent to Aula: the repeat cannot end on that day ({reason}); the nearest end it takes is {day}."
+    },
+    "pickup_name_length": {
+      "message": "Nothing was sent to Aula: a name who may fetch the child has {min} to {max} characters."
+    },
+    "plan_go_home_with_unknown": {
+      "message": "Nothing was sent to Aula: {name} is not among the children the child may go home with."
+    },
+    "vacation_period": {
+      "message": "Nothing was sent to Aula: the vacation's days cannot be registered ({reason}). It starts today or later, and ends after it starts and at most a year after."
+    },
+    "vacation_request_day_unanswered": {
+      "message": "Nothing was sent to Aula: {date} is not answered."
+    },
+    "vacation_request_times_missing": {
+      "message": "Nothing was sent to Aula: {date} needs the times the child comes and goes."
+    },
+    "vacation_request_day_locked": {
+      "message": "Nothing was sent to Aula: {date} cannot be answered ({reason})."
+    },
+    "event_answer_scope_missing": {
+      "message": "Nothing was sent to Aula: the series cannot be answered at once; answer one occurrence."
+    },
+    "event_participants_none": {
+      "message": "Nothing was sent to Aula: at least one comes to an acceptance."
+    },
+    "event_participants_too_many": {
+      "message": "Nothing was sent to Aula: there is room for {room}."
     }
   },
   "issues": {
@@ -1664,7 +1700,7 @@
     },
     "answer_vacation_request": {
       "name": "Answer vacation request",
-      "description": "Answers the institution's vacation request: for each weekday from today, whether the child comes, with its times where the request asks for them. Responds, where asked, with what was done.",
+      "description": "Answers the institution's vacation request: for each weekday after today, whether the child comes, with its times where the request asks for them. Responds, where asked, with what was done.",
       "fields": {
         "device_id": {
           "name": "Child",
@@ -2140,7 +2176,7 @@
     },
     "save_plan": {
       "name": "Plan coming and going",
-      "description": "Saves in Aula's presence module when the child comes and goes on a day, and from it on where it repeats, overwriting what was planned; sent once. A day that has passed, a weekend, a day more than a year ahead, a closed day, a day on vacation and a time outside the institution's hours are refused.",
+      "description": "Saves in Aula's presence module when the child comes and goes on a day, and from it on where it repeats, overwriting what was planned; sent once. A day that has passed, a weekend, a day more than a year ahead, a closed day, a day on vacation, a field the plan lacks, times out of order and a time outside the institution's hours are refused. A name to fetch the child that is not saved yet is saved first.",
       "fields": {
         "device_id": {
           "name": "Child",
@@ -2189,6 +2225,10 @@
         "repeat_end": {
           "name": "Repeat until",
           "description": "The day after the last it repeats on; without one, with no end."
+        },
+        "scope": {
+          "name": "Scope",
+          "description": "Where the day's plan is a day of a series: the day alone, or the series from it. Required then."
         }
       }
     },
@@ -2220,7 +2260,7 @@
         },
         "name": {
           "name": "Name",
-          "description": "The name, 2 to 100 characters."
+          "description": "The name, 2 to 100 characters once the spaces around it are taken off; a name that may fetch every child already is not sent again."
         }
       }
     },
@@ -2438,6 +2478,12 @@
       "options": {
         "accepted": "Attending",
         "declined": "Not attending"
+      }
+    },
+    "plan_scope": {
+      "options": {
+        "day": "This day",
+        "series": "The series from this day"
       }
     }
   }

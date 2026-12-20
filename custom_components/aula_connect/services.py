@@ -31,7 +31,7 @@ from .diagnostics import pseudonym_key
 from .family_actions import AulaSideError, FamilyActionError, InvalidError, NotFoundError
 from .packing import CHANGE_KINDS, MAX_PACK_CHANGES, WHERE_KINDS
 from .enums import REPEAT
-from .presence_plans import PLAN_TYPES
+from .presence_plans import PLAN_SCOPES, PLAN_TYPES
 from .redact import error_text
 from .unsettled import declared
 from .websocket_api import (
@@ -351,9 +351,10 @@ SCHEMAS: dict[str, probatio.Schema] = {
             probatio.Optional("self_decider_end"): CLOCK,
             probatio.Optional("comment"): PLAN_TEXT,
             probatio.Optional("spare_time"): probatio.Any(
-                None, {probatio.Required("start"): cv.time, probatio.Required("end"): cv.time, probatio.Optional("comment"): PLAN_TEXT}
+                None, {probatio.Optional("start"): CLOCK, probatio.Optional("end"): CLOCK, probatio.Optional("comment"): PLAN_TEXT}
             ),
             **REPEAT_FIELD,
+            probatio.Optional("scope"): probatio.Any(None, probatio.In(list(PLAN_SCOPES))),
         }
     ),
     "plan/repeat/delete": _of_child({probatio.Required("plan_id"): AULA_ID, probatio.Required("date"): cv.date}),

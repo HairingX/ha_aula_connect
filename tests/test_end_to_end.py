@@ -248,7 +248,7 @@ async def test_a_guardian_reports_sick_registers_a_vacation_answers_a_request_an
                 "childId": 11,
                 "title": "Juleferie",
                 "startDate": monday.isoformat(),
-                "endDate": (monday + timedelta(days=4)).isoformat(),
+                "endDate": (monday + timedelta(days=1)).isoformat(),
                 "responseDeadline": (monday - timedelta(days=1)).isoformat(),
                 "noteToGuardian": "Sig til",
                 "isEditable": True,

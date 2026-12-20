@@ -1585,6 +1585,7 @@ SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("post/mark_seen", {"post_id": 7}, "post/mark_seen", {"post_id": 7}),
     ("album/mark_seen", {"album_id": 7}, "album/mark_seen", {"album_id": 7}),
     ("plan/save", {"child_id": 11, **SAVE, "comment": "Mor henter"}, "plan/save", {"child_id": 11, **SAVE, "comment": " Mor henter "}),
+    ("plan/save", {"child_id": 11, **SAVE, "repeat": "weekly", "repeat_end": "2027-03-01", "scope": "day"}, "plan/save", {"child_id": 11, **SAVE, "scope": "day"}),
     ("plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}),
     ("pickup/create", {"child_ids": [11, 12], "name": "Liv  Sample"}, "pickup/create", {"child_ids": [12, 11], "name": " Liv Sample"}),
 ]
@@ -1608,6 +1609,7 @@ NOT_SAME: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "exit": "16:00"}),
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 11, **SAVE, "repeat": "weekly"}),
     ("plan/save", {"child_id": 11, **SAVE}, "plan/save", {"child_id": 12, **SAVE}),
+    ("plan/save", {"child_id": 11, **SAVE, "repeat": "weekly", "scope": "day"}, "plan/save", {"child_id": 11, **SAVE, "repeat": "weekly", "scope": "series"}),
     ("plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-06"}, "plan/repeat/delete", {"child_id": 11, "plan_id": 3, "date": "2027-01-13"}),
     ("pickup/create", {"child_ids": [11], "name": "Liv Sample"}, "pickup/create", {"child_ids": [11, 12], "name": "Liv Sample"}),
 ]

@@ -148,6 +148,9 @@
     },
     "week_plan_status": {
       "closed": false
+    },
+    "plan_scope": {
+      "closed": true
     }
   },
   "groups": {
@@ -292,8 +295,10 @@
       "date": "The day refused, `YYYY-MM-DD`."
     },
     "plan_outside_hours": {
-      "open": "When the institution opens, `HH:MM`.",
-      "close": "When the institution closes, `HH:MM`."
+      "open": "The earliest time the day takes, `HH:MM`.",
+      "close": "The latest time the day takes, `HH:MM`.",
+      "field": "The time outside them: `entry`, `exit`, `self_decider_start` or `self_decider_end`.",
+      "date": "The day refused, `YYYY-MM-DD`."
     },
     "post_not_found": {
       "post_id": "The post's id asked for."
@@ -332,6 +337,43 @@
     },
     "vacation_request_not_found": {
       "vacation_request_id": "The vacation request's id asked for."
+    },
+    "plan_field_missing": {
+      "field": "What the plan lacks: `scope`, `exit_type`, `exit`, `exit_with`, `self_decider_start`, `self_decider_end`, `entry` or `spare_time`."
+    },
+    "plan_times_order": {
+      "first": "The time that must come first: `entry`, `self_decider_start` or `spare_time.start`.",
+      "then": "The time it must come before: `exit`, `self_decider_start`, `self_decider_end` or `spare_time.end`.",
+      "date": "The day refused, `YYYY-MM-DD`."
+    },
+    "plan_repeat_end": {
+      "reason": "`before_day`, before the plan's day, or `too_far`, more than a year after today.",
+      "day": "Excluded: the earliest end the repeat takes for `before_day`, the latest for `too_far`, `YYYY-MM-DD`."
+    },
+    "pickup_name_length": {
+      "min": "The fewest characters a name has once stripped.",
+      "max": "The most."
+    },
+    "plan_go_home_with_unknown": {
+      "name": "The name given, by its words."
+    },
+    "vacation_period": {
+      "reason": "`start_past`, it starts before today; `end_before_start`, it ends before it starts; or `end_too_far`, more than a year after it starts."
+    },
+    "vacation_request_day_unanswered": {
+      "date": "The weekday of the request left unanswered, `YYYY-MM-DD`."
+    },
+    "vacation_request_times_missing": {
+      "date": "The day the child comes without its entry or exit, `YYYY-MM-DD`."
+    },
+    "vacation_request_day_locked": {
+      "date": "The day answered that cannot be, `YYYY-MM-DD`.",
+      "reason": "Why, as a request's day's `locked` tells it: `today_or_past`, `closed` or `deadline`."
+    },
+    "event_answer_scope_missing": {},
+    "event_participants_none": {},
+    "event_participants_too_many": {
+      "room": "How many may still come, the guardian's own earlier acceptance counted."
     }
   },
   "$defs": {
@@ -3316,6 +3358,13 @@
         "none"
       ],
       "description": "A week's weekly plan for the child: `published`, it holds a task or a note; `empty`, the institution has weekly plans, but none holds anything for the week; `none`, the institution has no weekly plans."
+    },
+    "plan_scope": {
+      "enum": [
+        "day",
+        "series"
+      ],
+      "description": "What saving a day of a series changes: the day alone, or the series from it."
     }
   },
   "commands": {
@@ -4417,6 +4466,18 @@
         [
           "service_validation_error",
           "event_not_answerable"
+        ],
+        [
+          "service_validation_error",
+          "event_answer_scope_missing"
+        ],
+        [
+          "service_validation_error",
+          "event_participants_none"
+        ],
+        [
+          "service_validation_error",
+          "event_participants_too_many"
         ],
         [
           "not_sent",
@@ -6990,7 +7051,7 @@
     "aula_connect/pickup/create": {
       "kind": "change",
       "since": 1,
-      "description": "Add a name who may collect the children.",
+      "description": "Add a name who may collect the children. Where each child has the name already, as a guardian's or a name saved for it, matched by its words, case-folded, without a closing parenthesis, the change is done and nothing is sent.",
       "right": "presence_plans",
       "request": {
         "type": "object",
@@ -7011,9 +7072,8 @@
           },
           "name": {
             "type": "string",
-            "minLength": 2,
             "maxLength": 100,
-            "description": "Counted after stripping."
+            "description": "Stripped before it is saved; 2 characters at least once stripped (`pickup_name_min`), else `pickup_name_length`."
           },
           "request_key": {
             "$ref": "#/$defs/request_key"
@@ -7061,6 +7121,10 @@
         [
           "service_validation_error",
           "invalid_request"
+        ],
+        [
+          "service_validation_error",
+          "pickup_name_length"
         ],
         [
           "not_sent",
@@ -7655,7 +7719,7 @@
                 "maxLength": 200
               }
             ],
-            "description": "Who the child goes home with, by name; null for none."
+            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
           },
           "self_decider_start": {
             "anyOf": [
@@ -7697,10 +7761,24 @@
                 "type": "object",
                 "properties": {
                   "start": {
-                    "$ref": "#/$defs/time_of_day_request"
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/time_of_day_request"
+                      }
+                    ]
                   },
                   "end": {
-                    "$ref": "#/$defs/time_of_day_request"
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/time_of_day_request"
+                      }
+                    ]
                   },
                   "comment": {
                     "anyOf": [
@@ -7715,10 +7793,7 @@
                   }
                 },
                 "additionalProperties": false,
-                "required": [
-                  "start",
-                  "end"
-                ]
+                "description": "Both times are needed where the institution offers a spare time activity, else `plan_field_missing`; it is left out where it does not."
               }
             ]
           },
@@ -7736,6 +7811,17 @@
               }
             ],
             "description": "Excluded; null for no end."
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/plan_scope"
+              }
+            ],
+            "description": "Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day, with `repeat` and `repeat_end` the series' as they are to be saved. Else `plan_field_missing`."
           }
         },
         "additionalProperties": false,
@@ -7812,6 +7898,26 @@
         [
           "not_found",
           "pickup_not_found"
+        ],
+        [
+          "service_validation_error",
+          "plan_field_missing"
+        ],
+        [
+          "service_validation_error",
+          "plan_times_order"
+        ],
+        [
+          "service_validation_error",
+          "plan_repeat_end"
+        ],
+        [
+          "service_validation_error",
+          "pickup_name_length"
+        ],
+        [
+          "service_validation_error",
+          "plan_go_home_with_unknown"
         ],
         [
           "not_sent",
@@ -10377,7 +10483,7 @@
           },
           "end": {
             "$ref": "#/$defs/day",
-            "description": "Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`."
+            "description": "Excluded: a one-day vacation ends the day after. After `start`, which is today or later, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `vacation_period`."
           },
           "request_key": {
             "$ref": "#/$defs/request_key"
@@ -10436,8 +10542,8 @@
           "invalid_request"
         ],
         [
-          "invalid_format",
-          "invalid_period"
+          "service_validation_error",
+          "vacation_period"
         ],
         [
           "not_sent",
@@ -10847,6 +10953,26 @@
         [
           "not_found",
           "vacation_request_not_found"
+        ],
+        [
+          "service_validation_error",
+          "vacation_request_day_locked"
+        ],
+        [
+          "service_validation_error",
+          "vacation_request_day_unanswered"
+        ],
+        [
+          "service_validation_error",
+          "vacation_request_times_missing"
+        ],
+        [
+          "service_validation_error",
+          "plan_times_order"
+        ],
+        [
+          "service_validation_error",
+          "plan_outside_hours"
         ],
         [
           "not_sent",
@@ -11951,9 +12077,8 @@
           },
           "name": {
             "type": "string",
-            "minLength": 2,
             "maxLength": 100,
-            "description": "Counted after stripping."
+            "description": "Stripped before it is saved; 2 characters at least once stripped (`pickup_name_min`), else `pickup_name_length`."
           }
         },
         "required": [
@@ -11977,6 +12102,7 @@
         "not_sent",
         "not_written",
         "outcome_unknown",
+        "pickup_name_length",
         "right_missing",
         "unsettled"
       ]
@@ -12004,7 +12130,7 @@
           },
           "end": {
             "$ref": "#/$defs/day",
-            "description": "Excluded: a one-day vacation ends the day after. After `start`, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `invalid_period`."
+            "description": "Excluded: a one-day vacation ends the day after. After `start`, which is today or later, and at most a year and a day after it (`vacation_years`), a year after the 29th of February being the 28th; else `vacation_period`."
           },
           "comment": {
             "anyOf": [
@@ -12034,7 +12160,6 @@
         "child_not_found",
         "device_not_child",
         "entry_not_loaded",
-        "invalid_period",
         "invalid_request",
         "login_expired",
         "not_done",
@@ -12042,7 +12167,8 @@
         "not_written",
         "outcome_unknown",
         "right_missing",
-        "unsettled"
+        "unsettled",
+        "vacation_period"
       ]
     },
     "answer_event": {
@@ -12113,8 +12239,11 @@
       "keys": [
         "cannot_connect",
         "entry_not_loaded",
+        "event_answer_scope_missing",
         "event_not_answerable",
         "event_not_found",
+        "event_participants_none",
+        "event_participants_too_many",
         "login_expired",
         "not_done",
         "not_sent",
@@ -12217,7 +12346,12 @@
         "right_missing",
         "unsettled",
         "invalid_request",
-        "device_not_child"
+        "device_not_child",
+        "vacation_request_day_locked",
+        "vacation_request_day_unanswered",
+        "vacation_request_times_missing",
+        "plan_times_order",
+        "plan_outside_hours"
       ]
     },
     "book_meeting_time": {
@@ -13731,7 +13865,7 @@
                 "maxLength": 200
               }
             ],
-            "description": "Who the child goes home with, by name; null for none."
+            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
           },
           "self_decider_start": {
             "anyOf": [
@@ -13773,10 +13907,24 @@
                 "type": "object",
                 "properties": {
                   "start": {
-                    "$ref": "#/$defs/time_of_day_request"
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/time_of_day_request"
+                      }
+                    ]
                   },
                   "end": {
-                    "$ref": "#/$defs/time_of_day_request"
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/time_of_day_request"
+                      }
+                    ]
                   },
                   "comment": {
                     "anyOf": [
@@ -13791,10 +13939,7 @@
                   }
                 },
                 "additionalProperties": false,
-                "required": [
-                  "start",
-                  "end"
-                ]
+                "description": "Both times are needed where the institution offers a spare time activity, else `plan_field_missing`; it is left out where it does not."
               }
             ]
           },
@@ -13812,6 +13957,17 @@
               }
             ],
             "description": "Excluded; null for no end."
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/plan_scope"
+              }
+            ],
+            "description": "Required where the date's plan is a day of a series: `day` saves the day alone, as not repeating, with the series' end, and `repeat` and `repeat_end` are not used; `series` saves the series from the day, with `repeat` and `repeat_end` the series' as they are to be saved. Else `plan_field_missing`."
           }
         },
         "required": [
@@ -13835,6 +13991,7 @@
         "not_sent",
         "not_written",
         "outcome_unknown",
+        "pickup_name_length",
         "pickup_not_found",
         "plan_day_closed",
         "plan_day_past",
@@ -13842,7 +13999,11 @@
         "plan_day_unsupported",
         "plan_day_vacation",
         "plan_day_weekend",
+        "plan_field_missing",
+        "plan_go_home_with_unknown",
         "plan_outside_hours",
+        "plan_repeat_end",
+        "plan_times_order",
         "right_missing",
         "unsettled"
       ]

@@ -82,7 +82,6 @@ UNTRANSLATED = frozenset({"unauthorized", "timeout", "unknown_error"})
 """The codes Home Assistant may refuse a request its schema takes with, without a translation."""
 
 STRIPPED: dict[str, frozenset[str]] = {
-    "aula_connect/pickup/create": frozenset({"name"}),
     "aula_connect/thread/reply": frozenset({"text"}),
 }
 """The text fields of each command the contract counts the length of after stripping them, which
