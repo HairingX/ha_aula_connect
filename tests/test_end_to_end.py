@@ -388,10 +388,16 @@ async def test_a_thread_further_back_than_aula_is_searched_is_read_by_the_page_i
 async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_aula(hass: HomeAssistant) -> None:
     wednesday = next_monday(2) + timedelta(days=2)
 
+    days = [next_monday(2) + timedelta(days=offset) for offset in range(7)]
+
     def arrange(api: SimulatedAulaApi) -> None:
         api.presence_modules = {"drop_off_time": "editable", "pickup_times": "editable"}
         api.closed_days = []
         api.daily_overviews = [{"id": 1, "institutionProfile": {"id": 11, "institutionCode": "S1", "institutionName": "School"}, "status": 0}]
+        asked = {day.isoformat() for day in days}
+        api.opening_hours = [hours for hours in api.opening_hours if hours["date"] not in asked] + [
+            {"date": day.isoformat(), "type": "general_opening_hours", "openTime": "06:00", "closeTime": "18:00"} for day in days[:5]
+        ]
 
     async with set_up(hass, arrange) as (_, api):
         [entry] = hass.config_entries.async_entries(DOMAIN)
@@ -404,7 +410,7 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
         plans = await call("get_plans", week)
         nothing = {"id": None, "entry": None, "exit": None, "leaves_by": None, "exit_type": None, "exit_with": None,
                    "self_decider": None, "spare_time": None, "comment": None, "outside_opening_hours": False, "series": None}
-        assert [day["plan"] for day in plans["days"]] == [nothing] * 6 + [None]
+        assert [day["plan"] for day in plans["days"]] == [nothing] * 5 + [None] * 2
         assert (plans["types"], plans["fields"], plans["custody"]) == (
             ["picked_up_by", "self_decider", "send_home", "go_home_with"],
             {"entry": True, "exit": True, "spare_time": False},
