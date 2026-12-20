@@ -14,10 +14,11 @@ from .aula_data import AulaRuntimeData
 from .aula_data_coordinator import CLOSED_DAYS, OPENING_HOURS, PLANS, VACATIONS, daily_inputs
 from .child_day import (
     CalendarRead,
-    ChildDay,
-    DayInputs,
     child_day,
+    ChildDay,
     day_locked,
+    DayInputs,
+    guardian_text,
     institution_on,
     name_key,
     pending_requests,
@@ -138,7 +139,10 @@ def plans_answer(
         "pickup": {
             "parents": []
             if pickup is None
-            else [{"name": person.name, "relation": person.relation, "key": name_key(person.name)} for person in pickup.related_persons],
+            else [
+                {"name": person.name, "relation": person.relation, "key": name_key(person.name), "text": guardian_text(person.name, person.relation)}
+                for person in pickup.related_persons
+            ],
             "others": [] if pickup is None else [{"id": other.id, "name": other.name, "key": name_key(other.name)} for other in pickup.suggestions],
         },
         "often": runtime.memory.often(child.id),

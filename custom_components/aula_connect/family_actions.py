@@ -79,11 +79,12 @@ from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import DAILY_OVERVIEWS, MESSAGE_THREADS, NOTIFICATIONS, PLANS, REQUEST_DAYS, VACATION_REQUESTS, VACATIONS, daily_inputs
 from .child_day import (
     Bounds,
-    DayInputs,
-    InstitutionDay,
     day_locked,
+    DayInputs,
+    guardian_text,
     hours_by_day,
     institution_on,
+    InstitutionDay,
     name_key,
     one_year_after,
     plan_bounds,
@@ -2142,7 +2143,7 @@ def picking_up(name: str, pickup: AulaPickupResponsibles) -> str | None:
     names none, or not one alone."""
     key = name_key(name)
     found = [
-        *(person.name if not person.relation else f"{person.name} ({person.relation})" for person in pickup.related_persons if name_key(person.name) == key),
+        *(guardian_text(person.name, person.relation) for person in pickup.related_persons if name_key(person.name) == key),
         *(other.name for other in pickup.suggestions if name_key(other.name) == key),
     ]
     return found[0] if len(found) == 1 else None

@@ -1608,6 +1608,7 @@ A subscription, since revision 1. The action `get_plans` does the same.
 | `pickup.parents[].name` | text | yes |  |
 | `pickup.parents[].relation` | text or null | yes |  |
 | `pickup.parents[].key` | text | yes | The name's identity: its words joined by single spaces, case-folded. |
+| `pickup.parents[].text` | text | yes | How Aula's portal names the guardian to fetch the child, and plans and `often` hold them: their name, and their relation in parentheses where Aula has one. |
 | `pickup.others` | list of object | yes |  |
 | `pickup.others[].id` | [aula_id](#aula_id) | yes |  |
 | `pickup.others[].name` | text | yes |  |

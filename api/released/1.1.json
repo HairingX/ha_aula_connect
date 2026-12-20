@@ -8172,13 +8172,18 @@
                     "key": {
                       "type": "string",
                       "description": "The name's identity: its words joined by single spaces, case-folded."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "How Aula's portal names the guardian to fetch the child, and plans and `often` hold them: their name, and their relation in parentheses where Aula has one."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "relation",
-                    "key"
+                    "key",
+                    "text"
                   ]
                 }
               },

@@ -778,6 +778,12 @@ def name_key(text: str) -> str:
     return " ".join(re.sub(r"\([^()]*\)\s*$", "", text.strip()).split()).casefold()
 
 
+def guardian_text(name: str, relation: str | None) -> str:
+    """How Aula's portal names a guardian to fetch a child: their name, and their relation in
+    parentheses where Aula has one."""
+    return f"{name} ({relation})" if relation else name
+
+
 def person_of(text: str, exit_type: str | None, pickup: AulaPickupResponsibles | None) -> Person:
     """Whom `text` names as a way home of `exit_type`, matched by its `name_key`; the text in
     parentheses after the name is the relation of a guardian or a name saved to fetch the child,
