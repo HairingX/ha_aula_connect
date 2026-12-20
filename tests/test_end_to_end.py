@@ -410,7 +410,7 @@ async def test_a_guardian_plans_coming_and_going_and_who_fetches_the_child_in_au
             {"entry": True, "exit": True, "spare_time": False},
             True,
         )
-        assert plans["pickup"] == {"parents": [{"name": "Pat Example", "relation": "Mor", "key": "pat example"}], "others": []}
+        assert plans["pickup"] == {"parents": [{"name": "Pat Example", "relation": "Mor", "key": "pat example", "text": "Pat Example (Mor)"}], "others": []}
 
         assert await call("add_pickup", {"config_entry_id": entry.entry_id, "child_ids": [11], "name": "Kim Sample"}) == {"after_error": False}
         [suggestion] = api.pickup_suggestions

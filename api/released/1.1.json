@@ -7725,7 +7725,7 @@
                 "maxLength": 200
               }
             ],
-            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
+            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a guardian's name or a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is sent as Aula names it - a guardian's with their relation in parentheses - where one alone has it; any other name is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
           },
           "self_decider_start": {
             "anyOf": [
@@ -8172,13 +8172,18 @@
                     "key": {
                       "type": "string",
                       "description": "The name's identity: its words joined by single spaces, case-folded."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "How Aula's portal names the guardian to fetch the child, and plans and `often` hold them: their name, and their relation in parentheses where Aula has one."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "relation",
-                    "key"
+                    "key",
+                    "text"
                   ]
                 }
               },
@@ -13871,7 +13876,7 @@
                 "maxLength": 200
               }
             ],
-            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a name that is neither a guardian's nor a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
+            "description": "Who the child goes home with, by name; null for none. For `picked_up_by`, a guardian's name or a name saved for the child, matched by its words, case-folded, without a closing parenthesis, is sent as Aula names it - a guardian's with their relation in parentheses - where one alone has it; any other name is first saved as one who may collect the child, in the same change. For `go_home_with`, one of the children `go_home_with/list` lists: by its name and group as Aula names it, or by its name where one listed child alone has it; it is sent as Aula names it, else `plan_go_home_with_unknown`."
           },
           "self_decider_start": {
             "anyOf": [

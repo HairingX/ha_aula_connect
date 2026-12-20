@@ -2204,7 +2204,7 @@
         },
         "exit_with": {
           "name": "Med",
-          "description": "Hvem der henter barnet, eller det barn, det går hjem med, som listen over børn at gå hjem med nævner det."
+          "description": "Hvem der henter barnet, en forælder blot ved sit navn, eller det barn, det går hjem med, som listen over børn at gå hjem med nævner det."
         },
         "self_decider_start": {
           "name": "Selvbestemmer fra",

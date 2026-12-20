@@ -147,7 +147,8 @@
                 {
                   "name": "Pat Example",
                   "relation": "Mor",
-                  "key": "pat example"
+                  "key": "pat example",
+                  "text": "Pat Example (Mor)"
                 }
               ],
               "others": [

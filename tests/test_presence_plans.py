@@ -226,7 +226,7 @@ async def test_the_plans_are_the_childs_weekdays_with_why_a_day_cannot_be_planne
         "types": ["picked_up_by", "self_decider", "send_home", "go_home_with"],
         "fields": {"entry": True, "exit": True, "spare_time": False},
         "custody": True,
-        "pickup": {"parents": [{"name": "Pat Example", "relation": "Mor", "key": "pat example"}], "others": [{"id": 31, "name": "Kim Sample", "key": "kim sample"}]},
+        "pickup": {"parents": [{"name": "Pat Example", "relation": "Mor", "key": "pat example", "text": "Pat Example (Mor)"}], "others": [{"id": 31, "name": "Kim Sample", "key": "kim sample"}]},
         "often": {
             "entry": [{"value": "08:00", "count": 1, "last_used": "2026-12-29"}],
             "exit": [{"value": "15:30", "count": 1, "last_used": "2026-12-29"}],
