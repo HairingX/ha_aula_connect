@@ -4,6 +4,7 @@ is brought."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaMessageType
 from dataclasses import replace
 from datetime import date
 from typing import Any
@@ -171,7 +172,7 @@ async def test_threads_are_marked_read_and_unread_and_an_album_seen_by_action(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.message_threads = [thread_of(2), thread_of(4, read=True, subscription_id=40)]
-    aula.thread_messages = {2: [AulaMessage("m2", "Message", at(27, 8))]}
+    aula.thread_messages = {2: [AulaMessage("m2", AulaMessageType.MESSAGE, at(27, 8))]}
     aula.albums = [TRIP]
     aula.notifications = [album_note(7, 71)]
     await set_up(hass, freezer)
@@ -268,7 +269,7 @@ async def test_an_event_tells_the_device_of_the_child_aula_names(hass: HomeAssis
     assert child_device_id(hass, entry_id_of(hass), 99) is None
 
 
-async def test_a_notification_of_an_event_type_not_known_fires_as_other(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
+async def test_a_notification_of_an_event_type_not_known_fires_as_unknown(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
     await set_up(hass, freezer)
     fired: list[str] = []
 
@@ -281,6 +282,6 @@ async def test_a_notification_of_an_event_type_not_known_fires_as_other(hass: Ho
     aula.notifications = [note(AulaNewMediaNotification, "SomethingAulaAdds", "Album", "1", album_id=7, media_id=71)]
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator.async_read_everything()
     await hass.async_block_till_done()
-    assert fired == ["other"]
+    assert fired == ["unknown"]
     state = hass.states.get("event.aula_pictures")
-    assert state is not None and "other" in state.attributes["event_types"]
+    assert state is not None and "unknown" in state.attributes["event_types"]

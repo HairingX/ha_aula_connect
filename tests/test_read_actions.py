@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaEventResponse, AulaMessageType, AulaOpeningHoursType
 from dataclasses import replace
 from datetime import date, time, timedelta
 from typing import Any
@@ -67,7 +68,7 @@ async def test_the_actions_answer_with_what_the_websocket_commands_send(hass: Ho
     aula.groups = {CHILD.id: [AulaGroup(61, "3.B", "S1", True)]}
     aula.contacts = {61: [contact_of(41, "Sam Sample")]}
     aula.closed_days = [AulaClosedDay("S1", "Juleferie", date(2026, 12, 21), date(2027, 1, 1))]
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 28), "general_opening_hours", time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 28), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17))]
     aula.vacations = [AulaVacation(4, CHILD.id, date(2027, 7, 5), date(2027, 7, 9), "Sommer", True)]
     aula.vacation_requests = [vacation_request(1)]
     aula.vacation_request_details = {1: AulaVacationRequestDetail(1, CHILD.id, date(2027, 2, 15), date(2027, 2, 19), None, False, True, None, [])}
@@ -125,7 +126,7 @@ async def test_the_actions_of_the_news_and_the_messages_answer_with_no_link_of_a
         AulaMessageAttachment("Brev.pdf", AulaAttachmentKind.FILE, "https://files.example/brev"),
     ]
     aula.message_threads = [thread_of(2)]
-    aula.thread_messages = {2: [AulaMessage("m1", "Message", at(26, 8), attachments=attached)]}
+    aula.thread_messages = {2: [AulaMessage("m1", AulaMessageType.MESSAGE, at(26, 8), attachments=attached)]}
     client = await hass_ws_client(hass)
     await set_up(hass, freezer)
     posts = await _get(hass, "get_posts")
@@ -201,7 +202,7 @@ async def test_an_event_tells_the_entry_s_children_aula_lists_as_invited(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     detail = event_detail()
-    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None)])
     await set_up(hass, freezer)
     answer = (await _get(hass, "get_event", event_id=3))["event"]
     assert (answer["booked"], [child["child_id"] for child in answer["children"]]) == (None, [CHILD.id])
@@ -211,7 +212,7 @@ async def test_an_event_leaves_out_a_child_whose_device_is_disabled_before_aula_
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     detail = event_detail()
-    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, "waiting", None)])
+    aula.event_details[3] = replace(detail, invitations=[*detail.invitations, AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None)])
     await set_up(hass, freezer)
     entry = hass.config_entries.async_entries(DOMAIN)[0]
 

@@ -3,6 +3,7 @@ vacations, vacation requests and replies, and of the day today and what is remem
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaMessageType, AulaOpeningHoursType, AulaPresenceStatus, AulaUnknown, NotificationArea, NotificationEventType, NotificationType
 import ast
 import inspect
 import re
@@ -130,8 +131,8 @@ async def _days(client: MockHAClientWebSocket, hass: HomeAssistant, start: str =
 async def test_the_child_s_day_tells_its_presence_and_plan_and_the_child_its_route_and_requests(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3, check_in_time=time(7, 55))]
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 28), "general_opening_hours", time(6, 30), time(17, 0))]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT, check_in_time=time(7, 55))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 28), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17, 0))]
     aula.presence_plans = [
         AulaPresencePlan(5, CHILD.id, date(2026, 12, 28), AulaPresenceActivityType.PICKED_UP_BY, time(8), time(15, 30), "Kim Sample",
                          None, None, None, None, AulaRepeatPattern.NEVER, date(2026, 12, 28), None, False, False, False, False)
@@ -148,18 +149,18 @@ async def test_the_child_s_day_tells_its_presence_and_plan_and_the_child_its_rou
     assert today["planned"] is not None
     planned = today["planned"]
     assert (planned["entry"], planned["exit"], planned["leaves_by"], planned["exit_type"]) == ("08:00", "15:30", "15:30", "picked_up_by")
-    assert planned["exit_with"] == {"text": "Kim Sample", "name": None, "relation": None, "group": None, "kind": "pickup_name", "pickup_id": 31, "key": "kim sample"}
+    assert planned["exit_with"] == {"text": "Kim Sample", "name": "Kim Sample", "relation": None, "group": None, "kind": "pickup_name", "pickup_id": 31, "key": "kim sample"}
 
 
 async def test_the_child_s_days_are_sent_again_at_each_read_until_the_entry_is_unloaded(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.NOT_PRESENT)]
     await set_up(hass, freezer)
     msg_id, days = await _days(client, hass)
     assert days["days"][0]["presence"]["state"] == "not_arrived"
 
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.SICK)]
     coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.data_coordinator
     await coordinator.async_read_everything()
     message = await client.receive_json()
@@ -201,11 +202,11 @@ async def test_reporting_sick_sends_it_once_remembers_the_day_and_reads_presence
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     await set_up(hass, freezer)
-    reads = aula.reads.count("get_sick_report_route")
+    configurations = aula.reads.count("get_presence_configurations")
     overviews = aula.reads.count("get_daily_overviews")
     assert await _result(client, _child(hass, "sick/report")) == {"after_error": False, "route": "aula"}
     assert aula.writes == [("report_sick", (CHILD.id,))]
-    assert aula.reads.count("get_sick_report_route") == reads
+    assert aula.reads.count("get_presence_configurations") == configurations
     await hass.async_block_till_done(wait_background_tasks=True)
     assert aula.reads.count("get_daily_overviews") > overviews
     [entry] = hass.config_entries.async_entries(DOMAIN)
@@ -220,13 +221,13 @@ async def test_reporting_sick_sends_it_once_remembers_the_day_and_reads_presence
 async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.SICK)]
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     coordinator = entry.runtime_data.data_coordinator
     freezer.move_to(at(28, 17, 10))
     await coordinator.async_refresh()
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=0)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.NOT_PRESENT)]
 
     freezer.move_to(at(29, 0, 5))
     async_fire_time_changed(hass)
@@ -248,7 +249,7 @@ async def test_a_sick_day_is_not_taken_for_the_next_after_midnight(
 async def test_the_overview_read_before_midnight_is_not_the_new_day_s_record(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.SICK)]
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     freezer.move_to(at(29, 0, 1))
@@ -614,7 +615,7 @@ async def test_request_day_locks_today_closing_day_and_deadline(
         vacation_request(2, start_date=date(2026, 12, 28), end_date=date(2026, 12, 30), response_deadline=date(2026, 12, 27)),
         vacation_request(3, is_editable=False),
     ]
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), "closed_day", None, None)]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), AulaOpeningHoursType.CLOSED_DAY, None, None)]
     await set_up(hass, freezer)
     answer = await _result(client, _child(hass, "vacation_request/list"))
     assert [(request["id"], request["can_answer"]) for request in answer["vacation_requests"]] == [(1, True), (2, False), (3, False)]
@@ -641,10 +642,10 @@ async def test_request_bounds_fall_back_to_0500_2359(
 ) -> None:
     aula.vacation_requests = [vacation_request(1, start_date=date(2026, 12, 29), end_date=date(2027, 1, 1))]
     aula.opening_days = [
-        AulaOpeningDay("S1", date(2026, 12, 29), "specific_opening_hours", time(7), time(16)),
-        AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17)),
-        AulaOpeningDay("S1", date(2026, 12, 31), "default_opening_hours", None, None),
-        AulaOpeningDay("S2", date(2027, 1, 1), "general_opening_hours", time(6), time(18)),
+        AulaOpeningDay("S1", date(2026, 12, 29), AulaOpeningHoursType.SPECIFIC_OPENING_HOURS, time(7), time(16)),
+        AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17)),
+        AulaOpeningDay("S1", date(2026, 12, 31), AulaOpeningHoursType.DEFAULT_OPENING_HOURS, None, None),
+        AulaOpeningDay("S2", date(2027, 1, 1), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6), time(18)),
     ]
     await set_up(hass, freezer)
     [request] = (await _result(client, _child(hass, "vacation_request/list")))["vacation_requests"]
@@ -663,7 +664,7 @@ async def test_request_hours_are_read_once_and_only_for_the_days_ahead_not_held(
         vacation_request(1, start_date=date(2026, 12, 1), end_date=date(2026, 12, 2)),
         vacation_request(2, start_date=date(2026, 12, 29), end_date=date(2026, 12, 30)),
     ]
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), "closed_day", None, None)]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), AulaOpeningHoursType.CLOSED_DAY, None, None)]
     await set_up(hass, freezer)
     aula.opening_asked.clear()
     answer = await _result(client, _child(hass, "vacation_request/list"))
@@ -674,7 +675,7 @@ async def test_request_hours_are_read_once_and_only_for_the_days_ahead_not_held(
         vacation_request(3, start_date=date(2027, 2, 12), end_date=date(2027, 2, 16)),
         vacation_request(4, start_date=date(2027, 3, 1), end_date=date(2027, 3, 2)),
     ]
-    aula.opening_days.append(AulaOpeningDay("S1", date(2027, 3, 2), "closed_day", None, None))
+    aula.opening_days.append(AulaOpeningDay("S1", date(2027, 3, 2), AulaOpeningHoursType.CLOSED_DAY, None, None))
     await hass.config_entries.async_reload(_entry_id(hass))
     aula.opening_asked.clear()
     answer = await _result(client, _child(hass, "vacation_request/list"))
@@ -897,25 +898,25 @@ async def test_a_child_seen_sick_in_the_presence_read_is_kept_in_its_record_and_
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [
-        AulaDailyOverview(id=1, institution_profile=SCHOOL, status=1),
-        AulaDailyOverview(id=2, institution_profile=replace(SCHOOL, id=99), status=1),
+        AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.SICK),
+        AulaDailyOverview(id=2, institution_profile=replace(SCHOOL, id=99), status=AulaPresenceStatus.SICK),
     ]
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     memory = entry.runtime_data.memory
     assert memory.records(CHILD.id)[date(2026, 12, 28)].status == 1 and memory.records(99) == {}
-    routes = aula.reads.count("get_sick_report_route")
+    configurations = aula.reads.count("get_presence_configurations")
     coordinator = entry.runtime_data.data_coordinator
     await coordinator.async_read_everything()
-    assert aula.reads.count("get_sick_report_route") == routes
+    assert aula.reads.count("get_presence_configurations") == configurations
     freezer.tick(timedelta(hours=1))
-    with patch.object(aula, "get_sick_report_route", AsyncMock(side_effect=ConnectionError("down"))):
+    with patch.object(aula, "get_presence_configurations", AsyncMock(side_effect=ConnectionError("down"))):
         await coordinator.async_read_everything()
-    assert "sick report routes" in coordinator.data.unreadable
+    assert "presence configurations" in coordinator.data.unreadable
     assert coordinator.data.sick_routes == {CHILD.id: AulaSickReportRoute.AULA}
     await coordinator.async_read_everything()
     assert coordinator.data.unreadable == frozenset()
-    with patch.object(aula, "get_sick_report_route", AsyncMock(side_effect=AulaCredentialError("expired"))):
+    with patch.object(aula, "get_presence_configurations", AsyncMock(side_effect=AulaCredentialError("expired"))):
         freezer.tick(timedelta(hours=1))
         await coordinator.async_read_everything()
     assert entry.state is ConfigEntryState.LOADED and not coordinator.last_update_success
@@ -1060,10 +1061,10 @@ async def test_the_news_feed_s_newest_posts_say_which_are_unread_to_the_guardian
 
 def post_note(post_id: int, notification_id: str | None = None) -> AulaPostNotification:
     return AulaPostNotification(
-        notification_area="Posts",
-        notification_event_type="PostSharedWithMe",
+        notification_area=NotificationArea.POSTS,
+        notification_event_type=NotificationEventType.POST_SHARED_WITH_ME,
         notification_id=notification_id or f"PostSharedWithMe:{post_id}",
-        notification_type="Badge",
+        notification_type=NotificationType.BADGE,
         expires=at(31, 8),
         triggered=at(27, 8),
         institution_code="S1",
@@ -1106,10 +1107,10 @@ async def test_marking_a_post_seen_is_refused_where_the_options_do_not_allow_it(
     assert aula.writes == []
 
 
-def album_note(album_id: int, media_id: int, notification_type: str = "Badge") -> AulaNewMediaNotification:
+def album_note(album_id: int, media_id: int, notification_type: NotificationType = NotificationType.BADGE) -> AulaNewMediaNotification:
     return AulaNewMediaNotification(
-        notification_area="Album",
-        notification_event_type="NewMedia",
+        notification_area=NotificationArea.ALBUM,
+        notification_event_type=NotificationEventType.NEW_MEDIA_IN_ALBUM,
         notification_id=f"NewMedia:{media_id}",
         notification_type=notification_type,
         expires=at(31, 8),
@@ -1223,7 +1224,7 @@ async def test_an_album_marked_seen_has_the_badges_of_its_unseen_pictures_delete
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.albums = [TRIP]
-    aula.notifications = [album_note(7, 71), album_note(7, 72), album_note(7, 72, "Alert"), album_note(8, 81)]
+    aula.notifications = [album_note(7, 71), album_note(7, 72), album_note(7, 72, NotificationType.ALERT), album_note(8, 81)]
     await set_up(hass, freezer)
     seen = await _result(client, {"type": "aula_connect/album/mark_seen", "entry_id": _entry_id(hass), "album_id": 7})
     assert seen == {"after_error": False, "notifications_deleted": 2}
@@ -1239,10 +1240,10 @@ async def test_an_album_marked_seen_has_the_badges_of_its_unseen_pictures_delete
 
 def tagged_note(media_id: int) -> AulaTaggedInMediaNotification:
     return AulaTaggedInMediaNotification(
-        notification_area="Album",
-        notification_event_type="TaggedInMedia",
+        notification_area=NotificationArea.ALBUM,
+        notification_event_type=NotificationEventType.TAGGED_IN_MEDIA,
         notification_id=f"TaggedInMedia:1-{media_id}",
-        notification_type="Badge",
+        notification_type=NotificationType.BADGE,
         triggered=at(27, 8),
         institution_profile_id=21,
     )
@@ -1354,10 +1355,10 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
     aula.message_threads = [thread_of(2, last_read_message_id="m1"), thread_of(3, read=True, last_read_message_id="m9")]
     aula.thread_messages = {
         2: [
-            AulaMessage("m3", "Message", at(27, 9), sender=_person("Pat Example", "guardian", 21), text=AulaMessageText("<p>Tak</p>")),
-            AulaMessage("m2", "Message", at(27, 8), sender=_person("Mor til Bo", "guardian", 77), text=AulaMessageText("<p>Også os</p>")),
-            AulaMessage("m1", "Message", at(26, 8), sender=_person("Karen Lund", "employee", 31), text=None),
-            AulaMessage("m0", "RecipientsAdded", at(25, 8)),
+            AulaMessage("m3", AulaMessageType.MESSAGE, at(27, 9), sender=_person("Pat Example", "guardian", 21), text=AulaMessageText("<p>Tak</p>")),
+            AulaMessage("m2", AulaMessageType.MESSAGE, at(27, 8), sender=_person("Mor til Bo", "guardian", 77), text=AulaMessageText("<p>Også os</p>")),
+            AulaMessage("m1", AulaMessageType.MESSAGE, at(26, 8), sender=_person("Karen Lund", "employee", 31), text=None),
+            AulaMessage("m0", AulaMessageType.RECIPIENTS_ADDED, at(25, 8)),
         ]
     }
     await set_up(hass, freezer)
@@ -1380,7 +1381,7 @@ async def test_messages_carry_unread(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [thread_of(2, last_read_message_id="m1"), thread_of(3, read=True), thread_of(4)]
-    written = [AulaMessage(f"m{index}", "Message", at(20 + index, 8)) for index in range(3, -1, -1)]
+    written = [AulaMessage(f"m{index}", AulaMessageType.MESSAGE, at(20 + index, 8)) for index in range(3, -1, -1)]
     aula.thread_messages = {2: written, 3: written, 4: written}
     await set_up(hass, freezer)
 
@@ -1426,7 +1427,7 @@ async def test_a_message_tells_what_is_attached_and_where_it_opens(
         AulaMessageAttachment("Referat", AulaAttachmentKind.DOCUMENT, None),
     ]
     aula.message_threads = [thread_of(2)]
-    aula.thread_messages = {2: [AulaMessage("m1", "Message", at(26, 8), sender=_person("Karen Lund", "employee", 31), attachments=attached)]}
+    aula.thread_messages = {2: [AulaMessage("m1", AulaMessageType.MESSAGE, at(26, 8), sender=_person("Karen Lund", "employee", 31), attachments=attached)]}
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
     assert answer["messages"][0]["attachments"] == [
@@ -1437,15 +1438,15 @@ async def test_a_message_tells_what_is_attached_and_where_it_opens(
     assert answer["messages"][0]["kind"] == "message"
 
 
-async def test_a_message_or_attachment_of_a_kind_aula_adds_later_is_told_as_other(
+async def test_a_message_or_attachment_of_a_kind_aula_adds_later_is_told_as_unknown(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     unknown: dict[str, Any] = {"name": "Scan", "kind": "scan", "url": "https://files.example/scan"}
     aula.message_threads = [thread_of(2)]
-    aula.thread_messages = {2: [AulaMessage("m1", "Forwarded", at(26, 8), attachments=[AulaMessageAttachment(**unknown)])]}
+    aula.thread_messages = {2: [AulaMessage("m1", AulaUnknown("messaging.getMessagesForThread messageType", "Forwarded"), at(26, 8), attachments=[AulaMessageAttachment(**unknown)])]}
     await set_up(hass, freezer)
     [message] = (await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2}))["messages"]
-    assert (message["kind"], [attachment["kind"] for attachment in message["attachments"]]) == ("other", ["other"])
+    assert (message["kind"], [attachment["kind"] for attachment in message["attachments"]]) == ("unknown", ["unknown"])
 
 
 async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
@@ -1453,7 +1454,7 @@ async def test_a_thread_further_back_than_the_newest_is_read_by_its_id(
 ) -> None:
     aula.message_threads = [thread_of(2)]
     aula.older_threads = [thread_of(7), thread_of(8, sensitive=True)]
-    aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8), text=AulaMessageText("<p>Før</p>"))]}
+    aula.thread_messages = {7: [AulaMessage("m7", AulaMessageType.MESSAGE, at(20, 8), text=AulaMessageText("<p>Før</p>"))]}
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 7})
     assert answer["thread"]["id"] == 7
@@ -1530,7 +1531,7 @@ async def test_a_thread_is_marked_read_once_and_a_sensitive_or_unknown_one_is_re
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:
     aula.message_threads = [thread_of(2), thread_of(4), thread_of(3, sensitive=True)]
-    aula.thread_messages = {2: [AulaMessage("m2", "Message", at(27, 8))]}
+    aula.thread_messages = {2: [AulaMessage("m2", AulaMessageType.MESSAGE, at(27, 8))]}
     await set_up(hass, freezer)
     marked = await _result(client, {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass), "thread_id": 2})
     assert marked == {"after_error": False, "changed": True}
@@ -1585,7 +1586,7 @@ async def test_a_thread_further_back_than_the_newest_is_marked_read_and_replied_
 ) -> None:
     aula.message_threads = [thread_of(2)]
     aula.older_threads = [thread_of(7), thread_of(8, sensitive=True)]
-    aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8))]}
+    aula.thread_messages = {7: [AulaMessage("m7", AulaMessageType.MESSAGE, at(20, 8))]}
     await set_up(hass, freezer)
     read = {"type": "aula_connect/thread/mark_read", "entry_id": _entry_id(hass)}
     reply = {"type": "aula_connect/thread/reply", "entry_id": _entry_id(hass), "text": "Tak"}
@@ -1605,7 +1606,7 @@ async def test_a_thread_further_back_than_aula_is_searched_is_found_by_the_page_
     aula.message_threads = [thread_of(2)]
     aula.older_per_page = 1
     aula.older_threads = [*(thread_of(100 + index) for index in range(12)), thread_of(7, subscription_id=70), thread_of(8, sensitive=True)]
-    aula.thread_messages = {7: [AulaMessage("m7", "Message", at(20, 8))]}
+    aula.thread_messages = {7: [AulaMessage("m7", AulaMessageType.MESSAGE, at(20, 8))]}
     await set_up(hass, freezer)
     opened = {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 7}
     assert (await _error(client, opened))["code"] == "not_found"
@@ -1650,10 +1651,10 @@ async def test_a_reply_about_a_child_in_a_thread_further_back_than_aula_is_searc
 
 def _message_note(thread_id: int, notification_id: str) -> AulaMessageNotification:
     return AulaMessageNotification(
-        notification_area="Messages",
-        notification_event_type="NewMessagePrivateInbox",
+        notification_area=NotificationArea.MESSAGES,
+        notification_event_type=NotificationEventType.NEW_MESSAGE_PRIVATE_INBOX,
         notification_id=notification_id,
-        notification_type="Badge",
+        notification_type=NotificationType.BADGE,
         expires=at(31, 8),
         triggered=at(27, 8),
         folder_id=None,
@@ -1729,10 +1730,10 @@ async def test_the_closed_days_and_the_hours_of_the_child_s_institution_are_read
         AulaClosedDay("OTHER", "Andet", date(2026, 12, 21), date(2026, 12, 21)),
     ]
     aula.opening_days = [
-        AulaOpeningDay("S1", date(2026, 12, 28), "general_opening_hours", time(6, 30), time(17)),
-        AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17)),
-        AulaOpeningDay("S1", date(2026, 12, 29), "closed_day", None, None),
-        AulaOpeningDay("OTHER", date(2026, 12, 28), "general_opening_hours", time(7), time(16)),
+        AulaOpeningDay("S1", date(2026, 12, 28), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17)),
+        AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17)),
+        AulaOpeningDay("S1", date(2026, 12, 29), AulaOpeningHoursType.CLOSED_DAY, None, None),
+        AulaOpeningDay("OTHER", date(2026, 12, 28), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(7), time(16)),
     ]
     await set_up(hass, freezer)
     answer = await _result(client, _child(hass, "opening_hours/get", start="2026-12-28", end="2027-01-03"))
@@ -2031,7 +2032,7 @@ async def test_what_no_one_may_do_is_neither_read_from_aula_nor_an_entity(
 ) -> None:
     await set_up(hass, freezer, options={"shared_rights": []})
     assert {"get_notifications", "get_vacation_requests", "get_daily_overviews"} <= set(aula.reads)
-    assert not {"get_message_thread_page", "get_sick_report_route"} & set(aula.reads)
+    assert not {"get_message_thread_page", "get_presence_configurations"} & set(aula.reads)
     assert hass.states.get("binary_sensor.aula_unread_message") is None
     assert hass.states.get("calendar.aula_events_alma_school") is not None
 

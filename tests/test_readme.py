@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaPresenceStatus
 import re
 from datetime import time
 from pathlib import Path
@@ -57,7 +58,7 @@ async def created_entities(hass: HomeAssistant, aula: FakeAula, freezer: FrozenD
         AulaDailyOverview(
             id=1,
             institution_profile=SCHOOL,
-            status=7,
+            status=AulaPresenceStatus.PHYSICAL_PLACEMENT,
             check_in_time=time(8, 5),
             check_in_time_expected=time(8, 0),
             is_default_check_in_time_expected=False,

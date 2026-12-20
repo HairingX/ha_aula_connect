@@ -3,6 +3,7 @@ institution, as Aula answers with the last day it registered on any other."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaOpeningHoursType
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -112,7 +113,7 @@ OFF: dict[str, Any] = {"state": "off", "phase": "none", "since": None, "check_in
     ("when", "opening", "closed"),
     [
         (SATURDAY, [], []),
-        (CLOSED_WEDNESDAY, [AulaOpeningDay("S1", date(2026, 12, 30), "closed_day", None, None)], []),
+        (CLOSED_WEDNESDAY, [AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.CLOSED_DAY, None, None)], []),
         (HOLIDAY_THURSDAY, [], HOLIDAY),
     ],
     ids=["weekend", "closed day by the hours", "weekday of Aula's closed days"],
@@ -172,7 +173,7 @@ async def test_a_sick_status_aula_keeps_from_the_last_registered_day_is_not_reme
     ("when", "opening", "closed"),
     [
         (OPEN_TUESDAY, [], []),
-        (SATURDAY, [AulaOpeningDay("S1", date(2027, 1, 2), "specific_opening_hours", time(9), time(13))], []),
+        (SATURDAY, [AulaOpeningDay("S1", date(2027, 1, 2), AulaOpeningHoursType.SPECIFIC_OPENING_HOURS, time(9), time(13))], []),
         (HOLIDAY_THURSDAY, [], [AulaClosedDay("OTHER", "Holiday", date(2026, 12, 31), date(2027, 1, 1))]),
     ],
     ids=["weekday", "weekend day with hours", "weekday another institution is closed"],
@@ -222,7 +223,7 @@ async def test_where_the_opening_hours_could_not_be_read_a_weekends_overview_is_
 async def test_general_hours_inside_a_closed_period_are_closed_and_not_dated(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: Callable[[], Awaitable[MockHAClientWebSocket]]
 ) -> None:
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 31), "general_opening_hours", time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 31), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17))]
     aula.closed_days = HOLIDAY
     await _on(hass, aula, freezer, HOLIDAY_THURSDAY)
     day = await _today(hass, client)
@@ -236,7 +237,7 @@ async def test_closed_saturday_with_fridays_times_is_off_without_times(
 ) -> None:
     """S1, read through the fake client, with the memory saved and loaded again between the dates."""
     friday, saturday = date(2027, 1, 8), date(2027, 1, 9)
-    aula.opening_days = [AulaOpeningDay("S1", friday, "specific_opening_hours", time(6, 30), time(13))]
+    aula.opening_days = [AulaOpeningDay("S1", friday, AulaOpeningHoursType.SPECIFIC_OPENING_HOURS, time(6, 30), time(13))]
     aula.closed_days = [AulaClosedDay("S1", "Vinterferie", saturday, date(2027, 1, 15))]
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaEventResponse, AulaLessonStatus, AulaUnknown, AulaWeeklyPlanTaskType
 from datetime import date, datetime
 from typing import Any
 from unittest.mock import patch
@@ -148,7 +149,7 @@ async def test_a_lesson_shows_its_teachers_its_room_and_a_substitute(
             at(28, 11),
             at(28, 12),
             type="lesson",
-            lesson=AulaCalendarEventLesson("L1", "substitute", [teacher]),
+            lesson=AulaCalendarEventLesson("L1", AulaLessonStatus.SUBSTITUTE, [teacher]),
             primary_resource=AulaCalendarEventResource(5, "Room 4"),
         )
     ]
@@ -167,10 +168,20 @@ async def test_a_lesson_shows_its_teachers_its_room_and_a_substitute(
 async def test_an_invitation_not_yet_answered_says_so(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.events[SCHOOL.id] = [event(2, "Trip", at(29, 9), at(29, 15), response_status="waiting")]
+    aula.events[SCHOOL.id] = [event(2, "Trip", at(29, 9), at(29, 15), response_status=AulaEventResponse.WAITING)]
     await set_up(hass, freezer)
     [found] = await events(hass, "calendar.aula_events_alma_school", at(29, 0), at(30, 0))
     assert found["description"] == "Status: Afventer svar"
+
+
+async def test_an_answer_aula_connect_does_not_know_adds_no_status(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    unknown = AulaUnknown("calendar.getEventsByProfileIdsAndResourceIds responseStatus", "x")
+    aula.events[SCHOOL.id] = [event(2, "Trip", at(29, 9), at(29, 15), response_status=unknown)]
+    await set_up(hass, freezer)
+    [found] = await events(hass, "calendar.aula_events_alma_school", at(29, 0), at(30, 0))
+    assert "description" not in found
 
 
 def _meeting(answer_for: int | None) -> AulaCalendarEvent:
@@ -286,8 +297,8 @@ async def test_a_birthday_already_past_this_year_is_next_years(
 async def test_a_weekly_plans_task_is_an_all_day_event_with_a_short_summary(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    long_task = AulaDailyPlanTask("Teacher", "Read page 4\nand page 5", "3A", 41, "Danish", "task")
-    comment = AulaDailyPlanTask("", "x" * 80, "", 42, "", "comment", title=None)
+    long_task = AulaDailyPlanTask("Teacher", "Read page 4\nand page 5", "3A", 41, "Danish", AulaWeeklyPlanTaskType.TASK)
+    comment = AulaDailyPlanTask("", "x" * 80, "", 42, "", AulaWeeklyPlanTaskType.COMMENT, title=None)
     aula.weekly_plans = [
         AulaWeeklyPlan(
             from_date=date(2026, 12, 28),
@@ -295,7 +306,7 @@ async def test_a_weekly_plans_task_is_an_all_day_event_with_a_short_summary(
             to_date=date(2027, 1, 3),
             unilogin="alma",
             daily_plans=[
-                AulaDailyPlan(date(2026, 12, 25), [AulaDailyPlanTask("", "Past", "", 40, "", "comment")]),
+                AulaDailyPlan(date(2026, 12, 25), [AulaDailyPlanTask("", "Past", "", 40, "", AulaWeeklyPlanTaskType.COMMENT)]),
                 AulaDailyPlan(date(2026, 12, 29), [long_task, comment]),
             ],
         )
@@ -365,8 +376,8 @@ async def test_a_lesson_awaiting_an_answer_lists_its_teachers_then_the_status(
             at(29, 9),
             at(29, 10),
             type="lesson",
-            lesson=AulaCalendarEventLesson("L2", "normal", [teacher]),
-            response_status="waiting",
+            lesson=AulaCalendarEventLesson("L2", AulaLessonStatus.NORMAL, [teacher]),
+            response_status=AulaEventResponse.WAITING,
         )
     ]
     await set_up(hass, freezer)
@@ -378,7 +389,7 @@ async def test_a_lesson_awaiting_an_answer_lists_its_teachers_then_the_status(
 async def test_a_task_with_a_title_shows_the_title_and_then_the_content(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    task = AulaDailyPlanTask("", "Pages 4-5", "", 43, "", "task", title="Homework")
+    task = AulaDailyPlanTask("", "Pages 4-5", "", 43, "", AulaWeeklyPlanTaskType.TASK, title="Homework")
     aula.weekly_plans = [
         AulaWeeklyPlan(date(2026, 12, 28), "Week 53", date(2027, 1, 3), "alma", [AulaDailyPlan(date(2026, 12, 29), [task])])
     ]
@@ -397,7 +408,7 @@ async def test_the_calendars_show_what_aula_says_a_day_later(
     aula.events[PARENT_AT_SCHOOL.id] = [event(9, "Meeting", at(30, 19), at(30, 20))]
     aula.weekly_plans = [
         AulaWeeklyPlan(date(2026, 12, 28), "Week 53", date(2027, 1, 3), "alma", [
-            AulaDailyPlan(date(2026, 12, 30), [AulaDailyPlanTask("", "Read", "", 44, "", "comment")])
+            AulaDailyPlan(date(2026, 12, 30), [AulaDailyPlanTask("", "Read", "", 44, "", AulaWeeklyPlanTaskType.COMMENT)])
         ])
     ]
     aula.easyiq_plans = [AulaEasyiqWeeklyPlan("Week 53", date(2026, 12, 28), date(2027, 1, 3), [

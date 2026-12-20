@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 
+from aula_connect.api.models.module import AulaPresenceStatus
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -166,7 +167,7 @@ async def test_a_part_that_fails_once_is_read_again_and_nothing_becomes_unavaila
     entity: str,
     other: str,
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT)]
     await set_up(hass, freezer)
     with patch.object(aula, method, side_effect=failing_once(getattr(aula, method))):
         await _refresh(hass, freezer, 6)
@@ -187,7 +188,7 @@ async def test_a_part_that_fails_twice_in_a_row_makes_only_its_entities_unavaila
     entity: str,
     other: str,
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT)]
     await set_up(hass, freezer)
     with patch.object(aula, method, side_effect=ConnectionError("down")):
         await _refresh_hourly(hass, freezer, 11, 12)

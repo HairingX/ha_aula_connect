@@ -3,6 +3,7 @@ the rest when it is due or the notifications of it change."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaOpeningHoursType
 import asyncio
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -20,7 +21,7 @@ from aula_connect.api.models.module import (
     AulaPresencePlan,
     AulaPresenceStatus,
     AulaRepeatPattern,
-    AulaSickReportRoute,
+    AulaPresenceConfiguration,
 )
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -148,7 +149,7 @@ async def test_a_child_gone_home_is_read_next_at_its_institutions_opening_and_ne
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     """A read at midnight would date the status carried from the day before to the new date."""
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), "general_opening_hours", time(6, 30), time(17, 0))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 29), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17, 0))]
     aula.daily_overviews = [_overview(AulaPresenceStatus.CHECKED_OUT)]
     await set_up(hass, freezer)
     for when in (at(28, 10, 5), at(28, 16, 0), at(29, 0, 0), at(29, 6, 25)):
@@ -228,13 +229,13 @@ async def test_a_round_that_times_out_leaves_what_it_read_to_be_read_again(
     aula.notifications = [message_note(3)]
     aula.message_threads = [thread("Trip", id=3, read=False)]
 
-    async def hanging(child: AulaChildProfile) -> AulaSickReportRoute:
+    async def hanging(children: list[AulaChildProfile]) -> list[AulaPresenceConfiguration]:
         freezer.tick(timedelta(minutes=5))
         await asyncio.sleep(3600)
-        return AulaSickReportRoute.AULA
+        return []
 
     freezer.move_to(at(28, 11, 5))
-    with patch.object(aula, "get_sick_report_route", hanging):
+    with patch.object(aula, "get_presence_configurations", hanging):
         await coordinator.async_refresh()
     assert not coordinator.last_update_success
     assert coordinator.data.message_threads == []
@@ -253,13 +254,13 @@ async def test_a_round_that_times_out_counts_no_mismatch_of_the_threads_it_read(
     aula.notifications = [message_note(3)]
     aula.message_threads = [thread("Trip", id=3, read=False), thread("Party", id=4, read=False)]
 
-    async def hanging(child: AulaChildProfile) -> AulaSickReportRoute:
+    async def hanging(children: list[AulaChildProfile]) -> list[AulaPresenceConfiguration]:
         freezer.tick(timedelta(minutes=5))
         await asyncio.sleep(3600)
-        return AulaSickReportRoute.AULA
+        return []
 
     freezer.move_to(at(28, 11, 5))
-    with patch.object(aula, "get_sick_report_route", hanging):
+    with patch.object(aula, "get_presence_configurations", hanging):
         await coordinator.async_refresh()
     assert not coordinator.last_update_success
 

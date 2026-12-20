@@ -136,8 +136,10 @@ more, as Aula's own app has push notifications to say so and the integration non
   Once a day, and at set-up, it reads the institutions' hours and closed days for the next two
   weeks, the children's registered vacations, and their plans of today and tomorrow; a read of
   the hours that fails is tried again an hour later, the last good values kept meanwhile. A
-  weekday Aula tells no hours for is 6 to 18, a weekend day closed. The sick-report routes it
-  reads hourly, where someone may report sick.
+  weekday Aula tells no hours for is 6 to 18, a weekend day closed. The children's presence
+  configurations it reads hourly, all in one request, where someone may report sick: each child's
+  sick-report route is worked out from them and the login's widgets, by the library's
+  `sick_route_of`.
 
   Aula's daily overview (`presence.getDailyOverview`) names no day: how it is dated is under
   [A child's day](#a-childs-day). When presence is next read is worked out from the child's
@@ -204,8 +206,8 @@ more, as Aula's own app has push notifications to say so and the integration non
   and a read that failed, or one for no children, tells nothing. Aula is asked for the
   notifications of the children whose device is enabled, so each one seen is kept with the
   children it was asked for, and forgotten only once a read that asked all of them no longer has
-  it: a child's device disabled and enabled again fires nothing again. A notification of an area
-  or an event type Aula's web app does not know fires nothing.
+  it: a child's device disabled and enabled again fires nothing again. A notification of an event
+  type the library does not know fires as `unknown`; one of an area it does not know fires nothing.
 
 A part of Aula that cannot be read - the login, the daily overviews, the threads, the
 notifications, or one kind of calendar - is read once more after 10 seconds, and a daily overview
@@ -214,6 +216,19 @@ part become unavailable; the data from before stays in place for when it can be 
 log says so once, and once more when Aula can be read in full again. A round that fails as a
 whole, as when the four minutes it may take have passed, is thrown away whole: what it
 read counts as not read, and what it was asked to read is asked of the next round.
+
+A value Aula sends where the library reads one of a known set - a presence status, a lesson's
+status, a kind of event or of notification - and that the library does not know is its
+`AulaUnknown`, never guessed. Every table that names such a value for the API is keyed by the
+library's own enum, so a value not known is `unknown` wherever it is sent, and only Aula's own
+`other` of a calendar event stays `other`. The library notes each such value as an anomaly, with
+the field and the raw value alone; Aula Connect raises one repair issue for each field and value,
+named by a hash of the two, for every login together and whatever the option to be told of what
+is new says: a value not known is a fact shown as unknown to every user, and only a report of it
+makes it known. The issue is persistent, so a restart keeps it while the anomaly, kept in memory,
+is gone; at each setup an issue whose value the library now knows is deleted, and the last entry
+removed deletes them all. A date's record keeps Aula's status as sent, so a status learnt later
+is read anew from it.
 
 Which calendars an institution has follows the widgets Aula lists for it: weekly plans and
 birthdays with the weekly plan widget, EasyIQ with EasyIQ's, newsletters with MinUddannelse's.
@@ -251,7 +266,7 @@ lists the child. A child Aula lists anew gets its device and entities at the rea
 - An event entity per entry for each kind of Aula's notifications - calendar, schedule, presence
   (Aula's coming and going), messages, posts, pictures (Gallery and Album), documents, administration and file
   scanning - each with every event type Aula's web app knows, as which kind sends which type is
-  not known, and `other` for a type Aula adds that is not known yet. Its data is uniform: the
+  not known, and `unknown` for a type Aula adds that is not known yet. Its data is uniform: the
   entry's id, the device of the child Aula names (`device_id`, None where the login has no such
   child), and Aula's ids of what the item is about (`child_id`, `event_id`, `vacation_request_id`, `post_id`, `thread_id`, `album_id`, `media_ids`,
   `common_file_id`, `document_id`), each None where none is named; of a message only the thread's
@@ -331,8 +346,9 @@ kept beside the one that replaced it.
   draws only that one as deleted, and null for an unknown status, `support`, whether it is a
   second teacher in another lesson ("2 lærere"), and `subject_key`, the key its subject is matched
   by (see [The things to bring](#the-things-to-bring)), a task's `subject_key` too, null where it
-  names no subject, an event's and a task's kind `other` where Aula adds one the
-  API does not name - `weeks`, each week the period touches by its Monday (`start`), with `plan`,
+  names no subject, an event's and a task's kind `unknown` where Aula adds one the
+  API does not name, an event's kind `other` where it is Aula's own `other` - `weeks`, each week
+  the period touches by its Monday (`start`), with `plan`,
   `published` where its weekly plan holds a task or a note for the child, `empty` where it holds
   none, `none` where the institution has no weekly plans, and null where they could not be read,
   the tasks read for the whole of each week, and the days asked keeping their tasks where only the
@@ -475,7 +491,7 @@ kept beside the one that replaced it.
   passed, to which the guardian is invited, not as a child - and empty where Aula lists none, as a notification of an
   event names no child and none is guessed; `booked`, the time booked for the child asked for; the description as Aula has it, HTML included; the place; who created it, with their
   role, null where Aula's role is a guardian's or a child's, as Aula's web app names no one then, and who organises it too; the groups invited; how many were invited and how many
-  answered (`invited_count`, `answered_count`), never who; the guardian's own answer, `other` for
+  answered (`invited_count`, `answered_count`), never who; the guardian's own answer, `unknown` for
   one the API does not name, and when it was given; the `deadline` and whether it passed; the time
   booked for the child and where; how many attachments (`attachment_count`); and whether it is
   private or deleted. It tells too whether the guardian may answer it: `can_answer`, where the
@@ -576,7 +592,7 @@ kept beside the one that replaced it.
   `notifications_deleted`, how many notifications were deleted.
 - `aula_connect/notification/list` takes an entry and a kind and, with `unread`, answers with
   that kind's unread items one by one, in Aula's order (`unread_items`), as `notifications`: each
-  with its `key`, event type (`other` for one Aula adds), when it was last notified, Aula's ids of
+  with its `key`, event type (`unknown` for one Aula adds), when it was last notified, Aula's ids of
   what it is about and its title, from the notification itself, and every other part null where
   it is not of that item; an item naming an event has the `event`, read alone from
   Aula (`calendar.getEventById`), of the occurrence the invitation's notification names where it
@@ -637,10 +653,10 @@ kept beside the one that replaced it.
   and `more`. It only reads, once, when asked: it is never polled or tried again, and nothing of
   it is kept. A page below 0 is `invalid_format`. `aula_connect/thread/get` takes an entry and a thread's id and
   answers with its newest page of messages: each one's kind (`message`, `message_edited`,
-  `message_deleted`, `auto_reply`, `recipients_added`, `recipients_removed`, or `other` for one
+  `message_deleted`, `auto_reply`, `recipients_added`, `recipients_removed`, or `unknown` for one
   Aula adds), time, text, and who wrote it, by name
   and role, and whether it was the guardian, and what is attached to it - a file, a picture or a
-  video, a link, or a document of Aula's own, `other` for one Aula adds - each with its name and, while Aula has it
+  video, a link, or a document of Aula's own, `unknown` for one Aula adds - each with its name and, while Aula has it
   available, where it opens, a document only in Aula, and whether it is `unread`: after the
   newest message the read mark says was read, of a thread Aula has unread to a user who may see
   what is unread; and the `thread` itself, with the `child_ids` it is about, read to a user who may not
@@ -724,7 +740,7 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's
   notifications leave unread to its guardian, by kind - Aula's areas, Gallery and Album as one -
   each item by its `key`, what its badge and alert share of their ids, with its event type
-  (`other` for one Aula adds) and Aula's ids of what it is about, as the events tell them, the
+  (`unknown` for one Aula adds) and Aula's ids of what it is about, as the events tell them, the
   pictures of one album one item with every unseen picture's id; of the messages, the threads
   unread by their own read mark, each keyed by its id, as the entity counts them; and `counts`, by
   kind, how many are unread: the posts once per `post_id`, an item without one not counted, as

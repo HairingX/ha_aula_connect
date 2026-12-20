@@ -3,6 +3,7 @@ websocket API and the actions."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaEventResponse
 from datetime import date
 from typing import Any
 
@@ -68,7 +69,7 @@ async def _call(hass: HomeAssistant, service: str, data: dict[str, Any]) -> Any:
     return await hass.services.async_call(DOMAIN, service, targeted(hass, service, {"config_entry_id": _entry_id(hass), **data}), blocking=True, return_response=True)
 
 
-def _guardian(response: str = "waiting", **fields: Any) -> AulaEventInvitation:
+def _guardian(response: AulaEventResponse = AulaEventResponse.WAITING, **fields: Any) -> AulaEventInvitation:
     return AulaEventInvitation(PARENT_AT_SCHOOL.id, response, None, role="guardian", **fields)
 
 
@@ -78,7 +79,7 @@ def party(**fields: Any) -> Any:
         "type": "event",
         "deadline_exceeded": False,
         "bookings": [],
-        "invitations": [_guardian("accepted", adults=2, children=1)],
+        "invitations": [_guardian(AulaEventResponse.ACCEPTED, adults=2, children=1)],
         "asks_participants": True,
         "max_participants": 30,
         "actual_participants": 12,
@@ -94,7 +95,7 @@ def _meeting(**fields: Any) -> Any:
     values: dict[str, Any] = {
         "deadline_exceeded": False,
         "bookings": [],
-        "invitations": [_guardian(), AulaEventInvitation(CHILD.id, "waiting", None, role="child")],
+        "invitations": [_guardian(), AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None, role="child")],
         "has_time_slots": True,
         "participants_per_time": 1,
         "time_slots": [
@@ -146,8 +147,8 @@ async def test_an_invitation_tells_whether_it_may_be_answered_how_many_may_come_
     [
         ({"max_participants": None, "actual_participants": None, "invitations": []}, {"max": None, "taken": None, "max_answer": None, "adult_count": None, "child_count": None}),
         ({"max_participants": 0, "invitations": [_guardian()]}, {"max": None, "taken": 12, "max_answer": None, "adult_count": None, "child_count": None}),
-        ({"max_participants": 10, "invitations": [_guardian("declined", adults=1)]}, {"max": 10, "taken": 12, "max_answer": 0, "adult_count": 1, "child_count": None}),
-        ({"max_participants": 15, "actual_participants": None, "invitations": [_guardian("accepted", adults=1)]}, {"max": 15, "taken": None, "max_answer": 15, "adult_count": 1, "child_count": None}),
+        ({"max_participants": 10, "invitations": [_guardian(AulaEventResponse.DECLINED, adults=1)]}, {"max": 10, "taken": 12, "max_answer": 0, "adult_count": 1, "child_count": None}),
+        ({"max_participants": 15, "actual_participants": None, "invitations": [_guardian(AulaEventResponse.ACCEPTED, adults=1)]}, {"max": 15, "taken": None, "max_answer": 15, "adult_count": 1, "child_count": None}),
     ],
 )
 async def test_the_room_left_counts_back_the_guardian_s_own_acceptance_and_never_goes_below_none_or_above_the_most(
@@ -203,8 +204,8 @@ async def test_a_meeting_tells_its_times_as_they_concern_the_child_and_is_booked
 @pytest.mark.parametrize(
     "fields",
     [
-        {"invitations": [AulaEventInvitation(CHILD.id, "waiting", None, role="child")]},
-        {"invitations": [AulaEventInvitation(PARENT_AT_SCHOOL.id, "waiting", None, role="child"), AulaEventInvitation(CHILD.id, "waiting", None, role="child")]},
+        {"invitations": [AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None, role="child")]},
+        {"invitations": [AulaEventInvitation(PARENT_AT_SCHOOL.id, AulaEventResponse.WAITING, None, role="child"), AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None, role="child")]},
         {"invitations": [_guardian()]},
         {"deadline_exceeded": True},
         {"deleted": True},
@@ -443,7 +444,7 @@ def test_awaits_answer_follows_can_respond_and_deadline_exceeded() -> None:
     assert (open_waiting["can_answer"], open_waiting["awaits_answer"], open_waiting["answer"], open_waiting["answered"]) == (True, True, "waiting", False)
     answered = _told(party())
     assert (answered["can_answer"], answered["awaits_answer"], answered["answered"]) == (True, False, True)
-    declined = _told(party(invitations=[_guardian("declined")]))
+    declined = _told(party(invitations=[_guardian(AulaEventResponse.DECLINED)]))
     assert (declined["awaits_answer"], declined["answered"]) == (False, True)
     passed = _told(party(invitations=[_guardian()], deadline_exceeded=True))
     assert (passed["can_answer"], passed["awaits_answer"]) == (False, False)
@@ -481,8 +482,8 @@ def test_room_counts_the_guardians_own_answer_back() -> None:
 
 def test_a_meeting_needs_booking_only_while_the_guardian_may_still_book_a_time_for_the_child() -> None:
     assert [each["needs_booking"] for each in _told(_meeting())["children"]] == [True]
-    child_only = [AulaEventInvitation(CHILD.id, "waiting", None, role="child")]
-    as_child = [AulaEventInvitation(PARENT_AT_SCHOOL.id, "waiting", None, role="child"), *child_only]
+    child_only = [AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None, role="child")]
+    as_child = [AulaEventInvitation(PARENT_AT_SCHOOL.id, AulaEventResponse.WAITING, None, role="child"), *child_only]
     for fields in ({"deadline_exceeded": True}, {"deleted": True}, {"invitations": child_only}, {"invitations": as_child}):
         assert [each["needs_booking"] for each in _told(_meeting(**fields))["children"]] == [False], fields
     for invitations in (child_only, as_child):
@@ -490,7 +491,7 @@ def test_a_meeting_needs_booking_only_while_the_guardian_may_still_book_a_time_f
 
 
 def test_a_meeting_s_time_is_bookable_only_where_a_time_can_be_booked_for_the_child() -> None:
-    child_only = [AulaEventInvitation(CHILD.id, "waiting", None, role="child")]
+    child_only = [AulaEventInvitation(CHILD.id, AulaEventResponse.WAITING, None, role="child")]
     for fields in ({"deadline_exceeded": True}, {"deleted": True}, {"invitations": child_only}):
         assert [time["bookable"] for time in _told(_meeting(**fields))["meeting"]["times"]] == [False, False, False], fields
     without_child = event_details(_meeting(), [CHILD], [PARENT_AT_SCHOOL.id], None)

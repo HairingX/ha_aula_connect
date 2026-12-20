@@ -442,7 +442,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -554,7 +554,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -666,7 +666,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -778,7 +778,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -890,7 +890,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -1002,7 +1002,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -1114,7 +1114,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -1226,7 +1226,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -1338,7 +1338,7 @@
               "file_scan_failed_profile_picture": "File scan failed: profile picture",
               "file_scan_failed_common_file": "File scan failed: shared file",
               "failed_esdh_export": "Export to the case archive failed",
-              "other": "Other"
+              "unknown": "Unknown"
             }
           },
           "config_entry_id": {
@@ -1603,6 +1603,10 @@
     "api_version_changed": {
       "title": "Aula's API has a new version",
       "description": "Aula's API is at version {details}, which Aula Connect was not made for. It may work as before; if anything is missing, download the diagnostics from the integration's entry and share them with the developer. The download replaces all Aula says but how it is built; read it through before sharing it all the same."
+    },
+    "unknown_value": {
+      "title": "Aula sends a value Aula Connect does not know",
+      "description": "Aula sent the value {value} in {field}, which Aula Connect does not know yet. Aula Connect reads it as unknown until an update knows it. Report the field and the value as an issue to the developer, so that it can be named. The notice goes away by itself once an update of Aula Connect knows the value."
     }
   },
   "services": {

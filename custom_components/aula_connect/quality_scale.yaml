@@ -158,7 +158,10 @@ rules:
     comment: >-
       A repair issue asks for the diagnostics when Aula sends what Aula Connect does not know, only
       where the entry's options ask to be told, for those who test and help develop it, who can
-      act on it by sending them; for everyone else it is only logged, as no one else can.
+      act on it by sending them; for everyone else it is only logged, as no one else can. A value
+      Aula sends that Aula Connect does not know raises an issue for every user: it is shown as
+      unknown to everyone until it is reported, and the issue names only the field and the value,
+      which any user can report without the diagnostics.
   stale-devices:
     status: done
     comment: >-

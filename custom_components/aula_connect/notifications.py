@@ -8,7 +8,6 @@ the one exception: it is unread by its own read mark.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -59,13 +58,12 @@ from aula_connect.api.models.aula_notification_models import (
     AulaTaggedInMediaNotification,
     AulaVacationResponseRequiredNotification,
     NotificationArea,
-    NotificationEventType,
     NotificationType,
 )
 from aula_connect.api.models.module import AulaMessageThread
 
 from .const import INSTITUTION_ZONE
-from .enums import OTHER
+from .enums import EVENT_TYPE, mapped
 
 
 class Kind(StrEnum):
@@ -102,27 +100,15 @@ def kind_of(notification: AulaNotification) -> Kind | None:
     return next((kind for kind, areas in AREAS.items() if area in areas), None)
 
 
-def snake_case(name: str) -> str:
-    """Aula's name of an event type in snake case, such as `new_media` for `NewMedia`."""
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
-
-
-EVENT_TYPES: list[str] = list(dict.fromkeys(snake_case(event_type.value) for event_type in NotificationEventType))
+EVENT_TYPES: list[str] = list(dict.fromkeys(EVENT_TYPE.values()))
 """Every event type Aula's web app knows, in snake case."""
 
 
-def event_type_of(notification: AulaNotification) -> str | None:
-    """The notification's event type in snake case; None for one not known."""
-    event_type = notification.event_type
-    return None if event_type is None else snake_case(event_type.value)
-
-
 def item_event_type(notification: AulaNotification) -> str | None:
-    """The notification's event type in snake case; `other` for one not known, None where Aula
+    """The notification's event type in snake case; `unknown` for one not known, None where Aula
     tells none."""
-    if not notification.notification_event_type:
-        return None
-    return event_type_of(notification) or OTHER
+    event_type = notification.event_type
+    return None if event_type is None else mapped(EVENT_TYPE, event_type)
 
 
 def things(notifications: Iterable[AulaNotification], kind: Kind | None = None) -> dict[str, list[AulaNotification]]:

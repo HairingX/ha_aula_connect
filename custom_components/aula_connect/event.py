@@ -14,7 +14,8 @@ from .aula_data_coordinator import NOTIFICATIONS, AulaDataCoordinator
 from .devices import child_device_id
 from .entity import device_info, told, unique_id
 from .notification_events import NotificationEvents, Notified
-from .notifications import EVENT_TYPES, OTHER, Kind, ids_of, post_title
+from .enums import UNKNOWN
+from .notifications import EVENT_TYPES, Kind, ids_of, post_title
 from .rights import shares
 
 # The entities read what the coordinators fetched, so updating them never waits on Aula.
@@ -48,7 +49,7 @@ class AulaNotificationEvent(EventEntity):
 
     _attr_has_entity_name = True
     _attr_should_poll = False
-    _attr_event_types = [*EVENT_TYPES, OTHER]
+    _attr_event_types = [*EVENT_TYPES, UNKNOWN]
 
     def __init__(self, coordinator: AulaDataCoordinator, events: NotificationEvents, kind: Kind) -> None:
         self.coordinator = coordinator

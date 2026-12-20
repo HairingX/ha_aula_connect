@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaOpeningHoursType
 from datetime import date, datetime, time
 from typing import Any, cast
 
@@ -16,7 +17,7 @@ from .test_calendars import TZ, at
 
 # Monday 28 December 2026; the school opens 7:00 and closes 17:00 every weekday it is told of.
 HOURS = [
-    AulaOpeningDay("S1", date(2026, 12, day), "general_opening_hours", time(7, 0), time(17, 0)) for day in range(28, 32)
+    AulaOpeningDay("S1", date(2026, 12, day), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(7, 0), time(17, 0)) for day in range(28, 32)
 ]
 
 
@@ -79,12 +80,12 @@ def test_presence_is_read_often_only_around_the_times_the_family_planned_never_a
 
 
 def test_a_closed_day_waits_for_the_next_opening() -> None:
-    closed = [AulaOpeningDay("S1", date(2026, 12, 28), "closed_day", None, None), *HOURS[1:]]
+    closed = [AulaOpeningDay("S1", date(2026, 12, 28), AulaOpeningHoursType.CLOSED_DAY, None, None), *HOURS[1:]]
     assert _due(at(28, 9, 0), None, None, closed) == at(29, 7, 0)
 
 
 def test_a_child_still_checked_in_on_a_closed_day_is_read_every_hour_until_checked_out() -> None:
-    closed = [AulaOpeningDay("S1", date(2026, 12, 28), "closed_day", None, None), *HOURS[1:]]
+    closed = [AulaOpeningDay("S1", date(2026, 12, 28), AulaOpeningHoursType.CLOSED_DAY, None, None), *HOURS[1:]]
     assert _due(at(28, 9, 0), "present", None, closed) == at(28, 10, 0)
     assert _due(at(2, 3, 0, month=1, year=2027), "sleeping", None, []) == at(2, 4, 0, month=1, year=2027)
     assert _due(at(2, 3, 0, month=1, year=2027), "gone", None, []) == at(4, 6, 0, month=1, year=2027)
@@ -92,13 +93,13 @@ def test_a_child_still_checked_in_on_a_closed_day_is_read_every_hour_until_check
 
 def test_hours_aula_tells_none_of_are_six_to_six_on_weekdays_and_closed_at_weekends() -> None:
     assert hours_on(date(2026, 12, 28), "S1", [], TZ) == (at(28, 6, 0), at(28, 18, 0))
-    no_times = [AulaOpeningDay("S1", date(2026, 12, 28), "default_opening_hours", None, None)]
+    no_times = [AulaOpeningDay("S1", date(2026, 12, 28), AulaOpeningHoursType.DEFAULT_OPENING_HOURS, None, None)]
     assert hours_on(date(2026, 12, 28), "S1", no_times, TZ) == (at(28, 6, 0), at(28, 18, 0))
     assert hours_on(date(2027, 1, 2), "S1", [], TZ) is None
     assert next_opening(at(1, 12, 0, month=1, year=2027), "S1", []) == at(4, 6, 0, month=1, year=2027)
 
 
 def test_an_institution_closed_for_weeks_is_looked_at_again_a_day_later() -> None:
-    closed = [AulaOpeningDay("S1", date(2026, 12, 28 + day), "closed_day", None, None) for day in range(4)]
-    closed += [AulaOpeningDay("S1", date(2027, 1, day), "closed_day", None, None) for day in range(1, 15)]
+    closed = [AulaOpeningDay("S1", date(2026, 12, 28 + day), AulaOpeningHoursType.CLOSED_DAY, None, None) for day in range(4)]
+    closed += [AulaOpeningDay("S1", date(2027, 1, day), AulaOpeningHoursType.CLOSED_DAY, None, None) for day in range(1, 15)]
     assert next_opening(at(28, 12, 0), "S1", closed) == at(29, 12, 0)

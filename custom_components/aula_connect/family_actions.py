@@ -39,6 +39,7 @@ from aula_connect.api.models.module import (
     AulaAlbumMedia,
     AulaChildProfile,
     AulaEventDetail,
+    AulaEventResponse,
     AulaEventInvitation,
     AulaGoHomeWithChild,
     AulaMedia,
@@ -2374,7 +2375,7 @@ async def prepare_delete_plan_repeat(hass: HomeAssistant, runtime: AulaRuntimeDa
     series = next((plan for plan in plans if plan.id == plan_id and plan.child_id == child.id), None)
     read: dict[str, Any] = {}
     if series is not None and series.repeat_pattern is not None:
-        read = {"repeat": REPEAT_OF.get(series.repeat_pattern), "repeat_to": None if series.repeat_to is None else series.repeat_to.isoformat()}
+        read = {"repeat": mapped(REPEAT_OF, series.repeat_pattern), "repeat_to": None if series.repeat_to is None else series.repeat_to.isoformat()}
     return Prepared(
         plan_repeat_deleted(hass, runtime, child, plan_id, day),
         lambda: runtime.client.delete_presence_plan_repeat(child, plan_id, day),
@@ -2748,7 +2749,7 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "co_organizers": detail.co_organizer_names,
         "invited_groups": detail.invited_group_names,
         "invited_count": len(detail.invitations),
-        "answered_count": sum(1 for invitation in detail.invitations if invitation.response != "waiting"),
+        "answered_count": sum(1 for invitation in detail.invitations if isinstance(invitation.response, AulaEventResponse) and invitation.response is not AulaEventResponse.WAITING),
         "response_required": detail.response_required,
         "deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
         "deadline_passed": detail.deadline_exceeded,
@@ -2885,7 +2886,7 @@ def _room(detail: AulaEventDetail, invitation: AulaEventInvitation | None) -> in
     if most is None:
         return None
     earlier = 0
-    if invitation is not None and invitation.response == "accepted":
+    if invitation is not None and invitation.response is AulaEventResponse.ACCEPTED:
         earlier = (invitation.adults or 0) + (invitation.children or 0)
     return max(min(most, most - (detail.actual_participants or 0) + earlier), 0)
 

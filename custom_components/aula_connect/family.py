@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from datetime import date, datetime, time, timedelta
 from typing import Any, TypedDict, cast
 
+from aula_connect.api.models.aula_open_enums import DAILY_OVERVIEW_STATUS
 from aula_connect.api.models.module import AulaPresenceStatus
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.storage import Store
@@ -59,9 +60,10 @@ class Used(TypedDict):
 
 
 class Record(TypedDict):
-    """A date's record as it is written: the times as "HH:MM:SS", and when it was read."""
+    """A date's record as it is written: Aula's status as it sent it, the times as "HH:MM:SS", and
+    when it was read."""
 
-    status: int
+    status: str | int | float | bool
     check_in: str | None
     check_out: str | None
     read_at: str
@@ -258,13 +260,13 @@ class FamilyMemory:
         day = registration.day.isoformat()
         records = child.get("records", {})
         kept = records.get(day)
-        if registration.status == AulaPresenceStatus.NOT_PRESENT and registration.after_close and kept is not None and kept["status"] in CAME_OR_GONE:
+        if registration.status == AulaPresenceStatus.NOT_PRESENT and registration.after_close and kept is not None and DAILY_OVERVIEW_STATUS.read(kept["status"]) in CAME_OR_GONE:
             return
         before = self._today.get(child_id)
         if registration.day == institution_today():
             self._today[child_id] = registration
         record: Record = {
-            "status": registration.status,
+            "status": registration.status.value,
             "check_in": _seconds(registration.check_in),
             "check_out": _seconds(registration.check_out),
             "read_at": registration.read_at.isoformat(),
@@ -284,7 +286,7 @@ class FamilyMemory:
         found = {
             date.fromisoformat(day): Registration(
                 date.fromisoformat(day),
-                kept["status"],
+                DAILY_OVERVIEW_STATUS.read(kept["status"]),
                 _time(kept["check_in"]),
                 _time(kept["check_out"]),
                 None,

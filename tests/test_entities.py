@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from aula_connect.api.models.aula_open_enums import DAILY_OVERVIEW_STATUS
+from aula_connect.api.models.module import AulaPresenceStatus
 import itertools
 import json
 from datetime import date, time
@@ -65,7 +67,7 @@ COMMON_ATTRIBUTES = {"friendly_name", "icon", "device_class", "unit_of_measureme
 async def test_the_presence_is_the_phase_of_the_state_the_status_names_as_the_api_does(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, status: int, phase: str, state: str
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=status)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=DAILY_OVERVIEW_STATUS.read(status))]
     await set_up(hass, freezer)
     presence = hass.states.get("sensor.aula_presence_alma_school")
     assert presence is not None and presence.state == phase
@@ -79,7 +81,7 @@ async def test_the_presence_is_the_phase_of_the_state_the_status_names_as_the_ap
 async def test_the_status_s_and_the_presence_s_states_are_the_api_s_each_translated(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, language: str
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT)]
     await set_up(hass, freezer)
     translated = json.loads((TRANSLATIONS / f"{language}.json").read_text())["entity"]["sensor"]
     for key, enum in (("status", "presence_state"), ("presence", "presence_phase")):
@@ -107,7 +109,7 @@ async def test_the_status_shows_where_the_child_is_and_the_comment_of_the_day(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     location = AulaLocation(description="By the lake", id=4, name="Forest", icon="tree")
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=7, location=location, check_in_time=time(8))]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PHYSICAL_PLACEMENT, location=location, check_in_time=time(8))]
     await set_up(hass, freezer)
     state = hass.states.get("sensor.aula_status_alma_school")
     assert state is not None
@@ -122,7 +124,7 @@ async def test_the_status_shows_where_the_child_is_and_the_comment_of_the_day(
 async def test_the_status_is_of_the_new_day_from_midnight_unknown_until_its_overview_is_read(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=8, check_in_time=time(8), check_out_time=time(14))]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.CHECKED_OUT, check_in_time=time(8), check_out_time=time(14))]
     await set_up(hass, freezer)
     state = hass.states.get("sensor.aula_status_alma_school")
     assert state is not None and state.state == "gone"
@@ -158,7 +160,7 @@ async def test_presence_duration_stops_at_check_out_or_leaving_care(
 ) -> None:
     aula.daily_overviews = [
         AulaDailyOverview(
-            id=1, institution_profile=SCHOOL, status=status, check_in_time=check_in, check_out_time=check_out
+            id=1, institution_profile=SCHOOL, status=DAILY_OVERVIEW_STATUS.read(status), check_in_time=check_in, check_out_time=check_out
         )
     ]
     await set_up(hass, freezer)
@@ -172,7 +174,7 @@ async def test_presence_duration_stops_at_check_out_or_leaving_care(
 async def test_presence_duration_counts_on_each_minute_while_in_care(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3, check_in_time=time(8))]
+    aula.daily_overviews = [AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT, check_in_time=time(8))]
     await set_up(hass, freezer)
     freezer.move_to(at(28, 10, 5))
     async_fire_time_changed(hass)
@@ -214,7 +216,7 @@ async def test_a_failed_overview_read_makes_todays_state_null_and_the_entities_u
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     aula.daily_overviews = [
-        AulaDailyOverview(id=1, institution_profile=SCHOOL, status=8, check_in_time=time(8), check_out_time=time(9))
+        AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.CHECKED_OUT, check_in_time=time(8), check_out_time=time(9))
     ]
     await set_up(hass, freezer)
     with patch.object(aula, "get_daily_overviews", side_effect=RuntimeError("down")):
@@ -233,7 +235,7 @@ async def test_a_failed_overview_read_makes_todays_state_null_and_the_entities_u
 async def test_a_daily_overview_missing_from_one_read_is_read_again_and_the_presence_stays(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    overview = AulaDailyOverview(id=1, institution_profile=SCHOOL, status=3)
+    overview = AulaDailyOverview(id=1, institution_profile=SCHOOL, status=AulaPresenceStatus.PRESENT)
     aula.daily_overviews = [overview]
     await set_up(hass, freezer)
     with patch.object(aula, "get_daily_overviews", side_effect=[[], [overview]]):

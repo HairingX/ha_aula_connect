@@ -12,7 +12,7 @@ from typing import Any, TypedDict, cast
 from homeassistant.util.ulid import ulid_now
 
 from .const import INSTITUTION_ZONE
-from .enums import lesson_held, lesson_status
+from .enums import lesson_held
 
 REACH_KINDS = ["all", "only", "except"]
 """Which children a rule is for: every child, only those named, or every child but those."""
@@ -280,7 +280,7 @@ class Lesson:
     """A lesson of the day, as the timetable has it."""
 
     title: str
-    status: str | None
+    status: str
 
 
 def _part(where: Where) -> tuple[str, str]:
@@ -484,7 +484,7 @@ class _Day:
         held = dict[str, str]()
         for lesson in lessons:
             # What is brought for a lesson of a status not known is brought all the same.
-            if lesson_held(lesson_status(lesson.status)) is not False:
+            if lesson_held(lesson.status) is not False:
                 held.setdefault(subject_key(lesson.title), lesson.title)
         rows = list[tuple[str | None, str, bool]]()
         for subject, title in held.items():

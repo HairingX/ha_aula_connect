@@ -32,12 +32,17 @@ async def test_the_diagnostics_name_what_aula_sent_that_is_not_known(hass: HomeA
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     seen = datetime(2026, 12, 28, 8, tzinfo=timezone.utc)
-    entry.runtime_data.client.anomalies.return_value = (Anomaly(AnomalyKind.UNKNOWN_NOTIFICATION_AREA, "Homework", seen),)
+    status = "presence.getDailyOverview status"
+    entry.runtime_data.client.anomalies.return_value = (
+        Anomaly(AnomalyKind.UNKNOWN_NOTIFICATION_AREA, "Homework", seen),
+        Anomaly(AnomalyKind.UNKNOWN_VALUE, status, seen, field=status, value=25),
+    )
 
     diagnostics: Any = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diagnostics["anomalies"] == [
-        {"kind": "unknown_notification_area", "detail": "Homework", "last_seen": "2026-12-28T08:00:00+00:00"}
+        {"kind": "unknown_notification_area", "detail": "Homework", "field": None, "value": None, "last_seen": "2026-12-28T08:00:00+00:00"},
+        {"kind": "unknown_value", "detail": status, "field": status, "value": 25, "last_seen": "2026-12-28T08:00:00+00:00"},
     ]
 
 

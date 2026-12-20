@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from aula_connect.api.models.aula_open_enums import NOTIFICATION_AREA, NOTIFICATION_EVENT_TYPE
 from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import (
     AulaInvitedToEventResponseRequiredNotification,
@@ -22,6 +23,7 @@ from aula_connect.api.models.aula_notification_models import (
     AulaPostSharedWithMeNotification,
     AulaVacationResponseRequiredNotification,
 )
+from aula_connect import AulaUnknown
 from aula_connect.api.models.module import (
     AulaDailyPlan,
     AulaDailyPlanTask,
@@ -31,6 +33,9 @@ from aula_connect.api.models.module import (
     AulaThreadRegardingChild,
     AulaVacationRequest,
     AulaWeeklyPlan,
+    NotificationArea,
+    NotificationEventType,
+    NotificationType,
 )
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.image import async_get_image
@@ -53,6 +58,9 @@ from . import contract
 from .contract import CONTRACT
 from .fake_aula import CHILD, SCHOOL, FakeAula
 from .test_calendars import at, event, set_up
+
+AREA = "notifications.getNotificationsForActiveProfile notificationArea"
+EVENT_TYPE = "notifications.getNotificationsForActiveProfile notificationEventType"
 
 
 def _logged(caplog: pytest.LogCaptureFixture, text: str) -> int:
@@ -423,10 +431,10 @@ def message_thread(thread_id: int, latest: str, **fields: Any) -> AulaMessageThr
 
 def note(kind: type[Any], event_type: str, area: str, notification_id: str, badge: bool = True, **fields: Any) -> Any:
     return kind(
-        notification_area=area,
-        notification_event_type=event_type,
+        notification_area=NOTIFICATION_AREA.read(area),
+        notification_event_type=NOTIFICATION_EVENT_TYPE.read(event_type),
         notification_id=f"{event_type}:{notification_id}:{'Badge' if badge else 'Alert'}",
-        notification_type="Badge" if badge else "Alert",
+        notification_type=NotificationType.BADGE if badge else NotificationType.ALERT,
         expires=at(30, 8),
         triggered=at(28, 9),
         institution_code="S1",
@@ -614,18 +622,24 @@ async def test_the_events_of_new_messages_posts_photos_and_events_are_gone(
     assert [registry.async_get(f"event.aula_new_{key}") for key in ("message", "post", "photo", "event")] == [None] * 4
 
 
-async def test_notifications_without_their_ids_fire_with_none_of_a_type_not_known_as_other_and_of_an_area_not_known_with_no_event(
+async def test_notifications_without_their_ids_fire_with_none_of_a_type_not_known_as_unknown_and_of_an_area_not_known_with_no_event(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
     await set_up(hass, freezer)
-    common: dict[str, Any] = {"notification_type": "Badge", "institution_profile_id": 21}
+    common: dict[str, Any] = {"notification_type": NotificationType.BADGE, "institution_profile_id": 21}
     aula.notifications = [
-        AulaNewMessagePrivateInboxNotification(**common, notification_id="m", notification_area="Messages", notification_event_type="NewMessagePrivateInbox"),
-        AulaMediaAddedToAlbumNotification(**common, notification_id="g", notification_area="Gallery", notification_event_type="MediaAddedToAlbum"),
-        AulaInvitedToEventResponseRequiredNotification(**common, notification_id="c", notification_area="Calendar"),
-        AulaVacationResponseRequiredNotification(**common, notification_id="p", notification_area="Presence", notification_event_type="VacationResponseRequired"),
-        AulaNotification(**common, notification_id="x", notification_area="Somewhere", notification_event_type="Something"),
-        AulaGalleryNotification(**common, notification_id="y", notification_area="Gallery", notification_event_type="Something"),
+        AulaNewMessagePrivateInboxNotification(
+            **common, notification_id="m", notification_area=NotificationArea.MESSAGES, notification_event_type=NotificationEventType.NEW_MESSAGE_PRIVATE_INBOX
+        ),
+        AulaMediaAddedToAlbumNotification(
+            **common, notification_id="g", notification_area=NotificationArea.GALLERY, notification_event_type=NotificationEventType.MEDIA_ADDED_TO_ALBUM
+        ),
+        AulaInvitedToEventResponseRequiredNotification(**common, notification_id="c", notification_area=NotificationArea.CALENDAR),
+        AulaVacationResponseRequiredNotification(
+            **common, notification_id="p", notification_area=NotificationArea.PRESENCE, notification_event_type=NotificationEventType.VACATION_RESPONSE_REQUIRED
+        ),
+        AulaNotification(**common, notification_id="x", notification_area=AulaUnknown(AREA, "Somewhere"), notification_event_type=AulaUnknown(EVENT_TYPE, "Something")),
+        AulaGalleryNotification(**common, notification_id="y", notification_area=NotificationArea.GALLERY, notification_event_type=AulaUnknown(EVENT_TYPE, "Something")),
     ]
     aula.reads.clear()
     fired = _fired(hass)
@@ -640,9 +654,27 @@ async def test_notifications_without_their_ids_fire_with_none_of_a_type_not_know
     assert [_told(state, "album_id", "media_ids", "thread_id", "vacation_request_id") for state in fired] == [
         ("event.aula_messages", "new_message_private_inbox", None, [], None, None),
         ("event.aula_pictures", "media_added_to_album", None, [], None, None),
-        ("event.aula_pictures", "other", None, [], None, None),
+        ("event.aula_pictures", "unknown", None, [], None, None),
         ("event.aula_presence", "vacation_response_required", None, [], None, None),
     ]
+
+
+async def test_event_entity_fires_unknown_for_an_unknown_kind(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory) -> None:
+    await set_up(hass, freezer)
+    aula.notifications = [
+        AulaPostSharedWithMeNotification(
+            notification_id="n",
+            notification_type=NotificationType.BADGE,
+            institution_profile_id=21,
+            notification_area=NotificationArea.POSTS,
+            notification_event_type=AulaUnknown(EVENT_TYPE, "PostLiked"),
+        )
+    ]
+    fired = _fired(hass)
+    await _poll(hass, freezer, at(28, 10, 5))
+    assert [_told(state) for state in fired] == [("event.aula_posts", "unknown")]
+    posts = _state(hass, "event.aula_posts")
+    assert "unknown" in posts.attributes["event_types"] and "other" not in posts.attributes["event_types"]
 
 
 async def test_the_events_are_unavailable_while_the_notifications_cannot_be_read(

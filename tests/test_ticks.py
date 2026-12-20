@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from aula_connect.api.models.module import AulaWeeklyPlanTaskType
 from aula_connect.api.models.module import AulaDailyPlan, AulaDailyPlanTask, AulaWeeklyPlan
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -38,7 +39,7 @@ def _entry_id(hass: HomeAssistant) -> str:
 
 
 def _task(task_id: int, content: str, kind: str = "task") -> AulaDailyPlanTask:
-    return AulaDailyPlanTask(author="JD", content=content, group="3A", id=task_id, pill="Dansk", type=kind)
+    return AulaDailyPlanTask(author="JD", content=content, group="3A", id=task_id, pill="Dansk", type=AulaWeeklyPlanTaskType(kind))
 
 
 def _plans() -> list[AulaWeeklyPlan]:

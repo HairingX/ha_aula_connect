@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Aula Connect API",
-  "description": "The websocket commands, actions and entities of Aula Connect, the integration for Aula.",
+  "description": "The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision.",
   "api": 1,
   "revision": 1,
   "deprecations": [],
@@ -32,11 +32,11 @@
   "enums": {
     "sick_route": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "task_type": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "lesson_status": {
       "closed": false,
@@ -44,11 +44,11 @@
     },
     "calendar_event_type": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "event_type": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "unread_kind": {
       "closed": false
@@ -61,7 +61,7 @@
     },
     "event_answer_read": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "request_status": {
       "closed": false
@@ -77,11 +77,11 @@
     },
     "message_kind": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "attachment_kind": {
       "closed": false,
-      "fallback": "other"
+      "fallback": "unknown"
     },
     "event_answer": {
       "closed": true
@@ -432,7 +432,7 @@
         "aula",
         "tabulex",
         "none",
-        "other"
+        "unknown"
       ],
       "description": "Where a sick report goes: Aula's presence module, Tabulex, or nowhere."
     },
@@ -440,7 +440,7 @@
       "enum": [
         "task",
         "comment",
-        "other"
+        "unknown"
       ],
       "description": "What a weekly plan's item is: a task, such as homework, or a comment."
     },
@@ -458,6 +458,7 @@
     },
     "calendar_event_type": {
       "enum": [
+        "lesson",
         "event",
         "holiday",
         "presence_holiday",
@@ -467,9 +468,10 @@
         "school_home_meeting",
         "parental_meeting",
         "performance_meeting",
-        "vacation_registration"
+        "vacation_registration",
+        "unknown"
       ],
-      "description": "What kind of event Aula's calendar holds."
+      "description": "What kind of event Aula's calendar holds; `other` is Aula's own kind."
     },
     "event_type": {
       "enum": [
@@ -535,7 +537,7 @@
         "file_scan_failed_profile_picture",
         "file_scan_failed_common_file",
         "failed_esdh_export",
-        "other"
+        "unknown"
       ],
       "description": "Aula's kind of notification, in snake case."
     },
@@ -592,7 +594,8 @@
         "accepted",
         "declined",
         "tentative",
-        "other"
+        "blocked",
+        "unknown"
       ],
       "description": "The guardian's answer to an invitation, as Aula has it."
     },
@@ -649,7 +652,7 @@
         "auto_reply",
         "recipients_added",
         "recipients_removed",
-        "other"
+        "unknown"
       ],
       "description": "What a message in a thread is."
     },
@@ -659,7 +662,7 @@
         "media",
         "link",
         "document",
-        "other"
+        "unknown"
       ],
       "description": "What is attached to a message."
     },
@@ -2667,7 +2670,8 @@
             {
               "type": "string"
             }
-          ]
+          ],
+          "description": "The name in Aula's text, without its last part in parentheses."
         },
         "relation": {
           "anyOf": [
@@ -2677,7 +2681,8 @@
             {
               "type": "string"
             }
-          ]
+          ],
+          "description": "The last part in parentheses, for a guardian or a name saved to fetch the child, such as \"Mor\"."
         },
         "group": {
           "anyOf": [
@@ -2687,7 +2692,8 @@
             {
               "type": "string"
             }
-          ]
+          ],
+          "description": "The last part in parentheses, for a child: its group, such as \"3.A\"."
         },
         "kind": {
           "anyOf": [

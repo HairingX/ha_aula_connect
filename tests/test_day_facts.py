@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from aula_connect.api.models.aula_open_enums import DAILY_OVERVIEW_STATUS
 from aula_connect.api.models.module import AulaClosedDay, AulaDailyOverview, AulaSickReportRoute, AulaVacation
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -59,7 +60,7 @@ def _state(hass: HomeAssistant, entity_id: str) -> Any:
 
 
 def _seen(status: int, check_in: time | None = None, check_out: time | None = None) -> AulaDailyOverview:
-    return AulaDailyOverview(id=1, institution_profile=SCHOOL, status=status, check_in_time=check_in, check_out_time=check_out)
+    return AulaDailyOverview(id=1, institution_profile=SCHOOL, status=DAILY_OVERVIEW_STATUS.read(status), check_in_time=check_in, check_out_time=check_out)
 
 
 def _closed(aula: FakeAula) -> None:

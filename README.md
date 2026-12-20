@@ -177,7 +177,7 @@ allowed once Aula no longer lists it.
 
 | Entity | State | Attributes |
 |--------|-------|------------|
-| `sensor.aula_<child>_<institution>_status` | The child's presence today, as the websocket API's `presence.state` names it: `upcoming`, `not_arrived`, `did_not_come`, `present`, `sleeping`, `field_trip`, `spare_time_activity`, `physical_placement` (present at a location), `gone`, `sick`, `absent`, `vacation`, `off` (a day the child does not attend) or `not_registered` (Aula does not register the child's presence); shown translated. Home Assistant's own unknown where it cannot be known; a status Aula has that Aula Connect does not know is unknown. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group`, `date`, `phase`, `since` |
+| `sensor.aula_<child>_<institution>_status` | The child's presence today, as the websocket API's `presence.state` names it: `upcoming`, `not_arrived`, `did_not_come`, `present`, `sleeping`, `field_trip`, `spare_time_activity`, `physical_placement` (present at a location), `gone`, `sick`, `absent`, `vacation`, `off` (a day the child does not attend) or `not_registered` (Aula does not register the child's presence); shown translated. Home Assistant's own unknown where it cannot be known; a status Aula has that Aula Connect does not know is unknown, and raises a notice under Repairs naming it. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `location_description`, `location_icon`, `location_name`, `main_group`, `date`, `phase`, `since` |
 | `sensor.aula_<child>_<institution>_presence` | The phase of the child's presence today, as `presence.phase` names it: `expected`, `in_care`, `gone`, `not_coming` or `none`; shown translated. Home Assistant's own unknown where it cannot be known. | `check_in_time`, `check_out_time`, `check_in_time_expected`, `check_out_time_expected`, `exit_with`, `institution_name`, `main_group` |
 | `sensor.aula_<child>_<institution>_present_duration` | Minutes from today's check-in to its check-out, or to now while the child is in care; unknown otherwise. | `check_in_time`, `check_out_time`, `main_group` |
 | `calendar.aula_<child>_<institution>_events` | The institution's calendar: lessons with teachers and substitutes, events, holidays and booked meetings. | |
@@ -249,7 +249,7 @@ The events are there only where "See what is unread" is shared. Each event type 
 kinds of notification in snake case, such as `invited_to_parental_meeting`,
 `vacation_response_required`, `substitute_added`, `new_message_private_inbox` or `new_media`;
 an automation picks the ones it wants by `event_type`. A kind Aula adds that Aula Connect does not
-know yet fires as `other`. An event fires once for each item Aula
+know yet fires as `unknown`. An event fires once for each item Aula
 notifies of, never again for the same item, its badge and its alert as one, nor when a child's device is
 disabled and enabled again; what Aula notified of while Home Assistant was down fires once Home
 Assistant has started, as automations listen from then, and what was there when the login was
@@ -414,8 +414,8 @@ The calendars show in Home Assistant's own calendar, as every calendar entity do
   code readers and approving in the app on the phone that shows the page are not supported.
 - The texts Aula Connect adds to calendar events, such as the word for a substitute teacher and the
   one for the age a child turns, are in Danish.
-- Aula reports two presence states whose meaning is not known; the status sensor then shows
-  `other`.
+- A value Aula sends that Aula Connect does not know, such as a new presence status, is shown and
+  sent as unknown until an update of Aula Connect knows it.
 - What is sent to Aula is limited to the actions below. A new message cannot be started, only a
   reply in a thread there is; pick-up times, check-in and check-out cannot be registered.
 - A child reported sick through IST's Tabulex cannot be reported well again from Home
@@ -856,7 +856,12 @@ response_variable: answer
 - **The login fails.** Select **Next** on the error to start a new login.
 - **The entities are unavailable.** Aula could not be read; the log says why. Aula Connect tries
   again by itself.
-- **Aula sends something Aula Connect does not know.** Nothing is said of it, but in the log at
+- **Aula sends a value Aula Connect does not know.** Such as a new status of a child's presence:
+  what it stands for is unknown, and a notice under Settings > System > Repairs names the field
+  and the value, whatever is chosen under **Configure**. One notice stands for every login; its
+  **Learn more** leads to [how to report it](CONTRIBUTING.md). It is kept across restarts, and
+  goes once an update of Aula Connect knows the value, or the last login is removed.
+- **Aula sends something else Aula Connect does not know.** Nothing is said of it, but in the log at
   debug level and in the diagnostics, unless **Tell me when Aula sends something new** is chosen
   under **Configure**, for those who test and help develop Aula Connect. Then a notice under
   Settings > System > Repairs names what - a notification of an unknown kind, an answer that could not be read, a new

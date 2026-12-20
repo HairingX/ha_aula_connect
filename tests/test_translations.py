@@ -138,13 +138,14 @@ def test_every_entity_attribute_and_state_is_named_in_sentence_case(language: st
 
 @pytest.mark.parametrize("language", ["en", "da"])
 def test_every_event_entity_names_its_device_and_every_event_type_it_fires(language: str) -> None:
-    from custom_components.aula_connect.notifications import EVENT_TYPES, OTHER
+    from custom_components.aula_connect.enums import UNKNOWN
+    from custom_components.aula_connect.notifications import EVENT_TYPES
 
     events = cast(dict[str, dict[str, Any]], _texts(language)["entity"]["event"])
     for key, entity in events.items():
         attributes = entity["state_attributes"]
         assert "device_id" in attributes, key
-        assert set(attributes["event_type"]["state"]) == {*EVENT_TYPES, OTHER}, key
+        assert set(attributes["event_type"]["state"]) == {*EVENT_TYPES, UNKNOWN}, key
 
 
 def test_the_danish_entities_spell_present_one_way() -> None:

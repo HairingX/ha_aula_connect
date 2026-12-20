@@ -4,6 +4,7 @@ fetches and an answer send where they are taken."""
 
 from __future__ import annotations
 
+from aula_connect.api.models.module import AulaOpeningHoursType
 import ast
 from dataclasses import replace
 from datetime import date, time
@@ -54,7 +55,7 @@ SERIES = AulaPresencePlan(
 )
 """The child's plan on WEDNESDAY, a day of a weekly series that ends on the 31st of March."""
 
-GENERAL = [AulaOpeningDay("S1", date(2026, 12, 30), "general_opening_hours", time(6, 30), time(17))]
+GENERAL = [AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17))]
 
 SPARE = [
     AulaPresenceConfiguration(
@@ -101,12 +102,12 @@ def _request(aula: FakeAula, deadline: date | None = None) -> None:
 
 def _request_hours(aula: FakeAula) -> None:
     _request(aula)
-    aula.opening_days = [AulaOpeningDay("S1", date(2027, 2, 15), "general_opening_hours", time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2027, 2, 15), AulaOpeningHoursType.GENERAL_OPENING_HOURS, time(6, 30), time(17))]
 
 
 def _request_closed(aula: FakeAula) -> None:
     _request(aula)
-    aula.opening_days = [AulaOpeningDay("S1", date(2027, 2, 17), "closed_day", None, None)]
+    aula.opening_days = [AulaOpeningDay("S1", date(2027, 2, 17), AulaOpeningHoursType.CLOSED_DAY, None, None)]
 
 
 def _deadline(aula: FakeAula) -> None:
@@ -392,7 +393,7 @@ async def test_a_new_name_aula_did_not_confirm_is_read_back_by_the_plan(
 async def test_bounds_are_general_or_specific_hours_inclusive(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket, kind: str
 ) -> None:
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), kind, time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType(kind), time(6, 30), time(17))]
     await set_up(hass, freezer)
     for key, plan in (("early", {"entry": "06:29"}), ("late", {"exit": "17:01"}), ("self", {**SELF, "self_decider_end": "17:01"})):
         error = await _error(client, hass, "plan/save", key, **_plan(**plan))
@@ -403,7 +404,7 @@ async def test_bounds_are_general_or_specific_hours_inclusive(
 
 
 async def test_default_hours_hold_no_time(hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket) -> None:
-    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), "default_opening_hours", time(6, 30), time(17))]
+    aula.opening_days = [AulaOpeningDay("S1", date(2026, 12, 30), AulaOpeningHoursType.DEFAULT_OPENING_HOURS, time(6, 30), time(17))]
     await set_up(hass, freezer)
     await _result(client, hass, "plan/save", "early", **_plan(entry="05:00"))
     assert len(aula.writes) == 1
