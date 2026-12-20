@@ -1161,9 +1161,12 @@ read, it is null:
 | 8 | `no_school` | a weekday, and the child has a timetable |
 | 9 | `weekday` | a weekday, and the child has no timetable |
 
-A weekday of row 8 that lies after the latest date on which any read of the calendar holds a lesson
-of the child is null instead: its lessons are not in Aula yet, as before a school year's timetable
-is published, and a break must never be given an end it does not have.
+A weekday of row 8 that lies beyond the two weeks of the calendar read around today and after the
+latest date on which any read of the calendar holds a lesson of the child is null instead: its
+lessons are not in Aula yet, as before a school year's timetable is published, and a break must
+never be given an end it does not have. The lessons of the two weeks around today are taken as
+Aula's, so that today's kind, and the entities made of it, stay `no_school` through a break the
+calendar names no holiday for.
 
 `attends` is true for `school`, `open` and `weekday`, false for `vacation`, `closed`, `weekend`,
 `holiday` and `no_school`, and null otherwise. Whether a child has a timetable is whether a held

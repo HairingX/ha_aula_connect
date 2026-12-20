@@ -702,7 +702,11 @@ def day_kind(inputs: DayInputs, day: date) -> str | None:
         return None
     if not timetable:
         return "weekday"
-    # A school's lessons of the weeks ahead are not in Aula before its timetable is published.
+    # A school's lessons of the weeks ahead are not in Aula before its timetable is published; those
+    # of the weeks around today, which are always read, are taken as Aula's.
+    window = inputs.window
+    if window is not None and window.start <= day < window.end:
+        return "no_school"
     last = last_lesson(inputs)
     return None if last is None or day > last else "no_school"
 

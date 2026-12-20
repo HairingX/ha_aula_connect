@@ -540,8 +540,8 @@
               },
               {
                 "date": "2026-12-08",
-                "kind": null,
-                "attends": null,
+                "kind": "no_school",
+                "attends": false,
                 "institution": {
                   "open": null,
                   "hours": null,
@@ -579,12 +579,17 @@
                   "comment": null
                 },
                 "wrote": false,
-                "days_off": null
+                "days_off": {
+                  "start": "2026-12-08",
+                  "end": null,
+                  "weekend": false,
+                  "name": null
+                }
               },
               {
                 "date": "2026-12-09",
-                "kind": null,
-                "attends": null,
+                "kind": "no_school",
+                "attends": false,
                 "institution": {
                   "open": null,
                   "hours": null,
@@ -622,12 +627,17 @@
                   "comment": null
                 },
                 "wrote": false,
-                "days_off": null
+                "days_off": {
+                  "start": "2026-12-08",
+                  "end": null,
+                  "weekend": false,
+                  "name": null
+                }
               },
               {
                 "date": "2026-12-10",
-                "kind": null,
-                "attends": null,
+                "kind": "no_school",
+                "attends": false,
                 "institution": {
                   "open": null,
                   "hours": null,
@@ -665,12 +675,17 @@
                   "comment": null
                 },
                 "wrote": false,
-                "days_off": null
+                "days_off": {
+                  "start": "2026-12-08",
+                  "end": null,
+                  "weekend": false,
+                  "name": null
+                }
               },
               {
                 "date": "2026-12-11",
-                "kind": null,
-                "attends": null,
+                "kind": "no_school",
+                "attends": false,
                 "institution": {
                   "open": null,
                   "hours": null,
@@ -708,7 +723,12 @@
                   "comment": null
                 },
                 "wrote": false,
-                "days_off": null
+                "days_off": {
+                  "start": "2026-12-08",
+                  "end": null,
+                  "weekend": false,
+                  "name": null
+                }
               },
               {
                 "date": "2026-12-12",
@@ -740,9 +760,9 @@
                 },
                 "wrote": false,
                 "days_off": {
-                  "start": null,
+                  "start": "2026-12-08",
                   "end": null,
-                  "weekend": null,
+                  "weekend": false,
                   "name": null
                 }
               },
@@ -776,9 +796,9 @@
                 },
                 "wrote": false,
                 "days_off": {
-                  "start": null,
+                  "start": "2026-12-08",
                   "end": null,
-                  "weekend": null,
+                  "weekend": false,
                   "name": null
                 }
               }

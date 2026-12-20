@@ -3145,7 +3145,7 @@
               "$ref": "#/$defs/day_kind"
             }
           ],
-          "description": "Null where an input the kind needs is not read, or, for a child with a timetable, on a weekday without lessons after the latest date on which a read of the calendar holds a lesson, as its lessons are not in Aula yet."
+          "description": "Null where an input the kind needs is not read, or, for a child with a timetable, on a weekday without lessons beyond the two weeks of the calendar read around today and after the latest date on which a read of the calendar holds a lesson, as its lessons are not in Aula yet."
         },
         "attends": {
           "anyOf": [

@@ -60,7 +60,8 @@ def term(first: date, count: int, *events: AulaCalendarEvent, off: Iterable[date
     skipped = set(off)
     lessons = [lesson(number, day, time(8), time(9)) for number, day in enumerate(span, 1) if day.weekday() < 5 and day not in skipped]
     calendar = read(first, count, *lessons, *events)
-    return inputs(first, hours={**dict.fromkeys(span), **(hours or {})}, calendar=[calendar], window=calendar, **fields)
+    window = read(first, min(count, 14), *lessons, *events)
+    return inputs(first, hours={**dict.fromkeys(span), **(hours or {})}, calendar=[calendar], window=window, **fields)
 
 
 def days_off(found: DayInputs, day: date) -> DaysOff | None:
@@ -202,11 +203,17 @@ def test_the_entities_never_compute_days_off() -> None:
 # A school's lessons of weeks ahead are not in Aula before its timetable is published.
 
 
-def test_a_weekday_without_lessons_after_the_last_lesson_read_is_not_known() -> None:
-    found = term(date(2027, 6, 14), 14, off=[date(2027, 6, 14) + timedelta(days=offset) for offset in range(7, 14)])
+def test_a_weekday_without_lessons_after_the_last_lesson_read_is_not_known_beyond_the_weeks_around_today() -> None:
+    found = term(date(2027, 6, 14), 28, off=[date(2027, 6, 21) + timedelta(days=offset) for offset in range(21)])
     assert facts.child_day(found, date(2027, 6, 18))["kind"] == "school"
-    assert facts.child_day(found, date(2027, 6, 21))["kind"] is None
-    assert facts.day_kind(replace(found, held=frozenset(), window=None, held_since=date(2027, 1, 1)), date(2027, 6, 21)) == "weekday"
+    assert facts.child_day(found, date(2027, 6, 28))["kind"] is None
+    assert facts.day_kind(replace(found, held=frozenset(), window=None, held_since=date(2027, 1, 1)), date(2027, 6, 28)) == "weekday"
+
+
+def test_a_weekday_without_lessons_in_the_weeks_around_today_is_no_school_after_the_last_lesson_too() -> None:
+    found = term(date(2027, 6, 14), 28, off=[date(2027, 6, 21) + timedelta(days=offset) for offset in range(21)])
+    assert facts.child_day(found, date(2027, 6, 21))["kind"] == "no_school"
+    assert facts.child_day(found, date(2027, 6, 25))["kind"] == "no_school"
 
 
 def test_the_summer_run_ends_null_without_the_new_years_lessons_and_at_the_first_lesson_with_them() -> None:
@@ -243,9 +250,9 @@ def test_no_reach_edge_where_reading_ahead_cannot_tell_the_date() -> None:
 
 def test_a_date_after_the_last_lesson_read_is_an_edge_inside_the_dates_but_an_unread_one_is_not() -> None:
     planning = AulaClosedDay("SOL", "Planlægningsdag", date(2027, 6, 18), date(2027, 6, 18))
-    off = [date(2027, 6, 18), *(date(2027, 6, 21) + timedelta(days=offset) for offset in range(7))]
-    assert facts.reach_edge(term(date(2027, 6, 14), 14, off=off, closed=[planning]), date(2027, 6, 14), date(2027, 6, 28)) == date(2027, 6, 21)
-    assert facts.reach_edge(term(date(2027, 6, 14), 7, off=off, closed=[planning]), date(2027, 6, 14), date(2027, 6, 28)) is None
+    off = [date(2027, 6, 18), *(date(2027, 6, 21) + timedelta(days=offset) for offset in range(21))]
+    assert facts.reach_edge(term(date(2027, 6, 14), 28, off=off, closed=[planning]), date(2027, 6, 14), date(2027, 7, 5)) == date(2027, 6, 28)
+    assert facts.reach_edge(term(date(2027, 6, 14), 14, off=off, closed=[planning]), date(2027, 6, 14), date(2027, 7, 5)) is None
 
 
 # The reads: one calendar per child, and the weeks ahead a run of days off reaches
