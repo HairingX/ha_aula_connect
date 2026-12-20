@@ -908,6 +908,16 @@ async def test_an_all_day_event_without_a_creator_answer_or_time_tells_its_days(
     assert (result["invited_count"], result["answered_count"]) == (0, 0)
 
 
+async def test_an_invitation_answered_with_a_value_aula_connect_does_not_know_is_not_counted_answered(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
+) -> None:
+    unknown = AulaUnknown("calendar.getEventById responseType", "maybe")
+    aula.event_details[3] = event_detail(invitations=[*event_detail().invitations, AulaEventInvitation(97, unknown, at(21, 10))])
+    await set_up(hass, freezer)
+    result = (await _event(client, _entry_id(hass)))["result"]["event"]
+    assert (result["invited_count"], result["answered_count"]) == (4, 2)
+
+
 async def test_an_event_of_an_unknown_child_or_entry_or_one_aula_does_not_have_is_not_found(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory, client: MockHAClientWebSocket
 ) -> None:

@@ -56,9 +56,10 @@ integration to; the contract is the authority, and this page says the same in wo
 - An enum is **closed** where a client sends it: a value is added only with a new major API. An
   **open** enum is one Aula Connect sends, and it may gain values. A client reads a value of an
   open enum it does not know as `unknown`.
-- An open enum whose fallback is `unknown` holds what Aula sent: Aula Connect sends `unknown` for
-  a value from Aula it does not know, and raises a repair issue naming it. An open enum without a
-  fallback is worked out by Aula Connect, which never sends `unknown` in it.
+- An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value
+  from Aula it does not know, and raises a repair issue naming that value. An open enum without a
+  fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later
+  revision.
 - `null` and an empty list are always sent as such: a field listed is always present.
 - A client ignores a field of an answer or an event it does not know, and reads an unknown error
   key by its `code`.

@@ -20,6 +20,7 @@ from aula_connect.api.models.constants import (
 from aula_connect.api.utils.list_utils import list_without_none
 from aula_connect.api.models.module import (
     AulaBirthdayEvent,
+    AulaEventResponse,
     AulaLessonStatus,
     AulaUnknown,
     AulaChildProfile,
@@ -295,9 +296,9 @@ class AulaEventCalendar(AulaCalendarEntityBase, CalendarEntity):
             if teachers:
                 details.append(teachers)
 
-        if event.response_status and event.response_status != "accepted":
-            label = get_label(f"response_{event.response_status}")
-            details.append(f"{get_label('status_prefix')}: {label}")
+        status = event.response_status
+        if isinstance(status, AulaEventResponse) and status is not AulaEventResponse.ACCEPTED:
+            details.append(f"{get_label('status_prefix')}: {get_label(f'response_{status.value}')}")
 
         summary = f"{icon} {summary}" if icon else summary
         description = "\n".join(details)

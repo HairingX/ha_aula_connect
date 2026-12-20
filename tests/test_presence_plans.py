@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from aula_connect import AulaUnknown
 from aula_connect.api.aula_errors import AulaCredentialError, WriteUnconfirmedError
 from aula_connect.api.models.module import (
     AulaChildProfile,
@@ -46,9 +47,13 @@ from custom_components.aula_connect.family import FamilyMemory, PlannedDay
 from custom_components.aula_connect.child_day import Registration
 
 from .fake_aula import CHILD, PARENT, SCHOOL, FakeAula, failing_once
+from .test_child_day import inputs as day_inputs
 from .test_calendars import set_up, without
 from .keys import send_keyed
 from .targets import targeted
+
+STATUS = "presence.getDailyOverview status"
+"""The field the library names an unknown status of a daily overview by."""
 
 WEEK = {"start": "2026-12-28", "end": "2027-01-04"}
 """This week, Monday to the Monday after."""
@@ -369,6 +374,27 @@ async def test_the_records_are_kept_sixty_days_across_a_restart_without_their_co
     kept.note_registration(CHILD.id, Registration(date(2026, 12, 30), AulaPresenceStatus.PRESENT, time(8), None, None, None, read.replace(day=30), False))
     assert october not in kept.records(CHILD.id)
     assert kept.records(99) == {}
+
+
+async def test_an_unknown_status_is_kept_as_aula_sent_it_and_read_unknown_across_a_restart(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: FrozenDateTimeFactory
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    freezer.move_to(datetime(2026, 12, 28, 10, tzinfo=dt_util.get_default_time_zone()))
+    memory = FamilyMemory(hass, "entry")
+    await memory.async_load()
+    read = datetime(2026, 12, 28, 10, tzinfo=dt_util.get_default_time_zone())
+    sent: dict[date, str | int | float] = {date(2026, 12, 21): 25, date(2026, 12, 22): "x", date(2026, 12, 23): 2.0}
+    for day, value in sent.items():
+        memory.note_registration(CHILD.id, Registration(day, AulaUnknown(STATUS, value), None, None, None, None, read.replace(day=day.day), True))
+    await memory.async_save()
+
+    kept = FamilyMemory(hass, "entry")
+    await kept.async_load()
+    records = kept.records(CHILD.id)
+    assert {day: records[day].status for day in sent} == {day: AulaUnknown(STATUS, value) for day, value in sent.items()}
+    found = day_inputs(date(2026, 12, 28), records=records)
+    assert [child_day.presence_on(found, day)["state"] for day in sent] == ["unknown"] * 3
 
 
 async def test_a_day_passed_a_closed_day_and_a_day_more_than_a_year_ahead_cannot_be_planned(

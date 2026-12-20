@@ -39,6 +39,7 @@ from aula_connect.api.models.module import (
     AulaAlbumMedia,
     AulaChildProfile,
     AulaEventDetail,
+    AulaEventResponse,
     AulaEventInvitation,
     AulaGoHomeWithChild,
     AulaMedia,
@@ -2748,7 +2749,7 @@ def event_details(detail: AulaEventDetail, children: Sequence[AulaChildProfile],
         "co_organizers": detail.co_organizer_names,
         "invited_groups": detail.invited_group_names,
         "invited_count": len(detail.invitations),
-        "answered_count": sum(1 for invitation in detail.invitations if invitation.response != "waiting"),
+        "answered_count": sum(1 for invitation in detail.invitations if isinstance(invitation.response, AulaEventResponse) and invitation.response is not AulaEventResponse.WAITING),
         "response_required": detail.response_required,
         "deadline": detail.response_deadline.isoformat() if detail.response_deadline else None,
         "deadline_passed": detail.deadline_exceeded,
@@ -2885,7 +2886,7 @@ def _room(detail: AulaEventDetail, invitation: AulaEventInvitation | None) -> in
     if most is None:
         return None
     earlier = 0
-    if invitation is not None and invitation.response == "accepted":
+    if invitation is not None and invitation.response is AulaEventResponse.ACCEPTED:
         earlier = (invitation.adults or 0) + (invitation.children or 0)
     return max(min(most, most - (detail.actual_participants or 0) + earlier), 0)
 

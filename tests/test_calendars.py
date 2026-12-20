@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from aula_connect.api.models.module import AulaLessonStatus, AulaWeeklyPlanTaskType
+from aula_connect.api.models.module import AulaEventResponse, AulaLessonStatus, AulaUnknown, AulaWeeklyPlanTaskType
 from datetime import date, datetime
 from typing import Any
 from unittest.mock import patch
@@ -168,10 +168,20 @@ async def test_a_lesson_shows_its_teachers_its_room_and_a_substitute(
 async def test_an_invitation_not_yet_answered_says_so(
     hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
 ) -> None:
-    aula.events[SCHOOL.id] = [event(2, "Trip", at(29, 9), at(29, 15), response_status="waiting")]
+    aula.events[SCHOOL.id] = [event(2, "Trip", at(29, 9), at(29, 15), response_status=AulaEventResponse.WAITING)]
     await set_up(hass, freezer)
     [found] = await events(hass, "calendar.aula_events_alma_school", at(29, 0), at(30, 0))
     assert found["description"] == "Status: Afventer svar"
+
+
+async def test_an_answer_aula_connect_does_not_know_adds_no_status(
+    hass: HomeAssistant, aula: FakeAula, freezer: FrozenDateTimeFactory
+) -> None:
+    unknown = AulaUnknown("calendar.getEventsByProfileIdsAndResourceIds responseStatus", "x")
+    aula.events[SCHOOL.id] = [event(2, "Trip", at(29, 9), at(29, 15), response_status=unknown)]
+    await set_up(hass, freezer)
+    [found] = await events(hass, "calendar.aula_events_alma_school", at(29, 0), at(30, 0))
+    assert "description" not in found
 
 
 def _meeting(answer_for: int | None) -> AulaCalendarEvent:
@@ -367,7 +377,7 @@ async def test_a_lesson_awaiting_an_answer_lists_its_teachers_then_the_status(
             at(29, 10),
             type="lesson",
             lesson=AulaCalendarEventLesson("L2", AulaLessonStatus.NORMAL, [teacher]),
-            response_status="waiting",
+            response_status=AulaEventResponse.WAITING,
         )
     ]
     await set_up(hass, freezer)

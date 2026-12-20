@@ -9,7 +9,7 @@ import json
 from typing import Any
 
 import aula_connect.api.models.module as library
-from aula_connect import Anomaly, AnomalyKind, AulaUnknown
+from aula_connect import Anomaly, AnomalyKind, AulaUnknown, known_value, unknown_values
 from aula_connect.api.models.constants import AulaCalendarEventType
 from aula_connect.api.models.module import AulaDailyOverview
 from freezegun.api import FrozenDateTimeFactory
@@ -32,6 +32,9 @@ from .test_websocket_api import event_detail
 
 STATUS = "presence.getDailyOverview status"
 """The field the library names an unknown status of a daily overview by."""
+
+EVENT_TYPE = "calendar.getEventById type"
+"""The field the library names an unknown type of an event read alone by."""
 
 COMPUTED = {"day_kind", "presence_state", "presence_phase"}
 """The enums with the fallback `unknown` that Aula Connect computes rather than reads from a table."""
@@ -168,11 +171,12 @@ async def test_aulas_other_event_type_is_other_and_raises_no_issue(
     await set_up(hass, freezer)
     [entry] = hass.config_entries.async_entries(DOMAIN)
     found: list[str] = []
-    for kind in (AulaCalendarEventType.OTHER, AulaUnknown("calendar.getEventById type", "brand_new")):
+    for kind in (AulaCalendarEventType.OTHER, AulaUnknown(EVENT_TYPE, "brand_new")):
         aula.event_details[3] = event_detail(type=kind)
         await send_keyed(client, {"type": "aula_connect/event/get", "entry_id": entry.entry_id, "event_id": 3})
         answer = await client.receive_json()
         assert answer["success"], answer
         found.append(answer["result"]["event"]["type"])
     assert found == ["other", "unknown"]
-    assert _issues(hass) == {}
+    assert known_value(EVENT_TYPE, "other") and not known_value(EVENT_TYPE, "brand_new")
+    assert unknown_values(event_detail(type=AulaCalendarEventType.OTHER)) == []

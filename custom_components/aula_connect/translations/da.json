@@ -1606,7 +1606,7 @@
     },
     "unknown_value": {
       "title": "Aula sender en værdi, Aula Connect ikke kender",
-      "description": "Aula sendte værdien {value} i {field}, som Aula Connect endnu ikke kender. Aula Connect viser den som ukendt, indtil den har lært den. Meld feltet og værdien som et issue til udvikleren, så den kan få et navn. Beskeden forsvinder af sig selv, når en opdatering af Aula Connect kender værdien."
+      "description": "Aula sendte værdien {value} i {field}, som Aula Connect endnu ikke kender. Aula Connect læser den som ukendt, indtil en opdatering kender den. Meld feltet og værdien som et issue til udvikleren, så den kan få et navn. Beskeden forsvinder af sig selv, når en opdatering af Aula Connect kender værdien."
     }
   },
   "services": {

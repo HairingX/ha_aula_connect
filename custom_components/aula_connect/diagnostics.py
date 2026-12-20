@@ -96,7 +96,13 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AulaCon
             ),
         },
         "anomalies": [
-            {"kind": anomaly.kind.value, "detail": anomaly.detail, "last_seen": anomaly.last_seen.isoformat()}
+            {
+                "kind": anomaly.kind.value,
+                "detail": anomaly.detail,
+                "field": anomaly.field,
+                "value": anomaly.value,
+                "last_seen": anomaly.last_seen.isoformat(),
+            }
             for anomaly in runtime.client.anomalies()
         ],
         "read_failures": sorted(

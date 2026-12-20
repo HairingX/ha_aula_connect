@@ -1606,7 +1606,7 @@
     },
     "unknown_value": {
       "title": "Aula sends a value Aula Connect does not know",
-      "description": "Aula sent the value {value} in {field}, which Aula Connect does not know yet. Aula Connect shows it as unknown until it is taught it. Report the field and the value as an issue to the developer, so that it can be named. The notice goes away by itself once an update of Aula Connect knows the value."
+      "description": "Aula sent the value {value} in {field}, which Aula Connect does not know yet. Aula Connect reads it as unknown until an update knows it. Report the field and the value as an issue to the developer, so that it can be named. The notice goes away by itself once an update of Aula Connect knows the value."
     }
   },
   "services": {
