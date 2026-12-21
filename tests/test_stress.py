@@ -34,13 +34,15 @@ OVERVIEW: dict[str, object] = {
 
 @pytest.fixture
 async def aula(socket_enabled: None) -> AsyncIterator[SimulatedAulaApi]:
-    """The simulated Aula API in place of the real one, for every client the entry makes.
+    """The simulated Aula API in place of the real one, for every client the entry makes, open
+    every day the tests may run on.
 
     Its cookies are kept although it runs on 127.0.0.1, which aiohttp's cookie jar refuses.
     """
     async with SimulatedAulaApi(access_token=str(DATA["access_token"]), network=Network(latency=(0.02, 0.08), seed=7)) as api:
         api.daily_overviews = [OVERVIEW]
         api.opening_hours = open_every_day()
+        api.closed_days = []
 
         def client(session: aiohttp.ClientSession, **kwargs: Any) -> AulaClient:
             created = AulaClient(session, **kwargs)
