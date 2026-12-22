@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
+from urllib.parse import quote
 
 import aiohttp
 import pytest
@@ -252,6 +253,36 @@ async def test_a_file_that_may_hold_a_script_is_only_ever_saved(
     answer = await (await hass_client_no_auth()).get(attached["file"])
     assert (answer.status, answer.headers["Content-Type"], answer.headers["X-Content-Type-Options"]) == (200, kind, "nosniff")
     assert answer.headers["Content-Disposition"].split(";")[0] == ("inline" if shown else "attachment")
+
+
+@pytest.mark.parametrize(
+    ("name", "stored", "told", "saved"),
+    [
+        ("Juletur", "1", "image/jpeg", "Juletur.jpg"),
+        ("Uge 52. Sangen", "1", "video/quicktime", "Uge 52. Sangen.mov"),
+        ("Plan", "1.docx", "application/msword", "Plan.docx"),
+        ("Plan", "1", "application/msword", "Plan"),
+        ("Tur.JPG", "1", "image/jpeg", "Tur.JPG"),
+    ],
+)
+async def test_a_file_is_saved_under_a_name_its_program_opens_it_by(
+    hass: HomeAssistant,
+    aula: FakeAula,
+    freezer: FrozenDateTimeFactory,
+    client: MockHAClientWebSocket,
+    hass_client_no_auth: ClientFactory,
+    storage: Storage,
+    name: str,
+    stored: str,
+    told: str,
+    saved: str,
+) -> None:
+    """Aula titles a picture as its teacher wrote it, often with no ending."""
+    _attach(aula, _file(name, storage.link(stored, b"content", told)))
+    await set_up(hass, freezer)
+    [attached] = await _posts(hass, client)
+    answer = await (await hass_client_no_auth()).get(attached["file"])
+    assert answer.headers["Content-Disposition"].endswith(f"''{quote(saved)}")
 
 
 async def test_a_file_is_read_with_the_right_to_read_what_it_is_attached_to(

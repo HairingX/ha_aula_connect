@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from http import HTTPStatus
 from pathlib import PurePosixPath
@@ -62,6 +63,9 @@ TYPE_OF_FORMAT = {"picture": "image/jpeg", "video": "video/mp4", "sound": "audio
 
 ANSWERED = (HTTPStatus.OK, HTTPStatus.PARTIAL_CONTENT, HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
 """The answers of Aula's storage that are passed on."""
+
+ENDING = re.compile(r"\.[a-z0-9]{2,5}$", re.IGNORECASE)
+"""The ending of a file's name that tells what it is."""
 
 PASSED_ON = (hdrs.CONTENT_LENGTH, hdrs.CONTENT_RANGE, hdrs.ETAG, hdrs.LAST_MODIFIED)
 """The headers of Aula's storage that are passed on."""
@@ -205,6 +209,14 @@ def _type_of(link: FileLink, told: str) -> str | None:
     return TYPES.get(_ending(link.name)) or TYPE_OF_FORMAT.get(link.format)
 
 
+def _saved_as(link: FileLink, told: str | None) -> str:
+    """The name the file is saved under: its own, with the ending of what it is where it has none."""
+    if ENDING.search(link.name):
+        return link.name
+    ending = next((ending for ending, kind in TYPES.items() if kind == told), None) or _ending(URL(link.url).path)
+    return f"{link.name}{ending}"
+
+
 def _failed(runtime: AulaRuntimeData, reason: str) -> None:
     """Log that a file could not be read: once until one can be again."""
     if runtime.files.failing:
@@ -280,7 +292,7 @@ class AulaFileView(HomeAssistantView):
         response.content_type = told or "application/octet-stream"
         response.headers[hdrs.ACCEPT_RANGES] = "bytes"
         response.headers[hdrs.X_CONTENT_TYPE_OPTIONS] = "nosniff"
-        response.headers[hdrs.CONTENT_DISPOSITION] = f"{'attachment' if told is None else 'inline'}; filename*=UTF-8''{quote(link.name, safe='')}"
+        response.headers[hdrs.CONTENT_DISPOSITION] = f"{'attachment' if told is None else 'inline'}; filename*=UTF-8''{quote(_saved_as(link, told), safe='')}"
         if answer.status != HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE:
             response.headers[hdrs.CACHE_CONTROL] = CACHE_CONTROL
         try:
