@@ -51,7 +51,7 @@ from homeassistant.helpers.typing import VolDictType
 from homeassistant.loader import async_get_integration
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from . import access, clash, family_actions, listing, pictures
+from . import access, clash, family_actions, files, listing, pictures
 from .aula_data import AulaConfigEntry, AulaRuntimeData
 from .aula_data_coordinator import MESSAGE_THREADS, NOTIFICATIONS, VACATION_REQUESTS, AulaDataCoordinator
 from .subscribed_coordinators import SubscribedCoordinator
@@ -1226,7 +1226,9 @@ async def ws_thread(hass: HomeAssistant, connection: ActiveConnection, msg: dict
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "messages_read")
         unread = access.sees_unread(hass, entry, connection.user)
-        return await family_actions.thread_messages(hass, entry.runtime_data, msg["thread_id"], unread, msg.get("page"))
+        page: int | None = msg.get("page")
+        answer = await family_actions.thread_messages(hass, entry.runtime_data, msg["thread_id"], unread, page)
+        return files.thread_shown(hass, entry.runtime_data, answer, page, connection.refresh_token_id)
 
     await _respond(connection, msg, work)
 
@@ -1379,7 +1381,14 @@ async def _async_subscribe(
 async def ws_subscribe_posts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the newest posts of the entry's news feed, and again when they, or what of them is
     unread, change."""
-    await _async_subscribe(hass, connection, msg, "news_read", lambda entry, unread: family_actions.posts(entry.runtime_data, unread), lambda entry: entry.runtime_data.posts_coordinator)
+    await _async_subscribe(
+        hass,
+        connection,
+        msg,
+        "news_read",
+        lambda entry, unread: files.posts_shown(hass, entry.runtime_data, family_actions.posts(entry.runtime_data, unread), connection.refresh_token_id),
+        lambda entry: entry.runtime_data.posts_coordinator,
+    )
 
 
 @_websocket_command(ALBUMS_SCHEMA)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 
+from .addresses import Signed
+
 
 @dataclass
 class PictureLink:
@@ -26,8 +28,7 @@ class Pictures:
     """The links of an entry's pictures by the key of their address, and the addresses signed."""
 
     links: dict[str, PictureLink] = field(default_factory=lambda: dict[str, PictureLink]())
-    signed: dict[tuple[str | None, str], tuple[str, float]] = field(default_factory=lambda: dict[tuple[str | None, str], tuple[str, float]]())
-    """Each address signed, by the refresh token and the path, with when its signature runs out."""
+    signed: Signed = field(default_factory=lambda: Signed())
     reading: dict[int | None, asyncio.Task[bool]] = field(default_factory=lambda: dict[int | None, asyncio.Task[bool]]())
     """The links being read again from Aula, by the picture's id, or None for the albums' covers."""
     failing: bool = False

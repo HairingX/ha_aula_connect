@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import Enum
+from pathlib import PurePosixPath
 import re
 from typing import Any
 
@@ -18,12 +19,14 @@ from aula_connect.api.models.constants import AulaCalendarEventType, AulaWeeklyP
 from aula_connect.api.models.module import (
     AulaEventResponse,
     AulaLessonStatus,
+    AulaMediaType,
     AulaOpeningHoursType,
     AulaPresenceActivityType,
     AulaRepeatPattern,
     AulaSickReportRoute,
     NotificationEventType,
 )
+from yarl import URL
 
 UNKNOWN = "unknown"
 """What a value from Aula that Aula Connect does not know is sent as."""
@@ -97,6 +100,22 @@ ATTACHMENT_KIND: Mapping[AulaAttachmentKind, str] = {
 }
 """What is attached to a message, by the library's value."""
 
+ATTACHMENT_FORMAT: Mapping[AulaMediaType, str] = {
+    AulaMediaType.IMAGE: "picture",
+    AulaMediaType.VIDEO: "video",
+    AulaMediaType.SOUND: "sound",
+    AulaMediaType.LINK: "file",
+}
+"""What a medium attached can be shown as, by Aula's value."""
+
+FORMAT_OF_ENDING: Mapping[str, str] = {
+    **dict.fromkeys((".jpg", ".jpeg", ".png", ".gif", ".webp"), "picture"),
+    **dict.fromkeys((".mp4", ".m4v", ".mov", ".webm"), "video"),
+    **dict.fromkeys((".mp3", ".m4a", ".aac", ".wav"), "sound"),
+    ".pdf": "pdf",
+}
+"""What a file can be shown as, by the ending of its name; any other can only be saved."""
+
 
 def snake_case(name: str) -> str:
     """Aula's name of an event type in snake case, such as `new_media` for `NewMedia`."""
@@ -139,6 +158,7 @@ READ: Mapping[str, tuple[type[Enum], Mapping[Any, str]]] = {
     "event_answer_read": (AulaEventResponse, EVENT_ANSWER),
     "message_kind": (AulaMessageType, MESSAGE_KIND),
     "attachment_kind": (AulaAttachmentKind, ATTACHMENT_KIND),
+    "attachment_format": (AulaMediaType, ATTACHMENT_FORMAT),
 }
 """Each API enum read from the library, by its name, with the library's enum and its table."""
 
@@ -146,6 +166,15 @@ READ: Mapping[str, tuple[type[Enum], Mapping[Any, str]]] = {
 def mapped[E](table: Mapping[E, str], value: E | AulaUnknown) -> str:
     """`value` as the API names it in `table`; `unknown` for a value the library does not know."""
     return UNKNOWN if isinstance(value, AulaUnknown) else table.get(value, UNKNOWN)
+
+
+def attachment_format(name: str, link: str | None, media_type: AulaMediaType | AulaUnknown | None) -> str:
+    """What an attachment named `name` at Aula's `link` can be shown as: by what Aula tells the
+    medium is, else by the ending of its name or of the link."""
+    if media_type is not None:
+        return mapped(ATTACHMENT_FORMAT, media_type)
+    endings = (PurePosixPath(name).suffix.lower(), PurePosixPath(URL(link or "").path).suffix.lower())
+    return next((FORMAT_OF_ENDING[ending] for ending in endings if ending in FORMAT_OF_ENDING), "file")
 
 
 def lesson_status(status: AulaLessonStatus | AulaUnknown | None) -> str:

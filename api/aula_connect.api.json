@@ -3,7 +3,7 @@
   "title": "Aula Connect API",
   "description": "The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision.",
   "api": 1,
-  "revision": 2,
+  "revision": 3,
   "deprecations": [],
   "limits": {
     "week_days": 21,
@@ -76,6 +76,10 @@
       "closed": false
     },
     "message_kind": {
+      "closed": false,
+      "fallback": "unknown"
+    },
+    "attachment_format": {
       "closed": false,
       "fallback": "unknown"
     },
@@ -655,6 +659,17 @@
         "unknown"
       ],
       "description": "What a message in a thread is."
+    },
+    "attachment_format": {
+      "enum": [
+        "picture",
+        "video",
+        "sound",
+        "pdf",
+        "file",
+        "unknown"
+      ],
+      "description": "What an attachment can be shown as; `file` can only be saved, or opened where it is."
     },
     "attachment_kind": {
       "enum": [
@@ -1903,6 +1918,31 @@
               },
               "media": {
                 "type": "boolean"
+              },
+              "format": {
+                "$ref": "#/$defs/attachment_format"
+              },
+              "file": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Home Assistant's own address of the file, signed for the user, which answers a range too. Null for one Aula Connect cannot read: a link elsewhere, or one Aula does not have available."
+              },
+              "preview": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Home Assistant's own address of a smaller picture, signed for the user; a still for a video. Null where Aula has none."
               }
             },
             "additionalProperties": false,
@@ -1910,7 +1950,10 @@
               "name",
               "url",
               "thumbnail",
-              "media"
+              "media",
+              "format",
+              "file",
+              "preview"
             ]
           }
         },
@@ -2100,6 +2143,17 @@
         },
         "unseen": {
           "type": "boolean"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Home Assistant's own address of the file, signed for the user, a video's too, which answers a range. Null where Aula has none."
         }
       },
       "additionalProperties": false,
@@ -2115,7 +2169,8 @@
         "by",
         "tagged",
         "child_ids",
-        "unseen"
+        "unseen",
+        "file"
       ],
       "description": "A picture or a video."
     },
@@ -9496,6 +9551,31 @@
                           }
                         ],
                         "description": "Aula's link to a smaller picture; null in an action's response."
+                      },
+                      "format": {
+                        "$ref": "#/$defs/attachment_format"
+                      },
+                      "file": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "description": "Home Assistant's own address of the file, signed for the user, which answers a range too. Null for one Aula Connect cannot read: a link elsewhere, a document, which opens in Aula alone, or one Aula does not have available."
+                      },
+                      "preview": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "description": "Home Assistant's own address of a smaller picture, signed for the user; a still for a video. Null where Aula has none."
                       }
                     },
                     "additionalProperties": false,
@@ -9503,7 +9583,10 @@
                       "name",
                       "kind",
                       "url",
-                      "thumbnail"
+                      "thumbnail",
+                      "format",
+                      "file",
+                      "preview"
                     ]
                   }
                 }

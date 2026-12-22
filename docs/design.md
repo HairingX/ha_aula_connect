@@ -538,7 +538,7 @@ kept beside the one that replaced it.
   of its news feed: each one's title, text as Aula's HTML, when it was written, whether it is
   important and from when (`important_start`) to the day after the last (`important_end`), its
   author and institution, the groups it is shared with, how many comments it has
-  (`comment_count`), what is attached with links Aula lets expire, the `child_ids` Aula relates it
+  (`comment_count`), what is attached (below), the `child_ids` Aula relates it
   to among the login's children, every one of them where Aula names none, and whether it is `unread`: whether Aula has a badge of it. Reading the feed moves when
   Aula says the posts were last seen, which Aula shows nowhere, and leaves the notifications as
   they are; it is read as the coordinator of the news says, never at an interval.
@@ -567,13 +567,32 @@ kept beside the one that replaced it.
   Assistant keeps nothing of it but Aula's link, in memory, forgotten a day after it was last
   given. A link 40 minutes old or refused is read again first - a picture alone
   (`get_media`), the covers with the albums - once for every address asking meanwhile; a picture
-  Aula has no more is `404`, and Aula unread or answering with no picture `502`. A video's file
-  is Aula's own link, as a browser streams it in ranges. Home Assistant's signing key is made
+  Aula has no more is `404`, and Aula unread or answering with no picture `502`. A video's `url`
+  is Aula's own link; its `file` is an address of a file (below). Home Assistant's signing key is made
   anew at each start, so the addresses change then. The actions answer with the same addresses,
   signed for the user calling - the refresh token of the connection or the HTTP request they call
   through, else the one they used last, long-lived ones included - and for an automation, or a user with none, for Home Assistant's content
-  user, who has the rights shared with every user; a video's file is null there, as Home
+  user, who has the rights shared with every user; a video's `url` is null there, as Home
   Assistant saves an action's response in a trace on disk, and Aula's links are never in one.
+- What is attached to a post or a message has, beside Aula's own links (`url`, `thumbnail`), a
+  `file` and a `preview` at an address of Home Assistant's own,
+  `/api/aula_connect/file/<entry>/<key>`, named, signed and forgotten as the pictures' are, and a
+  gallery video's `file` is one too. `file` is null for what Aula does not keep itself: a link
+  elsewhere, a document, which opens in Aula alone, and a file not available. The view checks the
+  right to what the file belongs to (`news_read`, `messages_read`, `gallery_read`) and passes the
+  file on from Aula as it comes, 64 KB at a time, with the browser's `Range`, as a phone plays a
+  video only from ranges; nothing of it is kept, in memory or on disk. A link 40 minutes old or
+  refused is read again first, once for every address asking meanwhile: the news feed, which is
+  otherwise read again only when Aula notifies of a post, the thread, or the video alone. A post
+  no longer among the newest is `404`, as no post is read alone by itself. An answer Aula stops
+  part-way closes the connection, so that it is not kept as a whole file.
+  - `format` is what a client can show it as: `picture`, `video` or `sound` as Aula tells the
+    medium is, else by the ending of the file's name or link, `pdf` too; `file` for any other, and
+    `unknown` for a medium Aula adds.
+  - The address is Home Assistant's own, where a page or an SVG drawing would run its scripts with
+    the user's login. So a file is told only as one of a list of picture, video, sound and PDF
+    types; any other is `application/octet-stream` with `Content-Disposition: attachment`, and
+    every one has `nosniff`.
 - The pictures are marked seen as Aula's portal marks them (`removeGalleryNotification`,
   `clearNewMediaIndicators`), each with `gallery_seen`, once, and the notifications are read
   again after, in the background, where any went. `aula_connect/media/mark_seen` takes an entry and
@@ -1427,7 +1446,8 @@ read as the websocket commands read them. `get_post` reads one post alone (`post
 Aula the post was read; nothing else does, and its description says so. `get_media` reads one
 picture alone (`gallery.getMediaById`). Home Assistant keeps what an action responds with in an
 automation's trace; the integration writes none of it to disk itself, and the attachments of
-the posts and the messages are told there without Aula's links, `url` and `thumbnail` null.
+the posts and the messages are told there without Aula's links, `url` and `thumbnail` null, with
+Home Assistant's own addresses of them alone.
 
 Some websocket commands have no action, as they serve a client's screen and not an automation:
 `aula_connect/week/subscribe`, whose day an automation reads with `get_packing` and the
