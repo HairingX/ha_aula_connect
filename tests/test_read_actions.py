@@ -6,6 +6,7 @@ from aula_connect.api.models.module import AulaEventResponse, AulaMessageType, A
 from dataclasses import replace
 from datetime import date, time, timedelta
 from typing import Any
+from unittest.mock import ANY
 
 import probatio
 import pytest
@@ -133,11 +134,14 @@ async def test_the_actions_of_the_news_and_the_messages_answer_with_no_link_of_a
     one = await _get(hass, "get_post", post_id=2)
     thread = await _get(hass, "get_thread", thread_id=2)
     assert "files.example" not in str([posts, one, thread])
-    unlinked = [{"name": "Tur.jpg", "url": None, "thumbnail": None, "media": True}, {"name": "Seddel.pdf", "url": None, "thumbnail": None, "media": False}]
+    unlinked = [
+        {"name": "Tur.jpg", "url": None, "thumbnail": None, "media": True, "format": "picture", "file": ANY, "preview": ANY},
+        {"name": "Seddel.pdf", "url": None, "thumbnail": None, "media": False, "format": "pdf", "file": ANY, "preview": None},
+    ]
     assert posts["posts"][0]["attachments"] == one["post"]["attachments"] == unlinked
     assert thread["messages"][0]["attachments"] == [
-        {"name": "Tur.jpg", "kind": "media", "url": None, "thumbnail": None},
-        {"name": "Brev.pdf", "kind": "file", "url": None, "thumbnail": None},
+        {"name": "Tur.jpg", "kind": "media", "url": None, "thumbnail": None, "format": "picture", "file": ANY, "preview": ANY},
+        {"name": "Brev.pdf", "kind": "file", "url": None, "thumbnail": None, "format": "pdf", "file": ANY, "preview": None},
     ]
     await client.send_json_auto_id({"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
     answer = await client.receive_json()

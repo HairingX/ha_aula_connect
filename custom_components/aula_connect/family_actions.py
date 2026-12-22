@@ -31,7 +31,7 @@ from aula_connect.api.aula_errors import (
     TimeSlotTakenError,
     WriteUnconfirmedError,
 )
-from aula_connect.api.models.aula_message_thread_models import AulaMessagePreview
+from aula_connect.api.models.aula_message_thread_models import AulaAttachmentKind, AulaMessageAttachment, AulaMessagePreview
 from aula_connect.api.models.aula_notification_models import shown_media
 from aula_connect.widget_probe import CHANGING, CHANGING_WORDS
 from aula_connect.api.models.module import (
@@ -44,7 +44,9 @@ from aula_connect.api.models.module import (
     AulaGoHomeWithChild,
     AulaMedia,
     AulaOpeningDay,
+    AulaMediaType,
     AulaPost,
+    AulaPostAttachment,
     AulaProfile,
     AulaMessage,
     AulaMessageThread,
@@ -96,7 +98,7 @@ from .child_day import (
 from .const import DOMAIN, INSTITUTION_ZONE, institution_midnight, institution_now, institution_today
 from .day_facts import custody_of, day_inputs, plans_answer
 from .devices import disabled_children, entry_children
-from .enums import ATTACHMENT_KIND, CALENDAR_EVENT_TYPE, EVENT_ANSWER, MESSAGE_KIND, REPEAT_OF, SICK_ROUTE, mapped
+from .enums import ATTACHMENT_KIND, CALENDAR_EVENT_TYPE, EVENT_ANSWER, MESSAGE_KIND, REPEAT_OF, SICK_ROUTE, attachment_format, mapped
 from .family import FamilyMemory, school_year_start
 from .presence_plans import PLAN_DAYS, fields_of, supported, weeks_of
 from .redact import error_text
@@ -1348,6 +1350,17 @@ async def _found_thread(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id
     return _readable(await _find_thread(hass, runtime, thread_id, page))
 
 
+def _file(attachment: AulaPostAttachment | AulaMessageAttachment, kept: bool) -> dict[str, Any]:
+    """What an attachment can be shown as, and Aula's links to its file and to a smaller picture of
+    it; no file where Aula does not keep it itself, as `kept` or its medium tells."""
+    kept = kept and attachment.media_type is not AulaMediaType.LINK
+    return {
+        "format": attachment_format(attachment.name, attachment.url, attachment.media_type),
+        "file": attachment.url if kept else None,
+        "preview": attachment.thumbnail_url,
+    }
+
+
 async def thread_messages(hass: HomeAssistant, runtime: AulaRuntimeData, thread_id: int, unread: bool, page: int | None = None) -> dict[str, Any]:
     """A thread's newest page of messages, the newest first, found further back than the newest
     page of threads too; without `unread`, the thread is read. Reading them leaves the thread as
@@ -1378,7 +1391,13 @@ async def thread_messages(hass: HomeAssistant, runtime: AulaRuntimeData, thread_
                 "html": message.text.html if message.text else "",
                 "from": _sender(message.sender, guardian),
                 "attachments": [
-                    {"name": attachment.name, "kind": mapped(ATTACHMENT_KIND, attachment.kind), "url": attachment.url, "thumbnail": attachment.thumbnail_url}
+                    {
+                        "name": attachment.name,
+                        "kind": mapped(ATTACHMENT_KIND, attachment.kind),
+                        "url": attachment.url,
+                        "thumbnail": attachment.thumbnail_url,
+                        **_file(attachment, attachment.kind in (AulaAttachmentKind.FILE, AulaAttachmentKind.MEDIA)),
+                    }
                     for attachment in message.attachments
                 ],
             }
@@ -1484,7 +1503,7 @@ def _post(post: AulaPost, unread: frozenset[int], children: Iterable[int]) -> di
         "groups": post.groups,
         "comment_count": post.comment_count,
         "attachments": [
-            {"name": attachment.name, "url": attachment.url, "thumbnail": attachment.thumbnail_url, "media": attachment.is_media}
+            {"name": attachment.name, "url": attachment.url, "thumbnail": attachment.thumbnail_url, "media": attachment.is_media, **_file(attachment, True)}
             for attachment in post.attachments
         ],
         "child_ids": _concerned(post.children, children),

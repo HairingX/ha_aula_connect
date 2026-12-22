@@ -11,7 +11,7 @@ from types import ModuleType
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import probatio
 import pytest
@@ -1049,7 +1049,7 @@ async def test_the_news_feed_s_newest_posts_say_which_are_unread_to_the_guardian
         (2, True, True, "2026-12-27", "2026-12-29"),
         (1, False, False, None, None),
     ]
-    assert answer["posts"][0]["attachments"] == [{"name": "seddel.pdf", "url": "https://files.example.org/seddel.pdf", "thumbnail": None, "media": False}]
+    assert answer["posts"][0]["attachments"] == [{"name": "seddel.pdf", "url": "https://files.example.org/seddel.pdf", "thumbnail": None, "media": False, "format": "pdf", "file": ANY, "preview": None}]
     assert (answer["posts"][0]["author"], answer["posts"][0]["groups"], answer["posts"][0]["comment_count"]) == ("Kontoret", ["3A"], 1)
     assert answer["posts"][0]["institution_name"] == "School"
     aula.posts = AulaPosts(aula.posts.posts[1:], None, False)
@@ -1196,6 +1196,7 @@ async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s
             "thumbnail": AT_HOME,
             "large": AT_HOME,
             "url": AT_HOME,
+            "file": AT_HOME,
             "child_ids": [CHILD.id],
             "unseen": True,
             "by": "Karen Lund",
@@ -1210,6 +1211,7 @@ async def test_an_album_s_pictures_say_which_are_unseen_and_which_of_the_entry_s
             "thumbnail": None,
             "large": None,
             "url": None,
+            "file": None,
             "child_ids": [],
             "unseen": False,
             "by": "Mor til Bo",
@@ -1431,9 +1433,9 @@ async def test_a_message_tells_what_is_attached_and_where_it_opens(
     await set_up(hass, freezer)
     answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
     assert answer["messages"][0]["attachments"] == [
-        {"name": "Brev.pdf", "kind": "file", "url": "https://files.example/brev", "thumbnail": None},
-        {"name": "Tur.jpg", "kind": "media", "url": "https://files.example/tur", "thumbnail": "https://files.example/small"},
-        {"name": "Referat", "kind": "document", "url": None, "thumbnail": None},
+        {"name": "Brev.pdf", "kind": "file", "url": "https://files.example/brev", "thumbnail": None, "format": "pdf", "file": ANY, "preview": None},
+        {"name": "Tur.jpg", "kind": "media", "url": "https://files.example/tur", "thumbnail": "https://files.example/small", "format": "picture", "file": ANY, "preview": ANY},
+        {"name": "Referat", "kind": "document", "url": None, "thumbnail": None, "format": "file", "file": None, "preview": None},
     ]
     assert answer["messages"][0]["kind"] == "message"
 

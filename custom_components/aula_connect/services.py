@@ -23,7 +23,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_get_config_entry, async_get_device_and_config_entry
 from homeassistant.helpers.typing import VolDictType
 
-from . import access, family_actions, listing, pictures
+from . import access, family_actions, files, listing, pictures
 from .aula_data import AulaConfigEntry
 from .const import DOMAIN
 from .devices import device_child
@@ -422,23 +422,17 @@ async def _event(hass: HomeAssistant, called: Called) -> ServiceResponse:
     return {"event": await family_actions.event(hass, called.entry.runtime_data, data["event_id"], called.child, data.get("occurrence"))}
 
 
-def _unlinked(attachments: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The attachments without Aula's links, which Home Assistant would keep in a trace on disk."""
-    return [{**attachment, "url": None, "thumbnail": None} for attachment in attachments]
-
-
-def _unlinked_post(post: dict[str, Any]) -> dict[str, Any]:
-    return {**post, "attachments": _unlinked(post["attachments"])}
-
-
 async def _posts(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    answer = await family_actions.fresh_posts(called.entry.runtime_data, _sees_unread(hass, called))
-    return {**answer, "posts": [_unlinked_post(post) for post in answer["posts"]]}
+    runtime = called.entry.runtime_data
+    answer = await family_actions.fresh_posts(runtime, _sees_unread(hass, called))
+    # Home Assistant keeps an action's response in a trace on disk, where no link of Aula's may be.
+    return files.posts_shown(hass, runtime, answer, pictures.caller_token(hass, called.user), links=False)
 
 
 async def _post(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    answer = await family_actions.post(hass, called.entry.runtime_data, called.data["post_id"], _sees_unread(hass, called))
-    return {**answer, "post": _unlinked_post(answer["post"])}
+    runtime = called.entry.runtime_data
+    answer = await family_actions.post(hass, runtime, called.data["post_id"], _sees_unread(hass, called))
+    return {**answer, "post": files.post_shown(hass, runtime, answer["post"], pictures.caller_token(hass, called.user), links=False)}
 
 
 async def _albums(hass: HomeAssistant, called: Called) -> ServiceResponse:
@@ -481,10 +475,10 @@ async def _threads(hass: HomeAssistant, called: Called) -> ServiceResponse:
 
 
 async def _thread(hass: HomeAssistant, called: Called) -> ServiceResponse:
-    data = called.data
-    answer = await family_actions.thread_messages(hass, called.entry.runtime_data, data["thread_id"], _sees_unread(hass, called), data.get("page"))
-    shown: dict[str, Any] = {**answer, "messages": [{**message, "attachments": _unlinked(message["attachments"])} for message in answer["messages"]]}
-    return shown
+    runtime = called.entry.runtime_data
+    page: int | None = called.data.get("page")
+    answer = await family_actions.thread_messages(hass, runtime, called.data["thread_id"], _sees_unread(hass, called), page)
+    return files.thread_shown(hass, runtime, answer, page, pictures.caller_token(hass, called.user), links=False)
 
 
 async def _opening_hours(hass: HomeAssistant, called: Called) -> ServiceResponse:

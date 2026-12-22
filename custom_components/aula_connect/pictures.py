@@ -5,10 +5,8 @@ Assistant reads it from Aula when it is asked for, and keeps nothing of it."""
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 import time
-from datetime import timedelta
 from http import HTTPStatus
 from typing import Any
 
@@ -16,14 +14,14 @@ import aiohttp
 from aiohttp import web
 from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN, TOKEN_TYPE_NORMAL, User
 from homeassistant.components.http import KEY_HASS_REFRESH_TOKEN_ID, KEY_HASS_USER, HomeAssistantView
-from homeassistant.components.http.auth import STORAGE_KEY, async_sign_path
+from homeassistant.components.http.auth import STORAGE_KEY
 from homeassistant.components.websocket_api import current_connection
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.http import current_request
-from yarl import URL
 
-from . import access, family_actions
+from . import access, family_actions, files
+from .addresses import CACHE_CONTROL, FRESH, KEPT, forget_run_out, key_of, sign
 from .aula_data import AulaRuntimeData
 from .family_actions import FamilyActionError, NotFoundError
 from .picture_links import PictureLink
@@ -32,51 +30,20 @@ _LOGGER = logging.getLogger(__name__)
 
 PATH = "/api/aula_connect/picture/{entry_id}/{key}"
 
-FRESH = timedelta(minutes=40)
-"""How long a link of Aula's to a picture is used before it is read again: Aula's expire within the hour."""
-
-SIGNED_FOR = timedelta(days=8)
-"""How long an address signed for a user lets them read the picture."""
-
-SIGNED_AGAIN = timedelta(days=1)
-"""How little is left of an address's signature when it is signed anew."""
-
-KEPT = timedelta(days=1)
-"""How long a link not given again is kept, and an address not signed again."""
-
-CACHE_CONTROL = f"private, max-age={int(timedelta(days=7).total_seconds())}, immutable"
-
 TIMEOUT = aiohttp.ClientTimeout(total=30)
 
 MEDIA_SIZES = ("thumbnail", "large", "url")
 """The fields of a picture's answer that are pictures; a video's file is no picture."""
 
 
-def _key(entry_id: str, link: str) -> str:
-    """What names a picture in its address: its link without the query that signs it."""
-    return hashlib.sha256(f"{entry_id}\0{URL(link).with_query(None)}".encode()).hexdigest()[:32]
-
-
 def _record(runtime: AulaRuntimeData, link: str, media_id: int | None, size: str) -> str:
     """Keep Aula's link to a picture, read now unless it is the link kept, and answer its address's path."""
-    key = _key(runtime.entry_id, link)
+    key = key_of(runtime.entry_id, link)
     now = time.monotonic()
     kept = runtime.pictures.links.get(key)
     read = kept.read if kept is not None and kept.url == link else now
     runtime.pictures.links[key] = PictureLink(link, read, now, media_id, size)
     return PATH.format(entry_id=runtime.entry_id, key=key)
-
-
-def _signed(hass: HomeAssistant, runtime: AulaRuntimeData, path: str, token: str | None) -> str:
-    """The address of `path` signed for the refresh token `token`, the same until a day of its
-    signature is left."""
-    now = time.time()
-    found = runtime.pictures.signed.get((token, path))
-    if found is not None and found[1] - now > SIGNED_AGAIN.total_seconds():
-        return found[0]
-    address = async_sign_path(hass, path, SIGNED_FOR, refresh_token_id=token)
-    runtime.pictures.signed[(token, path)] = (address, now + SIGNED_FOR.total_seconds())
-    return address
 
 
 def _forget(runtime: AulaRuntimeData) -> None:
@@ -85,9 +52,7 @@ def _forget(runtime: AulaRuntimeData) -> None:
     pictures = runtime.pictures
     for key in [key for key, link in pictures.links.items() if link.given <= old]:
         del pictures.links[key]
-    now = time.time()
-    for at in [at for at, signed in pictures.signed.items() if signed[1] <= now]:
-        del pictures.signed[at]
+    forget_run_out(pictures.signed)
 
 
 def caller_token(hass: HomeAssistant, user: User | None) -> str:
@@ -135,7 +100,7 @@ def media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str,
 
 
 def _album(hass: HomeAssistant, runtime: AulaRuntimeData, album: dict[str, Any], token: str | None) -> dict[str, Any]:
-    covers = [_signed(hass, runtime, _record(runtime, link, None, str(place)), token) for place, link in enumerate(album["thumbnails"])]
+    covers = [sign(hass, runtime.pictures.signed, _record(runtime, link, None, str(place)), token) for place, link in enumerate(album["thumbnails"])]
     return {**album, "thumbnails": covers}
 
 
@@ -143,7 +108,9 @@ def _media(hass: HomeAssistant, runtime: AulaRuntimeData, media: dict[str, Any],
     shown = dict(media)
     for size in MEDIA_SIZES[:2] if media["video"] else MEDIA_SIZES:
         if (link := media[size]) is not None:
-            shown[size] = _signed(hass, runtime, _record(runtime, link, media["id"], size), token)
+            shown[size] = sign(hass, runtime.pictures.signed, _record(runtime, link, media["id"], size), token)
+    # A video is read in ranges, which only an address of a file answers in.
+    shown["file"] = files.media_file(hass, runtime, media["id"], media["url"], token) if media["video"] else shown["url"]
     if media["video"] and not video_files:
         shown["url"] = None
     return shown

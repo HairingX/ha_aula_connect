@@ -32,6 +32,7 @@ from .notification_events import NotificationEvents, async_forget as async_forge
 from .packing_store import PackingStore, async_forget as async_forget_packing, async_move_standard
 from .unknown_values import forget_known_values, forget_unknown_values
 from .unsettled import async_forget_own as async_forget_own_unsettled, async_set_up as async_set_up_unsettled, unsettled_of
+from .files import AulaFileView
 from .pictures import AulaPictureView
 from .presence_plans import PresencePlans
 from .notifications import Kind
@@ -101,6 +102,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_websocket_api(hass)
     async_register_services(hass)
     hass.http.register_view(AulaPictureView(hass))
+    hass.http.register_view(AulaFileView(hass))
     return True
 
 

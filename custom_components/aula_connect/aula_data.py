@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from .aula_calendar_coordinator import AulaCalendarCoordinator
 from .aula_data_coordinator import AulaDataCoordinator
 from .family import FamilyMemory
+from .file_links import Files
 from .notification_events import NotificationEvents
 from .picture_links import Pictures
 from .presence_plans import PresencePlans
@@ -46,6 +47,8 @@ class AulaRuntimeData:
     )
     """Each event an unread notification names, by its id and the day of the occurrence it names, as
     read alone from Aula: kept in memory while a notification names it, so that it is read once."""
+    files: Files = field(default_factory=Files)
+    """Aula's links to the files given at Home Assistant's own addresses, kept in memory alone."""
     pictures: Pictures = field(default_factory=Pictures)
     """The links of Aula's to the gallery's pictures given at Home Assistant's own addresses, kept in memory alone."""
     loaded: bool = True

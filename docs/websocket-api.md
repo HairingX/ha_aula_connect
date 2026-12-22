@@ -1,6 +1,6 @@
 # Aula Connect API
 
-The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 2.
+The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 3.
 
 Every client of Aula Connect - a frontend, a script, another integration - uses the same API: the
 websocket commands below, the actions, and the entities. This reference is generated from the
@@ -1999,6 +1999,9 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 | `messages[].attachments[].kind` | [attachment_kind](#attachment_kind) | yes |  |
 | `messages[].attachments[].url` | text or null | yes | Aula's link. Null for a document, which opens in Aula alone, for one Aula does not have available, and in an action's response. |
 | `messages[].attachments[].thumbnail` | text or null | yes | Aula's link to a smaller picture; null in an action's response. |
+| `messages[].attachments[].format` | [attachment_format](#attachment_format) | yes |  |
+| `messages[].attachments[].file` | text or null | yes | Home Assistant's own address of the file, signed for the user, which answers a range too. Null for one Aula Connect cannot read: a link elsewhere, a document, which opens in Aula alone, or one Aula does not have available. |
+| `messages[].attachments[].preview` | text or null | yes | Home Assistant's own address of a smaller picture, signed for the user; a still for a video. Null where Aula has none. |
 
 **Errors**
 
@@ -2886,6 +2889,14 @@ An open enum: it may gain values. A value Aula Connect does not know is sent as 
 
 `message`, `message_edited`, `message_deleted`, `auto_reply`, `recipients_added`, `recipients_removed`, `unknown`
 
+### attachment_format
+
+What an attachment can be shown as; `file` can only be saved, or opened where it is.
+
+An open enum: it may gain values. A value Aula Connect does not know is sent as `unknown`.
+
+`picture`, `video`, `sound`, `pdf`, `file`, `unknown`
+
 ### attachment_kind
 
 What is attached to a message.
@@ -3155,6 +3166,9 @@ A post of the news feed.
 | `attachments[].url` | text or null | yes | Aula's link; null in an action's response. |
 | `attachments[].thumbnail` | text or null | yes | Aula's link to a smaller picture; null in an action's response. |
 | `attachments[].media` | boolean | yes |  |
+| `attachments[].format` | [attachment_format](#attachment_format) | yes |  |
+| `attachments[].file` | text or null | yes | Home Assistant's own address of the file, signed for the user, which answers a range too. Null for one Aula Connect cannot read: a link elsewhere, or one Aula does not have available. |
+| `attachments[].preview` | text or null | yes | Home Assistant's own address of a smaller picture, signed for the user; a still for a video. Null where Aula has none. |
 | `child_ids` | list of [aula_id](#aula_id) | yes | The login's children Aula relates it to; every child of the login where Aula names none. |
 
 ### album
@@ -3189,6 +3203,7 @@ A picture or a video.
 | `tagged` | list of text | yes | The names of every child tagged. |
 | `child_ids` | list of [aula_id](#aula_id) | yes | The login's children tagged. |
 | `unseen` | boolean | yes |  |
+| `file` | text or null | yes | Home Assistant's own address of the file, signed for the user, a video's too, which answers a range. Null where Aula has none. |
 
 ### listed_change
 

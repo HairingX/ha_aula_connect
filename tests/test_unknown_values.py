@@ -39,6 +39,9 @@ EVENT_TYPE = "calendar.getEventById type"
 COMPUTED = {"day_kind", "presence_state", "presence_phase"}
 """The enums with the fallback `unknown` that Aula Connect computes rather than reads from a table."""
 
+NAMED_BY_AULA_CONNECT = {"attachment_format": {"pdf"}}
+"""The values that Aula Connect tells by more than Aula's own value."""
+
 OTHERWISE_NAMED: dict[str, set[Enum]] = {"hours_kind": {library.AulaOpeningHoursType.CLOSED_DAY}}
 """The library's values that an enum leaves to another: a closed day is a closure's reason."""
 
@@ -65,7 +68,7 @@ def test_every_unknown_fallback_enum_is_keyed_by_a_library_enum() -> None:
     for name, (kind, table) in enums.READ.items():
         assert issubclass(kind, Enum) and kind.__module__.startswith("aula_connect."), name
         assert all(isinstance(key, kind) for key in table), name
-        assert {*table.values(), "unknown"} == set(defs[name]["enum"]), name
+        assert {*table.values(), *NAMED_BY_AULA_CONNECT.get(name, set()), "unknown"} == set(defs[name]["enum"]), name
         assert enums.mapped(table, AulaUnknown("a field", "a value Aula adds")) == "unknown", name
     assert "other" not in {value for name in fallbacks - {"calendar_event_type"} for value in defs[name]["enum"]}
 
