@@ -718,9 +718,9 @@ def test_child_day_is_the_facts_together() -> None:
     found = inputs(plans={MONDAY: plan(MONDAY)}, calendar=[lessons], wrote=frozenset({MONDAY}),
                    records=recorded(registration(MONDAY, 3, time(7, 52))))
     day = facts.child_day(found, MONDAY)
-    assert day["date"] == "2026-12-14" and day["kind"] == "school" and day["attends"] is True and day["wrote"] is True
+    assert day["date"] == "2026-12-14" and day["kind"] == "school" and day["attends"] is True and day["school_day"] is True and day["wrote"] is True
     assert day["presence"]["state"] == "present" and day["planned"] is not None and day["school"] is not None
-    assert list(day) == ["date", "kind", "attends", "institution", "holiday", "vacation", "school", "planned", "presence", "wrote"]
+    assert list(day) == ["date", "kind", "attends", "school_day", "institution", "holiday", "vacation", "school", "planned", "presence", "wrote"]
 
 
 def test_no_field_names_today_or_a_next_day() -> None:

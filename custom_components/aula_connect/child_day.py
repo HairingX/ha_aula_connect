@@ -299,6 +299,7 @@ class DayFacts(TypedDict):
     date: str
     kind: str | None
     attends: bool | None
+    school_day: bool | None
     institution: InstitutionDay
     holiday: Holiday | None
     vacation: Vacation | None
@@ -655,6 +656,38 @@ def timetable_of(inputs: DayInputs) -> bool | None:
     return None
 
 
+def _timetable_reaches(inputs: DayInputs, day: date) -> bool:
+    """Whether the lessons of `day` are in Aula, of a child with a timetable.
+
+    A school's lessons of the weeks ahead are not in Aula before its timetable is published; those
+    of the weeks around today, which are always read, are taken as Aula's.
+    """
+    window = inputs.window
+    if window is not None and window.start <= day < window.end:
+        return True
+    last = last_lesson(inputs)
+    return last is not None and day <= last
+
+
+def school_day(inputs: DayInputs, day: date) -> bool | None:
+    """Whether the child's school holds lessons on `day`, whether or not the child attends.
+
+    None where that is not known: the calendar was not read, the timetable does not reach the day,
+    the child has none, or every lesson of the day is cancelled or of a status not known, as a
+    school cancels its lessons for a day out too.
+    """
+    school = school_on(inputs, day)
+    if school is None:
+        return None
+    if school["lessons"] >= 1:
+        return True
+    if school["cancelled"] >= 1 or school["unknown"] >= 1:
+        return None
+    if day.weekday() >= 5 or holiday_on(inputs, day) is not None:
+        return False
+    return False if timetable_of(inputs) and _timetable_reaches(inputs, day) else None
+
+
 # The kind of day
 
 
@@ -702,13 +735,7 @@ def day_kind(inputs: DayInputs, day: date) -> str | None:
         return None
     if not timetable:
         return "weekday"
-    # A school's lessons of the weeks ahead are not in Aula before its timetable is published; those
-    # of the weeks around today, which are always read, are taken as Aula's.
-    window = inputs.window
-    if window is not None and window.start <= day < window.end:
-        return "no_school"
-    last = last_lesson(inputs)
-    return None if last is None or day > last else "no_school"
+    return "no_school" if _timetable_reaches(inputs, day) else None
 
 
 ATTENDS: Mapping[str, bool] = {
@@ -971,6 +998,7 @@ def child_day(inputs: DayInputs, day: date, attending: Attending | None = None) 
         "date": day.isoformat(),
         "kind": kind,
         "attends": attends_of(kind),
+        "school_day": school_day(inputs, day),
         "institution": _institution(inputs, day),
         "holiday": holiday_on(inputs, day),
         "vacation": vacation_on(inputs, day),

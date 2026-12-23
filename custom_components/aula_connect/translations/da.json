@@ -1982,7 +1982,7 @@
     },
     "get_days": {
       "name": "Hent dage",
-      "description": "Svarer med fakta om hver af barnets dage i en periode på højst 21 dage, weekender med: dagens slags, om barnet skal af sted, institutionens åbningstid eller lukning, en helligdag, en ferie, lektionerne, planen, fremmødet og om der er skrevet en besked. Det, der er ældre end et kvarter, læses først; det, der ikke kan læses, er null.",
+      "description": "Svarer med fakta om hver af barnets dage i en periode på højst 21 dage, weekender med: dagens slags, om barnet skal af sted, om skolen har undervisning, institutionens åbningstid eller lukning, en helligdag, en ferie, lektionerne, planen, fremmødet og om der er skrevet en besked. Det, der er ældre end et kvarter, læses først; det, der ikke kan læses, er null.",
       "fields": {
         "device_id": {
           "name": "Barn",

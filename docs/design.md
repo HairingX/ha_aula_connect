@@ -1139,7 +1139,7 @@ sick report, what can be answered or planned - are computed anew at Copenhagen's
 where they changed.
 
 A child's day is a set of facts of one date (`child_day.py`): what kind of day it is and whether
-the child attends, its institution's hours and closure, a holiday, a vacation, the lessons, the
+the child attends, whether its school holds lessons, its institution's hours and closure, a holiday, a vacation, the lessons, the
 plan, the presence and the run of days off it is in. Each fact is one pure function of what was read (`DayInputs`), made the
 same for every reader: `aula_connect/day/subscribe`, `get_days`, the entities, the plans and the
 children's listing. A date is never assumed to be today: today is a date like any other, passed
@@ -1191,6 +1191,15 @@ calendar names no holiday for.
 `holiday` and `no_school`, and null otherwise. Whether a child has a timetable is whether a held
 lesson is in the calendar read around today or in the memory's last 60 days (`held`); false only
 where neither has one and the memory covers 60 days, null until it does.
+
+**`school_day`** is whether the child's school holds lessons on the date, whether or not the child
+attends: a child taken out of school for a vacation has `kind` `vacation` and `school_day` true,
+as its class goes on without it and its homework is still its own. It is true where a lesson is
+held, and false on a weekend, on a holiday of the calendar, and on a weekday without lessons that
+the timetable reaches, as row 8 above tells it. A closure alone does not make it false, as the
+institution closed may be the after-school care alone. It is null where every lesson is cancelled,
+as a school cancels them for a day out too, and wherever else it is not known: a reader in doubt
+is told so.
 
 **`presence`** is the first row that holds, in order: null on today where the overviews cannot be
 read; `sick` or `absent` by the record's status 1 or 2, unless the day is no care day; the state
