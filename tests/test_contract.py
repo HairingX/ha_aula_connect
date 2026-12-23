@@ -660,6 +660,13 @@ def test_days_off_is_added_to_a_child_s_day_without_breaking_revision_1() -> Non
     assert contract.incompatibilities(revision_1, CONTRACT) == []
 
 
+def test_school_day_is_added_to_a_child_s_day_without_breaking_revision_3() -> None:
+    revision_3 = json.loads((contract.RELEASED / "1.3.json").read_text("utf-8"))
+    child_day = CONTRACT["$defs"]["child_day"]
+    assert "school_day" not in revision_3["$defs"]["child_day"]["properties"] and "school_day" in child_day["required"]
+    assert contract.incompatibilities(revision_3, CONTRACT) == []
+
+
 def test_the_contract_revision_has_its_snapshot_once_nothing_is_pending() -> None:
     snapshot = contract.RELEASED / f"{CONTRACT['api']}.{CONTRACT['revision']}.json"
     if PENDING or contract.PENDING_ACTIONS:

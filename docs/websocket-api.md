@@ -1,6 +1,6 @@
 # Aula Connect API
 
-The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 3.
+The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 4.
 
 Every client of Aula Connect - a frontend, a script, another integration - uses the same API: the
 websocket commands below, the actions, and the entities. This reference is generated from the
@@ -3463,6 +3463,7 @@ What a date is for a child, as facts.
 | `date` | [day](#day) | yes |  |
 | `kind` | [day_kind](#day_kind) or null | yes | Null where an input the kind needs is not read, or, for a child with a timetable, on a weekday without lessons beyond the two weeks of the calendar read around today and after the latest date on which a read of the calendar holds a lesson, as its lessons are not in Aula yet. |
 | `attends` | boolean or null | yes | True for school, open and weekday; false for vacation, closed, weekend, holiday and no_school; null where the kind is null or unknown. |
+| `school_day` | boolean or null | yes | Whether the child's school holds lessons on the date, whether or not the child attends: true where a lesson is held, on a day of the child's own vacation too; false on a day without lessons, though the institution may be open. Null where it is not known: the calendar was not read for the date, the timetable is not in Aula for it yet, the child has no timetable, or every lesson of the date is cancelled or of a status Aula Connect does not know. Since revision 4. |
 | `institution` | [institution_day](#institution_day) | yes |  |
 | `holiday` | object or null | yes | A holiday event of the calendar covering the date. |
 | `holiday.event_id` | [aula_id](#aula_id) | yes |  |

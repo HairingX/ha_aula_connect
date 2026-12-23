@@ -1982,7 +1982,7 @@
     },
     "get_days": {
       "name": "Get days",
-      "description": "Responds with the facts of each of the child's days in a period of at most 21 days, weekends included: the kind of day, whether the child attends, the institution's hours or closure, a holiday, a vacation, the lessons, the plan, the presence and whether a message was written. What is older than a quarter of an hour is read first; what cannot be read is null.",
+      "description": "Responds with the facts of each of the child's days in a period of at most 21 days, weekends included: the kind of day, whether the child attends, whether its school holds lessons, the institution's hours or closure, a holiday, a vacation, the lessons, the plan, the presence and whether a message was written. What is older than a quarter of an hour is read first; what cannot be read is null.",
       "fields": {
         "device_id": {
           "name": "Child",
