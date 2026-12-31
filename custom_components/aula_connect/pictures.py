@@ -76,9 +76,9 @@ def caller_token(hass: HomeAssistant, user: User | None) -> str:
 
 
 def albums_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str | None) -> dict[str, Any]:
-    """The answer of the albums with their covers at addresses signed for the refresh token `token`."""
+    """The answer of the albums with their covers, and who made each's picture, at addresses signed for the refresh token `token`."""
     _forget(runtime)
-    return {**answer, "albums": [_album(hass, runtime, album, token) for album in answer["albums"]]}
+    return {**answer, "albums": [_album(hass, runtime, album, True, token) for album in answer["albums"]]}
 
 
 def album_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str | None, video_files: bool = True) -> dict[str, Any]:
@@ -88,7 +88,7 @@ def album_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str,
     album = answer["album"]
     return {
         **answer,
-        "album": None if album is None else _album(hass, runtime, album, token),
+        "album": None if album is None else _album(hass, runtime, album, False, token),
         "media": [_media(hass, runtime, media, token, video_files) for media in answer["media"]],
     }
 
@@ -99,9 +99,9 @@ def media_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str,
     return {**answer, "media": _media(hass, runtime, answer["media"], token, False)}
 
 
-def _album(hass: HomeAssistant, runtime: AulaRuntimeData, album: dict[str, Any], token: str | None) -> dict[str, Any]:
+def _album(hass: HomeAssistant, runtime: AulaRuntimeData, album: dict[str, Any], listed: bool, token: str | None) -> dict[str, Any]:
     covers = [sign(hass, runtime.pictures.signed, _record(runtime, link, None, str(place)), token) for place, link in enumerate(album["thumbnails"])]
-    return {**album, "thumbnails": covers}
+    return {**album, "creator_picture": files.creator_shown(hass, runtime, album, listed, token), "thumbnails": covers}
 
 
 def _media(hass: HomeAssistant, runtime: AulaRuntimeData, media: dict[str, Any], token: str | None, video_files: bool) -> dict[str, Any]:

@@ -1,5 +1,5 @@
-"""What is attached to the posts and the messages, and the gallery's videos, at Home Assistant's own
-addresses: each the same while Aula keeps the file and signed for the user it is given to; Home
+"""What is attached to the posts and the messages, the gallery's videos, and the pictures of the
+people Aula names, at Home Assistant's own addresses: each the same while Aula keeps the file and signed for the user it is given to; Home
 Assistant reads it from Aula as it is asked for, whole or the range asked for, and keeps nothing
 of it."""
 
@@ -25,7 +25,8 @@ from . import access, family_actions
 from .addresses import CACHE_CONTROL, FRESH, KEPT, forget_run_out, key_of, sign
 from .aula_data import AulaRuntimeData
 from .family_actions import FamilyActionError, NotFoundError
-from .file_links import NEWS, FileLink, Source
+from .file_links import ALBUMS, NEWS, FileLink, Linked, Source
+from .subscribed_coordinators import AulaAlbumsCoordinator, AulaPostsCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,14 +76,15 @@ def _ending(name: str) -> str:
     return PurePosixPath(name).suffix.lower()
 
 
-def _record(runtime: AulaRuntimeData, link: str, source: Source, name: str, format: str) -> str:
+def _record(runtime: AulaRuntimeData, linked: Linked, source: Source) -> str:
     """Keep Aula's link to a file, read now unless it is the link kept, and answer its address's path."""
     files = runtime.files
-    key = key_of(runtime.entry_id, link)
+    # Aula has one picture of a person wherever it names them, and each place takes a right of its own.
+    key = key_of(f"{runtime.entry_id}/{source.right}" if linked.person else runtime.entry_id, linked.url)
     now = time.monotonic()
     kept = files.links.get(key)
-    read = kept.read if kept is not None and kept.url == link else now
-    files.links[key] = FileLink(link, read, now, source, name, format)
+    read = kept.read if kept is not None and kept.url == linked.url else now
+    files.links[key] = FileLink(linked.url, read, now, source, linked.name, linked.format, linked.person)
     return PATH.format(entry_id=runtime.entry_id, key=key)
 
 
@@ -109,17 +111,43 @@ def _shown(hass: HomeAssistant, runtime: AulaRuntimeData, attachments: list[dict
         {
             **attachment,
             **({} if links else {"url": None, "thumbnail": None}),
-            **{name: sign(hass, signed, _record(runtime, link, source, attachment["name"], format), token) for name, link, format in _attached(attachment)},
+            **{name: sign(hass, signed, _record(runtime, Linked(link, attachment["name"], format), source), token) for name, link, format in _attached(attachment)},
         }
         for attachment in attachments
     ]
 
 
+def _person(hass: HomeAssistant, runtime: AulaRuntimeData, linked: Linked | None, source: Source, token: str | None) -> str | None:
+    """The address of a person's picture signed for the refresh token `token`; None without one."""
+    return None if linked is None else sign(hass, runtime.files.signed, _record(runtime, linked, source), token)
+
+
+def _portrait(link: str | None, name: str | None) -> Linked | None:
+    """Aula's link to the picture of the person `name`; None without one."""
+    return None if link is None else Linked(link, name or "", "picture", True)
+
+
+def _author(post: dict[str, Any]) -> Linked | None:
+    return _portrait(post["author_picture"], post["author"])
+
+
+def _creator(album: dict[str, Any]) -> Linked | None:
+    return _portrait(album["creator_picture"], album["creator"]["name"] if album["creator"] else None)
+
+
+def _named(person: dict[str, Any]) -> Linked | None:
+    return _portrait(person["picture"], person["name"])
+
+
 def post_shown(hass: HomeAssistant, runtime: AulaRuntimeData, post: dict[str, Any], token: str | None, links: bool = True) -> dict[str, Any]:
-    """A post with what is attached at addresses signed for the refresh token `token`; without
-    `links`, none of Aula's links."""
+    """A post with what is attached, and its author's picture, at addresses signed for the refresh
+    token `token`; without `links`, none of Aula's links."""
     _forget(runtime)
-    return {**post, "attachments": _shown(hass, runtime, post["attachments"], NEWS, token, links)}
+    return {
+        **post,
+        "author_picture": _person(hass, runtime, _author(post), NEWS, token),
+        "attachments": _shown(hass, runtime, post["attachments"], NEWS, token, links),
+    }
 
 
 def posts_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str | None, links: bool = True) -> dict[str, Any]:
@@ -130,13 +158,40 @@ def posts_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str,
 def thread_shown(
     hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], page: int | None, token: str | None, links: bool = True
 ) -> dict[str, Any]:
-    """The answer of a thread's messages with what is attached at addresses signed for the refresh
-    token `token`; without `links`, none of Aula's links. `page` is the page of threads it was
-    listed on, where known."""
+    """The answer of a thread's messages with what is attached, and who wrote each's picture, at
+    addresses signed for the refresh token `token`; without `links`, none of Aula's links. `page`
+    is the page of threads it was listed on, where known."""
     _forget(runtime)
     source = Source("messages_read", thread_id=answer["thread"]["id"], page=page)
-    messages = [{**message, "attachments": _shown(hass, runtime, message["attachments"], source, token, links)} for message in answer["messages"]]
+    messages = [
+        {
+            **message,
+            "from": {**message["from"], "picture": _person(hass, runtime, _named(message["from"]), source, token)},
+            "attachments": _shown(hass, runtime, message["attachments"], source, token, links),
+        }
+        for message in answer["messages"]
+    ]
     return {**answer, "messages": messages}
+
+
+def creator_shown(hass: HomeAssistant, runtime: AulaRuntimeData, album: dict[str, Any], listed: bool, token: str | None) -> str | None:
+    """The address of the picture of who made an album, one of the newest where `listed`, signed
+    for the refresh token `token`; None without one."""
+    _forget(runtime)
+    return _person(hass, runtime, _creator(album), ALBUMS if listed else Source("gallery_read", album_id=album["id"]), token)
+
+
+def contacts_shown(hass: HomeAssistant, runtime: AulaRuntimeData, answer: dict[str, Any], token: str | None) -> dict[str, Any]:
+    """The answer of a contact list with the pictures of the children and their guardians at
+    addresses signed for the refresh token `token`."""
+    _forget(runtime)
+    source = Source("contacts", contact_group_id=answer["contact_group"]["id"])
+
+    def shown(person: dict[str, Any]) -> dict[str, Any]:
+        return {**person, "picture": _person(hass, runtime, _named(person), source, token)}
+
+    children = [{**shown(child), "guardians": [shown(guardian) for guardian in child["guardians"]]} for child in answer["children"]]
+    return {**answer, "children": children}
 
 
 def media_file(hass: HomeAssistant, runtime: AulaRuntimeData, media_id: int, link: str | None, token: str | None) -> str | None:
@@ -144,7 +199,7 @@ def media_file(hass: HomeAssistant, runtime: AulaRuntimeData, media_id: int, lin
     _forget(runtime)
     if link is None:
         return None
-    return sign(hass, runtime.files.signed, _record(runtime, link, Source("gallery_read", media_id=media_id), URL(link).name, "video"), token)
+    return sign(hass, runtime.files.signed, _record(runtime, Linked(link, URL(link).name, "video"), Source("gallery_read", media_id=media_id)), token)
 
 
 async def _read_again(hass: HomeAssistant, runtime: AulaRuntimeData, source: Source) -> bool:
@@ -160,7 +215,6 @@ async def _read_again(hass: HomeAssistant, runtime: AulaRuntimeData, source: Sou
 async def _read_from_aula(hass: HomeAssistant, runtime: AulaRuntimeData, source: Source) -> bool:
     """Read the links of `source` from Aula again; false where Aula could not be read. The links
     Aula has no more are forgotten."""
-    links = runtime.files.links
     try:
         try:
             renewed = await _links_of(hass, runtime, source)
@@ -168,17 +222,16 @@ async def _read_from_aula(hass: HomeAssistant, runtime: AulaRuntimeData, source:
             renewed = []
         except FamilyActionError:
             return False
-        for key in [key for key, link in links.items() if link.source == source]:
-            del links[key]
-        for link, name, format in renewed:
-            _record(runtime, link, source, name, format)
+        runtime.files.forget(source)
+        for linked in renewed:
+            _record(runtime, linked, source)
         return True
     finally:
         del runtime.files.reading[source]
 
 
-async def _links_of(hass: HomeAssistant, runtime: AulaRuntimeData, source: Source) -> list[tuple[str, str, str]]:
-    """The links to files `source` has now, read from Aula, each with the file's name and format.
+async def _links_of(hass: HomeAssistant, runtime: AulaRuntimeData, source: Source) -> list[Linked]:
+    """The links to files `source` has now, read from Aula.
 
     Raises:
         NotFoundError: Aula has it no more.
@@ -186,19 +239,42 @@ async def _links_of(hass: HomeAssistant, runtime: AulaRuntimeData, source: Sourc
     """
     if source.media_id is not None:
         link = (await family_actions.media(hass, runtime, source.media_id, False))["media"]["url"]
-        return [] if link is None else [(link, URL(link).name, "video")]
+        return [] if link is None else [Linked(link, URL(link).name, "video")]
+    if source.contact_group_id is not None:
+        children = (await family_actions.contacts(hass, runtime, source.contact_group_id, again=True))["children"]
+        return [linked for child in children for person in (child, *child["guardians"]) if (linked := _named(person)) is not None]
+    if source.album_id is not None:
+        album = (await family_actions.album(hass, runtime, source.album_id, 0, False))["album"]
+        return [linked] if album is not None and (linked := _creator(album)) is not None else []
+    if source == ALBUMS:
+        await _refresh(runtime.albums_coordinator)
+        return [linked for album in family_actions.albums(runtime, False)["albums"] if (linked := _creator(album)) is not None]
     if source.thread_id is not None:
         thread = await family_actions.thread_messages(hass, runtime, source.thread_id, False, source.page)
         holders = thread["messages"]
+        people = [_named(message["from"]) for message in holders]
     else:
-        coordinator = runtime.posts_coordinator
-        await coordinator.async_refresh()
-        if not coordinator.last_update_success:
-            raise family_actions.read_error(coordinator.last_exception)
+        await _refresh(runtime.posts_coordinator)
         holders = family_actions.posts(runtime, False)["posts"]
-    return [
-        (link, attachment["name"], format) for holder in holders for attachment in holder["attachments"] for _, link, format in _attached(attachment)
+        people = [_author(post) for post in holders]
+    attached = [
+        Linked(link, attachment["name"], format)
+        for holder in holders
+        for attachment in holder["attachments"]
+        for _, link, format in _attached(attachment)
     ]
+    return [*attached, *(linked for linked in people if linked is not None)]
+
+
+async def _refresh(coordinator: AulaPostsCoordinator | AulaAlbumsCoordinator) -> None:
+    """Read what the coordinator reads again.
+
+    Raises:
+        AulaError: Aula could not be read.
+    """
+    await coordinator.async_refresh()
+    if not coordinator.last_update_success:
+        raise family_actions.read_error(coordinator.last_exception)
 
 
 def _type_of(link: FileLink, told: str) -> str | None:
@@ -211,7 +287,7 @@ def _type_of(link: FileLink, told: str) -> str | None:
 
 def _saved_as(link: FileLink, told: str | None) -> str:
     """The name the file is saved under: its own, with the ending of what it is where it has none."""
-    if ENDING.search(link.name):
+    if not link.person and ENDING.search(link.name):
         return link.name
     ending = next((ending for ending, kind in TYPES.items() if kind == told), None) or _ending(URL(link.url).path)
     return f"{link.name}{ending}"
@@ -234,8 +310,8 @@ def _read(runtime: AulaRuntimeData) -> None:
 
 
 class AulaFileView(HomeAssistantView):
-    """A file attached to a post or a message, or a video of the gallery, for a user who may read
-    what it belongs to, passed on from Aula."""
+    """A file attached to a post or a message, a video of the gallery or a person's picture, for a
+    user who may read what it belongs to, passed on from Aula."""
 
     url = PATH
     name = "api:aula_connect:file"
@@ -244,7 +320,7 @@ class AulaFileView(HomeAssistantView):
         self.hass = hass
 
     async def get(self, request: web.Request, entry_id: str, key: str) -> web.StreamResponse:
-        """The file `key` of the entry `entry_id`, or the range of it asked for, which the browser keeps a week."""
+        """The file `key` of the entry `entry_id`, or the range of it asked for, which the browser keeps a week, but for a contact list's."""
         hass = self.hass
         try:
             entry = family_actions.loaded_entry(hass, entry_id)
@@ -294,7 +370,8 @@ class AulaFileView(HomeAssistantView):
         response.headers[hdrs.X_CONTENT_TYPE_OPTIONS] = "nosniff"
         response.headers[hdrs.CONTENT_DISPOSITION] = f"{'attachment' if told is None else 'inline'}; filename*=UTF-8''{quote(_saved_as(link, told), safe='')}"
         if answer.status != HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE:
-            response.headers[hdrs.CACHE_CONTROL] = CACHE_CONTROL
+            # Other families' contact lists are never on disk, a browser's neither.
+            response.headers[hdrs.CACHE_CONTROL] = CACHE_CONTROL if link.source.contact_group_id is None else "no-store"
         try:
             await response.prepare(request)
             async for chunk in answer.content.iter_chunked(CHUNK):

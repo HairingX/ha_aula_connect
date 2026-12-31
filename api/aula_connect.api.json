@@ -3,7 +3,7 @@
   "title": "Aula Connect API",
   "description": "The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision.",
   "api": 1,
-  "revision": 4,
+  "revision": 5,
   "deprecations": [],
   "limits": {
     "week_days": 21,
@@ -1866,6 +1866,17 @@
             }
           ]
         },
+        "author_picture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Home Assistant's own address of the author's picture, signed for the user; null where Aula has none. Since revision 5."
+        },
         "institution_name": {
           "anyOf": [
             {
@@ -1976,6 +1987,7 @@
         "important_start",
         "important_end",
         "author",
+        "author_picture",
         "institution_name",
         "groups",
         "comment_count",
@@ -2023,6 +2035,17 @@
             }
           ]
         },
+        "creator_picture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Home Assistant's own address of its creator's picture, signed for the user; null where Aula has none. Since revision 5."
+        },
         "thumbnails": {
           "type": "array",
           "items": {
@@ -2042,6 +2065,7 @@
         "description",
         "time",
         "creator",
+        "creator_picture",
         "thumbnails",
         "unseen_count"
       ],
@@ -4260,6 +4284,17 @@
                 "first_name": {
                   "type": "string"
                 },
+                "picture": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "Home Assistant's own address of the child's picture, signed for the user; null where Aula has none. Since revision 5. A browser is told to keep nothing of it."
+                },
                 "guardians": {
                   "type": "array",
                   "items": {
@@ -4327,6 +4362,17 @@
                             "type": "string"
                           }
                         ]
+                      },
+                      "picture": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "description": "Home Assistant's own address of the guardian's picture, signed for the user; null where Aula has none. Since revision 5. A browser is told to keep nothing of it."
                       }
                     },
                     "additionalProperties": false,
@@ -4339,7 +4385,8 @@
                       "home_phone",
                       "mobile_phone",
                       "work_phone",
-                      "email"
+                      "email",
+                      "picture"
                     ]
                   }
                 }
@@ -4350,6 +4397,7 @@
                 "own",
                 "name",
                 "first_name",
+                "picture",
                 "guardians"
               ]
             }
@@ -9522,13 +9570,25 @@
                     },
                     "own": {
                       "type": "boolean"
+                    },
+                    "picture": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "Home Assistant's own address of their picture, signed for the user; null where Aula has none. Since revision 5."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "role",
-                    "own"
+                    "own",
+                    "picture"
                   ]
                 },
                 "attachments": {

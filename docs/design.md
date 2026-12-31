@@ -593,6 +593,15 @@ kept beside the one that replaced it.
     the user's login. So a file is told only as one of a list of picture, video, sound and PDF
     types; any other is `application/octet-stream` with `Content-Disposition: attachment`, and
     every one has `nosniff`.
+  - The pictures of the people Aula names are files of this kind too, since revision 5: `picture`
+    of each child and guardian of a contact list and of who a message is `from`, `author_picture`
+    of a post and `creator_picture` of an album, null where Aula has none. Aula has one picture of a teacher
+    wherever it names them, so the key of a person's picture is of the right it takes as well: who
+    may read the news alone opens the picture the news gave, not the one a message gave. A
+    link grown old is read again with the news, the thread, the albums, the album, or the contact
+    list, which is then kept a week from there. A contact list's pictures are answered with
+    `Cache-Control: no-store`, as other families' details are never on disk, and their links are
+    forgotten with the list.
 - The pictures are marked seen as Aula's portal marks them (`removeGalleryNotification`,
   `clearNewMediaIndicators`), each with `gallery_seen`, once, and the notifications are read
   again after, in the background, where any went. `aula_connect/media/mark_seen` takes an entry and
@@ -753,7 +762,7 @@ and minor version 8 `event_answers`, which the shared set has only where chosen)
   child of its contact list by name, as
   Aula's portal lists a contact list first, the household's own marked `own`, so that the whole
   class is there, each with its guardians, what each is to the child and what they let Aula
-  show of how to reach them; a group none of the children is in is `not_found`. They are
+  show of how to reach them, and the picture Aula has of each; a group none of the children is in is `not_found`. They are
   other families' personal data: read when asked, kept in memory for a week, never on disk or
   logged, and in the diagnostics only pseudonymised, as every answer is.
 - `aula_connect/unread/subscribe` takes an entry and, with `unread`, sends what Aula's

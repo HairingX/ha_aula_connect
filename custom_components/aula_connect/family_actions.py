@@ -1232,11 +1232,11 @@ def _thread_children(runtime: AulaRuntimeData, thread: AulaMessageThread) -> lis
 
 
 def _sender(recipient: AulaThreadRecipient | None, guardian: set[int]) -> dict[str, Any]:
-    """Who wrote: their name and role, and whether it was the guardian."""
+    """Who wrote: their name and role, whether it was the guardian, and Aula's link to their picture."""
     if recipient is None:
-        return {"name": None, "role": "", "own": False}
+        return {"name": None, "role": "", "own": False, "picture": None}
     own = recipient.institution_profile_id in guardian
-    return {"name": recipient.full_name or None, "role": recipient.role, "own": own}
+    return {"name": recipient.full_name or None, "role": recipient.role, "own": own, "picture": recipient.picture_url}
 
 
 def _readable(thread: AulaMessageThread) -> AulaMessageThread:
@@ -1499,6 +1499,7 @@ def _post(post: AulaPost, unread: frozenset[int], children: Iterable[int]) -> di
         "important_start": post.important_from.isoformat() if post.important_from else None,
         "important_end": _day_after(post.important_to),
         "author": post.author,
+        "author_picture": post.author_picture_url,
         "institution_name": post.institution,
         "groups": post.groups,
         "comment_count": post.comment_count,
@@ -1598,6 +1599,7 @@ def album_answer(album: AulaAlbum, unread: int) -> dict[str, Any]:
         "description": album.description,
         "time": album.created.isoformat() if album.created else None,
         "creator": None if album.creator is None else {"name": album.creator, "role": None},
+        "creator_picture": album.creator_picture_url,
         "thumbnails": album.thumbnails,
         "unseen_count": unread,
     }
@@ -2582,11 +2584,11 @@ def contact_groups(runtime: AulaRuntimeData) -> dict[str, Any]:
     return {"contact_groups": list(groups.values())}
 
 
-async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_id: int) -> dict[str, Any]:
+async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_id: int, again: bool = False) -> dict[str, Any]:
     """The children of a group of the entry's children, by name, each with its guardians, what each
     is to the child and what they let Aula show of how to reach them, as Aula's portal lists a
     contact list first, the household's own marked `own`, with the `contact_group` they are of. It is kept
-    in memory a week at the most, never on disk.
+    in memory a week at the most, never on disk; with `again`, it is read anew.
 
     Raises:
         NotFoundError: None of the entry's children is in the group.
@@ -2600,7 +2602,7 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_
     group = next((group for group in contact_groups(runtime)["contact_groups"] if group["id"] == contact_group_id), None)
     if group is None:
         raise NotFoundError("contact_group_not_found", "None of the children is in that group", {"contact_group_id": str(contact_group_id)})
-    found = await _aula(hass, runtime, lambda: coordinator.async_contacts(contact_group_id))
+    found = await _aula(hass, runtime, lambda: coordinator.async_contacts(contact_group_id, again))
     own = {child.id for each in loaded_entries(hass) for child in each.runtime_data.data_coordinator.data.children}
     return {
         "contact_group": {"id": group["id"], "name": group["name"]},
@@ -2610,6 +2612,7 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_
                 "own": child.id in own,
                 "name": child.name,
                 "first_name": child.first_name,
+                "picture": child.picture_url,
                 "guardians": [
                     {
                         "id": guardian.id,
@@ -2621,6 +2624,7 @@ async def contacts(hass: HomeAssistant, runtime: AulaRuntimeData, contact_group_
                         "mobile_phone": guardian.mobile_phone,
                         "work_phone": guardian.work_phone,
                         "email": guardian.email,
+                        "picture": guardian.picture_url,
                     }
                     for guardian in child.guardians
                 ],

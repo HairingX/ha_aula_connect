@@ -92,7 +92,7 @@ whose device is enabled, and every user sees them. The rest takes a right:
 | Read news / Mark news seen | Reading the posts; telling Aula a post has been seen, as opening it in Aula does, so that it is no longer unread there. |
 | See pictures / Mark pictures seen | Seeing the albums and their pictures; telling Aula an album and its unseen pictures have been seen. |
 | Read messages / Mark messages read or unread / Reply to messages | Reading the threads and their messages, but those marked sensitive; telling Aula a thread has been read, or has not, as Aula's "mark as unread" does; replying in a thread, to everyone in it. A new thread is never started. Once a reply has gone, the thread is marked read to it and Aula's notifications of its messages are deleted, as writing in Aula leaves nothing in it unread. |
-| See the class's contact lists | Reading the children of the children's groups - their class, their after-school club - by name, as Aula's portal lists them, each with its guardians, what each is to the child, and what they let Aula show of how to reach them: address, phone numbers and email. A list is read when it is opened and kept in memory for a week after, never on disk, and in the diagnostics only pseudonymised, as every answer of Aula's is. Every child of the group is listed, the household's own marked as such, so that the whole class is seen. |
+| See the class's contact lists | Reading the children of the children's groups - their class, their after-school club - by name, as Aula's portal lists them, each with its guardians, what each is to the child, and what they let Aula show of how to reach them: address, phone numbers and email, and the pictures Aula has of the children and the guardians. A list is read when it is opened and kept in memory for a week after, never on disk, and in the diagnostics only pseudonymised, as every answer of Aula's is. Every child of the group is listed, the household's own marked as such, so that the whole class is seen. |
 | Report sick | Reporting a child sick today, and taking it back where that can be done. At some institutions a sick report cannot be taken back. |
 | Report vacations and days off | Registering a vacation or a day off for the children, and deleting one. |
 | Answer vacation requests | Answering an institution's vacation request, day by day. |
@@ -323,6 +323,12 @@ can, and lets Aula's notifications say when to ask for more.
   old, or Aula refuses it, the news or the thread is read again first, so that a file opens
   however long the page has been open. `format` says what it can be shown as; a page, or anything
   else that could hold a script, is only ever saved, never shown.
+- The pictures Aula has of people are sent the same way: of the children and the guardians of a
+  contact list (`picture`), of who wrote a message (`picture`), of a post's author
+  (`author_picture`) and of who made an album (`creator_picture`), null where Aula has none. Each
+  is opened only by a user who may read the place it was given in, and is saved under the person's
+  name. The browser is told to keep nothing of a contact list's, as other families' details are never on
+  disk; Home Assistant forgets the links to them with the list.
 - A child's planned coming and going, who may fetch it, and what keeps a day from being planned -
   the institution's hours and closed days, the child's vacations - are read only while a
   websocket subscription listens to them, when it starts and they are a quarter of an hour old,

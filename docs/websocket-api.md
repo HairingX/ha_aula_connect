@@ -1,6 +1,6 @@
 # Aula Connect API
 
-The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 4.
+The websocket commands, actions and entities of Aula Connect, the integration for Aula. A client reads a value of an open enum it does not know as `unknown`. An open enum whose fallback is `unknown` is one where Aula Connect sends `unknown` for a value from Aula it does not know, and raises a repair issue naming that value. An open enum without a fallback is computed by Aula Connect: it never sends `unknown`, and may gain values in a later revision. API 1, revision 5.
 
 Every client of Aula Connect - a frontend, a script, another integration - uses the same API: the
 websocket commands below, the actions, and the entities. This reference is generated from the
@@ -494,6 +494,7 @@ A command, since revision 1. It takes the right `contacts`.
 | `children[].own` | boolean | yes | One of the household's own. |
 | `children[].name` | text | yes |  |
 | `children[].first_name` | text | yes |  |
+| `children[].picture` | text or null | yes | Home Assistant's own address of the child's picture, signed for the user; null where Aula has none. Since revision 5. A browser is told to keep nothing of it. |
 | `children[].guardians` | list of object | yes |  |
 | `children[].guardians[].id` | [aula_id](#aula_id) | yes |  |
 | `children[].guardians[].name` | text | yes |  |
@@ -504,6 +505,7 @@ A command, since revision 1. It takes the right `contacts`.
 | `children[].guardians[].mobile_phone` | text or null | yes |  |
 | `children[].guardians[].work_phone` | text or null | yes |  |
 | `children[].guardians[].email` | text or null | yes |  |
+| `children[].guardians[].picture` | text or null | yes | Home Assistant's own address of the guardian's picture, signed for the user; null where Aula has none. Since revision 5. A browser is told to keep nothing of it. |
 
 **Errors**
 
@@ -1994,6 +1996,7 @@ A command, since revision 1. It takes the right `messages_read`. The action `get
 | `messages[].from.name` | text or null | yes |  |
 | `messages[].from.role` | text | yes |  |
 | `messages[].from.own` | boolean | yes |  |
+| `messages[].from.picture` | text or null | yes | Home Assistant's own address of their picture, signed for the user; null where Aula has none. Since revision 5. |
 | `messages[].attachments` | list of object | yes |  |
 | `messages[].attachments[].name` | text | yes |  |
 | `messages[].attachments[].kind` | [attachment_kind](#attachment_kind) | yes |  |
@@ -3158,6 +3161,7 @@ A post of the news feed.
 | `important_start` | [day](#day) or null | yes |  |
 | `important_end` | [day](#day) or null | yes | Excluded. |
 | `author` | text or null | yes |  |
+| `author_picture` | text or null | yes | Home Assistant's own address of the author's picture, signed for the user; null where Aula has none. Since revision 5. |
 | `institution_name` | text or null | yes |  |
 | `groups` | list of text | yes |  |
 | `comment_count` | integer, at least 0 | yes |  |
@@ -3182,6 +3186,7 @@ An album of the gallery.
 | `description` | text or null | yes |  |
 | `time` | [instant](#instant) or null | yes |  |
 | `creator` | [creator](#creator) or null | yes |  |
+| `creator_picture` | text or null | yes | Home Assistant's own address of its creator's picture, signed for the user; null where Aula has none. Since revision 5. |
 | `thumbnails` | list of text | yes |  |
 | `unseen_count` | integer, at least 0 | yes | How many of its pictures Aula has a badge of. |
 

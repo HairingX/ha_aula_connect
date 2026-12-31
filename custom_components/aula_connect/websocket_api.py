@@ -1560,7 +1560,8 @@ async def ws_contacts(hass: HomeAssistant, connection: ActiveConnection, msg: di
     async def work() -> dict[str, Any]:
         entry = family_actions.loaded_entry(hass, msg["entry_id"])
         access.require(hass, entry, connection.user, "contacts")
-        return await family_actions.contacts(hass, entry.runtime_data, msg["contact_group_id"])
+        answer = await family_actions.contacts(hass, entry.runtime_data, msg["contact_group_id"])
+        return files.contacts_shown(hass, entry.runtime_data, answer, connection.refresh_token_id)
 
     await _respond(connection, msg, work)
 
