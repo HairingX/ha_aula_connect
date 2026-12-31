@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from .aula_data_coordinator import NOTIFICATIONS, AulaDataCoordinator
 from .const import DOMAIN
+from .file_links import Files, Source
 from .notifications import Kind, ids_of, things
 from aula_connect.api.models.module import AulaNotification
 from .read_failures import ReadFailures
@@ -299,10 +300,11 @@ class AulaAlbumsCoordinator(NotifiedCoordinator[list[AulaAlbum]]):
 class AulaContactsCoordinator(SubscribedCoordinator[dict[int, list[AulaGroup]]]):
     """The groups of the children, by the child's id, read when first subscribed to and a week old; and the
     contact list of each group asked for, kept in memory a week after it was read and forgotten
-    then, or when it stops."""
+    then, or when it stops, with the links to its pictures in `files`."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: AulaClient, data: AulaDataCoordinator, files: Files) -> None:
         super().__init__(hass, entry, client, data, "contact groups", CONTACTS_INTERVAL)
+        self._files = files
         self._contacts = dict[int, tuple[list[AulaContact], CALLBACK_TYPE]]()
         self._contacts_lock = asyncio.Lock()
 
@@ -314,12 +316,12 @@ class AulaContactsCoordinator(SubscribedCoordinator[dict[int, list[AulaGroup]]])
     async def _read(self) -> dict[int, list[AulaGroup]]:
         return await self._client.get_groups(self._data.data.children)
 
-    async def async_contacts(self, group_id: int) -> list[AulaContact]:
-        """The children of the group's contact list with their guardians, read where none are kept;
-        read once for every caller at the same time."""
+    async def async_contacts(self, group_id: int, again: bool = False) -> list[AulaContact]:
+        """The children of the group's contact list with their guardians, read where none are kept,
+        or `again`; read once for every caller at the same time."""
         async with self._contacts_lock:
             kept = self._contacts.get(group_id)
-            if kept is not None:
+            if kept is not None and not again:
                 return kept[0]
             try:
                 found = await self._client.get_contacts(group_id, "child")
@@ -331,14 +333,18 @@ class AulaContactsCoordinator(SubscribedCoordinator[dict[int, list[AulaGroup]]])
             @callback
             def forget(_: datetime) -> None:
                 self._contacts.pop(group_id, None)
+                self._files.forget(Source("contacts", contact_group_id=group_id))
 
+            if kept is not None:
+                kept[1]()
             self._contacts[group_id] = (found, async_call_later(self.hass, CONTACTS_INTERVAL, HassJob(forget, cancel_on_shutdown=True)))
             return found
 
     @callback
     def _async_forget(self) -> None:
-        for _, cancel in self._contacts.values():
+        for group_id, (_, cancel) in self._contacts.items():
             cancel()
+            self._files.forget(Source("contacts", contact_group_id=group_id))
         self._contacts.clear()
 
     async def async_read_again(self) -> None:

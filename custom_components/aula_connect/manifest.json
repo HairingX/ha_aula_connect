@@ -16,7 +16,7 @@
         "mitid_connect"
     ],
     "requirements": [
-        "aula_connect==0.7.1"
+        "aula_connect==0.7.2"
     ],
     "version": "0.0.0"
 }

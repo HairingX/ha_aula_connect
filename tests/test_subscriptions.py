@@ -307,6 +307,7 @@ def _album_sent() -> dict[str, Any]:
         "description": "Turen til skoven",
         "time": at(24, 9).isoformat(),
         "creator": {"name": "Karen Lund", "role": None},
+        "creator_picture": None,
         "thumbnails": [AT_HOME],
         "unseen_count": 0,
     }

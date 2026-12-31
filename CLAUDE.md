@@ -123,7 +123,8 @@ Agreed with the owner, and broken only where the owner has approved it:
   picture a week; Home Assistant reads it from Aula when it is opened, with the right to see the
   pictures, and keeps nothing of it but Aula's link, in memory. Aula's links to pictures are
   never logged. What is attached to a post or a message, and a gallery's video, is passed on the
-  same way, with the right to what it belongs to; only the types of a list are shown at Home
+  same way, with the right to what it belongs to, as are the pictures Aula has of people, which a
+  browser is told to keep nothing of where they are a contact list's; only the types of a list are shown at Home
   Assistant's address, any other file is only saved, as a page there would run with the user's login.
 - What it remembers of a family - the days a child was sick, the thread written in and the days
   written, what is important ticked done, the things ticked packed each day, the times and the

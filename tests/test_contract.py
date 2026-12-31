@@ -245,7 +245,7 @@ def test_a_text_the_contract_counts_after_stripping_is_refused_without_a_transla
 
 
 def test_what_the_integration_sends_is_held_to_the_contract_as_a_client_reads_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    album = {"id": 1, "title": "Trip", "description": None, "time": datetime(2026, 12, 18, 9, tzinfo=UTC), "creator": None, "thumbnails": ("a",), "unseen_count": 0}
+    album = {"id": 1, "title": "Trip", "description": None, "time": datetime(2026, 12, 18, 9, tzinfo=UTC), "creator": None, "creator_picture": None, "thumbnails": ("a",), "unseen_count": 0}
     exchanges = contract.Exchanges()
     connection = object()
     monkeypatch.setitem(PENDING, "aula_connect/album/subscribe", "aula_connect/albums/subscribe")
@@ -665,6 +665,13 @@ def test_school_day_is_added_to_a_child_s_day_without_breaking_revision_3() -> N
     child_day = CONTRACT["$defs"]["child_day"]
     assert "school_day" not in revision_3["$defs"]["child_day"]["properties"] and "school_day" in child_day["required"]
     assert contract.incompatibilities(revision_3, CONTRACT) == []
+
+
+def test_the_pictures_of_people_are_added_without_breaking_revision_4() -> None:
+    revision_4 = json.loads((contract.RELEASED / "1.4.json").read_text("utf-8"))
+    for kind, picture in (("post", "author_picture"), ("album", "creator_picture")):
+        assert picture not in revision_4["$defs"][kind]["properties"] and picture in CONTRACT["$defs"][kind]["required"]
+    assert contract.incompatibilities(revision_4, CONTRACT) == []
 
 
 def test_the_contract_revision_has_its_snapshot_once_nothing_is_pending() -> None:

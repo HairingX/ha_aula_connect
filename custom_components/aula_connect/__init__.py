@@ -32,6 +32,7 @@ from .notification_events import NotificationEvents, async_forget as async_forge
 from .packing_store import PackingStore, async_forget as async_forget_packing, async_move_standard
 from .unknown_values import forget_known_values, forget_unknown_values
 from .unsettled import async_forget_own as async_forget_own_unsettled, async_set_up as async_set_up_unsettled, unsettled_of
+from .file_links import Files
 from .files import AulaFileView
 from .pictures import AulaPictureView
 from .presence_plans import PresencePlans
@@ -171,7 +172,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
 
     posts = AulaPostsCoordinator(hass, entry, client, data_coordinator)
     albums = AulaAlbumsCoordinator(hass, entry, client, data_coordinator)
-    contacts = AulaContactsCoordinator(hass, entry, client, data_coordinator)
+    files = Files()
+    contacts = AulaContactsCoordinator(hass, entry, client, data_coordinator, files)
     entry.async_on_unload(posts.async_follow())
     entry.async_on_unload(albums.async_follow())
     notification_events = NotificationEvents(hass, entry.entry_id, data_coordinator)
@@ -183,7 +185,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: AulaConfigEntry) -> bool
     entry.async_on_unload(plans.async_follow())
     await async_forget_own_unsettled(hass, entry.entry_id)
     entry.runtime_data = AulaRuntimeData(
-        client, data_coordinator, calendar_coordinator, memory, notification_events, posts, albums, contacts, packing, plans, entry.entry_id
+        client,
+        data_coordinator,
+        calendar_coordinator,
+        memory,
+        notification_events,
+        posts,
+        albums,
+        contacts,
+        packing,
+        plans,
+        entry.entry_id,
+        files=files,
     )
     # The children's devices are parts of the login's, which must be there first.
     dr.async_get(hass).async_get_or_create_from_info(config_entry_id=entry.entry_id, device_info=device_info(data_coordinator))

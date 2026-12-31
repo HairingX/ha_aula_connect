@@ -1148,10 +1148,11 @@ async def test_the_gallery_s_newest_albums_say_how_many_of_their_pictures_are_un
             "description": "Turen til skoven",
             "time": at(24, 9).isoformat(),
             "creator": {"name": "Karen Lund", "role": None},
+            "creator_picture": None,
             "thumbnails": [AT_HOME],
             "unseen_count": 2,
         },
-        {"id": 8, "title": "Juleklip", "description": "", "time": None, "creator": None, "thumbnails": [], "unseen_count": 0},
+        {"id": 8, "title": "Juleklip", "description": "", "time": None, "creator": None, "creator_picture": None, "thumbnails": [], "unseen_count": 0},
     ]
     assert aula.writes == []
 
@@ -1367,10 +1368,10 @@ async def test_a_thread_s_messages_name_whoever_wrote_and_say_which_the_guardian
     answer = await _result(client, {"type": "aula_connect/thread/get", "entry_id": _entry_id(hass), "thread_id": 2})
     assert answer["thread"] == {"id": 2, "subject": "Tråd 2", "read": False, "last_read": "m1", "child_ids": [CHILD.id]}
     assert [(message["id"], message["html"], message["from"]) for message in answer["messages"]] == [
-        ("m3", "<p>Tak</p>", {"name": "Pat Example", "role": "guardian", "own": True}),
-        ("m2", "<p>Også os</p>", {"name": "Mor til Bo", "role": "guardian", "own": False}),
-        ("m1", "", {"name": "Karen Lund", "role": "employee", "own": False}),
-        ("m0", "", {"name": None, "role": "", "own": False}),
+        ("m3", "<p>Tak</p>", {"name": "Pat Example", "role": "guardian", "own": True, "picture": None}),
+        ("m2", "<p>Også os</p>", {"name": "Mor til Bo", "role": "guardian", "own": False, "picture": None}),
+        ("m1", "", {"name": "Karen Lund", "role": "employee", "own": False, "picture": None}),
+        ("m0", "", {"name": None, "role": "", "own": False, "picture": None}),
     ]
     assert [message["attachments"] for message in answer["messages"]] == [[], [], [], []]
     assert [message["kind"] for message in answer["messages"]] == ["message", "message", "message", "recipients_added"]
@@ -1803,6 +1804,7 @@ async def test_a_group_s_children_are_read_on_asking_with_their_guardians_the_ho
                 "own": False,
                 "name": "Ida Sample",
                 "first_name": "Ida",
+                "picture": None,
                 "guardians": [
                     {
                         "id": 41,
@@ -1814,6 +1816,7 @@ async def test_a_group_s_children_are_read_on_asking_with_their_guardians_the_ho
                         "mobile_phone": "12 34 56 78",
                         "work_phone": None,
                         "email": None,
+                        "picture": None,
                     }
                 ],
             }
